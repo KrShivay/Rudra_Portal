@@ -122,6 +122,70 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    listAdminSdkConfigs: build.query<ListAdminSdkConfigsApiResponse, ListAdminSdkConfigsApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs`,
+        params: {
+          kind: queryArg.kind,
+          key: queryArg.key,
+          status: queryArg.status,
+        },
+      }),
+    }),
+    createAdminSdkConfig: build.mutation<
+      CreateAdminSdkConfigApiResponse,
+      CreateAdminSdkConfigApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    diffAdminSdkConfigs: build.query<DiffAdminSdkConfigsApiResponse, DiffAdminSdkConfigsApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs/diff`,
+        params: {
+          fromId: queryArg.fromId,
+          toId: queryArg.toId,
+        },
+      }),
+    }),
+    getAdminSdkConfig: build.query<GetAdminSdkConfigApiResponse, GetAdminSdkConfigApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    updateAdminSdkConfig: build.mutation<
+      UpdateAdminSdkConfigApiResponse,
+      UpdateAdminSdkConfigApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    publishAdminSdkConfig: build.mutation<
+      PublishAdminSdkConfigApiResponse,
+      PublishAdminSdkConfigApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs/${encodeURIComponent(String(queryArg.id))}/publish`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    rollbackAdminSdkConfig: build.mutation<
+      RollbackAdminSdkConfigApiResponse,
+      RollbackAdminSdkConfigApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/sdk-config/v1/configs/${encodeURIComponent(String(queryArg.id))}/rollback`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     getV1Agents: build.query<GetV1AgentsApiResponse, GetV1AgentsApiArg>({
       query: (queryArg) => ({
         url: `/v1/agents`,
@@ -266,6 +330,9 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
         body: queryArg.body,
       }),
+    }),
+    getPublicBrandConfig: build.query<GetPublicBrandConfigApiResponse, GetPublicBrandConfigApiArg>({
+      query: () => ({ url: `/v1/brand` }),
     }),
     getV1CreditAccounts: build.query<GetV1CreditAccountsApiResponse, GetV1CreditAccountsApiArg>({
       query: (queryArg) => ({
@@ -1021,6 +1088,6743 @@ export type ValidateAdminI18NPackApiResponse = /** status 200 Default Response *
 export type ValidateAdminI18NPackApiArg = {
   id: string;
 };
+export type ListAdminSdkConfigsApiResponse = /** status 200 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  key: string;
+  kind: "brand" | "journey";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  updatedAt: string;
+  version: number;
+}[];
+export type ListAdminSdkConfigsApiArg = {
+  kind?: "brand" | "journey";
+  key?: string;
+  status?: "draft" | "published" | "retired";
+};
+export type CreateAdminSdkConfigApiResponse = /** status 201 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  key: string;
+  kind: "brand" | "journey";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type CreateAdminSdkConfigApiArg = {
+  body: {
+    body?: any;
+    key: string;
+    kind: "brand" | "journey";
+    sourceId?: string;
+  };
+};
+export type DiffAdminSdkConfigsApiResponse = /** status 200 Default Response */ {
+  changes: {
+    after?: any;
+    before?: any;
+    path: string;
+  }[];
+  fromVersion: number | null;
+  toChecksum: string;
+  toVersion: number;
+};
+export type DiffAdminSdkConfigsApiArg = {
+  /** Defaults to the current published version. */
+  fromId?: string;
+  toId: string;
+};
+export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
+  body:
+    | {
+        appName: {
+          en: string;
+          key: string;
+        };
+        chrome: {
+          navigation: "neutral" | "brand";
+          surfaces: "neutral" | "tinted";
+        };
+        colors?: {
+          dark: {
+            accent: string;
+            background: string;
+            border: string;
+            borderStrong: string;
+            disabledBg: string;
+            disabledText: string;
+            error: string;
+            errorBg: string;
+            focusRing: string;
+            info: string;
+            infoBg: string;
+            navigation: string;
+            navigationActive: string;
+            navigationActiveText: string;
+            navigationText: string;
+            onPrimary: string;
+            onSecondary: string;
+            overlay: string;
+            primary: string;
+            primaryHover: string;
+            primaryPressed: string;
+            primarySubtle: string;
+            secondary: string;
+            success: string;
+            successBg: string;
+            surface: string;
+            surfaceElevated: string;
+            surfaceSubtle: string;
+            textMuted: string;
+            textPrimary: string;
+            textSecondary: string;
+            warning: string;
+            warningBg: string;
+          };
+          light: {
+            accent: string;
+            background: string;
+            border: string;
+            borderStrong: string;
+            disabledBg: string;
+            disabledText: string;
+            error: string;
+            errorBg: string;
+            focusRing: string;
+            info: string;
+            infoBg: string;
+            navigation: string;
+            navigationActive: string;
+            navigationActiveText: string;
+            navigationText: string;
+            onPrimary: string;
+            onSecondary: string;
+            overlay: string;
+            primary: string;
+            primaryHover: string;
+            primaryPressed: string;
+            primarySubtle: string;
+            secondary: string;
+            success: string;
+            successBg: string;
+            surface: string;
+            surfaceElevated: string;
+            surfaceSubtle: string;
+            textMuted: string;
+            textPrimary: string;
+            textSecondary: string;
+            warning: string;
+            warningBg: string;
+          };
+        };
+        key: string;
+        kind: "brand";
+        locales: {
+          default: string;
+          enabled: string[];
+        };
+        logoUrl: string;
+        overrides?: {
+          dark?: {
+            accent?: string;
+            background?: string;
+            border?: string;
+            borderStrong?: string;
+            disabledBg?: string;
+            disabledText?: string;
+            error?: string;
+            errorBg?: string;
+            focusRing?: string;
+            info?: string;
+            infoBg?: string;
+            navigation?: string;
+            navigationActive?: string;
+            navigationActiveText?: string;
+            navigationText?: string;
+            onPrimary?: string;
+            onSecondary?: string;
+            overlay?: string;
+            primary?: string;
+            primaryHover?: string;
+            primaryPressed?: string;
+            primarySubtle?: string;
+            secondary?: string;
+            success?: string;
+            successBg?: string;
+            surface?: string;
+            surfaceElevated?: string;
+            surfaceSubtle?: string;
+            textMuted?: string;
+            textPrimary?: string;
+            textSecondary?: string;
+            warning?: string;
+            warningBg?: string;
+          };
+          light?: {
+            accent?: string;
+            background?: string;
+            border?: string;
+            borderStrong?: string;
+            disabledBg?: string;
+            disabledText?: string;
+            error?: string;
+            errorBg?: string;
+            focusRing?: string;
+            info?: string;
+            infoBg?: string;
+            navigation?: string;
+            navigationActive?: string;
+            navigationActiveText?: string;
+            navigationText?: string;
+            onPrimary?: string;
+            onSecondary?: string;
+            overlay?: string;
+            primary?: string;
+            primaryHover?: string;
+            primaryPressed?: string;
+            primarySubtle?: string;
+            secondary?: string;
+            success?: string;
+            successBg?: string;
+            surface?: string;
+            surfaceElevated?: string;
+            surfaceSubtle?: string;
+            textMuted?: string;
+            textPrimary?: string;
+            textSecondary?: string;
+            warning?: string;
+            warningBg?: string;
+          };
+        };
+        palette: "graphite-emerald" | "emerald-green" | "petrol-teal" | "custom";
+        radii: {
+          lg: number;
+          md: number;
+          pill: number;
+          sm: number;
+          xl: number;
+          xs: number;
+        };
+        schemaVersion: 1;
+        typography: {
+          body: number;
+          caption: number;
+          font:
+            | {
+                preset: "inter" | "ibm-plex-sans" | "noto-sans" | "system";
+              }
+            | {
+                custom: {
+                  family: string;
+                  files: {
+                    sha256: string;
+                    style: "normal" | "italic";
+                    url: string;
+                    weight: 400 | 500 | 600 | 700;
+                  }[];
+                };
+              };
+          pageTitle: number;
+          sectionTitle: number;
+          small: number;
+        };
+      }
+    | {
+        allowedOrigins: string[];
+        entry: {
+          estimate?: {
+            en: string;
+            key: string;
+          };
+          purpose: {
+            en: string;
+            key: string;
+          };
+          title: {
+            en: string;
+            key: string;
+          };
+        };
+        id: string;
+        kind: "journey";
+        minSdkVersion: string;
+        offline: {
+          drafts: boolean;
+          maxAgeHours: number;
+          queue: boolean;
+        };
+        prefill?: {
+          [key: string]: string;
+        };
+        schemaVersion: 1;
+        startStep: string;
+        steps: (
+          | {
+              capture: {
+                allowGallery?: boolean;
+                compression?: {
+                  maxBytes: number;
+                  maxDimension: number;
+                  quality: number;
+                };
+                count?: {
+                  max: number;
+                  min: number;
+                };
+                document?: {
+                  allowMlKitScanner?: boolean;
+                };
+                face?: {
+                  maxBrightness?: number;
+                  maxEulerY?: number;
+                  maxEulerZ?: number;
+                  maxSizeRatio?: number;
+                  minBrightness?: number;
+                  minEyeOpenProb?: number;
+                  minLaplacianVariance?: number;
+                  minSizeRatio?: number;
+                  stableHoldMs?: number;
+                };
+                flash?: "AUTO" | "ON" | "OFF";
+                instructions?: {
+                  en: string;
+                  key: string;
+                };
+                lens?: "BACK" | "FRONT";
+                liveness?: {
+                  challengeCount?: number;
+                  challenges?: ("BLINK" | "SMILE" | "TURN_LEFT" | "TURN_RIGHT")[];
+                  maxAttempts?: number;
+                  smileThreshold?: number;
+                  timeoutMs?: number;
+                  yawThreshold?: number;
+                };
+                mode: "PHOTO" | "SELFIE" | "LIVENESS" | "BARCODE" | "OCR" | "DOCUMENT";
+                ocr?: {
+                  extractor?: "pan" | "regex";
+                  live?: boolean;
+                  pattern?: string;
+                };
+                overlay?: "NONE" | "RECT" | "ID_CARD" | "A4" | "OVAL";
+                sampleImageUrl?: string;
+                scan?: {
+                  continuous?: boolean;
+                  formats?: (
+                    | "QR"
+                    | "AZTEC"
+                    | "CODE_128"
+                    | "CODE_39"
+                    | "EAN_13"
+                    | "EAN_8"
+                    | "PDF_417"
+                    | "DATA_MATRIX"
+                    | "ALL"
+                  )[];
+                  parser?: "raw" | "panQr" | "upiQr";
+                };
+                stamp?: {
+                  address?: boolean;
+                  dateTime?: boolean;
+                  latLong?: boolean;
+                };
+              };
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "capture";
+              next:
+                | string
+                | {
+                    goto: string;
+                    when?:
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        };
+                  }[];
+              outputKey?: string;
+              required: boolean;
+              requiredIf?:
+                | (
+                    | {
+                        field: string;
+                        op: "empty" | "notEmpty";
+                      }
+                    | {
+                        field: string;
+                        op: "eq" | "ne" | "gt" | "lt";
+                        value: string | number | boolean;
+                      }
+                    | {
+                        field: string;
+                        op: "in" | "notIn";
+                        value: (string | number | boolean)[];
+                      }
+                  )
+                | {
+                    all: (
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                    )[];
+                  }
+                | {
+                    any: (
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                    )[];
+                  };
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "choice";
+              options: {
+                description?: {
+                  en: string;
+                  key: string;
+                };
+                goto?: string;
+                hostAction?: string;
+                icon?: string;
+                label: {
+                  en: string;
+                  key: string;
+                };
+                value: string;
+              }[];
+              outputKey?: string;
+              subtitle?: {
+                en: string;
+                key: string;
+              };
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "form";
+              next:
+                | string
+                | {
+                    goto: string;
+                    when?:
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        };
+                  }[];
+              pages: {
+                fields: {
+                  addressConfig?: {
+                    allowManual?: boolean;
+                    allowNearbyPlaces?: boolean;
+                    allowPincodeLookup?: boolean;
+                    nearbySource?: string;
+                    parts?: {
+                      city?: {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        payloadKey: string;
+                        required: boolean;
+                        requiredIf?:
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            };
+                        rules?: (
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "required";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "minLength";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "maxLength";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              pattern: string;
+                              type: "pattern";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "min";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "max";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMin";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMax";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotPastIfToday";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "mobileIN";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "email";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pincode";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pan";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "aadhaar";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "ifsc";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "latinOnly";
+                            }
+                          | {
+                              field: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "equalsField";
+                            }
+                          | {
+                              max?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min?: number;
+                              type: "fileCount";
+                            }
+                          | {
+                              maxBytes: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "fileSize";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              mimeTypes: string[];
+                              type: "fileMime";
+                            }
+                          | {
+                              maxFaces?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              minFaces?: number;
+                              type: "faceRequired";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "livenessRequired";
+                            }
+                        )[];
+                      };
+                      district?: {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        payloadKey: string;
+                        required: boolean;
+                        requiredIf?:
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            };
+                        rules?: (
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "required";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "minLength";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "maxLength";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              pattern: string;
+                              type: "pattern";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "min";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "max";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMin";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMax";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotPastIfToday";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "mobileIN";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "email";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pincode";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pan";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "aadhaar";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "ifsc";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "latinOnly";
+                            }
+                          | {
+                              field: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "equalsField";
+                            }
+                          | {
+                              max?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min?: number;
+                              type: "fileCount";
+                            }
+                          | {
+                              maxBytes: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "fileSize";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              mimeTypes: string[];
+                              type: "fileMime";
+                            }
+                          | {
+                              maxFaces?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              minFaces?: number;
+                              type: "faceRequired";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "livenessRequired";
+                            }
+                        )[];
+                      };
+                      line?: {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        payloadKey: string;
+                        required: boolean;
+                        requiredIf?:
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            };
+                        rules?: (
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "required";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "minLength";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "maxLength";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              pattern: string;
+                              type: "pattern";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "min";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "max";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMin";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMax";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotPastIfToday";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "mobileIN";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "email";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pincode";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pan";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "aadhaar";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "ifsc";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "latinOnly";
+                            }
+                          | {
+                              field: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "equalsField";
+                            }
+                          | {
+                              max?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min?: number;
+                              type: "fileCount";
+                            }
+                          | {
+                              maxBytes: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "fileSize";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              mimeTypes: string[];
+                              type: "fileMime";
+                            }
+                          | {
+                              maxFaces?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              minFaces?: number;
+                              type: "faceRequired";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "livenessRequired";
+                            }
+                        )[];
+                      };
+                      pincode?: {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        payloadKey: string;
+                        required: boolean;
+                        requiredIf?:
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            };
+                        rules?: (
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "required";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "minLength";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "maxLength";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              pattern: string;
+                              type: "pattern";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "min";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "max";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMin";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMax";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotPastIfToday";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "mobileIN";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "email";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pincode";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pan";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "aadhaar";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "ifsc";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "latinOnly";
+                            }
+                          | {
+                              field: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "equalsField";
+                            }
+                          | {
+                              max?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min?: number;
+                              type: "fileCount";
+                            }
+                          | {
+                              maxBytes: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "fileSize";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              mimeTypes: string[];
+                              type: "fileMime";
+                            }
+                          | {
+                              maxFaces?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              minFaces?: number;
+                              type: "faceRequired";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "livenessRequired";
+                            }
+                        )[];
+                      };
+                      state?: {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        payloadKey: string;
+                        required: boolean;
+                        requiredIf?:
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            };
+                        rules?: (
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "required";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "minLength";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "maxLength";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              pattern: string;
+                              type: "pattern";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "min";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "max";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMin";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMax";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotPastIfToday";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "mobileIN";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "email";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pincode";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pan";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "aadhaar";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "ifsc";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "latinOnly";
+                            }
+                          | {
+                              field: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "equalsField";
+                            }
+                          | {
+                              max?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min?: number;
+                              type: "fileCount";
+                            }
+                          | {
+                              maxBytes: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "fileSize";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              mimeTypes: string[];
+                              type: "fileMime";
+                            }
+                          | {
+                              maxFaces?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              minFaces?: number;
+                              type: "faceRequired";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "livenessRequired";
+                            }
+                        )[];
+                      };
+                      subDistrict?: {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        payloadKey: string;
+                        required: boolean;
+                        requiredIf?:
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | (
+                                          | {
+                                              field: string;
+                                              op: "empty" | "notEmpty";
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "eq" | "ne" | "gt" | "lt";
+                                              value: string | number | boolean;
+                                            }
+                                          | {
+                                              field: string;
+                                              op: "in" | "notIn";
+                                              value: (string | number | boolean)[];
+                                            }
+                                        )
+                                      | {
+                                          all: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                      | {
+                                          any: (
+                                            | {
+                                                field: string;
+                                                op: "empty" | "notEmpty";
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "eq" | "ne" | "gt" | "lt";
+                                                value: string | number | boolean;
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "in" | "notIn";
+                                                value: (string | number | boolean)[];
+                                              }
+                                          )[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            };
+                        rules?: (
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "required";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "minLength";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "maxLength";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              pattern: string;
+                              type: "pattern";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min: number;
+                              type: "min";
+                            }
+                          | {
+                              max: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "max";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMin";
+                            }
+                          | {
+                              date: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "dateMax";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotPastIfToday";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "mobileIN";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "email";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pincode";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "pan";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "aadhaar";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "ifsc";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "latinOnly";
+                            }
+                          | {
+                              field: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "equalsField";
+                            }
+                          | {
+                              max?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              min?: number;
+                              type: "fileCount";
+                            }
+                          | {
+                              maxBytes: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "fileSize";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              mimeTypes: string[];
+                              type: "fileMime";
+                            }
+                          | {
+                              maxFaces?: number;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              minFaces?: number;
+                              type: "faceRequired";
+                            }
+                          | {
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "livenessRequired";
+                            }
+                        )[];
+                      };
+                    };
+                    sourcePayloadKey?: string;
+                  };
+                  capture?: {
+                    allowGallery?: boolean;
+                    compression?: {
+                      maxBytes: number;
+                      maxDimension: number;
+                      quality: number;
+                    };
+                    count?: {
+                      max: number;
+                      min: number;
+                    };
+                    document?: {
+                      allowMlKitScanner?: boolean;
+                    };
+                    face?: {
+                      maxBrightness?: number;
+                      maxEulerY?: number;
+                      maxEulerZ?: number;
+                      maxSizeRatio?: number;
+                      minBrightness?: number;
+                      minEyeOpenProb?: number;
+                      minLaplacianVariance?: number;
+                      minSizeRatio?: number;
+                      stableHoldMs?: number;
+                    };
+                    flash?: "AUTO" | "ON" | "OFF";
+                    instructions?: {
+                      en: string;
+                      key: string;
+                    };
+                    lens?: "BACK" | "FRONT";
+                    liveness?: {
+                      challengeCount?: number;
+                      challenges?: ("BLINK" | "SMILE" | "TURN_LEFT" | "TURN_RIGHT")[];
+                      maxAttempts?: number;
+                      smileThreshold?: number;
+                      timeoutMs?: number;
+                      yawThreshold?: number;
+                    };
+                    mode: "PHOTO" | "SELFIE" | "LIVENESS" | "BARCODE" | "OCR" | "DOCUMENT";
+                    ocr?: {
+                      extractor?: "pan" | "regex";
+                      live?: boolean;
+                      pattern?: string;
+                    };
+                    overlay?: "NONE" | "RECT" | "ID_CARD" | "A4" | "OVAL";
+                    sampleImageUrl?: string;
+                    scan?: {
+                      continuous?: boolean;
+                      formats?: (
+                        | "QR"
+                        | "AZTEC"
+                        | "CODE_128"
+                        | "CODE_39"
+                        | "EAN_13"
+                        | "EAN_8"
+                        | "PDF_417"
+                        | "DATA_MATRIX"
+                        | "ALL"
+                      )[];
+                      parser?: "raw" | "panQr" | "upiQr";
+                    };
+                    stamp?: {
+                      address?: boolean;
+                      dateTime?: boolean;
+                      latLong?: boolean;
+                    };
+                  };
+                  default?: string | number | boolean | string[];
+                  disabled?: boolean;
+                  enabledIf?:
+                    | (
+                        | {
+                            field: string;
+                            op: "empty" | "notEmpty";
+                          }
+                        | {
+                            field: string;
+                            op: "eq" | "ne" | "gt" | "lt";
+                            value: string | number | boolean;
+                          }
+                        | {
+                            field: string;
+                            op: "in" | "notIn";
+                            value: (string | number | boolean)[];
+                          }
+                      )
+                    | {
+                        all: (
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                        )[];
+                      }
+                    | {
+                        any: (
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                        )[];
+                      };
+                  help?: {
+                    en: string;
+                    key: string;
+                  };
+                  key: string;
+                  label?: {
+                    en: string;
+                    key: string;
+                  };
+                  layout?: {
+                    row?: number;
+                    weight?: number;
+                  };
+                  locationConfig?: {
+                    blockMock?: boolean;
+                    disclosure?: {
+                      en: string;
+                      key: string;
+                    };
+                    maxAgeMs?: number;
+                    requirePrecise?: boolean;
+                    timeoutMs?: number;
+                  };
+                  options?:
+                    | {
+                        label: {
+                          en: string;
+                          key: string;
+                        };
+                        value: string;
+                      }[]
+                    | {
+                        parentField?: string;
+                        searchable?: boolean;
+                        source: string;
+                      };
+                  payloadKey?: string;
+                  placeholder?: {
+                    en: string;
+                    key: string;
+                  };
+                  prefill?: string;
+                  required?: boolean;
+                  requiredIf?:
+                    | (
+                        | {
+                            field: string;
+                            op: "empty" | "notEmpty";
+                          }
+                        | {
+                            field: string;
+                            op: "eq" | "ne" | "gt" | "lt";
+                            value: string | number | boolean;
+                          }
+                        | {
+                            field: string;
+                            op: "in" | "notIn";
+                            value: (string | number | boolean)[];
+                          }
+                      )
+                    | {
+                        all: (
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                        )[];
+                      }
+                    | {
+                        any: (
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                        )[];
+                      };
+                  rules?: (
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "required";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        min: number;
+                        type: "minLength";
+                      }
+                    | {
+                        max: number;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "maxLength";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        pattern: string;
+                        type: "pattern";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        min: number;
+                        type: "min";
+                      }
+                    | {
+                        max: number;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "max";
+                      }
+                    | {
+                        date: string;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "dateMin";
+                      }
+                    | {
+                        date: string;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "dateMax";
+                      }
+                    | {
+                        dateField: string;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "timeNotPastIfToday";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "mobileIN";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "email";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "pincode";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "pan";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "aadhaar";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "ifsc";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "latinOnly";
+                      }
+                    | {
+                        field: string;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "equalsField";
+                      }
+                    | {
+                        max?: number;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        min?: number;
+                        type: "fileCount";
+                      }
+                    | {
+                        maxBytes: number;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "fileSize";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        mimeTypes: string[];
+                        type: "fileMime";
+                      }
+                    | {
+                        maxFaces?: number;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        minFaces?: number;
+                        type: "faceRequired";
+                      }
+                    | {
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "livenessRequired";
+                      }
+                  )[];
+                  sensitive?: boolean;
+                  type:
+                    | "text"
+                    | "multiline"
+                    | "number"
+                    | "amount"
+                    | "mobile"
+                    | "email"
+                    | "pan"
+                    | "aadhaar"
+                    | "pincode"
+                    | "ifsc"
+                    | "select"
+                    | "searchableSelect"
+                    | "multiselect"
+                    | "radio"
+                    | "checkbox"
+                    | "consent"
+                    | "toggle"
+                    | "date"
+                    | "time"
+                    | "addressBlock"
+                    | "photo"
+                    | "document"
+                    | "barcode"
+                    | "ocr"
+                    | "locationStamp"
+                    | "sectionHeader"
+                    | "infoBanner"
+                    | "divider";
+                  visibleIf?:
+                    | (
+                        | {
+                            field: string;
+                            op: "empty" | "notEmpty";
+                          }
+                        | {
+                            field: string;
+                            op: "eq" | "ne" | "gt" | "lt";
+                            value: string | number | boolean;
+                          }
+                        | {
+                            field: string;
+                            op: "in" | "notIn";
+                            value: (string | number | boolean)[];
+                          }
+                      )
+                    | {
+                        all: (
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                        )[];
+                      }
+                    | {
+                        any: (
+                          | (
+                              | {
+                                  field: string;
+                                  op: "empty" | "notEmpty";
+                                }
+                              | {
+                                  field: string;
+                                  op: "eq" | "ne" | "gt" | "lt";
+                                  value: string | number | boolean;
+                                }
+                              | {
+                                  field: string;
+                                  op: "in" | "notIn";
+                                  value: (string | number | boolean)[];
+                                }
+                            )
+                          | {
+                              all: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                          | {
+                              any: (
+                                | (
+                                    | {
+                                        field: string;
+                                        op: "empty" | "notEmpty";
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "eq" | "ne" | "gt" | "lt";
+                                        value: string | number | boolean;
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "in" | "notIn";
+                                        value: (string | number | boolean)[];
+                                      }
+                                  )
+                                | {
+                                    all: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                                | {
+                                    any: (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )[];
+                                  }
+                              )[];
+                            }
+                        )[];
+                      };
+                }[];
+                id: string;
+                title?: {
+                  en: string;
+                  key: string;
+                };
+              }[];
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              dateKey?: string;
+              detailsRequired?: boolean;
+              durationMinutes: number;
+              endTimeKey?: string;
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "schedule";
+              maxDate?: string;
+              minDate: string;
+              next:
+                | string
+                | {
+                    goto: string;
+                    when?:
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        };
+                  }[];
+              notPastIfToday: boolean;
+              remarksRequired: boolean;
+              remarksRequiredIf?:
+                | (
+                    | {
+                        field: string;
+                        op: "empty" | "notEmpty";
+                      }
+                    | {
+                        field: string;
+                        op: "eq" | "ne" | "gt" | "lt";
+                        value: string | number | boolean;
+                      }
+                    | {
+                        field: string;
+                        op: "in" | "notIn";
+                        value: (string | number | boolean)[];
+                      }
+                  )
+                | {
+                    all: (
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                    )[];
+                  }
+                | {
+                    any: (
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | {
+                                      field: string;
+                                      op: "empty" | "notEmpty";
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "eq" | "ne" | "gt" | "lt";
+                                      value: string | number | boolean;
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "in" | "notIn";
+                                      value: (string | number | boolean)[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                    )[];
+                  };
+              remarksRules?: (
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "required";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    min: number;
+                    type: "minLength";
+                  }
+                | {
+                    max: number;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "maxLength";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    pattern: string;
+                    type: "pattern";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    min: number;
+                    type: "min";
+                  }
+                | {
+                    max: number;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "max";
+                  }
+                | {
+                    date: string;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "dateMin";
+                  }
+                | {
+                    date: string;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "dateMax";
+                  }
+                | {
+                    dateField: string;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "timeNotPastIfToday";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "mobileIN";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "email";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "pincode";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "pan";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "aadhaar";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "ifsc";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "latinOnly";
+                  }
+                | {
+                    field: string;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "equalsField";
+                  }
+                | {
+                    max?: number;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    min?: number;
+                    type: "fileCount";
+                  }
+                | {
+                    maxBytes: number;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "fileSize";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    mimeTypes: string[];
+                    type: "fileMime";
+                  }
+                | {
+                    maxFaces?: number;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    minFaces?: number;
+                    type: "faceRequired";
+                  }
+                | {
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "livenessRequired";
+                  }
+              )[];
+              startTimeKey?: string;
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              editableSteps?: string[];
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "review";
+              next:
+                | string
+                | {
+                    goto: string;
+                    when?:
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        };
+                  }[];
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "submit";
+              next:
+                | string
+                | {
+                    goto: string;
+                    when?:
+                      | (
+                          | {
+                              field: string;
+                              op: "empty" | "notEmpty";
+                            }
+                          | {
+                              field: string;
+                              op: "eq" | "ne" | "gt" | "lt";
+                              value: string | number | boolean;
+                            }
+                          | {
+                              field: string;
+                              op: "in" | "notIn";
+                              value: (string | number | boolean)[];
+                            }
+                        )
+                      | {
+                          all: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        }
+                      | {
+                          any: (
+                            | (
+                                | {
+                                    field: string;
+                                    op: "empty" | "notEmpty";
+                                  }
+                                | {
+                                    field: string;
+                                    op: "eq" | "ne" | "gt" | "lt";
+                                    value: string | number | boolean;
+                                  }
+                                | {
+                                    field: string;
+                                    op: "in" | "notIn";
+                                    value: (string | number | boolean)[];
+                                  }
+                              )
+                            | {
+                                all: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                            | {
+                                any: (
+                                  | (
+                                      | {
+                                          field: string;
+                                          op: "empty" | "notEmpty";
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "eq" | "ne" | "gt" | "lt";
+                                          value: string | number | boolean;
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "in" | "notIn";
+                                          value: (string | number | boolean)[];
+                                        }
+                                    )
+                                  | {
+                                      all: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                  | {
+                                      any: (
+                                        | {
+                                            field: string;
+                                            op: "empty" | "notEmpty";
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "eq" | "ne" | "gt" | "lt";
+                                            value: string | number | boolean;
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "in" | "notIn";
+                                            value: (string | number | boolean)[];
+                                          }
+                                      )[];
+                                    }
+                                )[];
+                              }
+                          )[];
+                        };
+                  }[];
+              targetId: string;
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              actions: {
+                goto?: string;
+                hostAction?: string;
+                kind: "done" | "hostAction" | "goto";
+                label: {
+                  en: string;
+                  key: string;
+                };
+              }[];
+              defaultMessage: {
+                en: string;
+                key: string;
+              };
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "result";
+              messageSource: "serverOrDefault" | "serverOnly" | "defaultOnly";
+              title: {
+                en: string;
+                key: string;
+              };
+            }
+          | {
+              actionId: string;
+              group?: {
+                en: string;
+                key: string;
+              };
+              id: string;
+              kind: "hostAction";
+              returnKeys: string[];
+              title?: {
+                en: string;
+                key: string;
+              };
+            }
+        )[];
+        submitTargets: {
+          [key: string]: {
+            body: "json" | "multipart";
+            endpoint: string;
+            files?: {
+              fileField: string;
+              fileNamePattern?: string;
+              mode: "uploadFirst" | "inline";
+              resultPath?: string;
+              uploadEndpoint?: string;
+            };
+            messagePath?: string;
+            method: "POST" | "PUT";
+            nextStepPath?: string;
+            referencePath?: string;
+            sessionExpired?: {
+              htmlBody: boolean;
+              httpStatus: number[];
+            };
+            staticFields?: {
+              [key: string]: string | number | boolean;
+            };
+            success: {
+              equals?: string | number | boolean;
+              httpStatus: "2xx" | number[];
+              jsonPath?: string;
+            };
+            transforms?: {
+              [key: string]: (
+                | {
+                    type: "wrapArray";
+                  }
+                | {
+                    sep: string;
+                    type: "join";
+                  }
+                | {
+                    sep: string;
+                    type: "split";
+                  }
+                | {
+                    type: "toNumber";
+                  }
+                | {
+                    type: "toString";
+                  }
+                | {
+                    type: "trim";
+                  }
+                | {
+                    type: "upper";
+                  }
+                | {
+                    type: "lower";
+                  }
+                | {
+                    pattern: string;
+                    type: "dateFormat";
+                  }
+                | {
+                    type: "constant";
+                    value: string | number | boolean;
+                  }
+              )[];
+            };
+          };
+        };
+        title: {
+          en: string;
+          key: string;
+        };
+        version: number;
+      };
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  key: string;
+  kind: "brand" | "journey";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type GetAdminSdkConfigApiArg = {
+  id: string;
+};
+export type UpdateAdminSdkConfigApiResponse = /** status 200 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  key: string;
+  kind: "brand" | "journey";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type UpdateAdminSdkConfigApiArg = {
+  id: string;
+  body: {
+    body: any;
+    expectedChecksum?: string;
+  };
+};
+export type PublishAdminSdkConfigApiResponse = /** status 200 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  key: string;
+  kind: "brand" | "journey";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type PublishAdminSdkConfigApiArg = {
+  id: string;
+  body: {
+    expectedChecksum: string;
+    expectedCurrentVersion: number | null;
+  };
+};
+export type RollbackAdminSdkConfigApiResponse = /** status 201 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  key: string;
+  kind: "brand" | "journey";
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type RollbackAdminSdkConfigApiArg = {
+  id: string;
+  body: {
+    expectedCurrentVersion: number | null;
+  };
+};
 export type GetV1AgentsApiResponse = /** status 200 Default Response */ {
   agentCode: string;
   id: string;
@@ -1264,6 +8068,33 @@ export type BootstrapAdminApiArg = {
     password: string;
   };
 };
+export type GetPublicBrandConfigApiResponse = /** status 200 Default Response */ {
+  chrome: {
+    navigation: "neutral" | "brand";
+    surfaces: "neutral" | "tinted";
+  };
+  colors?: {
+    dark: {
+      [key: string]: string;
+    };
+    light: {
+      [key: string]: string;
+    };
+  };
+  overrides?: {
+    dark?: {
+      [key: string]: string;
+    };
+    light?: {
+      [key: string]: string;
+    };
+  };
+  palette: string;
+  typography: {
+    font: any;
+  };
+};
+export type GetPublicBrandConfigApiArg = void;
 export type GetV1CreditAccountsApiResponse = /** status 200 Default Response */ {
   items: {
     accountLast4: string;
@@ -3495,6 +10326,20 @@ export type PatchV1UsersByIdApiArg = {
     role?: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
   };
 };
+export type AdminFieldErrors = {
+  [key: string]: string;
+};
+export type AdminProblem = {
+  code: string;
+  detail: string;
+  fieldErrors?: AdminFieldErrors;
+  invalidFields?: string[];
+  reason?: string;
+  requestId: string;
+  status: number;
+  title: string;
+  type: string;
+};
 export const {
   useListAdminI18NLocalesQuery,
   useCreateAdminI18NLocaleMutation,
@@ -3511,6 +10356,13 @@ export const {
   usePublishAdminI18NPackMutation,
   useRetireAdminI18NPackMutation,
   useValidateAdminI18NPackMutation,
+  useListAdminSdkConfigsQuery,
+  useCreateAdminSdkConfigMutation,
+  useDiffAdminSdkConfigsQuery,
+  useGetAdminSdkConfigQuery,
+  useUpdateAdminSdkConfigMutation,
+  usePublishAdminSdkConfigMutation,
+  useRollbackAdminSdkConfigMutation,
   useGetV1AgentsQuery,
   usePostV1AgentsMutation,
   useGetV1AgentsByIdQuery,
@@ -3530,6 +10382,7 @@ export const {
   useDeleteV1BannersByIdMutation,
   usePatchV1BannersByIdMutation,
   useBootstrapAdminMutation,
+  useGetPublicBrandConfigQuery,
   useGetV1CreditAccountsQuery,
   usePostV1CreditAccountsMutation,
   usePatchV1CreditAccountsByIdMutation,

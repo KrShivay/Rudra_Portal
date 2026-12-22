@@ -5028,4 +5028,41 @@ export const createHandlers = (baseUrl: string) => [
   http.post(baseUrl.replace(/\/$/, "") + "/v1/me/profile/terms", () =>
     HttpResponse.json({ documents: [] }, { status: 200 }),
   ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/config/v1/brand", () =>
+    HttpResponse.json(
+      {
+        palette: "",
+        overrides: { light: {}, dark: {} },
+        colors: { light: {}, dark: {} },
+        chrome: { surfaces: "neutral", navigation: "neutral" },
+        typography: { font: "" },
+        app: {
+          name: "",
+          appName: { en: "", hi: "" },
+          legalName: "",
+          address: { en: "", hi: "" },
+          support: {
+            phone: "",
+            email: "",
+            hours: { en: "", hi: "" },
+            paymentsEmail: "",
+            paymentsEscalationEmail: "",
+            walletEmail: "",
+            grievanceEmail: "",
+          },
+          urls: {
+            portalOrigin: "",
+            website: "",
+            faqUrl: "",
+            agentAppUrl: "",
+            privacyPolicyUrl: "",
+            cancellationRefundPolicyUrl: "",
+            aboutUsUrl: "",
+            contactUsUrl: "",
+          },
+        },
+      },
+      { status: 200 },
+    ),
+  ),
 ];

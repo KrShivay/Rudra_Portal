@@ -942,6 +942,11 @@ header. The BFF checks current form payloads using the shared onboarding evaluat
 returning 400 `REGISTRATION_FORM_INVALID` with field paths and message codes in
 `fieldErrors`. Core validates again at the transition. Localized titles and result
 messages can be included by the BFF. Registration has no TPIN challenge.
+For request-schema errors, the BFF and admin-api expose stable field message codes
+in their public Problem responses. Clients look up the code in their language pack
+and match the path to the form control, using dots for nested fields and brackets
+for array indexes. The `$` path identifies a request-level error. This is a public API
+convention and requires no change to the Core request or response schema.
 Location follows draft 45. The BFF audits authenticated submits with request metadata
 and location. Aadhaar, OTP and PID are forwarded only to Core and excluded from BFF
 storage, logs, audit metadata, responses and idempotency records. Core must also

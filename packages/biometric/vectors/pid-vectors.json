@@ -1,0 +1,529 @@
+{
+  "version": 1,
+  "description": "Shared UIDAI RD Service 2.0 XML test vectors for @rd/biometric (TS) and :biometric (Kotlin).",
+  "rdServiceInfo": [
+    {
+      "id": "mantra-l0-ready",
+      "xml": "<RDService status=\"READY\" info=\"MANTRA Authentication Vendor Device Manager\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "mantra-l0"
+    },
+    {
+      "id": "mantra-l1-ready",
+      "xml": "<RDService status=\"READY\" info=\"Mantra MFS110 Authentication Vendor Device Manager\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "mantra-l1"
+    },
+    {
+      "id": "mantra-iris-ready",
+      "xml": "<RDService status=\"READY\" info=\"Mantra iris Authentication Vendor Device Manager\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "mantra-iris"
+    },
+    {
+      "id": "morpho-l0-ready",
+      "xml": "<RDService status=\"READY\" info=\"Morpho RD Service\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "morpho-l0"
+    },
+    {
+      "id": "morpho-l1-ready",
+      "xml": "<RDService status=\"READY\" info=\"IDEMIA_L1_RDSERVICE\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "morpho-l1"
+    },
+    {
+      "id": "startek-l0-ready",
+      "xml": "<RDService status=\"READY\" info=\"StarTek RD Service\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "startek-l0"
+    },
+    {
+      "id": "startek-l1-banner-ready",
+      "xml": "<RDService status=\"READY\" info=\"RD service for L1 provided by Access Computech\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "startek-l1"
+    },
+    {
+      "id": "startek-l1-named-ready",
+      "xml": "<RDService status=\"READY\" info=\"StarTek L1 RD Service\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "startek-l1"
+    },
+    {
+      "id": "tatvik-ready",
+      "xml": "<RDService status=\"READY\" info=\"Tatvik TMF20 RD Service\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "tatvik"
+    },
+    {
+      "id": "precision-ready",
+      "xml": "<RDService status=\"READY\" info=\"Precision - L1 Biometric\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "precision"
+    },
+    {
+      "id": "secugen-ready",
+      "xml": "<RDService status=\"READY\" info=\"SecuGen RD Service\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "secugen"
+    },
+    {
+      "id": "aratek-ready",
+      "xml": "<RDService status=\"READY\" info=\"Integra Aratek RD Service\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "aratek"
+    },
+    {
+      "id": "next-ready",
+      "xml": "<RDService status=\"READY\" info=\"NEXT RD service for L1 provided by Access Computech\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "next"
+    },
+    {
+      "id": "visiontech-ready",
+      "xml": "<RDService status=\"READY\" info=\"VTK.L1\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": "visiontech"
+    },
+    {
+      "id": "not-ready",
+      "xml": "<RDService status=\"NOTREADY\" info=\"Integra\"/>",
+      "expectedStatus": "NOTREADY",
+      "expectedDeviceId": "aratek"
+    },
+    {
+      "id": "unknown-vendor",
+      "xml": "<RDService status=\"READY\" info=\"Unrecognized Scanner\"/>",
+      "expectedStatus": "READY",
+      "expectedDeviceId": null
+    },
+    {
+      "id": "doctype-rejected",
+      "xml": "<!DOCTYPE RDService><RDService status=\"READY\" info=\"Morpho\"/>",
+      "expectedStatus": null,
+      "expectedDeviceId": null
+    },
+    {
+      "id": "truncated-rejected",
+      "xml": "<RDService status=\"READY\"",
+      "expectedStatus": null,
+      "expectedDeviceId": null
+    }
+  ],
+  "deviceInfo": [
+    {
+      "id": "mantra-mfs100",
+      "xml": "<DeviceInfo dpId=\"MANTRA.L0\" rdsId=\"MANTRA.WIN.001\" rdsVer=\"1.0.8\" dc=\"dc-mfs100-01\" mi=\"MFS100\" mc=\"MC_VALID_BASE64\"/>",
+      "valid": true,
+      "expected": {
+        "dpId": "MANTRA.L0",
+        "rdsId": "MANTRA.WIN.001",
+        "rdsVer": "1.0.8",
+        "mi": "MFS100",
+        "dc": "dc-mfs100-01",
+        "mc": "MC_VALID_BASE64"
+      }
+    },
+    {
+      "id": "mantra-mfs110-l1",
+      "xml": "<DeviceInfo dpId=\"MANTRA.L1\" rdsId=\"MANTRA.AND.001\" rdsVer=\"2.0.1\" dc=\"dc-mfs110-01\" mi=\"MFS110\" mc=\"MC_L1_BASE64\"/>",
+      "valid": true,
+      "expected": {
+        "dpId": "MANTRA.L1",
+        "rdsId": "MANTRA.AND.001",
+        "rdsVer": "2.0.1",
+        "mi": "MFS110",
+        "dc": "dc-mfs110-01",
+        "mc": "MC_L1_BASE64"
+      }
+    },
+    {
+      "id": "morpho-mso1300-e3",
+      "xml": "<DeviceInfo dpId=\"Morpho.SmartChip\" rdsId=\"SCPL.WIN.001\" rdsVer=\"2.0.1\" dc=\"dc-mso-01\" mi=\"MSO1300E3\" mc=\"\"/>",
+      "valid": true,
+      "expected": {
+        "dpId": "Morpho.SmartChip",
+        "rdsId": "SCPL.WIN.001",
+        "rdsVer": "2.0.1",
+        "mi": "MSO1300E3",
+        "dc": "dc-mso-01",
+        "mc": ""
+      }
+    },
+    {
+      "id": "startek-fm220u-l1",
+      "xml": "<DeviceInfo dpId=\"ACPL.L1\" rdsId=\"ACPL.AND.001\" rdsVer=\"2.0.0\" dc=\"dc-fm220-01\" mi=\"FM220U\" mc=\"MC_ACPL\"/>",
+      "valid": true,
+      "expected": {
+        "dpId": "ACPL.L1",
+        "rdsId": "ACPL.AND.001",
+        "rdsVer": "2.0.0",
+        "mi": "FM220U",
+        "dc": "dc-fm220-01",
+        "mc": "MC_ACPL"
+      }
+    },
+    {
+      "id": "tatvik-tmf20",
+      "xml": "<DeviceInfo dpId=\"TATVIK.L0\" rdsId=\"TATVIK.AND.001\" rdsVer=\"1.1.0\" dc=\"dc-tmf20-01\" mi=\"TMF20\"/>",
+      "valid": true,
+      "expected": {
+        "dpId": "TATVIK.L0",
+        "rdsId": "TATVIK.AND.001",
+        "rdsVer": "1.1.0",
+        "mi": "TMF20",
+        "dc": "dc-tmf20-01",
+        "mc": null
+      }
+    },
+    {
+      "id": "secugen-hu20",
+      "xml": "<DeviceInfo dpId=\"SECUGEN.L0\" rdsId=\"SECUGEN.WIN.001\" rdsVer=\"1.0.2\" dc=\"dc-sg-01\" mi=\"HU20\"/>",
+      "valid": true,
+      "expected": {
+        "dpId": "SECUGEN.L0",
+        "rdsId": "SECUGEN.WIN.001",
+        "rdsVer": "1.0.2",
+        "mi": "HU20",
+        "dc": "dc-sg-01",
+        "mc": null
+      }
+    },
+    {
+      "id": "missing-dpid",
+      "xml": "<DeviceInfo rdsId=\"MANTRA.AND.001\" mi=\"MFS110\" dc=\"dc-1\"/>",
+      "valid": false
+    },
+    {
+      "id": "missing-dc",
+      "xml": "<DeviceInfo dpId=\"MANTRA.L1\" rdsId=\"MANTRA.AND.001\" mi=\"MFS110\"/>",
+      "valid": false
+    },
+    {
+      "id": "malformed-unclosed",
+      "xml": "<DeviceInfo dpId=\"MANTRA.L1\"",
+      "valid": false
+    },
+    {
+      "id": "doctype-rejected",
+      "xml": "<!DOCTYPE DeviceInfo><DeviceInfo dpId=\"MANTRA.L1\" rdsId=\"MANTRA.AND.001\" mi=\"MFS110\" dc=\"dc-1\"/>",
+      "valid": false
+    }
+  ],
+  "pidData": [
+    {
+      "id": "mantra-l1-success",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" errInfo=\"Success\" fCount=\"1\" fType=\"2\" nmPoints=\"48\" qScore=\"85\"/><DeviceInfo dpId=\"MANTRA.L1\" rdsId=\"MANTRA.AND.001\" rdsVer=\"2.0.1\" dc=\"dc-mfs110-01\" mi=\"MFS110\" mc=\"MC_L1\"/><Skey ci=\"20281231\">SAMPLE_SKEY_B64</Skey><Hmac>SAMPLE_HMAC_B64</Hmac><Data type=\"X\">SAMPLE_PID_B64</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 85,
+        "nmPoints": 48,
+        "fCount": 1,
+        "dpId": "MANTRA.L1",
+        "rdsId": "MANTRA.AND.001",
+        "mi": "MFS110",
+        "dc": "dc-mfs110-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "mantra-l0-success",
+      "deviceId": "mantra-l0",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" fCount=\"1\" fType=\"2\" nmPoints=\"40\" qScore=\"78\"/><DeviceInfo dpId=\"MANTRA.L0\" rdsId=\"MANTRA.WIN.001\" rdsVer=\"1.0.8\" dc=\"dc-mfs100-01\" mi=\"MFS100\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 78,
+        "nmPoints": 40,
+        "fCount": 1,
+        "dpId": "MANTRA.L0",
+        "rdsId": "MANTRA.WIN.001",
+        "mi": "MFS100",
+        "dc": "dc-mfs100-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "morpho-l1-success",
+      "deviceId": "morpho-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" errInfo=\"Success\" fCount=\"1\" fType=\"2\" nmPoints=\"52\" qScore=\"88\"/><DeviceInfo dpId=\"IDEMIA.L1\" rdsId=\"IDEMIA.AND.001\" rdsVer=\"2.0.0\" dc=\"dc-mso-l1\" mi=\"MSO1300E3_L1\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 88,
+        "nmPoints": 52,
+        "fCount": 1,
+        "dpId": "IDEMIA.L1",
+        "rdsId": "IDEMIA.AND.001",
+        "mi": "MSO1300E3_L1",
+        "dc": "dc-mso-l1",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "startek-l1-success",
+      "deviceId": "startek-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" errInfo=\"Success\" fCount=\"1\" fType=\"2\" nmPoints=\"55\" qScore=\"91\"/><DeviceInfo dpId=\"ACPL.L1\" rdsId=\"ACPL.AND.001\" rdsVer=\"2.0.0\" dc=\"dc-fm220-01\" mi=\"FM220U\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 91,
+        "nmPoints": 55,
+        "fCount": 1,
+        "dpId": "ACPL.L1",
+        "rdsId": "ACPL.AND.001",
+        "mi": "FM220U",
+        "dc": "dc-fm220-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "tatvik-success",
+      "deviceId": "tatvik",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" fCount=\"1\" fType=\"2\" nmPoints=\"36\" qScore=\"68\"/><DeviceInfo dpId=\"TATVIK.L0\" rdsId=\"TATVIK.AND.001\" rdsVer=\"1.1.0\" dc=\"dc-tmf20-01\" mi=\"TMF20\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 68,
+        "nmPoints": 36,
+        "fCount": 1,
+        "dpId": "TATVIK.L0",
+        "rdsId": "TATVIK.AND.001",
+        "mi": "TMF20",
+        "dc": "dc-tmf20-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "secugen-success",
+      "deviceId": "secugen",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" fCount=\"1\" fType=\"2\" nmPoints=\"44\" qScore=\"82\"/><DeviceInfo dpId=\"SECUGEN.L0\" rdsId=\"SECUGEN.WIN.001\" rdsVer=\"1.0.2\" dc=\"dc-sg-01\" mi=\"HU20\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 82,
+        "nmPoints": 44,
+        "fCount": 1,
+        "dpId": "SECUGEN.L0",
+        "rdsId": "SECUGEN.WIN.001",
+        "mi": "HU20",
+        "dc": "dc-sg-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "precision-success",
+      "deviceId": "precision",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" fCount=\"1\" fType=\"2\" nmPoints=\"41\" qScore=\"76\"/><DeviceInfo dpId=\"PRECISION.L1\" rdsId=\"PRECISION.AND.001\" rdsVer=\"2.0.0\" dc=\"dc-pb510-01\" mi=\"PB510\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 76,
+        "nmPoints": 41,
+        "fCount": 1,
+        "dpId": "PRECISION.L1",
+        "rdsId": "PRECISION.AND.001",
+        "mi": "PB510",
+        "dc": "dc-pb510-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "aratek-success",
+      "deviceId": "aratek",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" fCount=\"1\" fType=\"2\" nmPoints=\"46\" qScore=\"79\"/><DeviceInfo dpId=\"ARATEK.L0\" rdsId=\"ARATEK.AND.001\" rdsVer=\"1.0.0\" dc=\"dc-a600-01\" mi=\"A600\"/><Skey ci=\"20281231\">SAMPLE_SKEY</Skey><Hmac>SAMPLE_HMAC</Hmac><Data type=\"X\">SAMPLE_PID</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 79,
+        "nmPoints": 46,
+        "fCount": 1,
+        "dpId": "ARATEK.L0",
+        "rdsId": "ARATEK.AND.001",
+        "mi": "A600",
+        "dc": "dc-a600-01",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "quality-boundary-pass",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"40\"/><DeviceInfo dpId=\"MANTRA.L1\" rdsId=\"MANTRA.AND.001\" mi=\"MFS110\" dc=\"dc-1\"/><Skey ci=\"20281231\">SKEY</Skey><Hmac>HMAC</Hmac><Data type=\"X\">DATA</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": 40,
+        "nmPoints": null,
+        "fCount": null,
+        "dpId": "MANTRA.L1",
+        "rdsId": "MANTRA.AND.001",
+        "mi": "MFS110",
+        "dc": "dc-1",
+        "hasSkey": true,
+        "hasHmac": true,
+        "hasData": true
+      }
+    },
+    {
+      "id": "qscore-omitted-allowed",
+      "deviceId": "morpho-l0",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\"/><DeviceInfo dpId=\"Morpho\" rdsId=\"service\" mi=\"model\" dc=\"device\"/><Data type=\"X\">fake-sensitive-pid</Data></PidData>",
+      "outcome": "SUCCESS",
+      "expected": {
+        "qScore": null,
+        "nmPoints": null,
+        "fCount": null,
+        "dpId": "Morpho",
+        "rdsId": "service",
+        "mi": "model",
+        "dc": "device",
+        "hasSkey": false,
+        "hasHmac": false,
+        "hasData": true
+      }
+    },
+    {
+      "id": "poor-quality",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"39\"/><DeviceInfo dpId=\"MANTRA.L1\" rdsId=\"MANTRA.AND.001\" mi=\"MFS110\" dc=\"dc-1\"/><Data type=\"X\">DATA</Data></PidData>",
+      "outcome": "POOR_QUALITY",
+      "expectedQScore": 39
+    },
+    {
+      "id": "error-700-timeout",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"700\" errInfo=\"Capture timed out\"/></PidData>",
+      "outcome": "CAPTURE_TIMEOUT",
+      "expectedErrCode": "700"
+    },
+    {
+      "id": "error-710-not-ready",
+      "deviceId": "startek-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"710\" errInfo=\"Device in use\"/></PidData>",
+      "outcome": "RD_NOT_READY",
+      "expectedErrCode": "710"
+    },
+    {
+      "id": "error-720-not-ready",
+      "deviceId": "startek-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"720\" errInfo=\"Device not connected\"/></PidData>",
+      "outcome": "RD_NOT_READY",
+      "expectedErrCode": "720"
+    },
+    {
+      "id": "error-740-not-ready",
+      "deviceId": "morpho-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"740\" errInfo=\"RD service initializing\"/></PidData>",
+      "outcome": "RD_NOT_READY",
+      "expectedErrCode": "740"
+    },
+    {
+      "id": "error-730-escaped-info",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"730\" errInfo=\"Scanner &amp; cable unavailable\"/></PidData>",
+      "outcome": "CAPTURE_FAILED",
+      "expectedErrCode": "730",
+      "expectedErrInfo": "Scanner & cable unavailable"
+    },
+    {
+      "id": "error-echoes-pid-redacted",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"730\" errInfo=\"Failed with SECRET_PID_PAYLOAD\"/><Data type=\"X\">SECRET_PID_PAYLOAD</Data></PidData>",
+      "outcome": "CAPTURE_FAILED",
+      "expectedErrCode": "730",
+      "expectedErrInfo": null
+    },
+    {
+      "id": "error-unsafe-errinfo-stripped",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"999\" errInfo=\"Bad &lt;tag&gt;\"/></PidData>",
+      "outcome": "CAPTURE_FAILED",
+      "expectedErrCode": "999",
+      "expectedErrInfo": null
+    },
+    {
+      "id": "doctype-xxe-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<!DOCTYPE PidData><PidData><Resp errCode=\"0\" qScore=\"80\"/><DeviceInfo dpId=\"M\" rdsId=\"R\" mi=\"I\" dc=\"D\"/><Data>X</Data></PidData>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "truncated-xml-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"80\"/><DeviceInfo dpId=\"M\" rdsId=\"R\" mi=\"I\" dc=\"D\"/>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "duplicate-resp-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"80\"/><Resp errCode=\"0\" qScore=\"90\"/><DeviceInfo dpId=\"M\" rdsId=\"R\" mi=\"I\" dc=\"D\"/></PidData>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "invalid-errcode-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"invalid\" qScore=\"80\"/><DeviceInfo dpId=\"M\" rdsId=\"R\" mi=\"I\" dc=\"D\"/></PidData>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "invalid-qscore-over-100-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"101\"/><DeviceInfo dpId=\"M\" rdsId=\"R\" mi=\"I\" dc=\"D\"/></PidData>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "missing-deviceinfo-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"80\"/><Data>X</Data></PidData>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "incomplete-deviceinfo-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "<PidData><Resp errCode=\"0\" qScore=\"80\"/><DeviceInfo dpId=\"M\" rdsId=\"R\" mi=\"I\"/></PidData>",
+      "outcome": "CAPTURE_FAILED"
+    },
+    {
+      "id": "empty-xml-rejected",
+      "deviceId": "mantra-l1",
+      "minQuality": 40,
+      "xml": "   ",
+      "outcome": "CAPTURE_FAILED"
+    }
+  ]
+}

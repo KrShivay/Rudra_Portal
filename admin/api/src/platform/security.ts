@@ -64,8 +64,14 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
       else done(null, allowedOrigin(origin));
     },
     credentials: true,
-    exposedHeaders: ["Retry-After", "X-Request-ID", "Content-Disposition"],
-    allowedHeaders: ["Content-Type", "X-Requested-With", "X-Request-ID", "X-Client"],
+    exposedHeaders: ["Retry-After", "X-Request-ID", "Content-Disposition", "ETag"],
+    allowedHeaders: [
+      "Content-Type",
+      "X-Requested-With",
+      "X-Request-ID",
+      "X-Client",
+      "If-None-Match",
+    ],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
   });
   // The CORS plugin handles browser preflights before this hook.
@@ -75,7 +81,8 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
       config.KYC_WEB_ORIGIN &&
       request.headers.origin === config.KYC_WEB_ORIGIN &&
       !path.startsWith("/v1/kyc/") &&
-      !sharedAuthPaths.has(path)
+      !sharedAuthPaths.has(path) &&
+      path !== "/v1/brand"
     )
       throw new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden", undefined, {
         reason: "STAFF_SURFACE_REQUEST_ORIGIN_DENIED",

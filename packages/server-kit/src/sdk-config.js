@@ -1607,3 +1607,66 @@ export function contrastIssues(brand) {
   }
   return issues;
 }
+
+/**
+ * Converts camelCase brand color role keys from `sdk_configs` to the
+ * kebab-case keys expected by `@rd/ui` / `@rd/tokens`.
+ * @param {Record<string, string | undefined>} colors
+ * @returns {Record<string, string>}
+ */
+function toKebabColorMap(colors) {
+  /** @type {Record<string, string>} */
+  const out = {};
+  for (const [key, value] of Object.entries(colors)) {
+    if (typeof value === "string") {
+      out[key.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`)] = value;
+    }
+  }
+  return out;
+}
+
+/**
+ * Maps a published `sdk_configs` brand document to the public web brand payload
+ * expected by `packages/ui/src/brand.ts` (`refreshBrandConfig`).
+ * @param {BrandConfig} brand
+ */
+export function toPortalBrandConfig(brand) {
+  const font =
+    "custom" in brand.typography.font ? brand.typography.font.custom : brand.typography.font;
+  return {
+    palette: brand.palette,
+    ...(brand.overrides
+      ? {
+          overrides: {
+            ...(brand.overrides.light ? { light: toKebabColorMap(brand.overrides.light) } : {}),
+            ...(brand.overrides.dark ? { dark: toKebabColorMap(brand.overrides.dark) } : {}),
+          },
+        }
+      : {}),
+    ...(brand.colors
+      ? {
+          colors: {
+            light: toKebabColorMap(brand.colors.light),
+            dark: toKebabColorMap(brand.colors.dark),
+          },
+        }
+      : {}),
+    chrome: brand.chrome ?? { surfaces: "neutral", navigation: "neutral" },
+    typography: { font },
+  };
+}
+
+/**
+ * Evaluates an HTTP `If-None-Match` header against a strong ETag token.
+ * @param {string | undefined} header
+ * @param {string} etag
+ * @returns {boolean}
+ */
+export function matchesIfNoneMatch(header, etag) {
+  if (!header) return false;
+  const normalized = etag.replace(/^"|"$/g, "");
+  return header.split(",").some((part) => {
+    const token = part.trim().replace(/^W\//, "").replace(/^"|"$/g, "");
+    return token === "*" || token === normalized;
+  });
+}

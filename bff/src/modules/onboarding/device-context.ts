@@ -8,6 +8,7 @@ import {
 } from "../../core/contract/capture-context.js";
 import { ApplicationError } from "../../platform/errors.js";
 import type { FieldMessage } from "../../platform/messages/index.js";
+import { schemaFieldErrors } from "../../platform/validation.js";
 
 const latin = /^[\p{Script_Extensions=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u;
 const latinScriptIssue = "Use Latin-script text";
@@ -140,12 +141,20 @@ function invalid(
 
 function read<T>(result: z.ZodSafeParseResult<T>, field: string): T {
   if (result.success) return result.data;
-  const issue = result.error.issues[0];
-  const path = issue?.path.map(String).join(".");
-  throw invalid(
-    "ONBOARDING_DEVICE_CONTEXT_SCHEMA_INVALID",
-    path ? `${field}.${path}` : field,
-    issue?.message === latinScriptIssue ? "FIELD_LATIN_SCRIPT" : "FIELD_FORMAT",
+  throw new ApplicationError(
+    422,
+    "VALIDATION_ERROR",
+    "The request does not match the expected schema.",
+    {
+      reason: "ONBOARDING_DEVICE_CONTEXT_SCHEMA_INVALID",
+      fieldErrorCodes: schemaFieldErrors(
+        result.error.issues.map((issue) => ({
+          ...issue,
+          path: [field, ...issue.path],
+          ...(issue.message === latinScriptIssue && { message: "FIELD_LATIN_SCRIPT" }),
+        })),
+      ),
+    },
   );
 }
 

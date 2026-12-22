@@ -51,6 +51,7 @@ dependencies {
     implementation(project(":location"))
     implementation(project(":forms"))
     implementation(project(":biometric"))
+    implementation(libs.serialization.json)
     implementation(libs.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.material3)

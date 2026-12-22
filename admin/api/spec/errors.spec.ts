@@ -3,7 +3,7 @@ import { expect, it } from "vitest";
 import { z } from "zod";
 import { ApplicationError, mapError, problemSchema } from "../src/platform/errors.js";
 
-it("maps Zod issues to localized field messages and keeps the legacy field identifiers", () => {
+it("maps Zod issues to stable field codes and keeps the legacy field identifiers", () => {
   const { error } = z
     .object({
       querystring: z.object({
@@ -40,30 +40,23 @@ it("maps Zod issues to localized field messages and keeps the legacy field ident
     detail: "Check the entered fields and try again.",
     invalidFields: ["querystring"],
   });
-  expect(mapError(error, "r").fieldErrors).toEqual({
-    missing: "Fill in this field",
-    name: "Enter at least 2 characters",
-    description: "Enter up to 4 characters",
-    "location.lat": "Enter -90 or more",
-    "location.lng": "Enter 180 or less",
-    fee: "Enter ₹100 or more",
-    email: "Enter a valid email address",
-    reference: "Check the format and try again",
-    option: "Select a valid option",
-    enabled: "Enter a value of the correct type",
-  });
-  expect(mapError(error, "r", "hi").fieldErrors).toEqual({
-    missing: "यह फ़ील्ड भरें",
-    name: "कम से कम 2 अक्षर डालें",
-    description: "अधिकतम 4 अक्षर डालें",
-    "location.lat": "-90 या उससे ज़्यादा डालें",
-    "location.lng": "180 या उससे कम डालें",
-    fee: "₹100 या उससे ज़्यादा डालें",
-    email: "सही ईमेल पता डालें",
-    reference: "फ़ॉर्मैट जाँचें और फिर कोशिश करें",
-    option: "सही विकल्प चुनें",
-    enabled: "सही प्रकार की जानकारी डालें",
-  });
+  const expected = {
+    "querystring.missing": "FIELD_REQUIRED",
+    "querystring.name": "FIELD_TOO_SHORT",
+    "querystring.description": "FIELD_TOO_LONG",
+    "querystring.location.lat": "FIELD_OUT_OF_RANGE",
+    "querystring.location.lng": "FIELD_OUT_OF_RANGE",
+    "querystring.fee": "FIELD_OUT_OF_RANGE",
+    "querystring.email": "FIELD_EMAIL_FORMAT",
+    "querystring.reference": "FIELD_PATTERN",
+    "querystring.option": "FIELD_OPTION",
+    "querystring.enabled": "FIELD_WRONG_TYPE",
+  };
+  expect(mapError(error, "r").fieldErrors).toEqual(expected);
+  const hindi = mapError(error, "r", "hi");
+  expect(hindi.fieldErrors).toEqual(expected);
+  expect(hindi.detail).toBe("भरी गई जानकारी जाँचें और दोबारा कोशिश करें।");
+  expect(JSON.stringify(hindi)).not.toContain("private-");
 });
 
 it("keeps deliberate field messages when a validation error is attached as the cause", () => {
@@ -77,7 +70,7 @@ it("keeps deliberate field messages when a validation error is attached as the c
   error.cause = cause;
   expect(mapError(error, "r")).toMatchObject({
     invalidFields: ["email"],
-    fieldErrors: { email: "Use your work email", limit: "Enter a whole number" },
+    fieldErrors: { email: "Use your work email", limit: "FIELD_WHOLE_NUMBER" },
   });
 });
 

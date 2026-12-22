@@ -1613,6 +1613,33 @@ importers:
         specifier: 4.1.12
         version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.2)(jsdom@26.1.0)(msw@2.12.14(@types/node@26.6.2)(typescript@5.9.3))(vite@7.3.8(@types/node@26.6.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
 
+  packages/biometric:
+    devDependencies:
+      '@rd/config':
+        specifier: workspace:*
+        version: link:../config
+      '@testing-library/react':
+        specifier: 16.3.3
+        version: 16.3.3(@testing-library/dom@10.4.1)(@types/react-dom@18.2.7)(@types/react@18.2.17)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)
+      '@types/react':
+        specifier: 18.2.17
+        version: 18.2.17
+      eslint:
+        specifier: 9.39.1
+        version: 9.39.1(jiti@2.7.0)
+      react:
+        specifier: 18.3.1
+        version: 18.3.1
+      react-dom:
+        specifier: 18.3.1
+        version: 18.3.1(react@18.3.1)
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@opentelemetry/api@1.10.0)(@types/node@26.6.2)(jsdom@26.1.0)(msw@2.12.14(@types/node@26.6.2)(typescript@5.9.3))(vite@7.3.8(@types/node@26.6.2)(jiti@2.7.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
+
   packages/config:
     dependencies:
       '@eslint/js':
@@ -1722,6 +1749,9 @@ importers:
       '@rd/api-client':
         specifier: workspace:*
         version: link:../api-client
+      '@rd/biometric':
+        specifier: workspace:*
+        version: link:../biometric
       '@rd/ui':
         specifier: workspace:*
         version: link:../ui

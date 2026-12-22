@@ -12,6 +12,18 @@ export const bbpsCategoryNames: ReadonlyMap<string, Record<MessageLanguage, stri
   ["credit_card", { en: "Credit card", hi: "क्रेडिट कार्ड" }],
 ]);
 
+const schemaMessages = {
+  ...validationMessages,
+  FIELD_TOO_SHORT: { en: "Enter a longer value", hi: "थोड़ी लंबी जानकारी डालें" },
+  FIELD_TOO_LONG: { en: "Enter a shorter value", hi: "थोड़ी छोटी जानकारी डालें" },
+  FIELD_LENGTH: { en: "Check the required length", hi: "ज़रूरी लंबाई जाँचें" },
+  FIELD_PATTERN: { en: "Match the requested format", hi: "बताए गए फ़ॉर्मैट में जानकारी डालें" },
+  FIELD_OUT_OF_RANGE: {
+    en: "Enter a value within the allowed range",
+    hi: "तय सीमा के भीतर जानकारी डालें",
+  },
+};
+
 export const messages = {
   REGISTRATION_NOT_FOUND: {
     en: "Registration option unavailable.",
@@ -198,7 +210,7 @@ export const messages = {
     hi: "मूल पुश ट्रांसफर चुनें।",
   },
 
-  ...validationMessages,
+  ...schemaMessages,
   ...appDeviceRevocationMessages,
   ACCOUNT_EXISTS: {
     en: "This bank account has already been added.",

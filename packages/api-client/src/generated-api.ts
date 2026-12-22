@@ -2852,6 +2852,12 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    getPortalBrandConfig: build.query<
+      GetPortalBrandConfigApiResponse,
+      GetPortalBrandConfigApiArg
+    >({
+      query: () => ({ url: `/portal/config/v1/brand` }),
+    }),
   }),
   overrideExisting: false,
 });
@@ -29103,6 +29109,68 @@ export type AcceptProfileTermsApiArg = {
     version: string;
   };
 };
+export type GetPortalBrandConfigApiResponse =
+  /** status 200 Default Response */ {
+    palette: string;
+    overrides?: {
+      light?: {
+        [key: string]: string;
+      };
+      dark?: {
+        [key: string]: string;
+      };
+    };
+    colors?: {
+      light: {
+        [key: string]: string;
+      };
+      dark: {
+        [key: string]: string;
+      };
+    };
+    chrome: {
+      surfaces: "neutral" | "tinted";
+      navigation: "neutral" | "brand";
+    };
+    typography: {
+      font: any;
+    };
+    app: {
+      name: string;
+      appName: {
+        en: string;
+        hi: string;
+      };
+      legalName: string;
+      address: {
+        en: string;
+        hi: string;
+      };
+      support: {
+        phone: string;
+        email: string;
+        hours: {
+          en: string;
+          hi: string;
+        };
+        paymentsEmail: string;
+        paymentsEscalationEmail: string;
+        walletEmail: string;
+        grievanceEmail: string;
+      };
+      urls: {
+        portalOrigin: string;
+        website: string;
+        faqUrl: string;
+        agentAppUrl: string;
+        privacyPolicyUrl: string;
+        cancellationRefundPolicyUrl: string;
+        aboutUsUrl: string;
+        contactUsUrl: string;
+      };
+    };
+  };
+export type GetPortalBrandConfigApiArg = void;
 export const {
   useGetHealthzQuery,
   useGetReadyzQuery,
@@ -29380,4 +29448,5 @@ export const {
   useGetProfileReferralsQuery,
   useGetProfileTermsQuery,
   useAcceptProfileTermsMutation,
+  useGetPortalBrandConfigQuery,
 } = injectedRtkApi;

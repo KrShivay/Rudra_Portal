@@ -21,7 +21,7 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
 
 export const apiUrl = "http://localhost:3001";
 const config = { apiUrl, remotes: {}, flags: {} };
-export const server = setupServer();
+const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());

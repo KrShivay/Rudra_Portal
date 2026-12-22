@@ -851,7 +851,7 @@ describe("app service routes", () => {
         expect(missing.statusCode).toBe(422);
         expect(missing.json()).toMatchObject({
           code: "VALIDATION_ERROR",
-          fieldErrors: { tpin: "Enter your six-digit TPIN." },
+          fieldErrors: { tpin: "FIELD_ENTER_TPIN" },
         });
       } else {
         expect(missing.json().code).toBe("TPIN_REQUIRED");

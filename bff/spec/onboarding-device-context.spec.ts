@@ -68,13 +68,17 @@ it.each([
   ["x-network", `wifi;${"x".repeat(201)}`],
   ["x-geo", "9".repeat(101)],
 ])("rejects malformed or oversized %s", (name, value, field = name) => {
-  expect(() => parseContextHeaders({ [name]: value })).toThrow(
+  expect(() => {
+    try {
+      parseContextHeaders({ [name]: value });
+    } catch (error) {
+      throw mapError(error, "r");
+    }
+  }).toThrow(
     expect.objectContaining({
       code: "VALIDATION_ERROR",
-      extras: expect.objectContaining({
-        reason: expect.stringMatching(/^ONBOARDING_/),
-        fieldErrors: { [field]: expect.any(String) },
-      }),
+      reason: expect.stringMatching(/^ONBOARDING_/),
+      fieldErrors: { [field]: expect.any(String) },
     }),
   );
 });
@@ -166,6 +170,18 @@ it("enforces policy before applicant work and saves a row after both allowed and
     expect(allowed.statusCode).toBe(200);
     expect(allowed.json().policy).toEqual({ blockMockLocation: true });
     expect(start.mock.calls[0]).not.toHaveProperty("0.context");
+    const invalid = await app.inject({
+      method: "POST",
+      url: "/v1/onboarding/sessions",
+      payload: { ...payload, pan: "ABCDE01234", context: deviceContext },
+    });
+    expect(invalid.statusCode).toBe(422);
+    expect(invalid.json()).toMatchObject({
+      code: "VALIDATION_ERROR",
+      fieldErrors: { pan: "FIELD_PATTERN" },
+    });
+    expect(invalid.body).not.toContain("ABCDE01234");
+    expect(start).toHaveBeenCalledTimes(1);
 
     audit.mockRejectedValueOnce(new Error("fictional audit error with private input"));
     const denied = await app.inject({
@@ -216,7 +232,7 @@ it("enforces policy before applicant work and saves a row after both allowed and
       url: `/v1/onboarding/sessions/${sessionId}/otp/resend`,
     });
     expect(noBody.statusCode, noBody.body).toBe(200);
-    expect(recordRequestContext).toHaveBeenCalledTimes(6);
+    expect(recordRequestContext).toHaveBeenCalledTimes(7);
     expect(recordRequestContext).toHaveBeenCalledWith(
       expect.objectContaining({
         route: "/v1/onboarding/sessions/:id/otp/resend",
@@ -226,12 +242,12 @@ it("enforces policy before applicant work and saves a row after both allowed and
     );
     await vi.waitFor(() =>
       expect(count.mock.calls.filter(([event]) => event === "context.insert_failed")).toHaveLength(
-        6,
+        7,
       ),
     );
     expect(
       lines.filter((line) => line.includes("Onboarding request context insert failed")),
-    ).toHaveLength(6);
+    ).toHaveLength(7);
     expect(lines.join("")).not.toContain("fictional insert error");
     expect(lines.join("")).not.toContain("fictional audit error");
     expect(lines.join("")).not.toContain(deviceContext.device.installId);

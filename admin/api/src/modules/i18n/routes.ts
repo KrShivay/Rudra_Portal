@@ -1,5 +1,11 @@
+import {
+  sdkInvalidationChannel,
+  serializeSdkInvalidation,
+  type SdkInvalidationEvent,
+} from "@rd/server-kit/sdk-config-invalidation";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import type { Redis } from "ioredis";
 import { z } from "zod";
 import { auditContext } from "../../platform/audit.js";
 import { problemSchema } from "../../platform/errors.js";
@@ -112,11 +118,22 @@ export function registerI18nRoutes(
   app: FastifyInstance,
   repository: I18nRepository,
   auth: AuthService,
+  redis?: Pick<Redis, "publish">,
+  deployEnv = "development",
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   // TODO(WP14): replace role checks with scoped permissions `admin.i18n.translate` and `admin.i18n.publish` per locale.
   const view = auth.requireRole("admin", "manager", "kyc_manager");
   const manage = auth.requireRole("admin");
+
+  async function notify(request: FastifyRequest, event: SdkInvalidationEvent) {
+    if (!redis) return;
+    try {
+      await redis.publish(sdkInvalidationChannel(deployEnv), serializeSdkInvalidation(event));
+    } catch {
+      request.log.warn({ event }, "SDK i18n invalidation failed");
+    }
+  }
 
   // ---- Locales ----
 
@@ -186,7 +203,15 @@ export function registerI18nRoutes(
         response: { 200: localeSchema, ...writeErrors },
       },
     },
-    async (request) => repository.updateLocale(actor(request), request.params.tag, request.body),
+    async (request) => {
+      const updated = await repository.updateLocale(
+        actor(request),
+        request.params.tag,
+        request.body,
+      );
+      await notify(request, { kind: "i18n-locale", locale: updated.tag });
+      return updated;
+    },
   );
 
   api.get(
@@ -375,12 +400,20 @@ export function registerI18nRoutes(
         response: { 200: packSummarySchema, ...writeErrors },
       },
     },
-    async (request) =>
-      repository.publishPack(
+    async (request) => {
+      const published = await repository.publishPack(
         actor(request),
         request.params.id,
         request.body.expectedCurrentVersion,
-      ),
+      );
+      await notify(request, {
+        kind: "i18n-pack",
+        locale: published.locale,
+        namespace: published.namespace,
+        version: published.version,
+      });
+      return published;
+    },
   );
 
   api.post(
@@ -393,6 +426,15 @@ export function registerI18nRoutes(
         response: { 200: packSummarySchema, ...writeErrors },
       },
     },
-    async (request) => repository.retirePack(actor(request), request.params.id),
+    async (request) => {
+      const retired = await repository.retirePack(actor(request), request.params.id);
+      await notify(request, {
+        kind: "i18n-pack",
+        locale: retired.locale,
+        namespace: retired.namespace,
+        version: retired.version,
+      });
+      return retired;
+    },
   );
 }

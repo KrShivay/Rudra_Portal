@@ -6,6 +6,9 @@ export type PidOptions = {
   timeoutMs: number;
 };
 
+export type RdScheme = "http" | "https";
+export type SecurityLevel = "L0" | "L1";
+
 function escapeAttribute(value: string | number): string {
   return String(value)
     .replaceAll("&", "&amp;")
@@ -38,6 +41,7 @@ function pidOptionsBuilder(vendorAttributes: Record<string, string>, vendorEleme
 }
 
 const defaultPaths = { infoPath: "/rd/info", capturePath: "/rd/capture" } as const;
+const defaultSchemes: readonly RdScheme[] = ["http", "https"];
 const inactiveBiometrics = { iCount: "0", pCount: "0", posh: "UNKNOWN" };
 const l1Attributes = { iCount: "", iType: "", pCount: "", pType: "", otp: "", posh: "" };
 const demoAndCustomOptions = "<Demo/><CustOpts/>";
@@ -45,6 +49,7 @@ const demoCustomAndBios = `${demoAndCustomOptions}<Bios/>`;
 
 const mantraFingerprint = {
   ...defaultPaths,
+  schemes: defaultSchemes,
   buildPidOptions: pidOptionsBuilder(
     inactiveBiometrics,
     '<CustOpts><Param name="mantrakey" value="undefined"/></CustOpts>',
@@ -52,6 +57,7 @@ const mantraFingerprint = {
 };
 const startekFingerprint = {
   ...defaultPaths,
+  schemes: defaultSchemes,
   buildPidOptions: pidOptionsBuilder(
     { ...inactiveBiometrics, otp: "" },
     '<Demo/><CustOpts><Param name="ValidationKey" value=""/></CustOpts>',
@@ -59,12 +65,14 @@ const startekFingerprint = {
 };
 
 export const BIOMETRIC_DEVICES = {
-  "mantra-l0": { name: "Mantra L0", ...mantraFingerprint },
-  "mantra-l1": { name: "Mantra L1", ...mantraFingerprint },
+  "mantra-l0": { name: "Mantra L0", level: "L0" as SecurityLevel, ...mantraFingerprint },
+  "mantra-l1": { name: "Mantra L1", level: "L1" as SecurityLevel, ...mantraFingerprint },
   "morpho-l0": {
     name: "Morpho L0",
+    level: "L0" as SecurityLevel,
     infoPath: "/getDeviceInfo",
     capturePath: "/capture",
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder(
       { ...inactiveBiometrics, iType: "0", pType: "0", indicatorforUID: "0", otp: "" },
       '<Demo/><CustOpts><Param name="" value=""/></CustOpts>',
@@ -72,34 +80,60 @@ export const BIOMETRIC_DEVICES = {
   },
   "morpho-l1": {
     name: "Morpho L1",
+    level: "L1" as SecurityLevel,
     ...defaultPaths,
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder(l1Attributes),
   },
-  "startek-l0": { name: "Startek L0", ...startekFingerprint },
-  "startek-l1": { name: "Startek L1", ...startekFingerprint },
+  "startek-l0": { name: "Startek L0", level: "L0" as SecurityLevel, ...startekFingerprint },
+  "startek-l1": { name: "Startek L1", level: "L1" as SecurityLevel, ...startekFingerprint },
+  tatvik: {
+    name: "Tatvik",
+    level: "L0" as SecurityLevel,
+    ...defaultPaths,
+    schemes: defaultSchemes,
+    buildPidOptions: pidOptionsBuilder(inactiveBiometrics, demoAndCustomOptions),
+  },
+  secugen: {
+    name: "SecuGen",
+    level: "L0" as SecurityLevel,
+    ...defaultPaths,
+    schemes: defaultSchemes,
+    buildPidOptions: pidOptionsBuilder(inactiveBiometrics, demoAndCustomOptions),
+  },
   aratek: {
     name: "Aratek",
+    level: "L0" as SecurityLevel,
     ...defaultPaths,
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder({}, demoCustomAndBios),
   },
   precision: {
     name: "Precision",
+    level: "L1" as SecurityLevel,
     ...defaultPaths,
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder(l1Attributes, demoAndCustomOptions),
   },
   next: {
     name: "Next",
+    level: "L1" as SecurityLevel,
     ...defaultPaths,
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder(l1Attributes, demoAndCustomOptions),
   },
   visiontech: {
     name: "Visiontech",
+    level: "L1" as SecurityLevel,
     ...defaultPaths,
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder({ format: "1", posh: "" }, demoCustomAndBios),
   },
   "mantra-iris": {
     name: "Mantra iris",
+    level: "L0" as SecurityLevel,
     ...defaultPaths,
+    schemes: defaultSchemes,
     buildPidOptions: pidOptionsBuilder(
       { ...inactiveBiometrics, fCount: "0", iCount: "1", pgCount: "2", pTimeout: "20000" },
       '<CustOpts><Param name="mantrakey" value=""/></CustOpts>',
@@ -117,6 +151,8 @@ const serviceNames: ReadonlyArray<readonly [BiometricDeviceId, RegExp]> = [
   ["morpho-l0", /morpho/],
   ["startek-l1", /startek[\s._-]*l1\b/],
   ["startek-l0", /startek/],
+  ["tatvik", /tatvik|tmf20/],
+  ["secugen", /secugen/],
   ["aratek", /aratek|integra/],
   ["precision", /precision/],
   ["next", /\bnext\b/],

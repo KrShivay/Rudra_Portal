@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
-import { fastifyIssues, validationFields } from "@rd/server-kit/validation-fields";
+import { fastifyIssues } from "@rd/server-kit/validation-fields";
+import { schemaFieldErrors, schemaMessages } from "./validation.js";
+
+export const fieldErrorsSchema = z.record(z.string(), z.string());
 
 export const problemSchema = z.object({
   type: z.string(),
@@ -11,7 +14,7 @@ export const problemSchema = z.object({
   detail: z.string(),
   requestId: z.string(),
   invalidFields: z.array(z.string()).optional(),
-  fieldErrors: z.record(z.string(), z.string()).optional(),
+  fieldErrors: fieldErrorsSchema.optional(),
 });
 
 export class ApplicationError extends Error {
@@ -69,7 +72,7 @@ export function mapError(error: unknown, requestId: string, language: "en" | "hi
     code = "VALIDATION_ERROR";
     reason = "SCHEMA_VALIDATION";
     title = "Unprocessable Content";
-    detail = "Check the entered fields and try again.";
+    detail = schemaMessages.VALIDATION_ERROR[language];
   } else if (typeof error === "object" && error !== null && "statusCode" in error) {
     const known = {
       400: [
@@ -111,7 +114,7 @@ export function mapError(error: unknown, requestId: string, language: "en" | "hi
     }
   }
   const fieldErrors = {
-    ...(status === 422 && issues ? validationFields(issues, language) : {}),
+    ...(status === 422 && issues ? schemaFieldErrors(issues) : {}),
     ...manualFields,
   };
   if (status === 500 && !(error instanceof ApplicationError)) reason = "UNHANDLED_EXCEPTION";

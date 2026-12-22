@@ -106,6 +106,10 @@
       "entry": ["src/index.tsx", "src/mocks.ts", "scripts/generate.mjs", "spec/**/*.spec.{ts,tsx}"],
       "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "spec/**/*.{ts,tsx}"]
     },
+    "packages/biometric": {
+      "entry": ["src/index.ts", "src/core.ts", "src/react.tsx", "spec/**/*.spec.{ts,tsx}"],
+      "project": ["src/**/*.{ts,tsx}", "spec/**/*.{ts,tsx}"]
+    },
     "packages/config": {
       "entry": [
         "eslint.mjs",

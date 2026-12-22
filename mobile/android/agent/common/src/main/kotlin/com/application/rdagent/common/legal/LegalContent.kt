@@ -1,5 +1,100 @@
 package com.application.rdagent.common.legal
 
+import com.application.rdagent.common.net.AppJson
+import com.application.rdagent.common.net.AppTransport
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class LocalizedBrandText(
+    val en: String,
+    val hi: String = en,
+) {
+    fun resolve(locale: String): String =
+        if (locale.startsWith("hi", ignoreCase = true)) hi else en
+}
+
+@Serializable
+data class LegalBrandUrls(
+    val portalOrigin: String = "https://agent.rudrapay.example",
+    val website: String = "www.rudrapay.example",
+    val faqUrl: String = "https://www.rudrapay.example/app/html/FAQ-Ver1_0_1.html",
+    val agentAppUrl: String = "https://apps.rudrapay.example/agent",
+    val privacyPolicyUrl: String = "https://agent.rudrapay.example/privacypolicy/RudraPay-Privacy-Policy.html",
+    val cancellationRefundPolicyUrl: String =
+        "https://agent.rudrapay.example/privacypolicy/cancellation-and-refund-policy.html",
+    val aboutUsUrl: String = "https://agent.rudrapay.example/privacypolicy/about-us.html",
+    val contactUsUrl: String = "https://agent.rudrapay.example/privacypolicy/contact-us.html",
+)
+
+@Serializable
+data class LegalBrandConfig(
+    val name: LocalizedBrandText = LocalizedBrandText("RudraPay", "रुद्रपे"),
+    val legalName: String = "RudraPay Fintech Pvt.Ltd",
+    val address: LocalizedBrandText = LocalizedBrandText(
+        en = "RudraPay Fintech Pvt.Ltd, 4th Floor, Kailash Tower, Sector-18, Gurugram, Haryana, Pincode- 122015",
+        hi = "रुद्रपे फिनटेक प्रा. लि., चौथी मंजिल, कैलाश टॉवर, सेक्टर-18, गुरुग्राम, हरियाणा, पिनकोड- 122015",
+    ),
+    val phone: String = "+911244010100",
+    val supportEmail: String = "support@rudrapay.example",
+    val supportHours: LocalizedBrandText = LocalizedBrandText(
+        en = "Mon-Sat, 9:00 AM - 7:00 PM IST",
+        hi = "सोम-शनि, सुबह 9:00 - शाम 7:00 IST",
+    ),
+    val paymentsEmail: String = "care@rudrapay.example",
+    val paymentsEscalationEmail: String = "servicehead@rudrapay.example",
+    val walletEmail: String = "queries@rudrapay.example",
+    val grievanceEmail: String = "grievanceofficer@rudrapay.example",
+    val urls: LegalBrandUrls = LegalBrandUrls(),
+) {
+    companion object {
+        val DEFAULT = LegalBrandConfig()
+    }
+}
+
+@Serializable
+private data class PortalBrandAppPayload(
+    val name: String? = null,
+    val appName: PortalBrandLocalizedText? = null,
+    val legalName: String? = null,
+    val address: PortalBrandLocalizedText? = null,
+    val support: PortalBrandSupportPayload? = null,
+    val urls: PortalBrandUrlsPayload? = null,
+)
+
+@Serializable
+private data class PortalBrandLocalizedText(
+    val en: String? = null,
+    val hi: String? = null,
+)
+
+@Serializable
+private data class PortalBrandSupportPayload(
+    val phone: String? = null,
+    val email: String? = null,
+    val hours: PortalBrandLocalizedText? = null,
+    val paymentsEmail: String? = null,
+    val paymentsEscalationEmail: String? = null,
+    val walletEmail: String? = null,
+    val grievanceEmail: String? = null,
+)
+
+@Serializable
+private data class PortalBrandUrlsPayload(
+    val portalOrigin: String? = null,
+    val website: String? = null,
+    val faqUrl: String? = null,
+    val agentAppUrl: String? = null,
+    val privacyPolicyUrl: String? = null,
+    val cancellationRefundPolicyUrl: String? = null,
+    val aboutUsUrl: String? = null,
+    val contactUsUrl: String? = null,
+)
+
+@Serializable
+private data class PortalBrandEnvelope(
+    val app: PortalBrandAppPayload? = null,
+)
+
 /**
  * Documents the agent can read in the app, before or after sign-in.
  * Terms, referral terms, privacy and grievance mirror the web portal pages
@@ -21,20 +116,105 @@ data class LegalSection(
 )
 
 /**
- * Brand and support details. The Android app has no config source for these yet,
- * so the values are copied from packages/tokens/brand.json and packages/config/portal-brand.ts.
- * Keep them in step with the web brand config until the BFF serves them.
+ * Brand and support details. Reads the published tenant brand/support constants from the BFF
+ * (`GET /portal/config/v1/brand`) and falls back to the bundled constants below when offline
+ * or when no brand config is published (404).
  */
 object LegalBrand {
-    const val name = "RudraPay"
-    const val legalName = "RudraPay Fintech Pvt.Ltd"
-    const val address = "RudraPay Fintech Pvt.Ltd, 4th Floor, Kailash Tower, Sector-18, Gurugram, Haryana, Pincode- 122015"
-    const val phone = "+911244010100"
-    const val supportEmail = "support@rudrapay.example"
-    const val paymentsEmail = "care@rudrapay.example"
-    const val paymentsEscalationEmail = "servicehead@rudrapay.example"
-    const val walletEmail = "queries@rudrapay.example"
-    const val grievanceEmail = "grievanceofficer@rudrapay.example"
+    const val PORTAL_BRAND_PATH = "/portal/config/v1/brand"
+
+    @Volatile
+    var current: LegalBrandConfig = LegalBrandConfig.DEFAULT
+        private set
+
+    val name: String get() = current.name.en
+    fun name(locale: String): String = current.name.resolve(locale)
+
+    val legalName: String get() = current.legalName
+
+    val address: String get() = current.address.en
+    fun address(locale: String): String = current.address.resolve(locale)
+
+    val phone: String get() = current.phone
+    val supportEmail: String get() = current.supportEmail
+
+    val supportHours: String get() = current.supportHours.en
+    fun supportHours(locale: String): String = current.supportHours.resolve(locale)
+
+    val paymentsEmail: String get() = current.paymentsEmail
+    val paymentsEscalationEmail: String get() = current.paymentsEscalationEmail
+    val walletEmail: String get() = current.walletEmail
+    val grievanceEmail: String get() = current.grievanceEmail
+    val urls: LegalBrandUrls get() = current.urls
+
+    fun update(config: LegalBrandConfig) {
+        current = config
+    }
+
+    fun resetToDefault() {
+        current = LegalBrandConfig.DEFAULT
+    }
+
+    fun fromPortalBrandJson(jsonBody: String): LegalBrandConfig? {
+        val envelope = runCatching { AppJson.decodeFromString<PortalBrandEnvelope>(jsonBody) }.getOrNull()
+        val app = envelope?.app ?: return null
+        val fallback = LegalBrandConfig.DEFAULT
+        val nameEn = app.appName?.en?.takeIf { it.isNotBlank() }
+            ?: app.name?.takeIf { it.isNotBlank() }
+            ?: fallback.name.en
+        val nameHi = app.appName?.hi?.takeIf { it.isNotBlank() } ?: fallback.name.hi
+        val addressEn = app.address?.en?.takeIf { it.isNotBlank() } ?: fallback.address.en
+        val addressHi = app.address?.hi?.takeIf { it.isNotBlank() } ?: fallback.address.hi
+        val hoursEn = app.support?.hours?.en?.takeIf { it.isNotBlank() } ?: fallback.supportHours.en
+        val hoursHi = app.support?.hours?.hi?.takeIf { it.isNotBlank() } ?: fallback.supportHours.hi
+        return LegalBrandConfig(
+            name = LocalizedBrandText(nameEn, nameHi),
+            legalName = app.legalName?.takeIf { it.isNotBlank() } ?: fallback.legalName,
+            address = LocalizedBrandText(addressEn, addressHi),
+            phone = app.support?.phone?.takeIf { it.isNotBlank() } ?: fallback.phone,
+            supportEmail = app.support?.email?.takeIf { it.isNotBlank() } ?: fallback.supportEmail,
+            supportHours = LocalizedBrandText(hoursEn, hoursHi),
+            paymentsEmail = app.support?.paymentsEmail?.takeIf { it.isNotBlank() } ?: fallback.paymentsEmail,
+            paymentsEscalationEmail = app.support?.paymentsEscalationEmail?.takeIf { it.isNotBlank() }
+                ?: fallback.paymentsEscalationEmail,
+            walletEmail = app.support?.walletEmail?.takeIf { it.isNotBlank() } ?: fallback.walletEmail,
+            grievanceEmail = app.support?.grievanceEmail?.takeIf { it.isNotBlank() } ?: fallback.grievanceEmail,
+            urls = LegalBrandUrls(
+                portalOrigin = app.urls?.portalOrigin?.takeIf { it.isNotBlank() } ?: fallback.urls.portalOrigin,
+                website = app.urls?.website?.takeIf { it.isNotBlank() } ?: fallback.urls.website,
+                faqUrl = app.urls?.faqUrl?.takeIf { it.isNotBlank() } ?: fallback.urls.faqUrl,
+                agentAppUrl = app.urls?.agentAppUrl?.takeIf { it.isNotBlank() } ?: fallback.urls.agentAppUrl,
+                privacyPolicyUrl = app.urls?.privacyPolicyUrl?.takeIf { it.isNotBlank() }
+                    ?: fallback.urls.privacyPolicyUrl,
+                cancellationRefundPolicyUrl = app.urls?.cancellationRefundPolicyUrl?.takeIf { it.isNotBlank() }
+                    ?: fallback.urls.cancellationRefundPolicyUrl,
+                aboutUsUrl = app.urls?.aboutUsUrl?.takeIf { it.isNotBlank() } ?: fallback.urls.aboutUsUrl,
+                contactUsUrl = app.urls?.contactUsUrl?.takeIf { it.isNotBlank() } ?: fallback.urls.contactUsUrl,
+            ),
+        )
+    }
+
+    suspend fun refresh(
+        transport: AppTransport,
+        headers: Map<String, String> = emptyMap(),
+    ): LegalBrandConfig {
+        val response = runCatching {
+            transport.get(PORTAL_BRAND_PATH, requiresAuth = false, headers = headers)
+        }.getOrNull() ?: return current
+        return when (response.status) {
+            in 200..299 -> {
+                val parsed = fromPortalBrandJson(response.bodyText) ?: return current
+                current = parsed
+                parsed
+            }
+            304 -> current
+            404 -> {
+                current = LegalBrandConfig.DEFAULT
+                current
+            }
+            else -> current
+        }
+    }
 }
 
 /** Strings of the legal reader screen. */
@@ -53,14 +233,14 @@ object LegalStrings {
 
 /** Legal supplies the final wording for every text below. */
 fun LegalDocument.sections(): List<LegalSection> = when (this) {
-    LegalDocument.TERMS -> termsSections
-    LegalDocument.REFERRAL_TERMS -> referralSections
-    LegalDocument.PRIVACY -> privacySections
-    LegalDocument.GRIEVANCE -> grievanceSections
-    LegalDocument.PERMISSIONS -> permissionSections
+    LegalDocument.TERMS -> termsSections()
+    LegalDocument.REFERRAL_TERMS -> referralSections()
+    LegalDocument.PRIVACY -> privacySections()
+    LegalDocument.GRIEVANCE -> grievanceSections()
+    LegalDocument.PERMISSIONS -> permissionSections()
 }
 
-private val termsSections = listOf(
+private fun termsSections() = listOf(
     LegalSection(
         "Using the app",
         listOf(
@@ -105,7 +285,7 @@ private val termsSections = listOf(
     ),
 )
 
-private val referralSections = listOf(
+private fun referralSections() = listOf(
     LegalSection(
         "Referral programme",
         listOf("A summary of the referral programme. Accepting these terms confirms you have read them."),
@@ -118,7 +298,7 @@ private val referralSections = listOf(
     ),
 )
 
-private val privacySections = listOf(
+private fun privacySections() = listOf(
     LegalSection(
         "Information used by the portal and app",
         listOf(
@@ -163,7 +343,7 @@ private val privacySections = listOf(
     ),
 )
 
-private val grievanceSections = listOf(
+private fun grievanceSections() = listOf(
     LegalSection(
         "Start with customer care",
         listOf(
@@ -190,7 +370,7 @@ private val grievanceSections = listOf(
 )
 
 // Matches the merged AndroidManifest of :agent:app (debug and release).
-private val permissionSections = listOf(
+private fun permissionSections() = listOf(
     LegalSection(
         "Location (precise and approximate)",
         listOf(

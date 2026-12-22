@@ -1,13 +1,19 @@
-export { BIOMETRIC_DEVICES, type BiometricDeviceId, type PidOptions } from "./registry";
 export {
+  BIOMETRIC_DEVICES,
+  BiometricCapturePanel,
   captureBiometric,
   discoverBiometricDevice,
+  kycCaptureOptions,
+  kycDeviceInfo,
+  rdServiceGuide,
+  useBiometricCapture,
+  type BiometricCapture,
+  type BiometricCapturePanelProps,
+  type BiometricDeviceId,
   type CaptureError,
   type CaptureOptions,
   type CaptureResult,
   type DetectedBiometricDevice,
   type DiscoveryResult,
-} from "./rd-service";
-export { useBiometricCapture, type BiometricCapture } from "./useBiometricCapture";
-export { BiometricCapturePanel, type BiometricCapturePanelProps } from "./BiometricCapturePanel";
-export { kycCaptureOptions, kycDeviceInfo, rdServiceGuide } from "./kyc-device";
+  type PidOptions,
+} from "@rd/biometric";

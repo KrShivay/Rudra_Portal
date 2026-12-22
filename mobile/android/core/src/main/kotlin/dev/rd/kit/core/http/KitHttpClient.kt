@@ -22,6 +22,7 @@ import okhttp3.Dns
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -256,6 +257,43 @@ class KitHttpClient internal constructor(
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
     )
+
+    data class MultipartFilePart(
+        val fieldName: String,
+        val fileName: String,
+        val bytes: ByteArray,
+        val contentType: String,
+    )
+
+    suspend fun sendMultipart(
+        method: String = "POST",
+        pathOrUrl: String,
+        fields: Map<String, String> = emptyMap(),
+        files: List<MultipartFilePart> = emptyList(),
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+    ): RawHttpResponse {
+        val builder = MultipartBody.Builder().setType(MultipartBody.FORM)
+        for ((k, v) in fields) {
+            builder.addFormDataPart(k, v)
+        }
+        for (file in files) {
+            builder.addFormDataPart(
+                file.fieldName,
+                file.fileName,
+                file.bytes.toRequestBody(file.contentType.toMediaType()),
+            )
+        }
+        return execute(
+            method = method,
+            pathOrUrl = pathOrUrl,
+            body = builder.build(),
+            requiresAuth = requiresAuth,
+            idempotencyKey = idempotencyKey ?: newId(),
+            extraHeaders = headers,
+        )
+    }
 
     /**
      * Downloads raw bytes from an explicit HTTPS URL (for example font files).
@@ -538,6 +576,21 @@ class KitHttpClient internal constructor(
     }
 
     companion object {
+        fun forLocalhostTest(
+            baseUrl: String,
+            authProvider: suspend (origin: String) -> Map<String, String>? = { null },
+        ): KitHttpClient {
+            val url = requireNotNull(baseUrl.toHttpUrlOrNull()) { "Invalid baseUrl" }
+            require(url.host == "localhost" || url.host == "127.0.0.1") {
+                "forLocalhostTest only allows localhost/127.0.0.1"
+            }
+            return KitHttpClient(
+                baseUrl = baseUrl,
+                authProvider = authProvider,
+                allowInsecureForTests = true,
+            )
+        }
+
         private val JSON_MEDIA_TYPE = "application/json; charset=utf-8".toMediaType()
         private val WRITE_METHODS = setOf("POST", "PUT", "PATCH", "DELETE")
         private val IP_LITERAL = Regex("[0-9]{1,3}(\\.[0-9]{1,3}){3}")

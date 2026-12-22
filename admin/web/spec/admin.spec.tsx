@@ -312,7 +312,15 @@ it("signs in with credentials and forces a password change before showing the wo
 const roleCases = [
   [
     "admin",
-    ["Users", "Bank accounts", "Downloads", "Security settings", "Onboarding config", "Languages"],
+    [
+      "Users",
+      "Bank accounts",
+      "Downloads",
+      "Security settings",
+      "Onboarding config",
+      "Languages",
+      "SDK config",
+    ],
     [],
   ],
   [
@@ -328,6 +336,7 @@ const roleCases = [
       "Downloads",
       "Onboarding config",
       "Languages",
+      "SDK config",
     ],
     [
       "KYC record",

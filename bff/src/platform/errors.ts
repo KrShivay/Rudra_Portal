@@ -2,14 +2,17 @@ import { STATUS_CODES } from "node:http";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
 import { hasZodFastifySchemaValidationErrors } from "fastify-type-provider-zod";
-import { fastifyIssues, validationFields } from "@rd/server-kit/validation-fields";
-import { messages, type MessageLanguage } from "./messages/catalogue.js";
+import { fastifyIssues } from "@rd/server-kit/validation-fields";
+import { schemaFieldErrors } from "./validation.js";
+import type { MessageLanguage } from "./messages/catalogue.js";
 import {
   fieldMessage,
   selectMessageLanguage,
   userMessage,
   type FieldMessage,
 } from "./messages/index.js";
+
+export const fieldErrorsSchema = z.record(z.string(), z.string()).optional();
 
 export const problemSchema = z.object({
   type: z.string(),
@@ -22,7 +25,7 @@ export const problemSchema = z.object({
   moneyBlockedUntil: z.iso.datetime().optional(),
   attemptsLeft: z.number().int().min(0).optional(),
   required: z.array(z.string()).optional(),
-  fieldErrors: z.record(z.string(), z.string()).optional(),
+  fieldErrors: fieldErrorsSchema,
 });
 
 export const moneyProblemSchema = problemSchema.describe(
@@ -117,20 +120,8 @@ export function mapError(error: unknown, requestId: string, language: MessageLan
       reason ??= frameworkReason;
     }
   }
-  const generatedFields =
-    status === 422 && issues ? validationFields(issues, language, messages) : {};
-  for (const issue of issues ?? []) {
-    const marker = issue.message;
-    const field = issue.path.map(String).join(".");
-    if (
-      Object.hasOwn(generatedFields, field) &&
-      marker?.startsWith("FIELD_") &&
-      Object.hasOwn(messages, marker)
-    )
-      generatedFields[field] = fieldMessage(marker as FieldMessage, language);
-  }
   const fieldErrors = {
-    ...generatedFields,
+    ...(status === 422 && issues ? schemaFieldErrors(issues) : {}),
     ...Object.fromEntries(
       Object.entries(extras.fieldErrors ?? {}).map(([key, message]) => [
         key,

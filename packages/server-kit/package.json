@@ -40,6 +40,10 @@
       "types": "./src/sdk-config.d.ts",
       "default": "./src/sdk-config.js"
     },
+    "./sdk-config-invalidation": {
+      "types": "./src/sdk-config-invalidation.d.ts",
+      "default": "./src/sdk-config-invalidation.js"
+    },
     "./sdk-config-eval": {
       "types": "./src/sdk-config-eval.d.ts",
       "default": "./src/sdk-config-eval.js"

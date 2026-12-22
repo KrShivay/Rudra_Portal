@@ -4,6 +4,7 @@ import { validationLanguage, withMissingFields } from "@rd/server-kit/validation
 import swagger from "@fastify/swagger";
 import {
   jsonSchemaTransform,
+  jsonSchemaTransformObject,
   serializerCompiler,
   validatorCompiler,
   type ZodTypeProvider,
@@ -22,6 +23,7 @@ import { createAuthRepository } from "./modules/auth/repository.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
 import { createAuthService } from "./modules/auth/service.js";
 import { registerBootstrapRoute } from "./modules/bootstrap/routes.js";
+import { registerPublicBrandRoute } from "./modules/brand/routes.js";
 import { createContentRepository } from "./modules/content/repository.js";
 import { registerContentRoutes } from "./modules/content/routes.js";
 import { createContentService } from "./modules/content/service.js";
@@ -39,6 +41,8 @@ import { registerIncidentRoutes } from "./modules/incidents/routes.js";
 import { createIncidentService } from "./modules/incidents/service.js";
 import { createOnboardingConfigRepository } from "./modules/onboarding-config/repository.js";
 import { registerOnboardingConfigRoutes } from "./modules/onboarding-config/routes.js";
+import { createSdkConfigRepository } from "./modules/sdk-config/repository.js";
+import { registerSdkConfigRoutes } from "./modules/sdk-config/routes.js";
 import { createSupportRepository } from "./modules/support/repository.js";
 import { registerSupportRoutes } from "./modules/support/routes.js";
 import { createUserRepository } from "./modules/users/repository.js";
@@ -51,7 +55,7 @@ import type { Config } from "./platform/config.js";
 import type { Database } from "./platform/db.js";
 import { reportSentryError } from "@rd/server-kit/sentry";
 import { banners, notices } from "./platform/db-schema.js";
-import { ApplicationError, mapError, problemSchema } from "./platform/errors.js";
+import { ApplicationError, fieldErrorsSchema, mapError, problemSchema } from "./platform/errors.js";
 import { createSealer, SealedIntegrityError } from "./platform/sealed.js";
 import { appendAudit, auditContext } from "./platform/audit.js";
 import { createLogger, createRequestLogController } from "./platform/logger.js";
@@ -62,6 +66,13 @@ import {
   registerSecurity,
 } from "./platform/security.js";
 import { configureSessionCookie, createSessionStore, sessionCookie } from "./platform/session.js";
+
+z.globalRegistry.add(problemSchema, { id: "AdminProblem" });
+z.globalRegistry.add(fieldErrorsSchema, {
+  id: "AdminFieldErrors",
+  description:
+    "Field path to message code for schema validation. Use dot notation for nested fields and brackets for array indexes. The $ key denotes a request-level error. Endpoint-specific errors may return their existing field messages.",
+});
 
 export async function buildApp(
   config: Config,
@@ -155,12 +166,19 @@ export async function buildApp(
     transform: jsonSchemaTransform,
     transformObject: (document) => {
       if (!("openapiObject" in document)) return document.swaggerObject;
-      const { openapiObject } = document;
+      const openapiObject = jsonSchemaTransformObject(document) as typeof document.openapiObject;
+      // Neither registered schema is used as request input.
+      delete openapiObject.components?.schemas?.AdminProblemInput;
+      delete openapiObject.components?.schemas?.AdminFieldErrorsInput;
       for (const [url, path] of Object.entries(openapiObject.paths ?? {})) {
         for (const method of ["get", "post", "patch", "put", "delete"] as const) {
           const operation = path?.[method];
           if (!operation) continue;
-          if (url === "/v1/login" || (!url.startsWith("/v1/") && !url.startsWith("/admin/")))
+          if (
+            url === "/v1/login" ||
+            url === "/v1/brand" ||
+            (!url.startsWith("/v1/") && !url.startsWith("/admin/"))
+          )
             operation.security = [];
           if (method !== "get" && url !== bootstrapPath) {
             operation.parameters ??= [];
@@ -216,6 +234,12 @@ export async function buildApp(
         if (route.preHandler) route.attachValidation = true;
       });
       registerAuthRoutes(api, auth, redis);
+      await registerPublicBrandRoute(api, {
+        db,
+        redis,
+        tenant: "rudrapay-default",
+        deployEnv: config.DEPLOY_ENV,
+      });
       registerAuthSettingsRoutes(api, db, auth);
       registerUserRoutes(api, createUserService(createUserRepository(db), config), auth);
       const transport = createCoreTransport(config);
@@ -264,9 +288,18 @@ export async function buildApp(
       api.addHook("onRoute", (route) => {
         if (route.preHandler) route.attachValidation = true;
       });
-      registerI18nRoutes(api, createI18nRepository(db), auth);
+      registerI18nRoutes(api, createI18nRepository(db), auth, redis, config.DEPLOY_ENV);
     },
     { prefix: "/admin/i18n/v1" },
+  );
+  await app.register(
+    async (api) => {
+      api.addHook("onRoute", (route) => {
+        if (route.preHandler) route.attachValidation = true;
+      });
+      registerSdkConfigRoutes(api, createSdkConfigRepository(db), auth, redis, config.DEPLOY_ENV);
+    },
+    { prefix: "/admin/sdk-config/v1" },
   );
   return app;
 }

@@ -298,6 +298,7 @@ export const messages = {
 const errorMessages: Record<string, string> = {
   CONFIG_CONFLICT: "The configuration changed. Close this view and review the latest version.",
   CONFIG_NOT_FOUND: "This version could not be found.",
+  CONTRAST_CHECK_FAILED: "Brand palette fails WCAG AA contrast checks.",
   INVALID_CREDENTIALS: messages.invalidCredentials,
   TEMPORARY_PASSWORD_EXPIRED: "Temporary password expired. Ask support to reissue it.",
   ACCOUNT_LOCKED: messages.accountLocked,

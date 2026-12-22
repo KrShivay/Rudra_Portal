@@ -54,7 +54,7 @@ export async function registerSecurity(
       } else done(null, origin === config.PORTAL_ORIGIN);
     },
     credentials: true,
-    exposedHeaders: ["Retry-After", "X-Request-ID"],
+    exposedHeaders: ["Retry-After", "X-Request-ID", "ETag"],
     allowedHeaders: [
       "Content-Type",
       "X-Requested-With",
@@ -62,6 +62,7 @@ export async function registerSecurity(
       "X-Client",
       "X-Geo",
       "Idempotency-Key",
+      "If-None-Match",
       "traceparent",
     ],
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],

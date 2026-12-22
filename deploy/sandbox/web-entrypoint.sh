@@ -85,7 +85,7 @@ server {
     add_header X-Frame-Options DENY always;
     add_header Referrer-Policy strict-origin-when-cross-origin always;
     add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
-    add_header Content-Security-Policy "default-src 'self'; script-src 'self' ${REMOTE_ORIGINS}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' ${API_ORIGIN} ${REMOTE_ORIGINS}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self' ${REMOTE_ORIGINS}; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' https:; connect-src 'self' ${API_ORIGIN} ${REMOTE_ORIGINS}; frame-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'" always;
     add_header Cache-Control \$sandbox_portal_cache;
 
     location ~ /\. { return 404; }

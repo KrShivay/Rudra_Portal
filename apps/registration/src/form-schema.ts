@@ -23,7 +23,7 @@ function isEmpty(value: unknown): boolean {
   return false;
 }
 
-export function evaluateCondition(cond: Condition, values: FormValues): boolean {
+function evaluateCondition(cond: Condition, values: FormValues): boolean {
   if ("all" in cond) return cond.all.every((c) => evaluateCondition(c as Condition, values));
   if ("any" in cond) return cond.any.some((c) => evaluateCondition(c as Condition, values));
   const val = values[cond.field];

@@ -223,7 +223,7 @@ it("checks bearer credentials before validating the bootstrap body", async () =>
   }
 });
 
-it("returns field identifiers and localized validation messages without reflecting values", async () => {
+it("returns field identifiers and stable validation codes without reflecting values", async () => {
   const response = await app.inject({
     method: "POST",
     url: "/v1/login",
@@ -238,7 +238,7 @@ it("returns field identifiers and localized validation messages without reflecti
   expect(response.json()).toMatchObject({
     code: "VALIDATION_ERROR",
     invalidFields: ["email", "password"],
-    fieldErrors: { email: "सही ईमेल पता डालें", password: "यह फ़ील्ड भरें" },
+    fieldErrors: { email: "FIELD_EMAIL_FORMAT", password: "FIELD_REQUIRED" },
   });
   expect(response.payload).not.toContain("fictional-invalid-email");
 });

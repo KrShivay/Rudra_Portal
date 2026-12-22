@@ -110,6 +110,9 @@ private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
     var largeFont by rememberSaveable { mutableStateOf(false) }
     var showGallery by rememberSaveable { mutableStateOf(false) }
     var showCore by rememberSaveable { mutableStateOf(false) }
+    var showLocation by rememberSaveable { mutableStateOf(false) }
+    var showCamera by rememberSaveable { mutableStateOf(false) }
+    var showForms by rememberSaveable { mutableStateOf(false) }
     val chrome = KitChrome(surfaces = chromeSurfaces, navigation = chromeNavigation)
 
     val baseDensity = LocalDensity.current
@@ -130,6 +133,9 @@ private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
             appearance = appearance,
         ) {
             when {
+                showLocation -> LocationPageScreen(onBack = { showLocation = false })
+                showCamera -> CameraPageScreen(onBack = { showCamera = false })
+                showForms -> FormsPageScreen(onBack = { showForms = false })
                 showCore -> CorePageScreen(
                     environment = environment,
                     onSelectEnvironment = {
@@ -179,6 +185,9 @@ private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
                     onToggleLargeFont = { largeFont = it },
                     onOpenGallery = { showGallery = true },
                     onOpenCore = { showCore = true },
+                    onOpenLocation = { showLocation = true },
+                    onOpenCamera = { showCamera = true },
+                    onOpenForms = { showForms = true },
                 )
             }
         }
@@ -201,6 +210,9 @@ private fun DemoHomeScreen(
     onToggleLargeFont: (Boolean) -> Unit,
     onOpenGallery: () -> Unit,
     onOpenCore: () -> Unit,
+    onOpenLocation: () -> Unit,
+    onOpenCamera: () -> Unit,
+    onOpenForms: () -> Unit,
 ) {
     val modules = listOf(
         UiKit.MODULE,
@@ -244,6 +256,33 @@ private fun DemoHomeScreen(
                     icon = Icons.Filled.Build,
                     selected = false,
                     onClick = onOpenCore,
+                )
+            }
+            item {
+                KitSelectableTile(
+                    title = "Location SDK",
+                    subtitle = "Fix, disclosure, nearby places, pincode & tracking",
+                    icon = Icons.Filled.Build,
+                    selected = false,
+                    onClick = onOpenLocation,
+                )
+            }
+            item {
+                KitSelectableTile(
+                    title = "Camera SDK",
+                    subtitle = "Photo, selfie, liveness, QR/OCR & document",
+                    icon = Icons.Filled.Build,
+                    selected = false,
+                    onClick = onOpenCamera,
+                )
+            }
+            item {
+                KitSelectableTile(
+                    title = "Forms SDK",
+                    subtitle = "Dynamic journeys, validation, drafts & offline queue",
+                    icon = Icons.Filled.Build,
+                    selected = false,
+                    onClick = onOpenForms,
                 )
             }
             item {

@@ -1,13 +1,54 @@
-import * as msg from "../messages";
 import type { CaptureError, CaptureOptions } from "./rd-service";
 import type { BiometricCapture } from "./useBiometricCapture";
 
-const errorText: Record<CaptureError["code"], string> = {
-  DEVICE_NOT_FOUND: msg.connectDevice,
-  RD_NOT_READY: msg.rdNotReady,
-  CAPTURE_TIMEOUT: msg.captureTimeout,
-  CAPTURE_FAILED: msg.captureFailed,
-  POOR_QUALITY: msg.poorQuality,
+export type BiometricPanelMessages = {
+  connectDevice: string;
+  rdNotReady: string;
+  captureTimeout: string;
+  captureFailed: string;
+  poorQuality: string;
+  irisPrompt: string;
+  fingerPrompt: string;
+  detectStage: string;
+  detectingStage: string;
+  captureAttention: string;
+  detectAttention: string;
+  biometricCapture: string;
+  installationHelp: string;
+  captureAgain: string;
+  detectAgain: string;
+  capture: string;
+  detectDevice: string;
+  howToInstall: string;
+  captured: string;
+  quality: (qScore: number) => string;
+  readyToCapture: (prompt: string) => string;
+  capturing: (prompt: string) => string;
+};
+
+export const defaultBiometricMessages: BiometricPanelMessages = {
+  connectDevice: "Connect your biometric device and start its RD service.",
+  rdNotReady: "The RD service is busy or unavailable. Check the device and try again.",
+  captureTimeout: "Capture timed out. Try again when you are ready.",
+  captureFailed: "Capture failed. Check the device and try again.",
+  poorQuality: "Capture quality is too low. Reposition and try again.",
+  irisPrompt: "Look into the iris scanner.",
+  fingerPrompt: "Place finger on the scanner.",
+  detectStage: "Stage: Detect scanner.",
+  detectingStage: "Stage: Detecting scanner…",
+  captureAttention: "Stage: Capture needs attention.",
+  detectAttention: "Stage: Scanner detection needs attention.",
+  biometricCapture: "Biometric capture",
+  installationHelp: "RD service installation help",
+  captureAgain: "Capture again",
+  detectAgain: "Detect scanner again",
+  capture: "Capture",
+  detectDevice: "Detect device",
+  howToInstall: "How to install the RD service",
+  captured: "Biometric captured.",
+  quality: (qScore: number) => `Quality ${qScore}/100.`,
+  readyToCapture: (prompt: string) => `Stage: Ready to capture. ${prompt}`,
+  capturing: (prompt: string) => `Stage: Capturing. ${prompt}`,
 };
 
 const panelStyles = `
@@ -109,6 +150,7 @@ export type BiometricCapturePanelProps = {
   options: CaptureOptions;
   installHref: string;
   testId?: string;
+  messages?: Partial<BiometricPanelMessages>;
 };
 
 export function BiometricCapturePanel({
@@ -116,7 +158,16 @@ export function BiometricCapturePanel({
   options,
   installHref,
   testId,
+  messages,
 }: BiometricCapturePanelProps) {
+  const msg = { ...defaultBiometricMessages, ...messages };
+  const errorText: Record<CaptureError["code"], string> = {
+    DEVICE_NOT_FOUND: msg.connectDevice,
+    RD_NOT_READY: msg.rdNotReady,
+    CAPTURE_TIMEOUT: msg.captureTimeout,
+    CAPTURE_FAILED: msg.captureFailed,
+    POOR_QUALITY: msg.poorQuality,
+  };
   const { status, device, qScore, error } = biometric;
   const busy = status === "detecting" || status === "capturing";
   const prompt = device?.id === "mantra-iris" ? msg.irisPrompt : msg.fingerPrompt;

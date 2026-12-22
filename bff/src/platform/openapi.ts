@@ -5,7 +5,7 @@ import {
   createJsonSchemaTransform,
   createJsonSchemaTransformObject,
 } from "fastify-type-provider-zod";
-import { problemSchema } from "./errors.js";
+import { fieldErrorsSchema, problemSchema } from "./errors.js";
 import { onboardingContextSchema } from "../modules/onboarding/device-context.js";
 import { applicationSchema, onboardingForbidden } from "../modules/onboarding/schemas.js";
 
@@ -16,6 +16,11 @@ function register(schema: z.ZodType, id: string) {
   z.globalRegistry.add(schema, { ...z.globalRegistry.get(schema), id });
 }
 register(problemSchema, "Problem");
+z.globalRegistry.add(fieldErrorsSchema, {
+  id: "FieldErrors",
+  description:
+    "Field path to message code for schema validation. Use dot notation for nested fields and brackets for array indexes. The $ key denotes a request-level error. Endpoint-specific errors may return their existing field messages.",
+});
 register(applicationSchema, "OnboardingApplication");
 register(onboardingContextSchema, "OnboardingContext");
 register(onboardingForbidden, "OnboardingForbidden");

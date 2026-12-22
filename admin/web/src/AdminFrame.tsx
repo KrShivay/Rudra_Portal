@@ -6,6 +6,7 @@ import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import ManageAccountsOutlined from "@mui/icons-material/ManageAccountsOutlined";
 import NotificationsOutlined from "@mui/icons-material/NotificationsOutlined";
+import PaletteOutlined from "@mui/icons-material/PaletteOutlined";
 import ReportProblemOutlined from "@mui/icons-material/ReportProblemOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import SupportAgentOutlined from "@mui/icons-material/SupportAgentOutlined";
@@ -41,6 +42,7 @@ import { agentSearchHtmlPattern } from "./agents";
 import { canViewLanguages, languagesPath } from "./i18n/access";
 import { authSettingsMessages, messages as m } from "./messages";
 import { canViewOnboardingConfig, onboardingConfigPath } from "./onboarding-config/access";
+import { canViewSdkConfig, sdkConfigPath } from "./sdk-config/access";
 
 const creditPath = "/credit/requests";
 const operations = "Operations";
@@ -75,6 +77,12 @@ const languagesLink = {
   path: languagesPath,
   label: m.languages,
   icon: TranslateOutlined,
+  group: platform,
+};
+const sdkConfigLink = {
+  path: sdkConfigPath,
+  label: "SDK config",
+  icon: PaletteOutlined,
   group: platform,
 };
 
@@ -133,6 +141,7 @@ export function AdminFrame({
       : []),
     ...(canViewOnboardingConfig(role) ? [onboardingConfigLink] : []),
     ...(canViewLanguages(role) ? [languagesLink] : []),
+    ...(canViewSdkConfig(role) ? [sdkConfigLink] : []),
   ];
 
   const location = useLocation();

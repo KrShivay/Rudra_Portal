@@ -14,6 +14,8 @@ import dev.rd.kit.core.repo.BundledBrand
 import dev.rd.kit.core.store.SecureStore
 import java.io.File
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 
 /**
@@ -121,9 +123,16 @@ object FieldKit {
         )
     }
 
+    private val pendingSubmissionsFlow = MutableStateFlow<List<PendingSubmission>>(emptyList())
+
     fun isSecureScreensEnabled(): Boolean = state?.config?.secureScreens ?: true
 
-    fun pendingSubmissions(): Flow<List<PendingSubmission>> = emptyFlow()
+    fun pendingSubmissions(): Flow<List<PendingSubmission>> = pendingSubmissionsFlow.asStateFlow()
+
+    /** Called by `:forms` queue to publish pending submission updates to hosts. */
+    fun publishPendingSubmissions(items: List<PendingSubmission>) {
+        pendingSubmissionsFlow.value = items
+    }
 
     fun trackingState(): Flow<TrackingState> = emptyFlow()
 

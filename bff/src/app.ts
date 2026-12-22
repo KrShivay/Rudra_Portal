@@ -147,6 +147,9 @@ import {
   type SdkClientRepository,
 } from "./modules/sdk/auth.js";
 import { createSdkConfigStore, type SdkConfigStore } from "./modules/sdk/config-store.js";
+import { createSdkI18nStore } from "./modules/sdk/i18n/store.js";
+import { startSdkInvalidationSubscriber } from "./modules/sdk/invalidation.js";
+import { registerPortalBrandRoute } from "./modules/sdk/portal-brand.js";
 import { createDbOptionSource, type SdkOptionSource } from "./modules/sdk/options.js";
 import { createSdkRepository, type SdkRepository } from "./modules/sdk/repository.js";
 import { createAppAuthGuard, rejectAppTokensOutsideApp } from "./modules/app-auth/auth.js";
@@ -1140,12 +1143,26 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       redis: dependencies.redis,
       logger: app.log,
     });
+  const sdkI18nStore = createSdkI18nStore({
+    db: dependencies.database.db,
+    redis: dependencies.redis,
+    logger: app.log,
+  });
+  const sdkInvalidation = await startSdkInvalidationSubscriber({
+    redis: dependencies.redis,
+    deployEnv: config.DEPLOY_ENV,
+    configStore: sdkConfigStore,
+    i18nStore: sdkI18nStore,
+    logger: app.log,
+  });
+  app.addHook("onClose", sdkInvalidation.close);
   const sdkOptionSource =
     dependencies.sdkOptionSource ?? createDbOptionSource(dependencies.database.db);
   const sdkRepository = dependencies.sdkRepository ?? createSdkRepository(dependencies.database.db);
   await app.register(async (api) => registerPartnerSdkRoutes(api, { auth: sdkAuth }), {
     prefix: "/partner/sdk/v1",
   });
+  registerPortalBrandRoute(app, { configStore: sdkConfigStore, tenant: "rudrapay-default" });
   await app.register(
     async (api) =>
       registerSdkRoutes(api, {
@@ -1158,6 +1175,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         logger: app.log,
         auth: sdkAuth,
         configStore: sdkConfigStore,
+        i18nStore: sdkI18nStore,
         optionSource: sdkOptionSource,
         repository: sdkRepository,
       }),

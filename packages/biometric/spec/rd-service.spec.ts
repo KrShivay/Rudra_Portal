@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { BIOMETRIC_DEVICES, matchBiometricDevice } from "../../src/biometric/registry";
+import { BIOMETRIC_DEVICES, matchBiometricDevice } from "../src/registry";
 
 const captureOptions = { fType: 2, fCount: 1, env: "PP", timeoutMs: 1000 } as const;
 const device = { id: "morpho-l0", name: "Morpho L0", port: 11100 } as const;
@@ -8,12 +8,12 @@ const fixture = (qScore = 'qScore="74"') =>
 const ready = (info = "Morpho RD Service") => `<RDService status="READY" info="${info}"/>`;
 const unavailable = '<RDService status="NOTREADY" info="Integra"/>';
 
-let service: typeof import("../../src/biometric/rd-service");
+let service: typeof import("../src/rd-service");
 const fetchMock = vi.fn<typeof fetch>();
 
 beforeEach(async () => {
   vi.resetModules();
-  service = await import("../../src/biometric/rd-service");
+  service = await import("../src/rd-service");
   fetchMock.mockReset().mockRejectedValue(new TypeError("Connection refused"));
   vi.stubGlobal("fetch", fetchMock);
 });
@@ -29,6 +29,8 @@ it.each([
   ["morpho-l0", "Morpho", "/getDeviceInfo", "/capture"],
   ["morpho-l1", "IDEMIA_L1_RDSERVICE", "/rd/info", "/rd/capture"],
   ["startek-l0", "StarTek", "/rd/info", "/rd/capture"],
+  ["tatvik", "Tatvik TMF20", "/rd/info", "/rd/capture"],
+  ["secugen", "SecuGen", "/rd/info", "/rd/capture"],
   ["aratek", "Integra", "/rd/info", "/rd/capture"],
   ["precision", "Precision - L1 Biometric", "/rd/info", "/rd/capture"],
   ["next", "NEXT RD service for L1 provided by Access Computech", "/rd/info", "/rd/capture"],
@@ -64,6 +66,33 @@ it.each([
     ok: true,
     device: { id, name, port: 11100 },
   });
+});
+
+it("supports HTTPS fallback when configured in discoverBiometricDevice", async () => {
+  fetchMock.mockImplementation(async (url) => {
+    if (String(url) === "https://127.0.0.1:11100/") {
+      return new Response(ready("Mantra MFS110 Authentication Vendor Device Manager"));
+    }
+    throw new TypeError("Connection refused");
+  });
+  await expect(service.discoverBiometricDevice({ schemes: ["http", "https"] })).resolves.toEqual({
+    ok: true,
+    device: { id: "mantra-l1", name: "Mantra L1", port: 11100, protocol: "https" },
+  });
+});
+
+it("fetches DEVICEINFO from the vendor infoPath", async () => {
+  fetchMock.mockResolvedValueOnce(
+    new Response('<DeviceInfo dpId="Morpho" rdsId="rd" rdsVer="2.0" mi="MSO1300" dc="dc-1"/>'),
+  );
+  await expect(service.fetchDeviceInfo(device)).resolves.toEqual({
+    ok: true,
+    deviceInfo: { dpId: "Morpho", rdsId: "rd", rdsVer: "2.0", mi: "MSO1300", mc: null, dc: "dc-1" },
+  });
+  expect(fetchMock).toHaveBeenCalledWith(
+    "http://127.0.0.1:11100/getDeviceInfo",
+    expect.objectContaining({ method: "DEVICEINFO" }),
+  );
 });
 
 it("chooses the first ready supported device in port order and rechecks the cached port", async () => {

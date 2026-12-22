@@ -7,7 +7,10 @@ import com.application.rdagent.common.aeps.RdDeviceInfo
 import com.application.rdagent.common.aeps.RdDeviceProfile
 import com.application.rdagent.common.aeps.RdPidOptionsCaptureProvider
 import com.application.rdagent.common.aeps.RdPidOptionsOutcome
-import java.util.Base64
+import dev.rd.kit.biometric.BiometricCaptureConfig
+import dev.rd.kit.biometric.BiometricCaptureState
+import dev.rd.kit.biometric.PidOptionsCaptureResult
+import dev.rd.kit.biometric.SimulatedBiometricClient
 
 /**
  * Simulated RD capture provider used in debug Fake / Local deploy builds where no physical
@@ -16,38 +19,40 @@ import java.util.Base64
 class SimulatedRdCaptureProvider(
     private val qScore: Int = 75,
 ) : RdCaptureProvider, RdPidOptionsCaptureProvider {
+    private val client = SimulatedBiometricClient(qScore = qScore)
+
     override suspend fun captureWithPidOptions(pidOptions: String): RdPidOptionsOutcome =
-        RdPidOptionsOutcome.Captured(
-            "<PidData><Resp errCode=\"0\" qScore=\"$qScore\"/><Data type=\"X\">SIMULATED_PID</Data></PidData>",
-        )
+        when (val result = client.captureWithPidOptions(pidOptions)) {
+            is PidOptionsCaptureResult.Captured -> RdPidOptionsOutcome.Captured(result.pidData)
+            PidOptionsCaptureResult.RdMissing -> RdPidOptionsOutcome.RdMissing
+            is PidOptionsCaptureResult.Failed -> RdPidOptionsOutcome.Failed(result.message)
+            PidOptionsCaptureResult.Cancelled -> RdPidOptionsOutcome.Cancelled
+        }
 
     override suspend fun capture(profile: RdDeviceProfile, wadh: String?): RdCaptureOutcome {
-        val (dpId, rdsId, mi) = when (profile) {
-            RdDeviceProfile.MANTRA_L1 -> Triple("MANTRA.L1", "MANTRA.WIN.001", "MFS110")
-            RdDeviceProfile.STARTEK_L1 -> Triple("STARTEK.L1", "STARTEK.WIN.001", "FM220U")
-        }
-        val samplePayload = Base64.getEncoder().encodeToString("SIMULATED_PID_${profile.apiValue}".toByteArray(Charsets.UTF_8))
-        val pidXml = buildString {
-            append("<PidData>")
-            append("<Resp errCode=\"0\" errInfo=\"Success\" fCount=\"1\" fType=\"2\" qScore=\"$qScore\"/>")
-            append("<DeviceInfo dpId=\"$dpId\" rdsId=\"$rdsId\" rdsVer=\"2.0\" dc=\"sim-dc-001\" mi=\"$mi\" mc=\"\"/>")
-            append("<Skey ci=\"20261231\">SIM_SKEY</Skey>")
-            append("<Hmac>SIM_HMAC</Hmac>")
-            append("<Data type=\"X\">$samplePayload</Data>")
-            append("</PidData>")
-        }
-        return RdCaptureOutcome.Success(
-            RdCaptureResult(
-                pidData = pidXml,
-                deviceInfo = RdDeviceInfo(
-                    dpId = dpId,
-                    rdsId = rdsId,
-                    mi = mi,
-                    dc = "sim-dc-001",
-                    profile = profile,
-                    qScore = qScore,
-                ),
+        val state = client.capture(
+            BiometricCaptureConfig(
+                minQuality = 0,
+                preferredDeviceId = profile.apiValue,
             ),
         )
+        return when (state) {
+            is BiometricCaptureState.Captured -> RdCaptureOutcome.Success(
+                RdCaptureResult(
+                    pidData = state.result.pidData,
+                    deviceInfo = RdDeviceInfo(
+                        dpId = state.result.deviceInfo.dpId,
+                        rdsId = state.result.deviceInfo.rdsId,
+                        mi = state.result.deviceInfo.mi,
+                        dc = state.result.deviceInfo.dc,
+                        profile = profile,
+                        qScore = state.result.qScore ?: qScore,
+                    ),
+                ),
+            )
+            is BiometricCaptureState.Failed -> RdCaptureOutcome.Failed(state.message)
+            BiometricCaptureState.Cancelled -> RdCaptureOutcome.Cancelled
+            else -> RdCaptureOutcome.Failed("Simulated capture failed.")
+        }
     }
 }

@@ -464,3 +464,34 @@ export function sdkConfigJsonSchema(): Record<string, unknown>;
 export function entryGroups(journey: JourneyConfig): TextRef[];
 export function resolveBrandColors(brand: BrandConfig, mode: "light" | "dark"): BrandColorRoles;
 export function contrastIssues(brand: BrandConfig): ContrastIssue[];
+
+export type PortalBrandFontConfig =
+  | { preset: "inter" | "ibm-plex-sans" | "noto-sans" | "system" }
+  | {
+      family: string;
+      files: Array<{
+        weight: 400 | 500 | 600 | 700;
+        style: "normal" | "italic";
+        url: string;
+        sha256: string;
+      }>;
+    };
+
+export interface PortalBrandConfig {
+  palette: BrandConfig["palette"];
+  overrides?: {
+    light?: Record<string, string>;
+    dark?: Record<string, string>;
+  };
+  colors?: {
+    light: Record<string, string>;
+    dark: Record<string, string>;
+  };
+  chrome: NonNullable<BrandConfig["chrome"]>;
+  typography: {
+    font: PortalBrandFontConfig;
+  };
+}
+
+export function toPortalBrandConfig(brand: BrandConfig): PortalBrandConfig;
+export function matchesIfNoneMatch(header: string | undefined, etag: string): boolean;

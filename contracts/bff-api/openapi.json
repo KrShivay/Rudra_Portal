@@ -305,10 +305,7 @@
             }
           },
           "fieldErrors": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
+            "$ref": "#/components/schemas/FieldErrors"
           }
         },
         "required": [
@@ -320,6 +317,13 @@
           "requestId"
         ],
         "additionalProperties": false
+      },
+      "FieldErrors": {
+        "description": "Field path to message code for schema validation. Use dot notation for nested fields and brackets for array indexes. The $ key denotes a request-level error. Endpoint-specific errors may return their existing field messages.",
+        "type": "object",
+        "additionalProperties": {
+          "type": "string"
+        }
       },
       "OnboardingApplication": {
         "type": "object",
@@ -2198,10 +2202,7 @@
             }
           },
           "fieldErrors": {
-            "type": "object",
-            "additionalProperties": {
-              "type": "string"
-            }
+            "$ref": "#/components/schemas/FieldErrors"
           }
         },
         "required": [
@@ -20725,10 +20726,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -30717,10 +30715,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -31163,10 +31158,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -31377,10 +31369,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -31737,10 +31726,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -31966,10 +31952,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -32209,10 +32192,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -32456,10 +32436,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -32717,10 +32694,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -32961,10 +32935,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -33262,10 +33233,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -33501,10 +33469,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -93174,6 +93139,305 @@
         ]
       }
     },
+    "/portal/config/v1/brand": {
+      "get": {
+        "operationId": "getPortalBrandConfig",
+        "description": "Public, location-exempt published tenant brand configuration and app support constants.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "palette": {
+                      "type": "string"
+                    },
+                    "overrides": {
+                      "type": "object",
+                      "properties": {
+                        "light": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "dark": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "colors": {
+                      "type": "object",
+                      "properties": {
+                        "light": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        },
+                        "dark": {
+                          "type": "object",
+                          "additionalProperties": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "light",
+                        "dark"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "chrome": {
+                      "type": "object",
+                      "properties": {
+                        "surfaces": {
+                          "type": "string",
+                          "enum": [
+                            "neutral",
+                            "tinted"
+                          ]
+                        },
+                        "navigation": {
+                          "type": "string",
+                          "enum": [
+                            "neutral",
+                            "brand"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "surfaces",
+                        "navigation"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "typography": {
+                      "type": "object",
+                      "properties": {
+                        "font": {}
+                      },
+                      "required": [
+                        "font"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "app": {
+                      "type": "object",
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "appName": {
+                          "type": "object",
+                          "properties": {
+                            "en": {
+                              "type": "string"
+                            },
+                            "hi": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "en",
+                            "hi"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "legalName": {
+                          "type": "string"
+                        },
+                        "address": {
+                          "type": "object",
+                          "properties": {
+                            "en": {
+                              "type": "string"
+                            },
+                            "hi": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "en",
+                            "hi"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "support": {
+                          "type": "object",
+                          "properties": {
+                            "phone": {
+                              "type": "string"
+                            },
+                            "email": {
+                              "type": "string"
+                            },
+                            "hours": {
+                              "type": "object",
+                              "properties": {
+                                "en": {
+                                  "type": "string"
+                                },
+                                "hi": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "en",
+                                "hi"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "paymentsEmail": {
+                              "type": "string"
+                            },
+                            "paymentsEscalationEmail": {
+                              "type": "string"
+                            },
+                            "walletEmail": {
+                              "type": "string"
+                            },
+                            "grievanceEmail": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "phone",
+                            "email",
+                            "hours",
+                            "paymentsEmail",
+                            "paymentsEscalationEmail",
+                            "walletEmail",
+                            "grievanceEmail"
+                          ],
+                          "additionalProperties": false
+                        },
+                        "urls": {
+                          "type": "object",
+                          "properties": {
+                            "portalOrigin": {
+                              "type": "string"
+                            },
+                            "website": {
+                              "type": "string"
+                            },
+                            "faqUrl": {
+                              "type": "string"
+                            },
+                            "agentAppUrl": {
+                              "type": "string"
+                            },
+                            "privacyPolicyUrl": {
+                              "type": "string"
+                            },
+                            "cancellationRefundPolicyUrl": {
+                              "type": "string"
+                            },
+                            "aboutUsUrl": {
+                              "type": "string"
+                            },
+                            "contactUsUrl": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "portalOrigin",
+                            "website",
+                            "faqUrl",
+                            "agentAppUrl",
+                            "privacyPolicyUrl",
+                            "cancellationRefundPolicyUrl",
+                            "aboutUsUrl",
+                            "contactUsUrl"
+                          ],
+                          "additionalProperties": false
+                        }
+                      },
+                      "required": [
+                        "name",
+                        "appName",
+                        "legalName",
+                        "address",
+                        "support",
+                        "urls"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "palette",
+                    "chrome",
+                    "typography",
+                    "app"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Default Response"
+          },
+          "404": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Content-Language": {
+                "$ref": "#/components/headers/ContentLanguage"
+              }
+            }
+          },
+          "429": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Content-Language": {
+                "$ref": "#/components/headers/ContentLanguage"
+              }
+            }
+          },
+          "503": {
+            "description": "Default Response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Content-Language": {
+                "$ref": "#/components/headers/ContentLanguage"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          }
+        ]
+      }
+    },
     "/sdk/config/v1/brand": {
       "get": {
         "operationId": "getSdkBrandConfig",
@@ -93241,10 +93505,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93326,10 +93587,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93411,10 +93669,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93496,10 +93751,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93581,10 +93833,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93666,10 +93915,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93751,10 +93997,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93836,10 +94079,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -93921,10 +94161,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94006,10 +94243,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94170,10 +94404,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94255,10 +94486,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94340,10 +94568,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94425,10 +94650,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94510,10 +94732,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94595,10 +94814,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94680,10 +94896,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94765,10 +94978,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94850,10 +95060,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -94935,10 +95142,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95063,10 +95267,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95148,10 +95349,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95233,10 +95431,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95318,10 +95513,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95403,10 +95595,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95488,10 +95677,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95573,10 +95759,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95658,10 +95841,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95743,10 +95923,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -95828,10 +96005,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96019,10 +96193,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96104,10 +96275,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96189,10 +96357,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96274,10 +96439,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96359,10 +96521,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96444,10 +96603,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96529,10 +96685,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96614,10 +96767,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96699,10 +96849,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96784,10 +96931,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -96938,10 +97082,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97023,10 +97164,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97108,10 +97246,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97193,10 +97328,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97278,10 +97410,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97363,10 +97492,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97448,10 +97574,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97533,10 +97656,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97618,10 +97738,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97703,10 +97820,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97846,10 +97960,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -97931,10 +98042,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98016,10 +98124,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98101,10 +98206,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98186,10 +98288,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98271,10 +98370,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98356,10 +98452,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98441,10 +98534,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98526,10 +98616,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98611,10 +98698,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98743,10 +98827,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98828,10 +98909,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98913,10 +98991,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -98998,10 +99073,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99083,10 +99155,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99168,10 +99237,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99253,10 +99319,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99338,10 +99401,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99423,10 +99483,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99508,10 +99565,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99719,10 +99773,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99804,10 +99855,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99889,10 +99937,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -99974,10 +100019,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100059,10 +100101,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100144,10 +100183,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100229,10 +100265,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100314,10 +100347,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100399,10 +100429,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100484,10 +100511,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100683,10 +100707,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100768,10 +100789,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100853,10 +100871,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -100938,10 +100953,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -101023,10 +101035,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -101108,10 +101117,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -101193,10 +101199,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -101278,10 +101281,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -101363,10 +101363,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -101448,10 +101445,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "currentVersion": {
                       "type": "integer",
@@ -104538,10 +104532,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -114126,10 +114117,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -114577,10 +114565,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -114796,10 +114781,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -115161,10 +115143,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -115395,10 +115374,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -115643,10 +115619,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -115895,10 +115868,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -116161,10 +116131,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -116410,10 +116377,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -116716,10 +116680,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",
@@ -116960,10 +116921,7 @@
                       }
                     },
                     "fieldErrors": {
-                      "type": "object",
-                      "additionalProperties": {
-                        "type": "string"
-                      }
+                      "$ref": "#/components/schemas/FieldErrors"
                     },
                     "availableAt": {
                       "type": "string",

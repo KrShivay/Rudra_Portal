@@ -1,4 +1,4 @@
-import { onboardingConfigSchema } from "@rd/server-kit/onboarding-config";
+import { CORE_REQUIRED_FIELD_KEYS, onboardingConfigSchema } from "@rd/server-kit/onboarding-config";
 import { onboardingConfigChannel } from "@rd/server-kit/onboarding-config-server";
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -7,6 +7,7 @@ import { z } from "zod";
 import { auditContext } from "../../platform/audit.js";
 import { problemSchema } from "../../platform/errors.js";
 import { authenticatedErrors, idParams, targetErrors } from "../../platform/schemas.js";
+import { schemaFieldErrors, schemaMessages } from "../../platform/validation.js";
 import type { AuthService } from "../auth/routes.js";
 import { diffConfig } from "./diff.js";
 import type { createOnboardingConfigRepository } from "./repository.js";
@@ -153,6 +154,11 @@ export function registerOnboardingConfigRoutes(
       const parsed = onboardingConfigSchema.safeParse(request.body.body);
       if (!parsed.success) {
         const reason = "ONBOARDING_CONFIG_SCHEMA_INVALID";
+        const safeIssues = parsed.error.issues.map((issue) => {
+          if (issue.path[0] === "deepLinks")
+            return { ...issue, path: ["deepLinks"], code: "custom" };
+          return issue;
+        });
         request.log.warn(
           { code: "VALIDATION_ERROR", reason, requestId: request.id, status: 422 },
           "Request failed",
@@ -168,13 +174,30 @@ export function registerOnboardingConfigRoutes(
             reason,
             detail: "The onboarding configuration has errors.",
             requestId: request.id,
-            issues: parsed.error.issues.map(({ path, code, message }) => ({
-              path: path.map((segment) =>
-                typeof segment === "symbol" ? String(segment) : segment,
-              ),
-              code,
-              message,
-            })),
+            fieldErrors: schemaFieldErrors(safeIssues),
+            issues: safeIssues.map((issue) => {
+              const code = Object.values(schemaFieldErrors([issue]))[0] ?? "FIELD_INVALID";
+              const [section, key, property] = issue.path;
+              const coreField =
+                issue.code === "custom" &&
+                section === "fields" &&
+                [...CORE_REQUIRED_FIELD_KEYS].some((field) => field === key);
+              const message =
+                coreField && (property === "required" || property === "visible")
+                  ? `Core-required field ${String(key)} cannot be ${property === "required" ? "optional" : "hidden"}`
+                  : (
+                      schemaMessages[code as keyof typeof schemaMessages] ??
+                      schemaMessages.FIELD_INVALID
+                    ).en;
+              return {
+                path: (issue.path as readonly PropertyKey[]).filter(
+                  (part): part is string | number =>
+                    typeof part === "string" || typeof part === "number",
+                ),
+                code: issue.code,
+                message,
+              };
+            }),
           });
       }
       return repository.update(

@@ -1,8 +1,8 @@
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
-export const REGISTRATION_OPTION_RE = /^[a-z][a-z0-9_-]{0,63}$/;
-export const REGISTRATION_TARGET_RE = /^\/registration(?:\/[a-z][a-z0-9_-]{0,63})?$/;
+const REGISTRATION_OPTION_RE = /^[a-z][a-z0-9_-]{0,63}$/;
+const REGISTRATION_TARGET_RE = /^\/registration(?:\/[a-z][a-z0-9_-]{0,63})?$/;
 
 export type RegistrationRedirect = {
   target: string;

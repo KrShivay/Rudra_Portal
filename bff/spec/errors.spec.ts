@@ -12,6 +12,7 @@ import { ApplicationError, mapError, problemSchema } from "../src/platform/error
 import { createRedis } from "../src/platform/redis.js";
 import { memoryRedis } from "./auth-fixture.js";
 import { testConfig } from "./helpers.js";
+import { userMessage } from "../src/platform/messages/index.js";
 
 const logs = vi.hoisted(() => [] as string[]);
 vi.mock("../src/platform/logger.js", async (importOriginal) => {
@@ -32,13 +33,16 @@ it("maps zod errors to a stable 422 problem", () => {
     code: "VALIDATION_ERROR",
     reason: "SCHEMA_VALIDATION",
     requestId: "req-1",
+    fieldErrors: { $: "FIELD_TEXT" },
   });
 });
 
-it("localizes schema issues without echoing submitted values or schema internals", () => {
+it("returns stable schema codes without echoing submitted values or schema internals", () => {
   const result = z
     .object({
       body: z.object({
+        alternatives: z.union([z.literal("private-union-a"), z.literal("private-union-b")]),
+        items: z.array(z.object({ qty: z.int().positive() })),
         payer: z.object({ mobile: z.string().regex(/^private-pattern$/) }),
         missing: z.string(),
         short: z
@@ -57,6 +61,8 @@ it("localizes schema issues without echoing submitted values or schema internals
     })
     .safeParse({
       body: {
+        alternatives: "private-union-value",
+        items: [{ qty: 0 }],
         payer: { mobile: "private-value" },
         short: "a",
         long: "too long",
@@ -69,40 +75,35 @@ it("localizes schema issues without echoing submitted values or schema internals
         type: "wrong",
       },
     });
-  expect(mapError(result.error, "r").fieldErrors).toEqual({
-    "payer.mobile": "Check the format and try again",
-    missing: "Fill in this field",
-    short: "Enter at least 10 characters",
-    long: "Enter up to 4 characters",
-    exact: "Enter exactly 6 characters",
-    email: "Enter a valid email address",
-    date: "Enter a valid date",
-    count: "Enter 5 or more",
-    amount: "Enter ₹25,000 or less",
-    option: "Select a valid option",
-    type: "Enter a number",
-  });
-  expect(mapError(result.error, "r", "hi").fieldErrors).toEqual({
-    "payer.mobile": "फ़ॉर्मैट जाँचें और फिर कोशिश करें",
-    missing: "यह फ़ील्ड भरें",
-    short: "कम से कम 10 अक्षर डालें",
-    long: "अधिकतम 4 अक्षर डालें",
-    exact: "ठीक 6 अक्षर डालें",
-    email: "सही ईमेल पता डालें",
-    date: "सही तारीख डालें",
-    count: "5 या उससे ज़्यादा डालें",
-    amount: "₹25,000 या उससे कम डालें",
-    option: "सही विकल्प चुनें",
-    type: "संख्या डालें",
-  });
+  const expected = {
+    "body.alternatives": "FIELD_INVALID",
+    "body.items[0].qty": "FIELD_OUT_OF_RANGE",
+    "body.payer.mobile": "FIELD_PATTERN",
+    "body.missing": "FIELD_REQUIRED",
+    "body.short": "FIELD_TOO_SHORT",
+    "body.long": "FIELD_TOO_LONG",
+    "body.exact": "FIELD_LENGTH",
+    "body.email": "FIELD_EMAIL_FORMAT",
+    "body.date": "FIELD_DATE_FORMAT",
+    "body.count": "FIELD_OUT_OF_RANGE",
+    "body.amount": "FIELD_OUT_OF_RANGE",
+    "body.option": "FIELD_OPTION",
+    "body.type": "FIELD_NUMBER",
+  };
+  for (const language of ["en", "hi"] as const) {
+    const problem = mapError(result.error, "r", language);
+    expect(problem.fieldErrors).toEqual(expected);
+    expect(JSON.stringify(problem)).not.toContain("private-");
+  }
+  expect(userMessage(expected["body.payer.mobile"], "hi")).toBe(
+    "बताए गए फ़ॉर्मैट में जानकारी डालें",
+  );
 });
 
 it("keeps deliberate field messages when a validation error is attached as the cause", () => {
   const { error: cause } = z
-    .object({
-      querystring: z.object({ email: z.email(), limit: z.number().lt(10) }),
-    })
-    .safeParse({ querystring: { email: "invalid", limit: 10 } });
+    .object({ email: z.email(), limit: z.number().lt(10) })
+    .safeParse({ email: "invalid", limit: 10 });
   const error = new ApplicationError(422, "VALIDATION_ERROR", "Invalid", {
     reason: "TEST_VALIDATION_ERROR",
     fieldErrors: { email: "FIELD_LATIN_SCRIPT", another: "FIELD_REQUIRED" },
@@ -110,15 +111,25 @@ it("keeps deliberate field messages when a validation error is attached as the c
   error.cause = cause;
   expect(mapError(error, "r", "hi").fieldErrors).toEqual({
     email: "अंग्रेज़ी अक्षरों में लिखें",
-    limit: "10 से कम डालें",
+    limit: "FIELD_OUT_OF_RANGE",
     another: "यह फ़ील्ड भरें",
   });
 });
 
-it("returns localized field errors for an invalid login body", async () => {
+it("returns stable field codes and localized problem details for an invalid login body", async () => {
   const config = testConfig();
   const { redis } = memoryRedis(config);
   const app = await buildApp(config, { database: { ping: async () => {} }, redis });
+  app.get(
+    "/test-schema/:id",
+    {
+      schema: {
+        params: z.object({ id: z.uuid() }),
+        querystring: z.object({ limit: z.coerce.number().max(10) }),
+      },
+    },
+    async () => ({}),
+  );
   try {
     const response = await app.inject({
       method: "POST",
@@ -135,12 +146,18 @@ it("returns localized field errors for an invalid login body", async () => {
     expect(response.json()).toMatchObject({
       code: "VALIDATION_ERROR",
       fieldErrors: {
-        mobile: "टेक्स्ट डालें",
-        password: "यह फ़ील्ड भरें",
-        "captcha.id": "फ़ॉर्मैट जाँचें और फिर कोशिश करें",
-        "captcha.answer": "टेक्स्ट डालें",
+        mobile: "FIELD_TEXT",
+        password: "FIELD_REQUIRED",
+        "captcha.id": "FIELD_FORMAT",
+        "captcha.answer": "FIELD_TEXT",
       },
     });
+    const badParam = await app.inject("/test-schema/fictional-id?limit=5");
+    expect(badParam.statusCode).toBe(422);
+    expect(badParam.json().fieldErrors).toEqual({ id: "FIELD_FORMAT" });
+    const badQuery = await app.inject("/test-schema/1c8ef131-b6c7-4c40-aa21-5b2035bd0ee2?limit=15");
+    expect(badQuery.statusCode).toBe(422);
+    expect(badQuery.json().fieldErrors).toEqual({ limit: "FIELD_OUT_OF_RANGE" });
   } finally {
     await app.close();
     redis.disconnect();

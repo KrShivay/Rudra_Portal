@@ -39,3 +39,5 @@ GRANT SELECT (id, agent_id, model, app_version, biometric_public_key, status, bo
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_devices TO admin_app;
 GRANT SELECT (device_id, status) ON public.app_refresh_tokens TO admin_app;
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_refresh_tokens TO admin_app;
+-- Public brand route reads the published tenant brand configuration.
+GRANT SELECT ON public.sdk_configs TO admin_app;

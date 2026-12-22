@@ -21,10 +21,12 @@ import { signedIn, useAdminDispatch, useProfile } from "./store";
 
 import { canViewOnboardingConfig, onboardingConfigPath } from "./onboarding-config/access";
 import { canViewLanguages, languagesPath } from "./i18n/access";
+import { canViewSdkConfig, sdkConfigPath } from "./sdk-config/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
 const AuthSettingsPage = lazy(() => import("./auth-settings"));
 const LanguagesPage = lazy(() => import("./i18n/page"));
+const SdkConfigPage = lazy(() => import("./sdk-config/page"));
 
 export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
   const dispatch = useAdminDispatch();
@@ -158,6 +160,16 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
                   element={
                     <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
                       <LanguagesPage canManage={profile.role === "admin"} />
+                    </Suspense>
+                  }
+                />
+              )}
+              {canViewSdkConfig(profile.role) && (
+                <Route
+                  path={sdkConfigPath}
+                  element={
+                    <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
+                      <SdkConfigPage canManage={profile.role === "admin"} />
                     </Suspense>
                   }
                 />

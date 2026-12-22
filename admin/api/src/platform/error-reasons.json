@@ -1,5 +1,70 @@
 [
   {
+    "reason": "ADMIN_BRAND_CONFIG_CORRUPT",
+    "code": "BRAND_CONFIG_CORRUPT",
+    "meaning": "The published brand configuration row failed schema validation."
+  },
+  {
+    "reason": "ADMIN_BRAND_NOT_FOUND",
+    "code": "BRAND_NOT_FOUND",
+    "meaning": "No published brand configuration was found for the tenant."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_BRAND_CONTRAST_FAILED",
+    "code": "CONTRAST_CHECK_FAILED",
+    "meaning": "Brand configuration failed WCAG AA contrast checks."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_CREATE_IDENTITY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "SDK config body kind or key did not match the create request."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_EDIT_DRAFT_CHECKSUM_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "SDK config draft checksum changed before update."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_EDIT_TARGET_NOT_DRAFT",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Attempted to edit a non-draft SDK config version."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_ID_UNKNOWN",
+    "code": "CONFIG_NOT_FOUND",
+    "meaning": "SDK config version ID not found."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_IDENTITY_IMMUTABLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "SDK config kind or key cannot change on an existing draft."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_PUBLISH_DRAFT_CHECKSUM_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "SDK config draft checksum changed before publish."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_PUBLISH_TARGET_NOT_DRAFT",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Attempted to publish a non-draft SDK config version."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_PUBLISHED_VERSION_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Published SDK config version changed before publish or rollback."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_RESTORE_SOURCE_NOT_RETIRED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Attempted to roll back to a non-retired SDK config version."
+  },
+  {
+    "reason": "ADMIN_SDK_CONFIG_SOURCE_MISMATCH",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Source SDK config version does not match target kind and key."
+  },
+  {
     "reason": "FRAMEWORK_BAD_REQUEST",
     "code": "BAD_REQUEST",
     "meaning": "Framework bad request."

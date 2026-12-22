@@ -255,9 +255,16 @@ it("requires credit setup and verifies TPIN for creates and edits, including ret
         branchCode: expect.any(String),
         remarks: expect.any(String),
         slipId: expect.any(String),
-        tpin: expect.any(String),
+        tpin: "FIELD_ENTER_TPIN",
       },
     });
+    const invalidAmount = await post({ ...input, amount: -1, tpin: "9876543" });
+    expect(invalidAmount.statusCode).toBe(422);
+    expect(invalidAmount.json().fieldErrors).toMatchObject({
+      amount: "FIELD_OUT_OF_RANGE",
+      tpin: "FIELD_ENTER_TPIN",
+    });
+    expect(invalidAmount.body).not.toContain("9876543");
     expect((await post({ ...input, tpin: "111111" })).json().code).toBe("TPIN_INVALID");
     expect(create).not.toHaveBeenCalled();
     expect((await post({ ...input, tpin })).statusCode).toBe(201);
