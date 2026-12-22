@@ -154,6 +154,7 @@ export function MobileNavigation({
         component="nav"
         ref={navigation}
         data-portal-chrome
+        data-testid="mobile-nav"
         aria-label={text("Bottom navigation")}
         direction="row"
         sx={{
@@ -170,11 +171,12 @@ export function MobileNavigation({
           "body:has(.MuiDialog-paperFullScreen) &": { visibility: "hidden" },
         }}
       >
-        <Button component={NavLink} to="/dashboard" end sx={navItem}>
+        <Button component={NavLink} to="/dashboard" end sx={navItem} data-testid="mobile-nav-home">
           <HomeOutlined />
           {text("Home")}
         </Button>
         <Button
+          data-testid="mobile-nav-services"
           data-home-services-trigger
           aria-haspopup="dialog"
           aria-expanded={open && sheet === "services"}
@@ -185,15 +187,21 @@ export function MobileNavigation({
           <GridViewOutlined />
           {text("Services")}
         </Button>
-        <Button aria-haspopup="dialog" onClick={onSearch} sx={navItem}>
+        <Button
+          aria-haspopup="dialog"
+          onClick={onSearch}
+          sx={navItem}
+          data-testid="mobile-nav-search"
+        >
           <SearchOutlined />
           {text("Search")}
         </Button>
-        <Button component={NavLink} to="/reports" sx={navItem}>
+        <Button component={NavLink} to="/reports" sx={navItem} data-testid="mobile-nav-reports">
           <BarChartOutlined />
           {text("Reports")}
         </Button>
         <Button
+          data-testid="mobile-nav-account"
           aria-haspopup="dialog"
           aria-expanded={open && sheet === "account"}
           onClick={() => setState({ sheet: "account", open: true })}
@@ -233,7 +241,11 @@ export function MobileNavigation({
           <Typography component="h2" variant="h6" id={titleId}>
             {title}
           </Typography>
-          <IconButton aria-label={`Close ${title.toLowerCase()}`} onClick={close}>
+          <IconButton
+            aria-label={`Close ${title.toLowerCase()}`}
+            onClick={close}
+            data-testid="mobile-sheet-close"
+          >
             <CloseOutlined />
           </IconButton>
         </Stack>
@@ -241,6 +253,7 @@ export function MobileNavigation({
           <Box
             ref={servicesMenuRef}
             role="menu"
+            data-testid="mobile-services-menu"
             aria-labelledby={titleId}
             onKeyDown={handleServicesKeyDown}
             sx={{ px: 1, pb: 1, overflowY: "auto" }}
@@ -289,6 +302,7 @@ export function MobileNavigation({
                             }}
                           >
                             <MenuItem
+                              data-testid={`mobile-service-${code}`}
                               component={NavLink}
                               to={path}
                               selected={currentPath === path}
@@ -342,6 +356,7 @@ export function MobileNavigation({
                             </MenuItem>
                             {onToggleFavourite && (
                               <IconButton
+                                data-testid={`mobile-service-favourite-${code}`}
                                 size="small"
                                 aria-label={
                                   isFavourite ? "Remove from favourites" : "Add to favourites"
@@ -371,14 +386,21 @@ export function MobileNavigation({
                 );
               })
             ) : (
-              <MenuItem disabled>No services available</MenuItem>
+              <MenuItem disabled data-testid="mobile-services-empty">
+                No services available
+              </MenuItem>
             )}
           </Box>
         ) : (
-          <MenuList aria-labelledby={titleId} autoFocusItem={open}>
+          <MenuList
+            aria-labelledby={titleId}
+            autoFocusItem={open}
+            data-testid="mobile-account-menu"
+          >
             {[...accountPages, ...(showSubagents ? [subagentsPage] : [])].map(({ label, path }) => (
               <MenuItem
                 key={path}
+                data-testid={`mobile-account-${path.slice(1).replaceAll("/", "-")}`}
                 component={NavLink}
                 to={path}
                 end
@@ -391,6 +413,7 @@ export function MobileNavigation({
             <ListSubheader component="li">{languageSwitchMessages.label[language]}</ListSubheader>
             {languageMenuItems("shell-language", language, close)}
             <MenuItem
+              data-testid="mobile-account-sign-out"
               onClick={() => {
                 close();
                 onLogout();

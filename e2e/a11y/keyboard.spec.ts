@@ -36,7 +36,13 @@ async function hasVisibleFocusIndicator(locator: Locator) {
     const self = check(el);
     if (self.visible) return self;
     const root = el.closest(".MuiInputBase-root");
-    return root ? check(root) : self;
+    if (!root) return self;
+    const rootFocus = check(root);
+    if (rootFocus.visible) return rootFocus;
+    // Outlined inputs show focus as a thicker coloured border (WCAG 2.4.7).
+    const outline = root.querySelector(".MuiOutlinedInput-notchedOutline");
+    const borderWidth = outline ? window.getComputedStyle(outline).borderTopWidth : "0px";
+    return { ...rootFocus, borderWidth, visible: parseFloat(borderWidth) >= 2 };
   });
 }
 
@@ -48,8 +54,12 @@ test("tab order reaches primary action on login and visible focus indicator exis
   await expect(mobileInput).toBeVisible();
   expect(await tabUntilFocused(page, mobileInput), "Tab should reach Mobile number").toBe(true);
 
-  const inputFocus = await hasVisibleFocusIndicator(mobileInput);
-  expect(inputFocus.visible, `Input focus indicator: ${JSON.stringify(inputFocus)}`).toBe(true);
+  // The focused style lands a render after the focus event.
+  await expect
+    .poll(async () => (await hasVisibleFocusIndicator(mobileInput)).visible, {
+      message: "Mobile number input shows a visible focus indicator",
+    })
+    .toBe(true);
 
   const signInBtn = page.getByRole("button", { name: "Sign in" });
   expect(await tabUntilFocused(page, signInBtn), "Tab should reach Sign in button").toBe(true);

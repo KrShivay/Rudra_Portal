@@ -176,7 +176,7 @@ it("paginates by cursor and resets on changing the limit", async () => {
 
   fireEvent.click(button("Next page"));
   await screen.findByText(/^Page 2 /);
-  fireEvent.mouseDown(screen.getByRole("button", { name: "Rows per page" }));
+  fireEvent.mouseDown(screen.getByRole("button", { name: /^Rows per page/ }));
   fireEvent.click(screen.getByRole("option", { name: "10" }));
   expect(await screen.findAllByText("Example Mobile")).toHaveLength(10);
   expect(screen.getByText(/^Page 1 /)).toBeVisible();
@@ -402,7 +402,7 @@ it("paginates a complete result set with an exact range and 10, 20 or 50 rows pe
   const rows = Array.from({ length: 134 }, (_, index) => ({ ...row, id: "id-" + index }));
   show(<ReportTable service="recharge" rows={rows} loading={false} onInvoice={vi.fn()} />);
   const nav = within(screen.getByRole("navigation", { name: "Report pagination" }));
-  const pageSize = nav.getByRole("button", { name: "Rows per page" });
+  const pageSize = nav.getByRole("button", { name: /^Rows per page/ });
   fireEvent.mouseDown(pageSize);
   expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
     "10",

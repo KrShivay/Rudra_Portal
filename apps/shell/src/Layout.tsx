@@ -101,6 +101,7 @@ function AccountMenu({
     <>
       <Tooltip title={text("Account")}>
         <IconButton
+          data-testid="shell-account-menu-trigger"
           aria-label={
             agent.initials
               ? `${agent.initials}, Account menu for ${agent.name}`
@@ -133,7 +134,11 @@ function AccountMenu({
         onClose={close}
         disableScrollLock
         variant={mobile ? "selectedMenu" : "menu"}
-        MenuListProps={{ id, "aria-label": text("Account") }}
+        MenuListProps={{
+          id,
+          "aria-label": text("Account"),
+          ...({ "data-testid": "shell-account-menu" } as Record<string, string>),
+        }}
         PaperProps={{
           sx: {
             minWidth: 224,
@@ -162,6 +167,7 @@ function AccountMenu({
         {(mobile ? [profilePage] : [profilePage, downloadsPage, kycPage]).map(({ path, label }) => (
           <MenuItem
             key={path}
+            data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
             component={NavLink}
             to={path}
             onClick={close}
@@ -178,6 +184,7 @@ function AccountMenu({
         )}
         {!mobile && showSubagents && (
           <MenuItem
+            data-testid="shell-account-subagents"
             component={NavLink}
             to={subagentsPage.path}
             onClick={close}
@@ -193,6 +200,7 @@ function AccountMenu({
         {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) => (
           <MenuItem
             key={path}
+            data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
             component={NavLink}
             to={path}
             end
@@ -207,7 +215,13 @@ function AccountMenu({
           Help
         </ListSubheader>
         {[supportPage, ...Object.values(legalPages)].map(({ path, label }) => (
-          <MenuItem key={path} component={NavLink} to={path} onClick={close}>
+          <MenuItem
+            key={path}
+            data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
+            component={NavLink}
+            to={path}
+            onClick={close}
+          >
             {label}
           </MenuItem>
         ))}
@@ -228,6 +242,7 @@ function AccountMenu({
           (Object.keys(themeOptions) as ThemeMode[]).map((option) => (
             <MenuItem
               key={option}
+              data-testid={`shell-account-theme-${option}`}
               role="menuitemradio"
               aria-checked={mode === option}
               selected={mode === option}
@@ -241,6 +256,7 @@ function AccountMenu({
           ))}
         <Divider component="li" />
         <MenuItem
+          data-testid="shell-account-sign-out"
           onClick={() => {
             close();
             onLogout();
@@ -605,6 +621,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
             }}
           >
             <IconButton
+              data-testid="shell-drawer-open"
               aria-label={text("Open navigation")}
               aria-haspopup="dialog"
               aria-expanded={drawerOpen}

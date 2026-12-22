@@ -49,7 +49,7 @@ function webConfig(severity) {
 }
 
 export const webAppConfig = webConfig("error");
-export const shellConfig = webConfig("warn");
+export const shellConfig = webConfig("error");
 
 // @rd/ui wraps the MUI Dialog itself, so it keeps only the package boundaries.
 export const uiPackageConfig = [

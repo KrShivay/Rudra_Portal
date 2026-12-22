@@ -35,7 +35,7 @@ export function LanguageSwitch({ testId }: { testId: string }) {
     <>
       <Button
         color="inherit"
-        aria-label={label}
+        aria-label={`${label}, ${languageSwitchMessages.short[language]}`}
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         aria-controls={anchor ? id : undefined}

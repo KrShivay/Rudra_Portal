@@ -291,6 +291,7 @@ function ComplaintForm({
         {serviceCode && (
           <>
             <TextField
+              data-testid="support-transaction-id-field"
               name="transactionRef"
               label={msg.transactionId}
               value={transactionRef}
@@ -318,6 +319,7 @@ function ComplaintForm({
           </>
         )}
         <TextField
+          data-testid="support-subject-field"
           id="complaint-subject"
           name="subject"
           label={msg.subject}
@@ -332,6 +334,7 @@ function ComplaintForm({
           helperText={helperFor("subject")}
         />
         <TextField
+          data-testid="support-description-field"
           name="description"
           label={msg.description}
           required
@@ -468,6 +471,7 @@ function TicketDetail({ id }: { id: string }) {
           data-testid="support-remark-form"
         >
           <TextField
+            data-testid="support-remark-field"
             name="text"
             label={msg.remark}
             value={text}
@@ -658,6 +662,7 @@ export function SupportPage() {
             ) : (
               <Box data-testid="support-tickets-empty">
                 <EmptyState
+                  testId="support-tickets-empty-state"
                   title={msg.empty}
                   description={msg.emptyHelp}
                   action={

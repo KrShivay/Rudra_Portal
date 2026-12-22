@@ -73,6 +73,7 @@ function FindTransaction({
         <DialogTitle id={titleId}>Find transaction by ID</DialogTitle>
         <DialogContent>
           <TextField
+            data-testid="shell-find-tx-field"
             autoFocus
             fullWidth
             margin="dense"
@@ -86,12 +87,19 @@ function FindTransaction({
             error={Boolean(message && !query.isFetching)}
             helperText={message || "Enter the complete transaction ID."}
             FormHelperTextProps={{ "aria-live": "polite" }}
-            inputProps={{ spellCheck: false }}
+            inputProps={{ spellCheck: false, "data-testid": "shell-find-tx-input" }}
           />
         </DialogContent>
         <DialogActions>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button type="submit" variant="contained" disabled={query.isFetching}>
+          <Button onClick={onClose} data-testid="shell-find-tx-cancel">
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            variant="contained"
+            disabled={query.isFetching}
+            data-testid="shell-find-tx-submit"
+          >
             Find transaction
           </Button>
         </DialogActions>
@@ -174,7 +182,13 @@ export function ShellSearch({
   return (
     <>
       <Tooltip title={`Search… ${shortcut}`}>
-        <IconButton aria-label="Search" aria-haspopup="dialog" onClick={open} color="inherit">
+        <IconButton
+          data-testid="shell-search-trigger"
+          aria-label="Search"
+          aria-haspopup="dialog"
+          onClick={open}
+          color="inherit"
+        >
           <SearchOutlined fontSize="small" />
         </IconButton>
       </Tooltip>

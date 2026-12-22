@@ -362,7 +362,7 @@ function DocumentThumbnail({
       component="button"
       type="button"
       onClick={onOpen}
-      aria-label={`Open ${file.label} preview`}
+      aria-label={`Open ${file.label} ${isPdf ? "PDF " : ""}preview`}
       sx={{
         p: 0,
         border: "1px solid var(--rd-p-border)",

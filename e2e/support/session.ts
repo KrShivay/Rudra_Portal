@@ -14,17 +14,21 @@ export function credential(credentials: Credentials, name: string) {
 // Password, captcha and PIN sign-in for a fixture agent; ends on the dashboard.
 export async function signInAgent(page: Page, credentials: Credentials, mobile: string) {
   await page.goto("/login");
-  await page.getByLabel("Mobile number").fill(mobile);
-  await page.getByLabel(/^Password\b/).fill(credential(credentials, "TEST_FIXTURE_PASSWORD"));
-  const question = page.getByText("Captcha challenge:", { exact: false });
+  await page.getByTestId("signin-mobile-input").fill(mobile);
+  await page
+    .getByTestId("signin-password-input")
+    .fill(credential(credentials, "TEST_FIXTURE_PASSWORD"));
+  const question = page
+    .getByTestId("signin-form")
+    .getByText("Captcha challenge:", { exact: false });
   await expect(question).toContainText(/\d+ \+ \d+/);
   const challenge = (await question.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(challenge));
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await page.getByRole("button", { name: "Use sign-in PIN" }).click();
-  await page.getByLabel(/^Sign-in PIN\b/).fill(credential(credentials, "TEST_FIXTURE_PIN"));
-  await page.getByRole("button", { name: "Verify", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Home", exact: true, level: 1 })).toBeVisible();
+  await page.getByTestId("signin-captcha-input").fill(solveCaptcha(challenge));
+  await page.getByTestId("signin-submit").click();
+  await page.getByTestId("factor-choose-pin").click();
+  await page.getByTestId("pin-input").fill(credential(credentials, "TEST_FIXTURE_PIN"));
+  await page.getByTestId("pin-submit").click();
+  await expect(page.getByTestId("home-header")).toBeVisible();
 }
 
 // Back-office sign-in with the admin fixture password.

@@ -119,7 +119,7 @@ function RemoteError({
         </Alert>
       </Box>
       {name && (
-        <Button component={Link} to="/">
+        <Button component={Link} to="/" data-testid="shell-error-home">
           {language === "hi" ? "होम पर जाएँ" : "Go to home"}
         </Button>
       )}
@@ -132,11 +132,11 @@ function NotFound() {
     <Stack spacing={2} alignItems="flex-start">
       <PageHeader title="Page not found" />
       <Paper variant="outlined" sx={{ width: "100%" }}>
-        <EmptyState title="This page is unavailable">
+        <EmptyState testId="shell-not-found-empty" title="This page is unavailable">
           Check the address or return to the dashboard.
         </EmptyState>
       </Paper>
-      <Button component={Link} to="/" variant="contained">
+      <Button component={Link} to="/" variant="contained" data-testid="shell-not-found-home">
         Go to home
       </Button>
     </Stack>

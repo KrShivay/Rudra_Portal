@@ -69,7 +69,7 @@ export function PaginationBar({
             size="small"
             value={safeRowsPerPage}
             onChange={(event) => onRowsPerPageChange(Number(event.target.value))}
-            inputProps={{ "aria-label": rowsPerPageLabel }}
+            inputProps={{ "aria-label": `${rowsPerPageLabel} ${safeRowsPerPage}` }}
             sx={{ minWidth: 68 }}
           >
             {rowsPerPageOptions.map((option) => (

@@ -106,7 +106,7 @@ test("reports invoice dialog", async ({ page, credentials }) => {
 test("profile", async ({ page, credentials }) => {
   await signInAgent(page, credentials, fixtures.ready);
   await page.goto("/profile");
-  await expect(page.getByRole("heading", { name: "Profile" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profile", exact: true })).toBeVisible();
   await assertTheme(page);
   await expectNoA11yViolations(page);
 });

@@ -169,7 +169,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
         </Stack>
       </Stack>
       <Box>
-        <Button component={RouterLink} to="/" variant="outlined">
+        <Button component={RouterLink} to="/" variant="outlined" data-testid="legal-back">
           Back to portal
         </Button>
       </Box>

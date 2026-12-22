@@ -12,8 +12,12 @@ const test = base.extend<{}, { credentials: Credentials }>({
 
 test("legal pages are public", async ({ page }) => {
   await page.goto("/login");
-  for (const title of ["Terms of use", "Privacy policy", "Grievance officer"]) {
-    await page.getByRole("link", { name: title, exact: true }).click();
+  for (const [id, title] of [
+    ["support-footer-legal-terms", "Terms of use"],
+    ["support-footer-legal-privacy", "Privacy policy"],
+    ["support-footer-legal-grievance", "Grievance officer"],
+  ] as const) {
+    await page.getByTestId(id).click();
     await expect(page.getByRole("heading", { name: title, level: 1 })).toBeVisible();
   }
 });
@@ -27,12 +31,11 @@ test("an agent files a complaint and exchanges remarks with support", async ({
   await page.goto("/support");
   await expect(page).toHaveURL(/\/login$/);
   await signInAgent(page, credentials, fixtures.ready);
-  const footer = page.getByRole("navigation", { name: "Support and legal" });
-  await footer.getByRole("link", { name: "Help & support" }).click();
+  await page.getByTestId("support-footer-support").click();
 
   // Empty submit does not create a complaint.
   await page.getByTestId("support-ticket-submit").click();
-  await expect(page.getByRole("region", { name: "My complaints" })).toBeVisible();
+  await expect(page.getByTestId("support-page")).toBeVisible();
 
   const subject = `Settlement question ${Date.now()}`;
   await page.getByTestId("support-subject-input").fill(subject);
@@ -48,8 +51,7 @@ test("an agent files a complaint and exchanges remarks with support", async ({
   await expect(page.getByTestId("support-ticket-created")).toContainText(reference);
 
   await page.reload();
-  const tickets = page.getByRole("region", { name: "My complaints" });
-  const entry = tickets.getByRole("listitem").filter({ hasText: subject });
+  const entry = page.getByTestId(`support-ticket-row-${reference}`);
   await expect(entry).toContainText(reference);
   await expect(entry.getByText("Open", { exact: true })).toBeVisible();
 
@@ -80,10 +82,7 @@ test("an agent files a complaint and exchanges remarks with support", async ({
   await staff.close();
 
   await page.reload();
-  const answered = page
-    .getByRole("region", { name: "My complaints" })
-    .getByRole("listitem")
-    .filter({ hasText: subject });
+  const answered = page.getByTestId(`support-ticket-row-${reference}`);
   await expect(answered.getByText("Resolved", { exact: true })).toBeVisible();
   await answered.getByTestId(`support-ticket-view-${reference}`).click();
   await expect(answered.getByTestId("support-remarks-thread")).toContainText(

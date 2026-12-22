@@ -236,6 +236,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       )}
       {captcha.isFetching && <Typography role="status">Loading security question…</Typography>}
       <Button
+        data-testid="recovery-captcha-refresh"
         type="button"
         size="small"
         sx={{ alignSelf: "flex-start" }}
@@ -245,6 +246,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         {captcha.isError ? m.reloadQuestion : m.refreshCaptcha}
       </Button>
       <SensitiveInput
+        testId="recovery-captcha-input"
         label="Security answer"
         value={answer}
         error={Boolean(answerError)}
@@ -258,12 +260,16 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   );
 
   const frame = (
-    <AuthFrame title={kind === "pin" ? "Recover sign-in PIN" : "Recover password"}>
+    <AuthFrame
+      title={kind === "pin" ? "Recover sign-in PIN" : "Recover password"}
+      testId="recovery-page"
+    >
       {step !== "success" && !terminal && (
         <FlowStepper steps={stepLabels[kind]} activeStep={stepIndex[step]} />
       )}
       {exhausted && (
         <Button
+          data-testid="recovery-start-again"
           variant="contained"
           onClick={() => {
             if (kind === "pin") void logout().catch(() => {});
@@ -279,7 +285,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         </Button>
       )}
       {step === "request" && !terminal && (
-        <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
+        <Box
+          component="form"
+          autoComplete="off"
+          data-testid="recovery-request-form"
+          onSubmit={(event) => void requestCode(event)}
+        >
           <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             <Typography>
               {kind === "password"
@@ -289,6 +300,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             {kind === "password" && (
               <>
                 <TextField
+                  data-testid="recovery-mobile-field"
                   label="Mobile number"
                   value={mobile}
                   error={Boolean(mobileError)}
@@ -297,13 +309,18 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                   onChange={(event) => setMobile(event.target.value)}
                   required
                   autoFocus
-                  inputProps={{ pattern: "[6-9][0-9]{9}", inputMode: "numeric" }}
+                  inputProps={{
+                    pattern: "[6-9][0-9]{9}",
+                    inputMode: "numeric",
+                    "data-testid": "recovery-mobile-input",
+                  }}
                   autoComplete="off"
                 />
                 {captchaFields}
               </>
             )}
             <Button
+              data-testid="recovery-send-otp"
               type="submit"
               variant="contained"
               disabled={busy || retryRemaining > 0 || (kind === "password" && !captchaReady)}
@@ -320,9 +337,15 @@ function RecoveryPage({ kind }: { kind: Kind }) {
               ? "If the mobile number is eligible, an OTP has been sent."
               : "We sent an OTP to your registered mobile number."}
           </Typography>
-          <Box component="form" autoComplete="off" onSubmit={(event) => void verifyCode(event)}>
+          <Box
+            component="form"
+            autoComplete="off"
+            data-testid="recovery-otp-form"
+            onSubmit={(event) => void verifyCode(event)}
+          >
             <Stack spacing={2}>
               <OtpInput
+                testId="recovery-otp-input"
                 label="OTP"
                 value={otp}
                 onChange={setOtp}
@@ -330,7 +353,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 readOnly={busy}
                 error={otpError}
               />
-              <Button type="submit" variant="contained" disabled={busy || retryRemaining > 0}>
+              <Button
+                data-testid="recovery-verify-otp"
+                type="submit"
+                variant="contained"
+                disabled={busy || retryRemaining > 0}
+              >
                 {retryLabel("Verify OTP", retryRemaining)}
               </Button>
             </Stack>
@@ -346,17 +374,28 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             />
           )}
           {challenge && kind === "pin" && (
-            <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
+            <Box
+              component="form"
+              autoComplete="off"
+              data-testid="recovery-resend-otp-form"
+              onSubmit={(event) => void requestCode(event)}
+            >
               <ResendTimer {...challenge} type="submit" disabled={busy || retryRemaining > 0} />
             </Box>
           )}
         </>
       )}
       {step === "resend" && !terminal && (
-        <Box component="form" autoComplete="off" onSubmit={(event) => void requestCode(event)}>
+        <Box
+          component="form"
+          autoComplete="off"
+          data-testid="recovery-resend-form"
+          onSubmit={(event) => void requestCode(event)}
+        >
           <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             {captchaFields}
             <Button
+              data-testid="recovery-resend-submit"
               type="submit"
               variant="contained"
               disabled={busy || retryRemaining > 0 || !captchaReady}
@@ -364,6 +403,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
               {retryLabel("Send new OTP", retryRemaining)}
             </Button>
             <Button
+              data-testid="recovery-back-to-otp"
               type="button"
               disabled={busy}
               onClick={() => {
@@ -378,7 +418,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         </Box>
       )}
       {step === "reset" && !terminal && (
-        <Box component="form" autoComplete="off" onSubmit={(event) => void submitReset(event)}>
+        <Box
+          component="form"
+          autoComplete="off"
+          data-testid="recovery-reset-form"
+          onSubmit={(event) => void submitReset(event)}
+        >
           <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
             {kind === "password" && (
               <>
@@ -437,6 +482,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             </TextField>
             {proofType === "tpin" ? (
               <PinInput
+                testId="recovery-proof-tpin-input"
                 label={tpinLabel}
                 value={proofValue}
                 onChange={setProofValue}
@@ -462,6 +508,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             )}
             {kind === "pin" ? (
               <PinInput
+                testId="recovery-new-pin-input"
                 label="New sign-in PIN"
                 value={secret}
                 onChange={(value) => {
@@ -474,6 +521,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
               />
             ) : (
               <SensitiveInput
+                testId="recovery-new-password-input"
                 label="New password"
                 value={secret}
                 error={Boolean(secretError)}
@@ -488,7 +536,12 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 inputProps={{ minLength: 12, maxLength: 128 }}
               />
             )}
-            <Button type="submit" variant="contained" disabled={busy || retryRemaining > 0}>
+            <Button
+              data-testid="recovery-reset-submit"
+              type="submit"
+              variant="contained"
+              disabled={busy || retryRemaining > 0}
+            >
               {retryLabel(kind === "pin" ? "Reset sign-in PIN" : "Reset password", retryRemaining)}
             </Button>
           </Stack>
@@ -505,6 +558,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       )}
       {step !== "success" && (
         <Button
+          data-testid="recovery-back"
           component={RouterLink}
           sx={{ alignSelf: "flex-start" }}
           to={kind === "pin" ? "/2fa" : "/login"}
@@ -514,10 +568,15 @@ function RecoveryPage({ kind }: { kind: Kind }) {
       )}
       {step === "success" && (
         <>
-          <Alert severity="success" role="status">
+          <Alert severity="success" role="status" data-testid="recovery-success">
             Your {kind === "pin" ? "sign-in PIN" : "password"} has been reset. Please sign in again.
           </Alert>
-          <Button component={RouterLink} sx={{ alignSelf: "flex-start" }} to="/login">
+          <Button
+            data-testid="recovery-go-to-login"
+            component={RouterLink}
+            sx={{ alignSelf: "flex-start" }}
+            to="/login"
+          >
             Go to login
           </Button>
         </>

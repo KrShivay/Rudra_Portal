@@ -477,13 +477,13 @@ test("password recovery resets credentials", async ({ page }) => {
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await recoveryOtp(page, "password");
   const next = "Harbor-Kite-63-Quartz";
-  await page.getByLabel("New password").fill(next);
+  await page.getByTestId("recovery-new-password-input").fill(next);
   // TPIN is the default secret; this fixture also has a web PIN, so use that path here.
-  await page.getByTestId("recovery-secret-type").getByRole("combobox").click();
+  await page.getByTestId("recovery-secret-type").getByRole("button").click();
   await page.getByTestId("recovery-secret-pin").click();
   await page.getByTestId("recovery-secret-input").fill(process.env.TEST_FIXTURE_PIN!);
   await page.getByLabel(/PAN/).and(page.locator("input[type=password]")).fill(fixtureProofs.pan);
-  await page.getByRole("button", { name: "Reset password" }).click();
+  await page.getByTestId("recovery-reset-submit").click();
   await expect(page.getByRole("status")).toContainText("password has been reset");
   await page.getByRole("link", { name: "Go to login" }).click();
   await signIn(page, fixtures.ready, next);

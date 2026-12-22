@@ -1,14 +1,17 @@
 import type { Page } from "@playwright/test";
 
 export const primaryNavigation = (page: Page) =>
-  page.getByRole("navigation", { name: /^(Main|Bottom) navigation$/ });
+  page.getByTestId("desktop-nav").or(page.getByTestId("mobile-nav"));
 
 export async function openServicesMenu(page: Page) {
-  await primaryNavigation(page).getByRole("button", { name: "Services", exact: true }).click();
-  return page.getByRole("menu", { name: "Services", exact: true });
+  await page
+    .getByTestId("desktop-nav-services")
+    .or(page.getByTestId("mobile-nav-services"))
+    .click();
+  return page.getByTestId("desktop-services-menu").or(page.getByTestId("mobile-services-menu"));
 }
 
 export async function openAccountMenu(page: Page) {
-  await page.getByRole("button", { name: /Account menu for / }).click();
-  return page.getByRole("menu", { name: "Account", exact: true });
+  await page.getByTestId("shell-account-menu-trigger").click();
+  return page.getByTestId("shell-account-menu");
 }

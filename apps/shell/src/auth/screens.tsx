@@ -128,9 +128,13 @@ export function LoginPage() {
     }
   }
   return (
-    <AuthFrame title={copy.login} description={copy.description}>
+    <AuthFrame title={copy.login} description={copy.description} testId="signin-page">
       {session.status === "anonymous" && session.notice && (
-        <Alert severity={session.notice === "logged_out" ? "success" : "info"} role="status">
+        <Alert
+          severity={session.notice === "logged_out" ? "success" : "info"}
+          role="status"
+          data-testid="signin-notice"
+        >
           {notices[session.notice]}
         </Alert>
       )}
@@ -139,10 +143,12 @@ export function LoginPage() {
         component="form"
         noValidate
         autoComplete="off"
+        data-testid="signin-form"
         onSubmit={(e: FormEvent) => void submit(e)}
       >
         <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
           <TextField
+            data-testid="signin-mobile-field"
             label={copy.mobile}
             name={`${credentialId}-1`}
             value={mobile}
@@ -155,9 +161,10 @@ export function LoginPage() {
             }}
             required
             autoComplete="off"
-            inputProps={{ inputMode: "numeric" }}
+            inputProps={{ inputMode: "numeric", "data-testid": "signin-mobile-input" }}
           />
           <SensitiveInput
+            testId="signin-password-input"
             label={copy.password}
             showLabel={copy.showPassword}
             hideLabel={copy.hidePassword}
@@ -174,7 +181,12 @@ export function LoginPage() {
             autoComplete="new-password"
           />
           {credentialsError && (
-            <Typography variant="body2" color="error.main" role="alert">
+            <Typography
+              variant="body2"
+              color="error.main"
+              role="alert"
+              data-testid="signin-credentials-error"
+            >
               {credentialsError}
             </Typography>
           )}
@@ -193,6 +205,7 @@ export function LoginPage() {
               </Typography>
             )}
             <Button
+              data-testid="signin-captcha-refresh"
               size="small"
               type="button"
               onClick={refreshCaptcha}
@@ -202,6 +215,7 @@ export function LoginPage() {
             </Button>
           </Stack>
           <TextField
+            data-testid="signin-captcha-field"
             label={copy.captcha}
             value={answer}
             error={errorFor("answer") || Boolean(answerError)}
@@ -214,15 +228,22 @@ export function LoginPage() {
             }}
             required
             autoComplete="off"
+            inputProps={{ "data-testid": "signin-captcha-input" }}
           />
           <Button
+            data-testid="signin-submit"
             type="submit"
             variant="contained"
             disabled={!captchaReady || loginState.isLoading || retryRemaining > 0}
           >
             {retryLabel(copy.login, retryRemaining)}
           </Button>
-          <Button component={Link} sx={{ alignSelf: "center" }} to="/recover/password">
+          <Button
+            data-testid="signin-forgot-password"
+            component={Link}
+            sx={{ alignSelf: "center" }}
+            to="/recover/password"
+          >
             {copy.forgotPassword}
           </Button>
         </Stack>
@@ -357,11 +378,16 @@ export function FactorPage() {
 
   if (!method)
     return (
-      <AuthFrame title={m.chooseTitle}>
+      <AuthFrame title={m.chooseTitle} testId="factor-choose-page">
         <Typography>{m.chooseMethod}</Typography>
         <Stack spacing={2}>
           {usableMethods.map((option) => (
-            <Button key={option} variant="contained" onClick={() => select(option)}>
+            <Button
+              key={option}
+              data-testid={`factor-choose-${option}`}
+              variant="contained"
+              onClick={() => select(option)}
+            >
               {option === "otp" ? m.useOtp : m.usePin}
             </Button>
           ))}
@@ -371,10 +397,11 @@ export function FactorPage() {
 
   const blocked = busy || issuing || retryRemaining > 0;
   return (
-    <AuthFrame title={m[method]}>
+    <AuthFrame title={m[method]} testId={method === "otp" ? "otp-page" : "pin-page"}>
       <Box
         component="form"
         autoComplete="off"
+        data-testid={method === "otp" ? "otp-form" : "pin-form"}
         onSubmit={(e: FormEvent) => void submit(e)}
         onKeyDown={(event) => {
           // A disabled submit button prevents the browser's implicit Enter submission.
@@ -394,6 +421,7 @@ export function FactorPage() {
         <Stack spacing={2}>
           {method === "otp" ? (
             <OtpInput
+              testId="otp-input"
               label={m.otpCode}
               value={code}
               onChange={setCode}
@@ -407,6 +435,7 @@ export function FactorPage() {
             />
           ) : (
             <PinInput
+              testId="pin-input"
               label={m.pinCode}
               value={code}
               onChange={setCode}
@@ -416,6 +445,7 @@ export function FactorPage() {
             />
           )}
           <Button
+            data-testid={method === "otp" ? "otp-submit" : "pin-submit"}
             type="submit"
             variant="contained"
             disabled={
@@ -441,6 +471,7 @@ export function FactorPage() {
           {(usableMethods.length > 1 ||
             (pinLocked && method === "pin" && usableMethods.includes("otp"))) && (
             <Button
+              data-testid="factor-change-method"
               type="button"
               onClick={() => select(pinLocked ? "otp" : undefined)}
               disabled={busy || issuing}
@@ -451,7 +482,7 @@ export function FactorPage() {
         </Stack>
       </Box>
       {method === "pin" && (
-        <Button component={Link} to="/recover/pin">
+        <Button data-testid="pin-forgot" component={Link} to="/recover/pin">
           {m.forgotPin}
         </Button>
       )}
@@ -542,16 +573,26 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
   }
 
   return (
-    <AuthFrame title={title} description={password ? undefined : pin ? m.pinHelp : m.tpinHelp}>
+    <AuthFrame
+      title={title}
+      description={password ? undefined : pin ? m.pinHelp : m.tpinHelp}
+      testId="setup-page"
+    >
       <FlowStepper
         steps={steps.map((step) => copy.setupLabels[step])}
         activeStep={steps.indexOf(next)}
       />
-      <Box component="form" autoComplete="off" onSubmit={(e: FormEvent) => void submit(e)}>
+      <Box
+        component="form"
+        autoComplete="off"
+        data-testid="setup-form"
+        onSubmit={(e: FormEvent) => void submit(e)}
+      >
         <Stack spacing={2} sx={{ maxWidth: formColumnSx.maxWidth }}>
           {password ? (
             <>
               <SensitiveInput
+                testId="setup-current-password-input"
                 label={m.currentPassword}
                 autoComplete="new-password"
                 value={currentPassword}
@@ -564,6 +605,7 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
                 inputProps={{ maxLength: 1024 }}
               />
               <SensitiveInput
+                testId="setup-new-password-input"
                 label={m.newPassword}
                 autoComplete="new-password"
                 value={value}
@@ -581,6 +623,7 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
           ) : (
             <>
               <PinInput
+                testId={pin ? "setup-new-pin-input" : "setup-new-tpin-input"}
                 label={pin ? m.newPin : m.newTpin}
                 value={value}
                 onChange={(nextValue) => {
@@ -593,6 +636,7 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
                 readOnly={busy}
               />
               <PinInput
+                testId={pin ? "setup-confirm-pin-input" : "setup-confirm-tpin-input"}
                 label={pin ? copy.confirmPin : copy.confirmTpin}
                 value={confirmation}
                 onChange={setConfirmation}
@@ -602,6 +646,7 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
             </>
           )}
           <Button
+            data-testid="setup-submit"
             type="submit"
             variant="contained"
             disabled={
@@ -614,7 +659,11 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
           </Button>
         </Stack>
       </Box>
-      {password && <Button onClick={() => void logout().catch(() => {})}>{m.logout}</Button>}
+      {password && (
+        <Button data-testid="setup-logout" onClick={() => void logout().catch(() => {})}>
+          {m.logout}
+        </Button>
+      )}
     </AuthFrame>
   );
 }

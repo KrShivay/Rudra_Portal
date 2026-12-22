@@ -159,9 +159,9 @@ export async function collectLayoutFindings(
 
   if (options.expectNav !== false) {
     const defaultNavs = [
-      page.getByRole("button", { name: "Open navigation" }),
-      page.getByRole("navigation", { name: "Main navigation" }),
-      page.getByRole("navigation", { name: "Bottom navigation" }),
+      page.getByTestId("shell-drawer-open"),
+      page.getByTestId("desktop-nav"),
+      page.getByTestId("mobile-nav"),
     ];
     issues.push(...(await checkNavigationReachable(page, options.navLocators ?? defaultNavs)));
   }

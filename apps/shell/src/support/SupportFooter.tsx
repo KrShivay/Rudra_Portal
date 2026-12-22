@@ -21,7 +21,13 @@ export function SupportFooter({
     >
       <Stack component="nav" aria-label="Support and legal" direction="row" gap={2} flexWrap="wrap">
         {links.map(({ label, path }) => (
-          <Link key={path} component={RouterLink} to={path} variant="body2">
+          <Link
+            key={path}
+            component={RouterLink}
+            to={path}
+            variant="body2"
+            data-testid={`support-footer-${path.slice(1).replaceAll("/", "-")}`}
+          >
             {label}
           </Link>
         ))}

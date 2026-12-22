@@ -72,7 +72,7 @@ it("switches the visible sign-in form between English and Hindi", async () => {
     }),
   );
   const select = screen.getByTestId("signin-language-select");
-  expect(select).toHaveAccessibleName("Language");
+  expect(select).toHaveAccessibleName("Language, EN");
   const choose = (code: "en" | "hi") => {
     fireEvent.click(screen.getByTestId("signin-language-select"));
     fireEvent.click(screen.getByTestId(`signin-language-select-${code}`));

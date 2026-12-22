@@ -17,16 +17,17 @@ test("signed-out login and recovery pages", async ({ page }) => {
   const findings: string[] = [];
 
   await page.goto("/login");
-  await expect(page.getByRole("button", { name: "Sign in" })).toBeVisible();
+  const signIn = page.getByTestId("signin-submit");
+  await expect(signIn).toBeVisible();
   findings.push(
     ...(await collectLayoutFindings(page, "login", {
-      primaryAction: page.getByRole("button", { name: "Sign in" }),
+      primaryAction: signIn,
       expectNav: false,
     })),
   );
 
   await page.goto("/recover/password");
-  const sendOtp = page.getByRole("button", { name: "Send OTP" });
+  const sendOtp = page.getByTestId("recovery-send-otp");
   await expect(sendOtp).toBeVisible();
   findings.push(
     ...(await collectLayoutFindings(page, "recover-password", {
@@ -36,7 +37,9 @@ test("signed-out login and recovery pages", async ({ page }) => {
   );
 
   await page.goto("/recover/pin");
-  const recoverPinAction = page.getByRole("button", { name: /^(Send OTP|Sign in)$/ });
+  const recoverPinAction = page
+    .getByTestId("recovery-send-otp")
+    .or(page.getByTestId("signin-submit"));
   await expect(recoverPinAction).toBeVisible();
   findings.push(
     ...(await collectLayoutFindings(page, "recover-pin", {
@@ -183,9 +186,9 @@ test("signed-in agent portal pages", async ({ page, credentials }) => {
 
   // Support (Help & support)
   await page.goto("/support");
-  const supportAction = main(page).getByRole("button", { name: "Submit complaint" });
+  const supportAction = main(page).getByTestId("support-ticket-submit");
   await expect(supportAction).toBeVisible();
-  await expect(main(page).getByRole("status", { name: "Loading complaints" })).toBeHidden();
+  await expect(main(page).getByTestId("support-tickets-loading")).toBeHidden();
   findings.push(
     ...(await collectLayoutFindings(page, "support", {
       primaryAction: supportAction,

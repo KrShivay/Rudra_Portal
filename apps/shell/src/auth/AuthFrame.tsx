@@ -5,10 +5,12 @@ import { LanguageSwitch } from "../LanguageSwitch";
 export function AuthFrame({
   title,
   description,
+  testId,
   children,
 }: PropsWithChildren<{
   title: string;
   description?: string;
+  testId?: string;
 }>) {
   return (
     <Box
@@ -22,6 +24,7 @@ export function AuthFrame({
       <BrandPanel />
       <Box
         component="main"
+        data-testid={testId}
         sx={{
           position: "relative",
           display: "grid",

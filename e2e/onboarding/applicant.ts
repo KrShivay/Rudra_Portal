@@ -5,7 +5,10 @@ import { readOtp } from "../support/helpers";
 
 // Fictional values the simulator accepts (see bff/src/core/simulator/onboarding-checks.ts).
 export const pan = "ABCDE0123A";
-export const newPan = () => `ABCDE${String(randomInt(0, 10000)).padStart(4, "0")}A`;
+const letter = () => String.fromCharCode(65 + randomInt(0, 26));
+// Random letters widen the range: the local deploy database is never reset between runs.
+export const newPan = () =>
+  `ABC${letter()}${letter()}${String(randomInt(0, 10000)).padStart(4, "0")}${letter()}`;
 export const person = { name: "Ravi Fictional", dob: "1990-01-01", education: "Graduate" };
 export const aadhaar = { number: "234567890124", otp: "123456" };
 export const gstin = "29ABCDE0123A1Z5";

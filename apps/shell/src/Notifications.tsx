@@ -33,6 +33,7 @@ export function Notifications({
     <>
       <Tooltip title="Notifications">
         <IconButton
+          data-testid="shell-notifications-trigger"
           aria-label={`Notifications, ${unread.length} unread`}
           aria-haspopup="dialog"
           aria-expanded={Boolean(anchor)}
@@ -65,6 +66,7 @@ export function Notifications({
           </Typography>
           {items.length > 0 && (
             <Button
+              data-testid="shell-notifications-mark-read"
               size="small"
               aria-disabled={!unread.length}
               onClick={markAsRead}
@@ -75,11 +77,16 @@ export function Notifications({
           )}
         </Stack>
         {items.length > 0 ? (
-          <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+          <Box
+            component="ul"
+            data-testid="shell-notifications-list"
+            sx={{ m: 0, p: 0, listStyle: "none" }}
+          >
             {items.map((item) => (
               <Box
                 component="li"
                 key={item.id}
+                data-testid={`shell-notification-${item.id}`}
                 sx={{ py: 1.5, borderTop: 1, borderColor: "divider", overflowWrap: "anywhere" }}
               >
                 <Typography variant="caption" color="text.secondary">

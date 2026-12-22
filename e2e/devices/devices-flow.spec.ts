@@ -34,17 +34,18 @@ async function openDevices(page: Page) {
   await (
     await openServicesMenu(page)
   )
-    .getByRole("menuitem", { name: "Device booking", exact: true })
+    .getByTestId("desktop-service-devices")
+    .or(page.getByTestId("mobile-service-devices"))
     .click();
   await expect(main(page).getByRole("heading", { name: "Device booking" })).toBeVisible();
 }
 
 async function fillAddress(page: Page) {
   const form = page.getByRole("dialog", { name: "Book RD Fingerprint Scanner" });
-  await form.getByLabel("Address line 1").fill("12 Market Road");
-  await form.getByLabel("City").fill("Pune");
-  await form.getByLabel("State", { exact: true }).fill("Maharashtra");
-  await form.getByLabel("PIN code").fill("411001");
+  await form.getByTestId("device-booking-field-line1").locator("input").fill("12 Market Road");
+  await form.getByTestId("device-booking-field-city").locator("input").fill("Pune");
+  await form.getByTestId("device-booking-field-state").locator("input").fill("Maharashtra");
+  await form.getByTestId("device-booking-field-postal-code").locator("input").fill("411001");
   return form;
 }
 
@@ -57,7 +58,7 @@ async function enterTpin(page: Page, value: string) {
 async function book(page: Page, tpin: string) {
   await main(page).getByRole("button", { name: "Book RD Fingerprint Scanner" }).click();
   const form = await fillAddress(page);
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("device-booking-review").click();
   const created = page.waitForResponse(
     (response) =>
       new URL(response.url()).pathname === "/v1/devices/bookings" &&
@@ -93,16 +94,18 @@ test("books an RD device with a TPIN and follows it to delivery", async ({ page,
   // Form validation, then wrong and right TPIN.
   await main(page).getByRole("button", { name: "Book RD Fingerprint Scanner" }).click();
   const form = page.getByRole("dialog", { name: "Book RD Fingerprint Scanner" });
-  await expect(form.getByLabel("Recipient name")).not.toHaveValue("");
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await expect(form.getByTestId("device-booking-field-recipient").locator("input")).not.toHaveValue(
+    "",
+  );
+  await form.getByTestId("device-booking-review").click();
   await expect(form.getByText("Required", { exact: true })).toHaveCount(3);
-  await form.getByLabel("PIN code").fill("123");
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("device-booking-field-postal-code").locator("input").fill("123");
+  await form.getByTestId("device-booking-review").click();
   await expect(form.getByText("Enter a 6-digit PIN code")).toBeVisible();
   await form.getByRole("button", { name: "Cancel" }).click();
 
   await main(page).getByRole("button", { name: "Book RD Fingerprint Scanner" }).click();
-  await (await fillAddress(page)).getByRole("button", { name: "Continue to TPIN" }).click();
+  await (await fillAddress(page)).getByTestId("device-booking-review").click();
   await enterTpin(page, wrongTpin);
   await expect(tpinDialog(page)).toContainText(/Incorrect TPIN\.\s+\d+ attempts? left\./);
   await balance(page, start);
@@ -124,7 +127,7 @@ test("books an RD device with a TPIN and follows it to delivery", async ({ page,
   await simPost("/_sim/devices/dispatch", { agentId: id, id: booking.id, status: "delivered" });
   await page.reload();
   await expect(row.getByText("Delivered", { exact: true })).toBeVisible();
-  await row.getByRole("button", { name: `Track booking ${booking.id}` }).click();
+  await row.getByTestId("device-orders-track").click();
   const drawer = page.getByRole("dialog", { name: "Booking details" });
   const history = drawer.getByRole("list", { name: "Booking history" });
   for (const status of ["Booked", "Dispatched", "Delivered"])
@@ -184,11 +187,11 @@ test("a one-use unavailable rule shows a retryable error and the same order then
   await openDevices(page);
   await main(page).getByRole("button", { name: "Book RD Fingerprint Scanner" }).click();
   const form = await fillAddress(page);
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("device-booking-review").click();
   await enterTpin(page, tpin);
   await expect(form.getByRole("alert")).toBeVisible();
   await balance(page, start);
-  await form.getByRole("button", { name: "Continue to TPIN" }).click();
+  await form.getByTestId("device-booking-review").click();
   await enterTpin(page, tpin);
   await expect(page.getByText("Device booked.").first()).toBeVisible();
   await balance(page, start - unit);

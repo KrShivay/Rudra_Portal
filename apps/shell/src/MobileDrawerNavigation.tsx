@@ -74,6 +74,7 @@ function DrawerLink({
 }) {
   return (
     <Button
+      data-testid={`mobile-drawer-link-${path.slice(1).replaceAll("/", "-")}`}
       component={NavLink}
       to={path}
       end={!current}
@@ -139,6 +140,7 @@ export function MobileDrawerNavigation({
         <PortalBrand />
         <Tooltip title={text("Close navigation")} placement="bottom">
           <IconButton
+            data-testid="mobile-drawer-close"
             aria-label={text("Close navigation")}
             autoFocus
             onClick={onClose}
@@ -150,6 +152,7 @@ export function MobileDrawerNavigation({
       </Stack>
       <Stack
         component="nav"
+        data-testid="mobile-drawer-nav"
         aria-label={text("Main navigation")}
         gap={1.5}
         sx={{ overflowY: "auto", flex: 1, minHeight: 0, p: 0.5 }}
@@ -235,6 +238,7 @@ export function MobileDrawerNavigation({
       </Stack>
       {agent && (
         <Button
+          data-testid="mobile-drawer-profile"
           component={NavLink}
           to={profilePage.path}
           end

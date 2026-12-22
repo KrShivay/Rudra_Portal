@@ -114,6 +114,7 @@ export function DesktopNavigation({
   return (
     <Stack
       component="nav"
+      data-testid="desktop-nav"
       aria-label={text("Main navigation")}
       direction="row"
       useFlexGap
@@ -122,10 +123,11 @@ export function DesktopNavigation({
       gap={0.5}
       sx={{ minWidth: 0 }}
     >
-      <Button component={NavLink} to={home.path} end sx={navItem}>
+      <Button component={NavLink} to={home.path} end sx={navItem} data-testid="desktop-nav-home">
         {text(home.label)}
       </Button>
       <Button
+        data-testid="desktop-nav-services"
         data-home-services-trigger={isHome || undefined}
         aria-haspopup="menu"
         aria-current={servicesCurrent ? "page" : undefined}
@@ -144,12 +146,23 @@ export function DesktopNavigation({
         {text("Services")}
       </Button>
       {overview.map(({ path, label }) => (
-        <Button key={path} component={NavLink} to={path} sx={navItem}>
+        <Button
+          key={path}
+          component={NavLink}
+          to={path}
+          sx={navItem}
+          data-testid={`desktop-nav-${path.slice(1).replaceAll("/", "-")}`}
+        >
           {text(label)}
         </Button>
       ))}
       {settlement && (
-        <Button component={NavLink} to={settlement.path} sx={navItem}>
+        <Button
+          component={NavLink}
+          to={settlement.path}
+          sx={navItem}
+          data-testid="desktop-nav-settlement"
+        >
           {text("Settlement")}
         </Button>
       )}
@@ -183,6 +196,7 @@ export function DesktopNavigation({
         <Box
           id={menuId}
           role="menu"
+          data-testid="desktop-services-menu"
           tabIndex={-1}
           aria-label={text("Services")}
           onKeyDown={handleMenuKey}
@@ -206,6 +220,7 @@ export function DesktopNavigation({
                 return (
                   <MenuItem
                     key={path}
+                    data-testid={`desktop-service-${service.code}`}
                     component={NavLink}
                     to={path}
                     end={!current}

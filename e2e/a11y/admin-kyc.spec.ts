@@ -72,9 +72,12 @@ test.describe("admin web", () => {
     await signInStaff(page, credentials, "manager");
     await applyTheme(page);
     await page.goto("/agents");
-    await page.getByLabel("Mobile or PAN").fill(fixtures.ready);
-    await page.getByRole("main").getByRole("button", { name: "Search", exact: true }).click();
-    await page.locator("main a[href^='/agents/']").first().click();
+    await page.getByTestId("admin-agents-search-input").fill(fixtures.ready);
+    await page.getByTestId("agents-filters-submit").click();
+    await page
+      .getByTestId(/^admin-agent-open-/)
+      .first()
+      .click();
     await expect(page.locator("dd").getByText(fixtures.ready, { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "KYC record", exact: true }).click();
     await expect(page.getByText("Personal details")).toBeVisible();

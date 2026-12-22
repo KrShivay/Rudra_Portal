@@ -10,6 +10,8 @@ const exec = promisify(execFile);
 const portal = "http://127.0.0.1:4200";
 // 3101 keeps the container BFF clear of a running local deployment (3001/3002).
 const api = "http://127.0.0.1:3101";
+// 3202 keeps the simulator clear of the dev simulator (3201).
+const sim = "http://127.0.0.1:3202";
 
 async function waitFor(url: string, child?: ChildProcess, timeout = 120_000) {
   const end = Date.now() + timeout;
@@ -89,7 +91,7 @@ export default async function globalSetup() {
   };
   try {
     // Do not attach to an existing service: the fixture reset requires disposable databases.
-    for (const url of [portal, `${api}/healthz`]) {
+    for (const url of [portal, `${api}/healthz`, `${sim}/healthz`]) {
       try {
         await fetch(url, { signal: AbortSignal.timeout(1000) });
         throw new Error(`Port already in use: ${url}`);
@@ -132,6 +134,7 @@ export default async function globalSetup() {
         await new Promise((r) => setTimeout(r, 500));
       }
     }
+    await docker("exec", pgName, "createdb", "-U", "postgres", "core_sim_e2e");
     Object.assign(process.env, {
       NODE_ENV: "development",
       DEPLOY_ENV: "test",
@@ -142,10 +145,17 @@ export default async function globalSetup() {
       PORT: "3101",
       DATABASE_URL: `postgres://postgres:fictional-e2e@127.0.0.1:${pgPort}/portal_e2e`,
       REDIS_URL: `redis://127.0.0.1:${redisPort}`,
+      // 9411 keeps the worker metrics clear of a running local deployment (9401).
+      WORKER_METRICS_PORT: "9411",
+      SIM_PORT: "3202",
+      SIM_DATABASE_URL: `postgres://postgres:fictional-e2e@127.0.0.1:${pgPort}/core_sim_e2e`,
+      CORE_BASE_URL: sim,
       SESSION_PEPPER: "fictional-e2e-session-pepper-32-characters",
       DATA_KEY_V1: "11".repeat(32),
       SESSION_PEPPER_CURRENT_VERSION: "1",
       DATA_KEY_CURRENT_VERSION: "1",
+      IDENTITY_PEPPER_V1: "fictional-e2e-identity-pepper-32-characters",
+      IDENTITY_PEPPER_CURRENT_VERSION: "1",
       TEST_FIXTURE_PASSWORD: "fictional-fixture-password",
       TEST_FIXTURE_PIN: "246810",
       TEST_FIXTURE_TPIN: "864209",
@@ -155,6 +165,9 @@ export default async function globalSetup() {
       LOG_LEVEL: "warn",
     });
     await run("node", ["--import", "tsx", "scripts/migrate.ts"]);
+    await run("node", ["--import", "tsx", "scripts/sim-migrate.ts"]);
+    const simulator = start("node", ["--import", "tsx", "src/simulator.ts"], bff);
+    await waitFor(`${sim}/readyz`, simulator);
     const provisioned = await run("node", [
       "--import",
       "tsx",

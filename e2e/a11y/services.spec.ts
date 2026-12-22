@@ -58,20 +58,22 @@ test("recharge TPIN dialog and result dialog", async ({ page, credentials }) => 
   await simPost("/_sim/wallets", { agentId: await agentId(page, apiUrl()), balance: 1_000_000 });
 
   await page.goto("/recharge");
-  await main(page).getByRole("textbox", { name: "Mobile number" }).fill("9876543210");
-  await expect(main(page).getByRole("combobox", { name: "Operator" })).toHaveValue("EXAMPLE");
-  await main(page).getByRole("button", { name: "Next" }).click();
-  await main(page).getByRole("textbox", { name: "Amount (₹)" }).fill("10");
-  await main(page).getByRole("button", { name: "Next" }).click();
-  await expect(main(page).getByRole("heading", { name: "Confirm" })).toBeVisible();
-  await main(page).getByRole("button", { name: /^Pay / }).click();
+  // Prepaid is plan-only; postpaid takes a typed amount.
+  await main(page).getByTestId("recharge-kind-tabs-tab-postpaid").click();
+  await main(page).getByTestId("recharge-number-input").fill("9876543210");
+  await expect(main(page).getByTestId("recharge-operator-select")).toHaveValue("EXAMPLE");
+  await main(page).getByTestId("recharge-stepper-next").click();
+  await main(page).getByTestId("recharge-amount-input").fill("150");
+  await main(page).getByTestId("recharge-stepper-next").click();
+  await expect(main(page).getByTestId("recharge-breakdown")).toBeVisible();
+  await main(page).getByTestId("recharge-stepper-submit").click();
 
-  const tpin = page.getByRole("dialog", { name: "Confirm with TPIN" });
+  const tpin = page.getByTestId("recharge-tpin");
   await expect(tpin).toBeVisible();
   await expectNoA11yViolations(page);
 
   await tpin.getByLabel("TPIN", { exact: true }).fill(credential(credentials, "TEST_FIXTURE_TPIN"));
-  await tpin.getByRole("button", { name: "Confirm", exact: true }).click();
+  await tpin.getByTestId("recharge-tpin-confirm").click();
   const resultDialog = page.getByRole("dialog").filter({ has: page.getByRole("status") });
   await expect(resultDialog).toBeVisible({ timeout: 30_000 });
   await expectNoA11yViolations(page);
@@ -79,16 +81,18 @@ test("recharge TPIN dialog and result dialog", async ({ page, credentials }) => 
 
 test("pg TPIN review step", async ({ page, credentials }) => {
   await signInAgent(page, credentials, fixtures.ready);
-  await page.goto("/pg");
-  await main(page).getByLabel("First 6–8 digits of the card").fill("400000");
-  await main(page).getByRole("button", { name: "Next", exact: true }).click();
-  await main(page).getByLabel("Amount (₹)").fill("100");
-  await main(page)
-    .getByRole("button", { name: /^Settlement destination/ })
-    .click();
-  await page.getByRole("option", { name: "Agent wallet", exact: true }).click();
-  await main(page).getByRole("button", { name: "Next", exact: true }).click();
-  await expect(main(page).getByLabel("TPIN")).toBeVisible();
+  await page.goto("/pg?tab=later");
+  const panel = page.getByTestId("pg-collect-panel");
+  await panel.getByTestId("pg-collect-mobile").fill("9876543210");
+  await panel.getByTestId("pg-collect-bin").fill("400000");
+  await panel.getByTestId("pg-collect-last-four").fill("1234");
+  await panel.getByTestId("pg-collect-category").click();
+  await page.getByTestId("pg-collect-category-travel").click();
+  await panel.getByTestId("pg-collect-amount").fill("1000");
+  await panel.getByTestId("pg-collect-review").click();
+  await expect(panel.getByTestId("pg-collect-quote")).toBeVisible({ timeout: 20_000 });
+  await panel.getByTestId("pg-collect-checkout").click();
+  await expect(page.getByTestId("pg-collect-tpin-input")).toBeVisible();
   await assertTheme(page);
   await expectNoA11yViolations(page);
 });
@@ -102,7 +106,7 @@ test("insurance TPIN review step", async ({ page, credentials }) => {
   await main(page).getByRole("button", { name: "Next", exact: true }).click();
   await expect(main(page).getByText("Simulated LIC customer")).toBeVisible({ timeout: 20_000 });
   await main(page).getByRole("button", { name: "Next", exact: true }).click();
-  await expect(main(page).getByLabel("TPIN")).toBeVisible();
+  await expect(main(page).getByLabel("TPIN", { exact: true })).toBeVisible();
   await assertTheme(page);
   await expectNoA11yViolations(page);
 });
@@ -117,7 +121,7 @@ test("cms TPIN review step", async ({ page, credentials }) => {
   await main(page).getByRole("button", { name: "Next", exact: true }).click();
   await expect(main(page).getByText("Simulated CMS customer")).toBeVisible({ timeout: 20_000 });
   await main(page).getByRole("button", { name: "Next", exact: true }).click();
-  await expect(main(page).getByLabel("TPIN")).toBeVisible();
+  await expect(main(page).getByLabel("TPIN", { exact: true })).toBeVisible();
   await assertTheme(page);
   await expectNoA11yViolations(page);
 });
