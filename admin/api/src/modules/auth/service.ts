@@ -1,10 +1,15 @@
-import { hasPermission } from "@rd/server-kit/permissions";
+import {
+  hasPermission,
+  mergePermissionGrants,
+  permissionsForGrants,
+  permissionsForRole,
+  type EffectivePermission,
+} from "@rd/server-kit/permissions";
 import type { FastifyRequest } from "fastify";
-import type { Role } from "../../platform/audit.js";
 import { auditContext } from "../../platform/audit.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { createSessionStore, sessionCookie, type Session } from "../../platform/session.js";
-import { hasKycAccess, staffProfile, type grantSchema } from "../../platform/schemas.js";
+import { hasKycAccess, staffProfile } from "../../platform/schemas.js";
 import type { createAuthRepository } from "./repository.js";
 import type { z } from "zod";
 
@@ -13,6 +18,12 @@ declare module "fastify" {
   interface FastifyRequest {
     staff: { user: Staff; session: Session } | null;
   }
+}
+
+function effectivePermissions(user: Staff): readonly EffectivePermission[] {
+  if (user.permissions !== undefined) return user.permissions;
+  const grantEntries: EffectivePermission[] = permissionsForGrants(user.grants, user.role);
+  return mergePermissionGrants([...permissionsForRole(user.role), ...grantEntries]);
 }
 
 const unauthenticated = (reason: string) =>
@@ -104,21 +115,12 @@ export function createAuthService(
       await authenticateRequest(request);
       if (request.validationError) throw request.validationError;
     },
-    requireRole(...roles: Role[]) {
-      return requireAccess((user) => roles.includes(user.role));
-    },
     requirePermission(
       permission: string,
       scopeFrom?: (request: FastifyRequest) => string | undefined,
     ) {
       return requireAccess((user, request) =>
-        hasPermission(user.permissions, permission, scopeFrom?.(request)),
-      );
-    },
-    requireGrant(grant: z.infer<typeof grantSchema>, ...roles: Role[]) {
-      return requireAccess(
-        (user) =>
-          Boolean(user.grants?.includes(grant)) && (!roles.length || roles.includes(user.role)),
+        hasPermission(effectivePermissions(user), permission, scopeFrom?.(request)),
       );
     },
     async login(request: FastifyRequest, email: string, password: string) {

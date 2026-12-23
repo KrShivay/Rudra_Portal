@@ -104,10 +104,10 @@ function DecisionStatus({ row }: { row: CreditRequest }) {
 }
 
 export function CreditRequests({
-  role,
+  canDecide,
   adminApiUrl,
 }: {
-  role: "manager" | "officer" | "support";
+  canDecide: boolean;
   adminApiUrl: string;
 }) {
   const [filters, setFilters] = useState(defaultFilters);
@@ -483,7 +483,7 @@ export function CreditRequests({
 
       <RequestDetailDrawer
         id={selected}
-        canDecide={role === "manager"}
+        canDecide={canDecide}
         adminApiUrl={adminApiUrl}
         close={closeDrawer}
         onPrev={hasPrev ? () => open(items[selectedIndex - 1].id, true) : undefined}

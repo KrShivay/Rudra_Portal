@@ -134,9 +134,10 @@ export function registerKycRoutes(
     });
     app.addHook("onClose", scheduler.stop);
   }
-  const mine = auth.requireRole("kyc_officer");
-  const manager = auth.requireRole("kyc_manager");
-  const read = auth.requireRole("kyc_officer", "kyc_manager");
+  const mine = auth.requirePermission("kyc.cases.mine");
+  const decide = auth.requirePermission("kyc.cases.decide");
+  const manager = auth.requirePermission("kyc.cases.manage");
+  const read = auth.requirePermission("kyc.cases.read");
   const errors = { ...targetErrors, 503: problemSchema };
   const writeErrors = { ...errors, 409: problemSchema };
   const csvType = "text/csv";
@@ -296,7 +297,7 @@ export function registerKycRoutes(
   api.put(
     "/kyc/reviews/:reviewId/documents/:documentId/type",
     {
-      preHandler: auth.requireGrant("kyc_document_verification", "kyc_officer", "kyc_manager"),
+      preHandler: auth.requirePermission("kyc.documents.verify"),
       schema: {
         summary: "Classify a document on an open review",
         params: documentParams,
@@ -316,7 +317,7 @@ export function registerKycRoutes(
   api.post(
     "/kyc/reviews/:reviewId/decision",
     {
-      preHandler: mine,
+      preHandler: decide,
       schema: {
         summary: "Decide a review assigned to the signed-in KYC officer",
         params: reviewParams,
@@ -485,7 +486,7 @@ export function registerKycRoutes(
   api.post(
     "/kyc/crm/agents",
     {
-      preHandler: auth.requireGrant("kyc_crm_agent"),
+      preHandler: auth.requirePermission("kyc.crm.read"),
       schema: {
         summary: "Find the local agent profile by exact mobile, PAN, or 8-digit agent code",
         body: profileSubject,
@@ -521,7 +522,7 @@ export function registerKycRoutes(
     },
   );
 
-  const edit = auth.requireGrant("kyc_profile_edit");
+  const edit = auth.requirePermission("kyc.profile.edit");
   async function requireProfileReview(agentMobile: string, reviewId: string, review: ReviewDetail) {
     const agent = await repository.agentProfile(agentMobile);
     if (

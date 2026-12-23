@@ -53,7 +53,7 @@ export function registerContentRoutes(
   auth: AuthService,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const preHandler = auth.requireRole("manager");
+  const preHandler = auth.requirePermission("admin.content.manage");
   const { body, patch, response } = schemas[resource];
   const path = `/${resource}`;
 

@@ -40,11 +40,10 @@ const serviceIncidentEntrySchema = z.object({
 export function registerIncidentRoutes(
   app: FastifyInstance,
   service: ReturnType<typeof createIncidentService>,
-  auth: Pick<AuthService, "requireRole">,
+  auth: Pick<AuthService, "requirePermission">,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  // Matches content routes: requireRole checks exact role membership without implicitly including "admin".
-  const preHandler = auth.requireRole("manager", "support");
+  const preHandler = auth.requirePermission("admin.incidents.manage");
 
   api.get(
     "/incidents",

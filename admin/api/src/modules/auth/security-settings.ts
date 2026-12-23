@@ -48,12 +48,13 @@ export function registerSecuritySettingsRoutes(
   deployEnv: string,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const preHandler = auth.requireRole("admin");
+  const read = auth.requirePermission("admin.security-settings.read");
+  const edit = auth.requirePermission("admin.security-settings.edit");
 
   api.get(
     path,
     {
-      preHandler,
+      preHandler: read,
       schema: {
         operationId: "getV1SettingsSecurity",
         response: { 200: securitySettingsSchema, ...authenticatedErrors },
@@ -85,7 +86,7 @@ export function registerSecuritySettingsRoutes(
   api.put(
     path,
     {
-      preHandler,
+      preHandler: edit,
       schema: {
         operationId: "putV1SettingsSecurity",
         body: updateInputSchema,

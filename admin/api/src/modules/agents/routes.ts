@@ -85,10 +85,10 @@ export function registerAgentRoutes(
   auth: AuthService,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const read = auth.requireRole("admin", "manager", "officer", "support");
-  const manager = auth.requireRole("manager");
-  const support = auth.requireRole("manager", "support");
-  const adminOnly = auth.requireRole("admin");
+  const read = auth.requirePermission("admin.agents.read");
+  const manager = auth.requirePermission("admin.agents.manage");
+  const support = auth.requirePermission("admin.agents.credentials.reset");
+  const adminOnly = auth.requirePermission("admin.agents.integrity-exemption.manage");
 
   api.get(
     "/agents",
@@ -204,7 +204,7 @@ export function registerAgentRoutes(
   api.put(
     "/agents/:id/proofs",
     {
-      preHandler: auth.requireRole("manager", "officer"),
+      preHandler: auth.requirePermission("admin.agents.proofs.edit"),
       schema: {
         params: idParams,
         body: z

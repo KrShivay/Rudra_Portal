@@ -42,9 +42,9 @@ export function registerCreditRoutes(
   redis: Redis,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const manage = auth.requireRole("admin");
-  const read = auth.requireRole("manager", "officer", "support");
-  const review = auth.requireRole("manager");
+  const manage = auth.requirePermission("admin.credit-accounts.manage");
+  const read = auth.requirePermission("admin.credit-requests.read");
+  const review = auth.requirePermission("admin.credit-requests.decide");
 
   api.get(
     "/credit/accounts",

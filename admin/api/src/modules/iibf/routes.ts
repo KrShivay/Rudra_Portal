@@ -17,11 +17,11 @@ import {
 export function registerIibfRoutes(
   app: FastifyInstance,
   repository: ReturnType<typeof createIibfRepository>,
-  auth: Pick<AuthService, "requireRole">,
+  auth: Pick<AuthService, "requirePermission">,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const read = auth.requireRole("manager", "officer");
-  const review = auth.requireRole("manager", "officer");
+  const read = auth.requirePermission("admin.iibf.read");
+  const review = auth.requirePermission("admin.iibf.review");
 
   api.get(
     "/iibf/certificates",

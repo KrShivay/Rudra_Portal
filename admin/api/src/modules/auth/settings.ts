@@ -25,11 +25,12 @@ export function registerAuthSettingsRoutes(
   auth: AuthService,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const preHandler = auth.requireRole("admin");
+  const read = auth.requirePermission("admin.auth-settings.read");
+  const edit = auth.requirePermission("admin.auth-settings.edit");
   api.get(
     path,
     {
-      preHandler,
+      preHandler: read,
       schema: { response: { 200: settings, ...authenticatedErrors } },
     },
     async (request) => {
@@ -46,7 +47,7 @@ export function registerAuthSettingsRoutes(
   api.put(
     path,
     {
-      preHandler,
+      preHandler: edit,
       schema: { body: input, response: { 200: input, ...authenticatedErrors, 422: problemSchema } },
     },
     async (request) =>

@@ -289,7 +289,7 @@ function TicketDrawer({
   );
 }
 
-export function SupportTickets({ role }: { role: string }) {
+export function SupportTickets({ canAct }: { canAct: boolean }) {
   const { language } = useLanguage();
   const msg = complaintMessages[language];
   const [filters, setFilters] = useState<Omit<GetV1SupportTicketsApiArg, "page">>({});
@@ -481,7 +481,7 @@ export function SupportTickets({ role }: { role: string }) {
 
       <TicketDrawer
         id={selected}
-        canAct={role === "manager" || role === "support"}
+        canAct={canAct}
         close={closeDrawer}
         saved={() => {
           closeDrawer();

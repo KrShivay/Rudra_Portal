@@ -43,11 +43,14 @@ import { describeError, messages as m } from "./messages";
 import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { useLocalTable } from "./table-helpers";
+import { can } from "./roles/access";
 
-type AgentRole = GetV1MeApiResponse["role"];
-const canReset = (role: AgentRole) => role === "manager" || role === "support";
-const canEditProofs = (role: AgentRole) => role === "manager" || role === "officer";
-const canManageIntegrityExemption = (role: AgentRole) => role === "admin";
+type AgentProfile = Pick<GetV1MeApiResponse, "role" | "permissions">;
+const canManageAgents = (profile: AgentProfile) => can(profile, "admin.agents.manage");
+const canReset = (profile: AgentProfile) => can(profile, "admin.agents.credentials.reset");
+const canEditProofs = (profile: AgentProfile) => can(profile, "admin.agents.proofs.edit");
+const canManageIntegrityExemption = (profile: AgentProfile) =>
+  can(profile, "admin.agents.integrity-exemption.manage");
 const services = (data: FormData) =>
   field(data, "services")
     .split("\n")
@@ -69,7 +72,7 @@ function agentStatus(status: string) {
   );
 }
 
-export function Agents({ role }: { role: AgentRole }) {
+export function Agents({ profile }: { profile: AgentProfile }) {
   const [params, setParams] = useSearchParams();
   const mobile = params.get("mobile") ?? "";
   const [input, setInput] = useState(mobile);
@@ -142,7 +145,7 @@ export function Agents({ role }: { role: AgentRole }) {
       <PageHeader
         title={m.agents}
         actions={
-          role === "manager" && (
+          canManageAgents(profile) && (
             <Button
               variant="contained"
               testId="admin-agents-create"
@@ -318,7 +321,7 @@ const actionLabels = {
   revokeExemption: "Revoke Play Integrity exemption",
 };
 
-export function AgentDetail({ role }: { role: AgentRole }) {
+export function AgentDetail({ profile }: { profile: AgentProfile }) {
   const { id } = useParams();
   const [params] = useSearchParams();
   const query = useGetV1AgentsByIdQuery(id ? { id } : skipToken);
@@ -483,12 +486,12 @@ export function AgentDetail({ role }: { role: AgentRole }) {
   }
 
   const visible = [
-    ...(canReset(role) ? (["cooldown"] as const) : []),
-    ...(canEditProofs(role) ? (["proofs"] as const) : []),
-    ...(role === "manager" ? (["entitlements"] as const) : []),
-    ...(role === "manager" && agent?.status === "approved" ? (["activate"] as const) : []),
+    ...(canReset(profile) ? (["cooldown"] as const) : []),
+    ...(canEditProofs(profile) ? (["proofs"] as const) : []),
+    ...(canManageAgents(profile) ? (["entitlements"] as const) : []),
+    ...(canManageAgents(profile) && agent?.status === "approved" ? (["activate"] as const) : []),
   ];
-  const hasRail = visible.length > 0 || canReset(role) || canManageIntegrityExemption(role);
+  const hasRail = visible.length > 0 || canReset(profile) || canManageIntegrityExemption(profile);
 
   return (
     <Stack spacing={2} data-testid="admin-agent-detail-screen">
@@ -618,7 +621,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
             <Panel
               title="App device"
               actions={
-                device && canReset(role) ? (
+                device && canReset(profile) ? (
                   <Button
                     data-testid="admin-agent-revoke-device"
                     size="small"
@@ -716,7 +719,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               )}
             </Panel>
 
-            {canEditProofs(role) && (
+            {canEditProofs(profile) && (
               <Stack spacing={1}>
                 <Button
                   variant="outlined"
@@ -766,7 +769,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                 </Panel>
               )}
 
-              {canManageIntegrityExemption(role) && (
+              {canManageIntegrityExemption(profile) && (
                 <Panel title="Play Integrity bypass">
                   <Stack spacing={1.5}>
                     {agent.integrityExemption ? (
@@ -806,7 +809,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                 </Panel>
               )}
 
-              {canReset(role) && (
+              {canReset(profile) && (
                 <Panel title="Reset credentials">
                   <Stack spacing={1.5}>
                     <Typography variant="caption" color="text.secondary">

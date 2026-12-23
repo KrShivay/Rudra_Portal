@@ -17,10 +17,10 @@ import {
 export function registerDownloadRoutes(
   app: FastifyInstance,
   repository: ReturnType<typeof createDownloadRepository>,
-  auth: Pick<AuthService, "requireRole">,
+  auth: Pick<AuthService, "requirePermission">,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const manage = auth.requireRole("admin", "manager");
+  const manage = auth.requirePermission("admin.downloads.manage");
 
   api.get(
     "/downloads",

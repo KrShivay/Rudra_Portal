@@ -68,7 +68,9 @@ describe("permissions catalogue", () => {
     ]);
     expect(hasPermission(merged, "admin.sdk-options.edit", "business_type")).toBe(true);
     expect(hasPermission(merged, "admin.sdk-options.edit", "other_list")).toBe(false);
+    expect(hasPermission(merged, "admin.sdk-options.edit")).toBe(false);
     expect(hasPermission(merged, "admin.i18n.translate", "hi")).toBe(true);
+    expect(hasPermission(merged, "admin.i18n.translate")).toBe(true);
   });
 
   it("enforces no-escalation in canGrantPermission", () => {
@@ -83,5 +85,25 @@ describe("permissions catalogue", () => {
     const unscopedActor = [{ permission: "admin.sdk-options.edit", scopes: null }];
     expect(canGrantPermission(unscopedActor, "admin.sdk-options.edit", ["other"])).toBe(true);
     expect(canGrantPermission(unscopedActor, "admin.sdk-options.edit", null)).toBe(true);
+  });
+});
+
+describe("permissionsForGrants", () => {
+  it("keeps the former requireGrant rules", async () => {
+    const { permissionsForGrants, permissionsForRole, hasPermission } = await import(
+      "../src/permissions.js"
+    );
+    const codes = (grants: string[], role: string) =>
+      permissionsForGrants(grants, role).map((entry) => entry.permission);
+    expect(codes(["kyc_document_verification"], "kyc_officer")).toEqual(["kyc.documents.verify"]);
+    expect(codes(["kyc_document_verification"], "kyc_manager")).toEqual(["kyc.documents.verify"]);
+    expect(codes(["kyc_document_verification"], "support")).toEqual([]);
+    expect(codes(["kyc_crm_agent", "kyc_profile_edit"], "support")).toEqual([
+      "kyc.crm.read",
+      "kyc.profile.edit",
+    ]);
+    for (const role of ["kyc_officer", "kyc_manager"]) {
+      expect(hasPermission(permissionsForRole(role), "kyc.documents.verify")).toBe(false);
+    }
   });
 });

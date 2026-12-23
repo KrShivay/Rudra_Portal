@@ -5,6 +5,7 @@ import { backofficeUsers } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { hashPassword } from "@rd/server-kit/password";
 import { passwordProblem } from "@rd/server-kit/password-policy";
+import { syncSystemUserRole } from "../roles/sync.js";
 
 export function bootstrapFirstAdmin(
   db: Database["db"],
@@ -39,6 +40,11 @@ export function bootstrapFirstAdmin(
         })
         .returning({ id: backofficeUsers.id, email: backofficeUsers.email });
       const created = { ...user!, role: "admin" } as const;
+      await syncSystemUserRole(tx, {
+        userId: created.id,
+        role: created.role,
+        actorId: created.id,
+      });
       await appendAudit(tx, { ...context, actor: created }, "bootstrap.created", created.id);
       return created;
     },

@@ -54,8 +54,9 @@ export function registerOnboardingConfigRoutes(
   deployEnv: string,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const view = auth.requireRole("admin", "manager", "kyc_manager");
-  const manage = auth.requireRole("admin");
+  const view = auth.requirePermission("admin.onboarding-config.read");
+  const manage = auth.requirePermission("admin.onboarding-config.edit");
+  const publish = auth.requirePermission("admin.onboarding-config.publish");
 
   async function notify(request: FastifyRequest, version: number) {
     try {
@@ -212,7 +213,7 @@ export function registerOnboardingConfigRoutes(
   api.post(
     `${path}/:id/publish`,
     {
-      preHandler: manage,
+      preHandler: publish,
       schema: {
         params: idParams,
         body: expectedCurrent.extend({ expectedChecksum: checksum }).strict(),
@@ -235,7 +236,7 @@ export function registerOnboardingConfigRoutes(
   api.post(
     `${path}/:id/rollback`,
     {
-      preHandler: manage,
+      preHandler: publish,
       schema: {
         params: idParams,
         body: expectedCurrent.strict(),

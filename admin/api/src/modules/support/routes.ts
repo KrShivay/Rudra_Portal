@@ -18,11 +18,11 @@ import {
 export function registerSupportRoutes(
   app: FastifyInstance,
   repository: ReturnType<typeof createSupportRepository>,
-  auth: Pick<AuthService, "requireRole">,
+  auth: Pick<AuthService, "requirePermission">,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const read = auth.requireRole("manager", "officer", "support");
-  const act = auth.requireRole("manager", "support");
+  const read = auth.requirePermission("support.tickets.read");
+  const act = auth.requirePermission("support.tickets.reply");
 
   api.get(
     "/support/tickets",

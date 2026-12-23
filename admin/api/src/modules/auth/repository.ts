@@ -13,17 +13,12 @@ import { dummyPasswordHash, hashPassword, verifyPassword } from "@rd/server-kit/
 import { passwordProblem } from "@rd/server-kit/password-policy";
 import {
   mergePermissionGrants,
+  permissionsForGrants,
   permissionsForRole,
   type EffectivePermission,
 } from "@rd/server-kit/permissions";
 import { hasKycAccess } from "../../platform/schemas.js";
 import type { Session } from "../../platform/session.js";
-
-const GRANT_TO_PERMISSION: Record<string, string> = {
-  kyc_crm_agent: "kyc.crm.read",
-  kyc_profile_edit: "kyc.profile.edit",
-  kyc_document_verification: "kyc.documents.verify",
-};
 
 async function loadEffectivePermissions(
   db: Pick<Database["db"], "select">,
@@ -31,10 +26,7 @@ async function loadEffectivePermissions(
   fallbackRole: string,
   grants?: readonly string[],
 ): Promise<EffectivePermission[]> {
-  const grantEntries: EffectivePermission[] = (grants ?? [])
-    .map((g) => GRANT_TO_PERMISSION[g])
-    .filter((p): p is string => Boolean(p))
-    .map((permission) => ({ permission, scopes: null }));
+  const grantEntries: EffectivePermission[] = permissionsForGrants(grants, fallbackRole);
   try {
     const existingAssignments = await db
       .select({ roleId: backofficeUserRoles.roleId })

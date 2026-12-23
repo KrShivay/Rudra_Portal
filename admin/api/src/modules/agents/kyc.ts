@@ -105,7 +105,7 @@ export function registerAgentKycRoutes(
   auth: AuthService,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const read = auth.requireRole("manager", "officer");
+  const read = auth.requirePermission("admin.agents.kyc.read");
   async function checked(agentId: string) {
     const [agent] = await db.select({ id: agents.id }).from(agents).where(eq(agents.id, agentId));
     if (!agent)

@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
 import { auditLog, backofficeUsers } from "../src/platform/db-schema.js";
+import { backofficeUserRoles } from "../src/modules/roles/schema.js";
 import * as logger from "../src/platform/logger.js";
 import { verifyPassword } from "@rd/server-kit/password";
 import { createRedis } from "../src/platform/redis.js";
@@ -38,6 +39,7 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
   let pg: StartedPostgreSqlContainer | undefined;
   let cache: StartedTestContainer | undefined;
   let database: Database;
+  let owner: Database;
   let redis: ReturnType<typeof createRedis>;
   let app: Awaited<ReturnType<typeof buildApp>>;
   let second: typeof app;
@@ -47,7 +49,7 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
   beforeAll(async () => {
     pg = await new PostgreSqlContainer("postgres:16").start();
     cache = await new GenericContainer("redis:7").withExposedPorts(6379).start();
-    const owner = createDatabase({ ...config, DATABASE_URL: pg.getConnectionUri() });
+    owner = createDatabase({ ...config, DATABASE_URL: pg.getConnectionUri() });
     const sql = postgres(pg.getConnectionUri(), { max: 1 });
     try {
       await migrate(owner.db, {
@@ -64,7 +66,6 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
         .simple();
     } finally {
       await sql.end();
-      await owner.close();
     }
     const uri = new URL(pg.getConnectionUri());
     uri.username = "admin_app";
@@ -94,6 +95,7 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
     await disabled?.close();
     redis?.disconnect();
     await database?.close();
+    await owner?.close();
     await cache?.stop();
     await pg?.stop();
   });
@@ -185,7 +187,8 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
         expect(evidence).not.toContain(secret);
       }
     } finally {
-      await database.db.delete(backofficeUsers);
+      await owner.db.delete(backofficeUserRoles);
+      await owner.db.delete(backofficeUsers);
     }
   });
 

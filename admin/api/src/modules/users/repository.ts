@@ -3,6 +3,7 @@ import { appendAudit, type AuditContext, type Role } from "../../platform/audit.
 import type { Database } from "../../platform/db.js";
 import { backofficeUsers } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { syncSystemUserRole } from "../roles/sync.js";
 
 type Grants = typeof backofficeUsers.$inferSelect.grants;
 
@@ -41,6 +42,11 @@ export function createUserRepository(db: Database["db"]) {
           throw new ApplicationError(409, "EMAIL_EXISTS", "Email already exists", undefined, {
             reason: "STAFF_USER_CREATE_EMAIL_ALREADY_ASSIGNED",
           });
+        await syncSystemUserRole(tx, {
+          userId: user.id,
+          role: user.role,
+          actorId: context.actor?.id,
+        });
         await appendAudit(tx, context, "user.create", user.id);
         return user;
       });
@@ -102,6 +108,14 @@ export function createUserRepository(db: Database["db"]) {
           .returning(userColumns);
         const disabledChanged =
           values.disabled !== undefined && values.disabled !== (prior.disabledAt !== null);
+        if (roleChanged && values.role) {
+          await syncSystemUserRole(tx, {
+            userId: id,
+            role: values.role,
+            previousRole: prior.role,
+            actorId: context.actor?.id,
+          });
+        }
         await appendAudit(
           tx,
           context,

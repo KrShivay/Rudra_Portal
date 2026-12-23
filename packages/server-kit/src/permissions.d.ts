@@ -27,6 +27,10 @@ export const DEFAULT_PORTAL_FOR_ROLE: Record<string, Portal>;
 export const SYSTEM_ROLE_PERMISSIONS: Record<string, readonly string[]>;
 
 export function permissionsForRole(role: string): EffectivePermission[];
+export function permissionsForGrants(
+  grants: readonly string[] | undefined,
+  role: string,
+): EffectivePermission[];
 export function mergePermissionGrants(entries: readonly EffectivePermission[]): EffectivePermission[];
 export function hasPermission(
   effective: readonly EffectivePermission[] | undefined,

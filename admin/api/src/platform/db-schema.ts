@@ -351,6 +351,7 @@ export const backofficeUsers = adminSchema.table(
     id: uuid().primaryKey().defaultRandom(),
     email: text().notNull(),
     name: text().notNull(),
+    /** @deprecated Replaced by `backoffice_user_roles`; kept for backward compatibility and sync. */
     role: text({ enum: staffRoles }).notNull(),
     grants: text({ enum: kycGrants })
       .array()

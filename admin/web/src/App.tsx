@@ -49,17 +49,6 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
     });
   }
 
-  const operationsRole =
-    profile?.role === "manager" || profile?.role === "officer" || profile?.role === "support"
-      ? profile.role
-      : "officer";
-  const agentRole =
-    profile?.role === "admin" ||
-    profile?.role === "manager" ||
-    profile?.role === "officer" ||
-    profile?.role === "support"
-      ? profile.role
-      : "officer";
   const landingPath = firstPermittedPath(profile);
   return (
     <ThemeModeProvider>
@@ -143,23 +132,36 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
               )}
               {can(profile, "admin.agents.read") && (
                 <>
-                  <Route path="/agents" element={<Agents role={agentRole} />} />
-                  <Route path="/agents/:id" element={<AgentDetail role={agentRole} />} />
+                  <Route path="/agents" element={<Agents profile={profile} />} />
+                  <Route path="/agents/:id" element={<AgentDetail profile={profile} />} />
                 </>
               )}
               {can(profile, "support.tickets.read") && (
-                <Route path="/support" element={<SupportTickets role={operationsRole} />} />
+                <Route
+                  path="/support"
+                  element={<SupportTickets canAct={can(profile, "support.tickets.reply")} />}
+                />
               )}
               {can(profile, "admin.iibf.read") && (
-                <Route path="/iibf" element={<IibfCertificates role={operationsRole} />} />
+                <Route
+                  path="/iibf"
+                  element={<IibfCertificates canReview={can(profile, "admin.iibf.review")} />}
+                />
               )}
               {can(profile, "admin.credit-requests.read") && (
                 <Route
                   path="/credit/requests"
-                  element={<CreditRequests role={operationsRole} adminApiUrl={adminApiUrl} />}
+                  element={
+                    <CreditRequests
+                      canDecide={can(profile, "admin.credit-requests.decide")}
+                      adminApiUrl={adminApiUrl}
+                    />
+                  }
                 />
               )}
-              {(profile.role === "kyc_officer" || profile.role === "kyc_manager") && (
+              {(can(profile, "kyc.cases.read") ||
+                can(profile, "kyc.cases.mine") ||
+                can(profile, "kyc.cases.manage")) && (
                 <Route
                   path="/kyc-account"
                   element={<Alert severity="info">Use the KYC portal to review cases.</Alert>}

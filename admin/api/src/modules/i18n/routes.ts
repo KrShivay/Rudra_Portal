@@ -122,9 +122,43 @@ export function registerI18nRoutes(
   deployEnv = "development",
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  // TODO(WP14): replace role checks with scoped permissions `admin.i18n.translate` and `admin.i18n.publish` per locale.
-  const view = auth.requireRole("admin", "manager", "kyc_manager");
-  const manage = auth.requireRole("admin");
+  const view = auth.requirePermission("admin.i18n.read");
+  const viewByTag = auth.requirePermission(
+    "admin.i18n.read",
+    (req) => (req.params as { tag?: string }).tag,
+  );
+  const viewByQueryLocale = auth.requirePermission(
+    "admin.i18n.read",
+    (req) => (req.query as { locale?: string } | undefined)?.locale,
+  );
+  const viewByBodyLocale = auth.requirePermission(
+    "admin.i18n.read",
+    (req) => (req.body as { locale?: string } | undefined)?.locale,
+  );
+  const viewById = auth.requirePermission(
+    "admin.i18n.read",
+    (req) => (req.params as { id?: string }).id,
+  );
+  const translateByBodyLocale = auth.requirePermission(
+    "admin.i18n.translate",
+    (req) => (req.body as { locale?: string } | undefined)?.locale,
+  );
+  const translateById = auth.requirePermission(
+    "admin.i18n.translate",
+    (req) => (req.params as { id?: string }).id,
+  );
+  const publishByBodyTag = auth.requirePermission(
+    "admin.i18n.publish",
+    (req) => (req.body as { tag?: string } | undefined)?.tag,
+  );
+  const publishByTag = auth.requirePermission(
+    "admin.i18n.publish",
+    (req) => (req.params as { tag?: string }).tag,
+  );
+  const publishById = auth.requirePermission(
+    "admin.i18n.publish",
+    (req) => (req.params as { id?: string }).id,
+  );
 
   async function notify(request: FastifyRequest, event: SdkInvalidationEvent) {
     if (!redis) return;
@@ -152,7 +186,7 @@ export function registerI18nRoutes(
   api.get(
     "/locales/:tag",
     {
-      preHandler: view,
+      preHandler: viewByTag,
       schema: {
         operationId: "getAdminI18nLocale",
         params: z.object({ tag: localeTag }),
@@ -165,7 +199,7 @@ export function registerI18nRoutes(
   api.post(
     "/locales",
     {
-      preHandler: manage,
+      preHandler: publishByBodyTag,
       schema: {
         operationId: "createAdminI18nLocale",
         body: z.strictObject({
@@ -187,7 +221,7 @@ export function registerI18nRoutes(
   api.patch(
     "/locales/:tag",
     {
-      preHandler: manage,
+      preHandler: publishByTag,
       schema: {
         operationId: "updateAdminI18nLocale",
         params: z.object({ tag: localeTag }),
@@ -217,7 +251,7 @@ export function registerI18nRoutes(
   api.get(
     "/locales/:tag/completeness",
     {
-      preHandler: view,
+      preHandler: viewByTag,
       schema: {
         operationId: "getAdminI18nLocaleCompleteness",
         params: z.object({ tag: localeTag }),
@@ -230,7 +264,7 @@ export function registerI18nRoutes(
   api.get(
     "/locales/:tag/export",
     {
-      preHandler: view,
+      preHandler: viewByTag,
       schema: {
         operationId: "exportAdminI18nLocaleSideBySide",
         params: z.object({ tag: localeTag }),
@@ -246,7 +280,7 @@ export function registerI18nRoutes(
   api.get(
     "/packs",
     {
-      preHandler: view,
+      preHandler: viewByQueryLocale,
       schema: {
         operationId: "listAdminI18nPacks",
         querystring: z.object({
@@ -301,7 +335,7 @@ export function registerI18nRoutes(
   api.get(
     "/packs/:id",
     {
-      preHandler: view,
+      preHandler: viewById,
       schema: {
         operationId: "getAdminI18nPack",
         params: idParams,
@@ -314,7 +348,7 @@ export function registerI18nRoutes(
   api.post(
     "/packs",
     {
-      preHandler: manage,
+      preHandler: translateByBodyLocale,
       bodyLimit: 2 * 1024 * 1024,
       schema: {
         operationId: "createAdminI18nPack",
@@ -334,7 +368,7 @@ export function registerI18nRoutes(
   api.patch(
     "/packs/:id",
     {
-      preHandler: manage,
+      preHandler: translateById,
       bodyLimit: 2 * 1024 * 1024,
       schema: {
         operationId: "updateAdminI18nPack",
@@ -358,7 +392,7 @@ export function registerI18nRoutes(
   api.post(
     "/packs/:id/validate",
     {
-      preHandler: view,
+      preHandler: viewById,
       schema: {
         operationId: "validateAdminI18nPack",
         params: idParams,
@@ -371,7 +405,7 @@ export function registerI18nRoutes(
   api.post(
     "/packs/validate-preview",
     {
-      preHandler: view,
+      preHandler: viewByBodyLocale,
       bodyLimit: 2 * 1024 * 1024,
       schema: {
         operationId: "validateAdminI18nPreview",
@@ -390,7 +424,7 @@ export function registerI18nRoutes(
   api.post(
     "/packs/:id/publish",
     {
-      preHandler: manage,
+      preHandler: publishById,
       schema: {
         operationId: "publishAdminI18nPack",
         params: idParams,
@@ -419,7 +453,7 @@ export function registerI18nRoutes(
   api.post(
     "/packs/:id/retire",
     {
-      preHandler: manage,
+      preHandler: publishById,
       schema: {
         operationId: "retireAdminI18nPack",
         params: idParams,

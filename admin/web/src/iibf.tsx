@@ -409,7 +409,7 @@ function CertificateDrawer({
   );
 }
 
-export function IibfCertificates({ role }: { role: string }) {
+export function IibfCertificates({ canReview }: { canReview: boolean }) {
   const [status, setStatus] = useState<Status>("pending_review");
   const [page, setPage] = useState(1);
   const [localSelected, setLocalSelected] = useState<string>();
@@ -542,7 +542,7 @@ export function IibfCertificates({ role }: { role: string }) {
 
       <CertificateDrawer
         agentId={selected}
-        canReview={role === "manager" || role === "officer"}
+        canReview={canReview}
         close={closeDrawer}
         saved={() => {
           closeDrawer();

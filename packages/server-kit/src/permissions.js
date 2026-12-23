@@ -416,7 +416,6 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "kyc.cases.read",
     "kyc.cases.mine",
     "kyc.cases.decide",
-    "kyc.documents.verify",
   ],
   kyc_manager: [
     "admin.onboarding-config.read",
@@ -424,7 +423,6 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "admin.i18n.read",
     "kyc.cases.read",
     "kyc.cases.manage",
-    "kyc.documents.verify",
   ],
 };
 
@@ -435,6 +433,24 @@ export const SYSTEM_ROLE_PERMISSIONS = {
 export function permissionsForRole(role) {
   const list = SYSTEM_ROLE_PERMISSIONS[/** @type {keyof typeof SYSTEM_ROLE_PERMISSIONS} */ (role)] ?? [];
   return list.map((permission) => ({ permission, scopes: null }));
+}
+
+/**
+ * Permissions that legacy staff grants add. `kyc_document_verification` only counts for KYC
+ * officers and managers (same rule as the former requireGrant guard).
+ * @param {readonly string[] | undefined} grants
+ * @param {string} role
+ * @returns {Array<{ permission: string, scopes: null }>}
+ */
+export function permissionsForGrants(grants, role) {
+  const out = [];
+  for (const grant of grants ?? []) {
+    if (grant === "kyc_crm_agent") out.push("kyc.crm.read");
+    else if (grant === "kyc_profile_edit") out.push("kyc.profile.edit");
+    else if (grant === "kyc_document_verification" && (role === "kyc_officer" || role === "kyc_manager"))
+      out.push("kyc.documents.verify");
+  }
+  return out.map((permission) => ({ permission, scopes: null }));
 }
 
 /**
@@ -477,8 +493,8 @@ export function hasPermission(effective, permission, targetScope) {
   if (!effective?.length) return false;
   const grant = effective.find((entry) => entry.permission === permission);
   if (!grant) return false;
-  if (targetScope === undefined) return true;
   if (grant.scopes === null) return true;
+  if (targetScope === undefined) return false;
   return grant.scopes.includes(targetScope);
 }
 

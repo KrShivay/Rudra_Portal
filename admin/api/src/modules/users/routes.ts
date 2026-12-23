@@ -22,7 +22,8 @@ export function registerUserRoutes(
   auth: AuthService,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const preHandler = auth.requireRole("admin");
+  const read = auth.requirePermission("admin.users.read");
+  const manage = auth.requirePermission("admin.users.manage");
   const date = z.iso.datetime().nullable();
   const user = staffProfile.extend({ disabledAt: date, temporaryExpiresAt: date });
   const serialize = (row: Awaited<ReturnType<typeof service.list>>[number]) => ({
@@ -35,7 +36,7 @@ export function registerUserRoutes(
   api.get(
     "/users",
     {
-      preHandler,
+      preHandler: read,
       schema: { response: { 200: z.array(user), ...authenticatedErrors } },
     },
     async () => (await service.list()).map(serialize),
@@ -44,7 +45,7 @@ export function registerUserRoutes(
   api.post(
     "/users",
     {
-      preHandler,
+      preHandler: manage,
       schema: {
         body: fields.extend({ email: emailSchema }),
         response: {
@@ -64,7 +65,7 @@ export function registerUserRoutes(
   api.patch(
     "/users/:id",
     {
-      preHandler,
+      preHandler: manage,
       schema: {
         params: idParams,
         body: fields

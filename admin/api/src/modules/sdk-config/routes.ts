@@ -82,8 +82,27 @@ export function registerSdkConfigRoutes(
   deployEnv: string,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const view = auth.requireRole("admin", "manager", "kyc_manager");
-  const manage = auth.requireRole("admin");
+  const view = auth.requirePermission("admin.sdk-config.read");
+  const viewByQueryKey = auth.requirePermission(
+    "admin.sdk-config.read",
+    (req) => (req.query as { key?: string } | undefined)?.key,
+  );
+  const viewById = auth.requirePermission(
+    "admin.sdk-config.read",
+    (req) => (req.params as { id?: string }).id,
+  );
+  const createScoped = auth.requirePermission(
+    "admin.sdk-config.edit",
+    (req) => (req.body as { key?: string } | undefined)?.key,
+  );
+  const editById = auth.requirePermission(
+    "admin.sdk-config.edit",
+    (req) => (req.params as { id?: string }).id,
+  );
+  const publishById = auth.requirePermission(
+    "admin.sdk-config.publish",
+    (req) => (req.params as { id?: string }).id,
+  );
 
   async function notify(
     request: FastifyRequest,
@@ -120,7 +139,7 @@ export function registerSdkConfigRoutes(
   api.get(
     "/configs",
     {
-      preHandler: view,
+      preHandler: viewByQueryKey,
       schema: {
         operationId: "listAdminSdkConfigs",
         querystring: z.object({
@@ -175,7 +194,7 @@ export function registerSdkConfigRoutes(
   api.get(
     "/configs/:id",
     {
-      preHandler: view,
+      preHandler: viewById,
       schema: {
         operationId: "getAdminSdkConfig",
         params: idParams,
@@ -188,7 +207,7 @@ export function registerSdkConfigRoutes(
   api.post(
     "/configs",
     {
-      preHandler: manage,
+      preHandler: createScoped,
       bodyLimit: 2 * 1024 * 1024,
       schema: {
         operationId: "createAdminSdkConfig",
@@ -251,7 +270,7 @@ export function registerSdkConfigRoutes(
   api.patch(
     "/configs/:id",
     {
-      preHandler: manage,
+      preHandler: editById,
       bodyLimit: 2 * 1024 * 1024,
       schema: {
         operationId: "updateAdminSdkConfig",
@@ -315,7 +334,7 @@ export function registerSdkConfigRoutes(
   api.post(
     "/configs/:id/publish",
     {
-      preHandler: manage,
+      preHandler: publishById,
       schema: {
         operationId: "publishAdminSdkConfig",
         params: idParams,
@@ -351,7 +370,7 @@ export function registerSdkConfigRoutes(
   api.post(
     "/configs/:id/rollback",
     {
-      preHandler: manage,
+      preHandler: publishById,
       schema: {
         operationId: "rollbackAdminSdkConfig",
         params: idParams,

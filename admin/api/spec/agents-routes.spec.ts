@@ -33,14 +33,12 @@ it("serializes the absent device as JSON null and distinguishes a no-op revoke",
   app.setSerializerCompiler(serializerCompiler);
   registerAgentRoutes(app, createAgentService(repository, testConfig()), {
     requireStaff: vi.fn(),
-    requireRole: () => async (request) => {
+    requirePermission: () => async (request) => {
       request.staff = {
         user: actor,
         session: { userId: id, generation: 0, expiresAt: Date.now() + 60_000 },
       };
     },
-    requireGrant: vi.fn(),
-    requirePermission: vi.fn(),
     login: vi.fn(),
     logout: vi.fn(),
     changePassword: vi.fn(),
@@ -96,9 +94,7 @@ it("accepts an eight-digit agent code and performs an exact local lookup", async
   app.setSerializerCompiler(serializerCompiler);
   registerAgentRoutes(app, service, {
     requireStaff: vi.fn(),
-    requireRole: () => async () => {},
-    requireGrant: vi.fn(),
-    requirePermission: vi.fn(),
+    requirePermission: () => async () => {},
     login: vi.fn(),
     logout: vi.fn(),
     changePassword: vi.fn(),
