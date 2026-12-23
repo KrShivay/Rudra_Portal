@@ -289,6 +289,15 @@ function passesRule(rule, value, ctx) {
       }
       return true;
     }
+    case "timeNotFutureIfToday": {
+      if (typeof value !== "string" || !HHMM_RE.test(value)) return false;
+      const dateVal = allValues[rule.dateField];
+      const nowParts = zonedParts(ctx.now, tz);
+      if (dateVal === nowParts.isoDate) {
+        return value <= nowParts.hhmm;
+      }
+      return true;
+    }
     case "mobileIN":
       return typeof value === "string" && MOBILE_IN_RE.test(value);
     case "email":

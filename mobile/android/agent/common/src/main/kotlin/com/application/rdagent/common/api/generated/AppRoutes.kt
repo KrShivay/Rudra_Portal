@@ -5,778 +5,778 @@ package com.application.rdagent.common.api.generated
 
 enum class AppHttpMethod { GET, POST, PUT, PATCH, DELETE }
 
-data class AppRoute(val method: AppHttpMethod, val path: String, val requiresAuth: Boolean)
+data class AppRoute(val method: AppHttpMethod, val path: String, val requiresAuth: Boolean, val requiresIntegrity: Boolean = false)
 
 object AppRoutes {
     /** POST /app/profile/v1/me/profile/terms */
-    fun appAcceptProfileTerms(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/profile/v1/me/profile/terms", requiresAuth = true)
+    fun appAcceptProfileTerms(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/profile/v1/me/profile/terms", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders/beneficiaries */
-    fun appAddDmtBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/beneficiaries", requiresAuth = true)
+    fun appAddDmtBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/beneficiaries", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/settlement/v1/accounts/manual */
-    fun appAddManualSettlementAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/accounts/manual", requiresAuth = true)
+    fun appAddManualSettlementAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/accounts/manual", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/accounts */
-    fun appAddPgAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts", requiresAuth = true)
+    fun appAddPgAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/{customerId}/accounts */
     fun appAddPgCustomerAccount(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/accounts", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/settlement/v1/accounts */
-    fun appAddSettlementAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/accounts", requiresAuth = true)
+    fun appAddSettlementAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/support/v1/tickets/{id}/remarks */
     fun appAddSupportRemark(id: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/support/v1/tickets/${pathSegment(id)}/remarks", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/support/v1/tickets/${pathSegment(id)}/remarks", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/aeps/v1/authenticate */
-    fun appAuthenticateAepsAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/authenticate", requiresAuth = true)
+    fun appAuthenticateAepsAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/authenticate", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/device */
-    fun appBindDevice(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/device", requiresAuth = false)
+    fun appBindDevice(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/device", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/unlock/biometric */
-    fun appBiometricUnlock(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/unlock/biometric", requiresAuth = false)
+    fun appBiometricUnlock(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/unlock/biometric", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/credit/v1/requests/{id}/cancel */
     fun appCancelCreditRequest(id: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/credit/v1/requests/${pathSegment(id)}/cancel", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/credit/v1/requests/${pathSegment(id)}/cancel", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/upi/v1/collections/{id}/cancel */
     fun appCancelUpiCollection(id: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/upi/v1/collections/${pathSegment(id)}/cancel", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/upi/v1/collections/${pathSegment(id)}/cancel", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/auth/v1/captcha */
-    fun appCaptcha(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/auth/v1/captcha", requiresAuth = false)
+    fun appCaptcha(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/auth/v1/captcha", requiresAuth = false, requiresIntegrity = false)
 
     /** GET /app/auth/v1/challenge/{challengeId} */
     fun appChallenge(challengeId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/auth/v1/challenge/${pathSegment(challengeId)}", requiresAuth = false)
+        AppRoute(AppHttpMethod.GET, "/app/auth/v1/challenge/${pathSegment(challengeId)}", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/password/change */
-    fun appChangePassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/password/change", requiresAuth = true)
+    fun appChangePassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/password/change", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/tpin/change */
-    fun appChangeTpin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change", requiresAuth = true)
+    fun appChangeTpin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/beneficiaries */
-    fun appConfirmPgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/beneficiaries", requiresAuth = true)
+    fun appConfirmPgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/beneficiaries", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/credit/v1/requests */
-    fun appCreateCreditRequest(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/credit/v1/requests", requiresAuth = true)
+    fun appCreateCreditRequest(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/credit/v1/requests", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/upi/v1/dynamic-qr */
-    fun appCreateDynamicQr(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/dynamic-qr", requiresAuth = true)
+    fun appCreateDynamicQr(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/dynamic-qr", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/network/v1/reversals */
-    fun appCreateNetworkReversal(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/reversals", requiresAuth = true)
+    fun appCreateNetworkReversal(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/reversals", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/network/v1/transfers */
-    fun appCreateNetworkTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/transfers", requiresAuth = true)
+    fun appCreateNetworkTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/transfers", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/credit/requests */
-    fun appCreatePgCreditRequest(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/credit/requests", requiresAuth = true)
+    fun appCreatePgCreditRequest(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/credit/requests", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/imps/transfers */
-    fun appCreatePgImpsTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/transfers", requiresAuth = true)
+    fun appCreatePgImpsTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/transfers", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/inter-ft/transfers */
-    fun appCreatePgInterTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/inter-ft/transfers", requiresAuth = true)
+    fun appCreatePgInterTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/inter-ft/transfers", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/intra-ft/transfers */
-    fun appCreatePgIntraTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/intra-ft/transfers", requiresAuth = true)
+    fun appCreatePgIntraTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/intra-ft/transfers", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/sessions */
-    fun appCreatePgSession(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/sessions", requiresAuth = true)
+    fun appCreatePgSession(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/sessions", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/settlements */
-    fun appCreatePgSettlement(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/settlements", requiresAuth = true)
+    fun appCreatePgSettlement(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/settlements", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/add-funds/sessions */
-    fun appCreatePgTopUp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/add-funds/sessions", requiresAuth = true)
+    fun appCreatePgTopUp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/add-funds/sessions", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/support/v1/tickets */
-    fun appCreateSupportTicket(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/support/v1/tickets", requiresAuth = true)
+    fun appCreateSupportTicket(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/support/v1/tickets", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/transactions/v1/transactions */
-    fun appCreateTransaction(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/transactions/v1/transactions", requiresAuth = true)
+    fun appCreateTransaction(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/transactions/v1/transactions", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/upi/v1/collections */
-    fun appCreateUpiCollection(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/collections", requiresAuth = true)
+    fun appCreateUpiCollection(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/collections", requiresAuth = true, requiresIntegrity = true)
 
     /** PUT /app/pg/v1/imps/beneficiaries/status */
-    fun appDeactivatePgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/pg/v1/imps/beneficiaries/status", requiresAuth = true)
+    fun appDeactivatePgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/pg/v1/imps/beneficiaries/status", requiresAuth = true, requiresIntegrity = false)
 
     /** DELETE /app/dmt/v1/beneficiaries/{id} */
     fun appDeleteDmtBeneficiary(id: String): AppRoute =
-        AppRoute(AppHttpMethod.DELETE, "/app/dmt/v1/beneficiaries/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.DELETE, "/app/dmt/v1/beneficiaries/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** DELETE /app/push/v1/push-tokens */
-    fun appDeletePushToken(): AppRoute = AppRoute(AppHttpMethod.DELETE, "/app/push/v1/push-tokens", requiresAuth = true)
+    fun appDeletePushToken(): AppRoute = AppRoute(AppHttpMethod.DELETE, "/app/push/v1/push-tokens", requiresAuth = true, requiresIntegrity = false)
 
     /** DELETE /app/settlement/v1/accounts/{id} */
     fun appDeleteSettlementAccount(id: String): AppRoute =
-        AppRoute(AppHttpMethod.DELETE, "/app/settlement/v1/accounts/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.DELETE, "/app/settlement/v1/accounts/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/biometric/disable */
-    fun appDisableBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/biometric/disable", requiresAuth = true)
+    fun appDisableBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/biometric/disable", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/devices/v1/dispatches */
-    fun appDispatchDevices(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatches", requiresAuth = true)
+    fun appDispatchDevices(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatches", requiresAuth = true, requiresIntegrity = true)
 
     /** GET /app/profile/v1/me/profile/iibf/file */
-    fun appDownloadIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/iibf/file", requiresAuth = true)
+    fun appDownloadIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/iibf/file", requiresAuth = true, requiresIntegrity = false)
 
     /** PATCH /app/credit/v1/requests/{id} */
     fun appEditCreditRequest(id: String): AppRoute =
-        AppRoute(AppHttpMethod.PATCH, "/app/credit/v1/requests/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.PATCH, "/app/credit/v1/requests/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = true)
 
     /**
      * GET /app/pg/v1/reports/{reportId}/export
      * // query: from, to, searchField, search
      */
     fun appExportPgReport(reportId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/reports/${pathSegment(reportId)}/export", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/reports/${pathSegment(reportId)}/export", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/reports/v1/reports/export
      * // query: service, from, to, kind, category, mode, transferDirection, cardType, cardNetwork, search, sort, direction
      */
-    fun appExportReport(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/reports/v1/reports/export", requiresAuth = true)
+    fun appExportReport(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/reports/v1/reports/export", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/bbps/v1/bills/fetch */
-    fun appFetchBbpsBill(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/bills/fetch", requiresAuth = true)
+    fun appFetchBbpsBill(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/bills/fetch", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/fetch */
-    fun appFetchCmsReference(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/fetch", requiresAuth = true)
+    fun appFetchCmsReference(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/fetch", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/cms/v1/depositions/by-key/{key} */
     fun appFindCmsDeposition(key: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/by-key/${pathSegment(key)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/by-key/${pathSegment(key)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/devices/v1/dispatches/by-key/{key} */
     fun appFindDeviceDispatch(key: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches/by-key/${pathSegment(key)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches/by-key/${pathSegment(key)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/network/v1/reversals/by-key/{key} */
     fun appFindNetworkReversal(key: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/by-key/${pathSegment(key)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/by-key/${pathSegment(key)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/aeps/v1/authentication */
-    fun appGetAepsAuthentication(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/authentication", requiresAuth = true)
+    fun appGetAepsAuthentication(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/authentication", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/aeps/v1/limits */
-    fun appGetAepsLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/limits", requiresAuth = true)
+    fun appGetAepsLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/limits", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/bbps/v1/consent */
-    fun appGetBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/consent", requiresAuth = true)
+    fun appGetBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/consent", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/cms/v1/depositions/{id} */
     fun appGetCmsDeposition(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/cms/v1/payments/{id} */
     fun appGetCmsPayment(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/cms/v1/payments/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/payments/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/commission/v1/commission/earnings
      * // query: from, to
      */
-    fun appGetCommissionEarnings(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/commission/v1/commission/earnings", requiresAuth = true)
+    fun appGetCommissionEarnings(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/commission/v1/commission/earnings", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/commission/v1/commission/plan */
-    fun appGetCommissionPlan(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/commission/v1/commission/plan", requiresAuth = true)
+    fun appGetCommissionPlan(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/commission/v1/commission/plan", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/credit/v1/accounts */
-    fun appGetCreditAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/accounts", requiresAuth = true)
+    fun appGetCreditAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/credit/v1/requests/{id} */
     fun appGetCreditRequest(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/credit/v1/requests/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/credit/v1/requests/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dashboard/v1/dashboard/summary */
-    fun appGetDashboardSummary(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/dashboard/summary", requiresAuth = true)
+    fun appGetDashboardSummary(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/dashboard/summary", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/devices/v1/bookings/{id} */
     fun appGetDeviceBooking(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/devices/v1/dispatches/{id} */
     fun appGetDeviceDispatch(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dmt/v1/transfers/{clientRef}/chunks/{chunkId} */
     fun appGetDmtChunk(clientRef: String, chunkId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/dmt/v1/transfers/${pathSegment(clientRef)}/chunks/${pathSegment(chunkId)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/dmt/v1/transfers/${pathSegment(clientRef)}/chunks/${pathSegment(chunkId)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dmt/v1/config */
-    fun appGetDmtConfig(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dmt/v1/config", requiresAuth = true)
+    fun appGetDmtConfig(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dmt/v1/config", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders/lookup */
-    fun appGetDmtSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/lookup", requiresAuth = true)
+    fun appGetDmtSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/recharge/v1/dth/customer-info */
-    fun appGetDthCustomerInfo(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/recharge/v1/dth/customer-info", requiresAuth = true)
+    fun appGetDthCustomerInfo(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/recharge/v1/dth/customer-info", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/upi/v1/dynamic-qr/{id} */
     fun appGetDynamicQr(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/upi/v1/dynamic-qr/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/upi/v1/dynamic-qr/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/upi/v1/dynamic-qr/limits */
-    fun appGetDynamicQrLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/dynamic-qr/limits", requiresAuth = true)
+    fun appGetDynamicQrLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/dynamic-qr/limits", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dashboard/v1/home */
-    fun appGetHome(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/home", requiresAuth = true)
+    fun appGetHome(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/home", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/profile/v1/me/profile/iibf */
-    fun appGetIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/iibf", requiresAuth = true)
+    fun appGetIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/iibf", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/network/v1/consent */
-    fun appGetNetworkConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/network/v1/consent", requiresAuth = true)
+    fun appGetNetworkConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/network/v1/consent", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/network/v1/consent/otp/{id}/delivery */
     fun appGetNetworkConsentOtpDelivery(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/network/v1/consent/otp/${pathSegment(id)}/delivery", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/consent/otp/${pathSegment(id)}/delivery", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/network/v1/reversals/{id} */
     fun appGetNetworkReversal(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/reversals/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/network/v1/transfers/{id} */
     fun appGetNetworkTransfer(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/network/v1/transfers/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/network/v1/transfers/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/config */
-    fun appGetPgConfig(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/config", requiresAuth = true)
+    fun appGetPgConfig(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/config", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/credit/requests/{id} */
     fun appGetPgCreditRequest(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/credit/requests/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/credit/requests/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/customers/{customerId}/digilocker/status */
     fun appGetPgCustomerKyc(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/customers/${pathSegment(customerId)}/digilocker/status", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/customers/${pathSegment(customerId)}/digilocker/status", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/imps/transfers/{id} */
     fun appGetPgImpsTransfer(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/imps/transfers/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/imps/transfers/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/payments/{id} */
     fun appGetPgPayment(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/payments/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/payments/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/pg/v1/reports/{reportId}
      * // query: from, to, searchField, search, cursor, limit
      */
     fun appGetPgReport(reportId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/reports/${pathSegment(reportId)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/reports/${pathSegment(reportId)}", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/pg/v1/stats
      * // query: period
      */
-    fun appGetPgStats(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/stats", requiresAuth = true)
+    fun appGetPgStats(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/stats", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/add-funds/sessions/{id} */
     fun appGetPgTopUp(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/add-funds/sessions/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/add-funds/sessions/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/transfer-config */
-    fun appGetPgTransferConfig(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/transfer-config", requiresAuth = true)
+    fun appGetPgTransferConfig(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/transfer-config", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/wallet */
-    fun appGetPgWallet(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/wallet", requiresAuth = true)
+    fun appGetPgWallet(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/wallet", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dashboard/v1/profile */
-    fun appGetProfile(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/profile", requiresAuth = true)
+    fun appGetProfile(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dashboard/v1/profile", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/profile/v1/me/profile/details */
-    fun appGetProfileDetails(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/details", requiresAuth = true)
+    fun appGetProfileDetails(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/details", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/profile/v1/me/profile/referrals
      * // query: page
      */
-    fun appGetProfileReferrals(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/referrals", requiresAuth = true)
+    fun appGetProfileReferrals(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/referrals", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/profile/v1/me/profile/terms */
-    fun appGetProfileTerms(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/terms", requiresAuth = true)
+    fun appGetProfileTerms(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/terms", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/recharge/v1/suggestions
      * // query: number, operatorCode, circleCode
      */
-    fun appGetRechargeSuggestions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/suggestions", requiresAuth = true)
+    fun appGetRechargeSuggestions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/suggestions", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/registration/v1/{option} */
     fun appGetRegistrationStep(option: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/support/v1/tickets/{id} */
     fun appGetSupportTicket(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/transactions/v1/transactions/{id} */
     fun appGetTransaction(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/transactions/v1/transactions/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/transactions/v1/transactions/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/upi/v1/collections/{id} */
     fun appGetUpiCollection(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/upi/v1/collections/${pathSegment(id)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/upi/v1/collections/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/upi/v1/limits */
-    fun appGetUpiLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/limits", requiresAuth = true)
+    fun appGetUpiLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/limits", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/wallet/v1/wallet */
-    fun appGetWallet(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet", requiresAuth = true)
+    fun appGetWallet(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/wallet/v1/wallet/statement
      * // query: from, to, cursor, limit, sort, direction
      */
-    fun appGetWalletStatement(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet/statement", requiresAuth = true)
+    fun appGetWalletStatement(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/wallet/v1/wallet/statement", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/depositions */
-    fun appInitiateCmsDeposition(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions", requiresAuth = true)
+    fun appInitiateCmsDeposition(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/network/v1/consent/otp */
-    fun appIssueNetworkConsentOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent/otp", requiresAuth = true)
+    fun appIssueNetworkConsentOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent/otp", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/tpin/change/otp */
-    fun appIssueTpinChangeOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change/otp", requiresAuth = true)
+    fun appIssueTpinChangeOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/change/otp", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/aeps/v1/banks */
-    fun appListAepsBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/banks", requiresAuth = true)
+    fun appListAepsBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/banks", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/bbps/v1/billers
      * // query: category, q, cursor
      */
-    fun appListBbpsBillers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/billers", requiresAuth = true)
+    fun appListBbpsBillers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/billers", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/bbps/v1/categories */
-    fun appListBbpsCategories(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/categories", requiresAuth = true)
+    fun appListBbpsCategories(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/categories", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/bbps/v1/complaints/reasons */
-    fun appListBbpsComplaintReasons(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/complaints/reasons", requiresAuth = true)
+    fun appListBbpsComplaintReasons(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/complaints/reasons", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/bbps/v1/complaints
      * // query: status, search, cursor, limit
      */
-    fun appListBbpsComplaints(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/complaints", requiresAuth = true)
+    fun appListBbpsComplaints(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/complaints", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/cms/v1/billers */
-    fun appListCmsBillers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/cms/v1/billers", requiresAuth = true)
+    fun appListCmsBillers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/cms/v1/billers", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/cms/v1/payments
      * // query: from, to, cursor, limit
      */
-    fun appListCmsPayments(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/cms/v1/payments", requiresAuth = true)
+    fun appListCmsPayments(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/cms/v1/payments", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/credit/v1/deposit-banks */
-    fun appListCreditDepositBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/deposit-banks", requiresAuth = true)
+    fun appListCreditDepositBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/deposit-banks", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/credit/v1/deposit-banks/{id}/branches
      * // query: search, offset
      */
     fun appListCreditDepositBranches(id: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/credit/v1/deposit-banks/${pathSegment(id)}/branches", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/credit/v1/deposit-banks/${pathSegment(id)}/branches", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/credit/v1/requests
      * // query: from, to, state, cursor
      */
-    fun appListCreditRequests(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/requests", requiresAuth = true)
+    fun appListCreditRequests(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/credit/v1/requests", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/devices/v1/bookings
      * // query: cursor, limit
      */
-    fun appListDeviceBookings(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings", requiresAuth = true)
+    fun appListDeviceBookings(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/bookings", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/devices/v1/catalogue */
-    fun appListDeviceCatalogue(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/catalogue", requiresAuth = true)
+    fun appListDeviceCatalogue(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/catalogue", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/devices/v1/dispatches
      * // query: cursor, limit
      */
-    fun appListDeviceDispatches(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches", requiresAuth = true)
+    fun appListDeviceDispatches(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/dispatches", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/devices/v1/subscriptions
      * // query: cursor, limit
      */
-    fun appListDeviceSubscriptions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/subscriptions", requiresAuth = true)
+    fun appListDeviceSubscriptions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/devices/v1/subscriptions", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dmt/v1/banks */
-    fun appListDmtBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dmt/v1/banks", requiresAuth = true)
+    fun appListDmtBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/dmt/v1/banks", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders/beneficiaries/lookup */
-    fun appListDmtBeneficiaries(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/beneficiaries/lookup", requiresAuth = true)
+    fun appListDmtBeneficiaries(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/beneficiaries/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/upi/v1/dynamic-qr
      * // query: from, to, cursor, limit
      */
-    fun appListDynamicQr(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/dynamic-qr", requiresAuth = true)
+    fun appListDynamicQr(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/dynamic-qr", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/network/v1/members/search */
-    fun appListNetworkMembers(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/members/search", requiresAuth = true)
+    fun appListNetworkMembers(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/members/search", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/network/v1/transfers
      * // query: from, to, kind, direction, cursor, limit
      */
-    fun appListNetworkTransfers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/network/v1/transfers", requiresAuth = true)
+    fun appListNetworkTransfers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/network/v1/transfers", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/recharge/v1/ott/plans
      * // query: operatorCode
      */
-    fun appListOttPlans(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/ott/plans", requiresAuth = true)
+    fun appListOttPlans(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/ott/plans", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/accounts */
-    fun appListPgAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/accounts", requiresAuth = true)
+    fun appListPgAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/credit/accounts */
-    fun appListPgCreditAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/credit/accounts", requiresAuth = true)
+    fun appListPgCreditAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/credit/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/customers/{customerId}/accounts */
     fun appListPgCustomerAccounts(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/pg/v1/customers/${pathSegment(customerId)}/accounts", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/pg/v1/customers/${pathSegment(customerId)}/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/imps/banks */
-    fun appListPgImpsBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/imps/banks", requiresAuth = true)
+    fun appListPgImpsBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/imps/banks", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/pg/v1/imps/transfers
      * // query: service
      */
-    fun appListPgImpsTransfers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/imps/transfers", requiresAuth = true)
+    fun appListPgImpsTransfers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/imps/transfers", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/inter-ft/agents */
-    fun appListPgInterAgents(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/inter-ft/agents", requiresAuth = true)
+    fun appListPgInterAgents(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/inter-ft/agents", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/pg/v1/payments
      * // query: from, to, cursor, limit
      */
-    fun appListPgPayments(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/payments", requiresAuth = true)
+    fun appListPgPayments(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/payments", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/reports */
-    fun appListPgReports(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/reports", requiresAuth = true)
+    fun appListPgReports(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/reports", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/recharge/v1/circles */
-    fun appListRechargeCircles(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/circles", requiresAuth = true)
+    fun appListRechargeCircles(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/circles", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/recharge/v1/operators
      * // query: kind
      */
-    fun appListRechargeOperators(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/operators", requiresAuth = true)
+    fun appListRechargeOperators(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/operators", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/recharge/v1/plans
      * // query: operatorCode, circleCode
      */
-    fun appListRechargePlans(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/plans", requiresAuth = true)
+    fun appListRechargePlans(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/plans", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/registration/v1 */
-    fun appListRegistrations(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/registration/v1", requiresAuth = true)
+    fun appListRegistrations(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/registration/v1", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/reports/v1/reports
      * // query: service, from, to, kind, category, mode, transferDirection, cardType, cardNetwork, search, sort, direction, cursor, limit
      */
-    fun appListReport(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/reports/v1/reports", requiresAuth = true)
+    fun appListReport(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/reports/v1/reports", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/settlement/v1/accounts */
-    fun appListSettlementAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/settlement/v1/accounts", requiresAuth = true)
+    fun appListSettlementAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/settlement/v1/accounts", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/settlement/v1/banks/{bankId}/states/{stateId}/districts/{districtId}/branches */
     fun appListSettlementBankBranches(bankId: String, stateId: String, districtId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks/${pathSegment(bankId)}/states/${pathSegment(stateId)}/districts/${pathSegment(districtId)}/branches", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks/${pathSegment(bankId)}/states/${pathSegment(stateId)}/districts/${pathSegment(districtId)}/branches", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/settlement/v1/banks/{bankId}/states/{stateId}/districts */
     fun appListSettlementBankDistricts(bankId: String, stateId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks/${pathSegment(bankId)}/states/${pathSegment(stateId)}/districts", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks/${pathSegment(bankId)}/states/${pathSegment(stateId)}/districts", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/settlement/v1/banks/{bankId}/states */
     fun appListSettlementBankStates(bankId: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks/${pathSegment(bankId)}/states", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks/${pathSegment(bankId)}/states", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/settlement/v1/banks */
-    fun appListSettlementBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks", requiresAuth = true)
+    fun appListSettlementBanks(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/settlement/v1/banks", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/support/v1/tickets
      * // query: page
      */
-    fun appListSupportTickets(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets", requiresAuth = true)
+    fun appListSupportTickets(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/support/v1/tickets", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/transactions/v1/transactions
      * // query: from, to, cursor, service
      */
-    fun appListTransactions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/transactions/v1/transactions", requiresAuth = true)
+    fun appListTransactions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/transactions/v1/transactions", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /app/upi/v1/collections
      * // query: from, to, cursor, limit
      */
-    fun appListUpiCollections(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/collections", requiresAuth = true)
+    fun appListUpiCollections(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/upi/v1/collections", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/login */
-    fun appLogin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/login", requiresAuth = false)
+    fun appLogin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/login", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/logout */
-    fun appLogout(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/logout", requiresAuth = true)
+    fun appLogout(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/logout", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/cms/v1/employees/{code} */
     fun appLookupCmsEmployee(code: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/cms/v1/employees/${pathSegment(code)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/cms/v1/employees/${pathSegment(code)}", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/devices/v1/dispatch-recipients/lookup */
-    fun appLookupDispatchRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatch-recipients/lookup", requiresAuth = true)
+    fun appLookupDispatchRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatch-recipients/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/dmt/v1/ifsc/{ifsc} */
     fun appLookupDmtIfsc(ifsc: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/dmt/v1/ifsc/${pathSegment(ifsc)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/dmt/v1/ifsc/${pathSegment(ifsc)}", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/network/v1/lookup */
-    fun appLookupNetworkRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/lookup", requiresAuth = true)
+    fun appLookupNetworkRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/bin */
-    fun appLookupPgBin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/bin", requiresAuth = true)
+    fun appLookupPgBin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/bin", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/lookup */
-    fun appLookupPgCustomer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/lookup", requiresAuth = true)
+    fun appLookupPgCustomer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/accounts/ifsc */
-    fun appLookupPgIfsc(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts/ifsc", requiresAuth = true)
+    fun appLookupPgIfsc(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts/ifsc", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/pincode */
-    fun appLookupPgImpsPincode(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/pincode", requiresAuth = true)
+    fun appLookupPgImpsPincode(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/pincode", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/senders/lookup */
-    fun appLookupPgImpsSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/senders/lookup", requiresAuth = true)
+    fun appLookupPgImpsSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/senders/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/intra-ft/recipient */
-    fun appLookupPgIntraRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/intra-ft/recipient", requiresAuth = true)
+    fun appLookupPgIntraRecipient(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/intra-ft/recipient", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/profile/v1/me/profile/postal/{pinCode} */
     fun appLookupPostalCode(pinCode: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/postal/${pathSegment(pinCode)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/postal/${pathSegment(pinCode)}", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/recharge/v1/lookup */
-    fun appLookupRechargeNumber(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/recharge/v1/lookup", requiresAuth = true)
+    fun appLookupRechargeNumber(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/recharge/v1/lookup", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/settlement/v1/ifsc/{ifsc} */
     fun appLookupSettlementIfsc(ifsc: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/ifsc/${pathSegment(ifsc)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/settlement/v1/ifsc/${pathSegment(ifsc)}", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/support/v1/transactions/{serviceCode}/{transactionRef} */
     fun appLookupSupportTransaction(serviceCode: String, transactionRef: String): AppRoute =
-        AppRoute(AppHttpMethod.GET, "/app/support/v1/transactions/${pathSegment(serviceCode)}/${pathSegment(transactionRef)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.GET, "/app/support/v1/transactions/${pathSegment(serviceCode)}/${pathSegment(transactionRef)}", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/nonce */
-    fun appNonce(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/nonce", requiresAuth = false)
+    fun appNonce(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/nonce", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/challenge/{challengeId}/otp/fallback */
     fun appOtpFallback(challengeId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/fallback", requiresAuth = false)
+        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/fallback", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/challenge/{challengeId}/otp/resend */
     fun appOtpResend(challengeId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/resend", requiresAuth = false)
+        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/resend", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/challenge/{challengeId}/otp/verify */
     fun appOtpVerify(challengeId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/verify", requiresAuth = false)
+        AppRoute(AppHttpMethod.POST, "/app/auth/v1/challenge/${pathSegment(challengeId)}/otp/verify", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/cms/v1/payments */
-    fun appPayCms(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/payments", requiresAuth = true)
+    fun appPayCms(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/payments", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/aeps/v1/intents/{intentId}/proofs */
     fun appProveAepsIntent(intentId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/aeps/v1/intents/${pathSegment(intentId)}/proofs", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/aeps/v1/intents/${pathSegment(intentId)}/proofs", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/bbps/v1/payments/quote */
-    fun appQuoteBbpsPayment(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/payments/quote", requiresAuth = true)
+    fun appQuoteBbpsPayment(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/payments/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/depositions/quote */
-    fun appQuoteCmsDeposition(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/quote", requiresAuth = true)
+    fun appQuoteCmsDeposition(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/quote */
-    fun appQuoteCmsPayment(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/quote", requiresAuth = true)
+    fun appQuoteCmsPayment(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/quote */
-    fun appQuoteDmt(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/quote", requiresAuth = true)
+    fun appQuoteDmt(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/network/v1/quote */
-    fun appQuoteNetworkTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/quote", requiresAuth = true)
+    fun appQuoteNetworkTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/quote */
-    fun appQuotePg(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/quote", requiresAuth = true)
+    fun appQuotePg(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/penny-drop/quote */
-    fun appQuotePgImpsPennyDrop(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/penny-drop/quote", requiresAuth = true)
+    fun appQuotePgImpsPennyDrop(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/penny-drop/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/quote */
-    fun appQuotePgImpsTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/quote", requiresAuth = true)
+    fun appQuotePgImpsTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/intra-ft/quote */
-    fun appQuotePgIntraTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/intra-ft/quote", requiresAuth = true)
+    fun appQuotePgIntraTransfer(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/intra-ft/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/settlement/charges */
-    fun appQuotePgSettlement(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/settlement/charges", requiresAuth = true)
+    fun appQuotePgSettlement(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/settlement/charges", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/settlement/v1/quote */
-    fun appQuoteSettlement(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/quote", requiresAuth = true)
+    fun appQuoteSettlement(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/upi/v1/quote */
-    fun appQuoteUpi(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/quote", requiresAuth = true)
+    fun appQuoteUpi(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/quote", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/bbps/v1/complaints */
-    fun appRaiseBbpsComplaint(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/complaints", requiresAuth = true)
+    fun appRaiseBbpsComplaint(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/complaints", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/recover/password */
-    fun appRecoverPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password", requiresAuth = false)
+    fun appRecoverPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/refresh */
-    fun appRefresh(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/refresh", requiresAuth = false)
+    fun appRefresh(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/refresh", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/biometric */
-    fun appRegisterBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/biometric", requiresAuth = true)
+    fun appRegisterBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/biometric", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders */
-    fun appRegisterDmtSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders", requiresAuth = true)
+    fun appRegisterDmtSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/senders */
-    fun appRegisterPgImpsSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/senders", requiresAuth = true)
+    fun appRegisterPgImpsSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/senders", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/push/v1/push-tokens */
-    fun appRegisterPushToken(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/push/v1/push-tokens", requiresAuth = true)
+    fun appRegisterPushToken(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/push/v1/push-tokens", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/depositions/{id}/resend */
     fun appResendCmsDepositionOtp(id: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/resend", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/resend", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/recover/password/reset */
-    fun appResetPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password/reset", requiresAuth = false)
+    fun appResetPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password/reset", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/pg/v1/inter-ft/agents/search */
-    fun appSearchPgInterAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/inter-ft/agents/search", requiresAuth = true)
+    fun appSearchPgInterAgent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/inter-ft/agents/search", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/{customerId}/otp */
     fun appSendPgCustomerOtp(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/otp", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/otp", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/otp */
-    fun appSendPgImpsOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/otp", requiresAuth = true)
+    fun appSendPgImpsOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/otp", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/auth/v1/session */
-    fun appSession(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/auth/v1/session", requiresAuth = true)
+    fun appSession(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/auth/v1/session", requiresAuth = true, requiresIntegrity = false)
 
     /** PUT /app/network/v1/consent */
-    fun appSetNetworkConsent(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/network/v1/consent", requiresAuth = true)
+    fun appSetNetworkConsent(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/network/v1/consent", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/network/v1/consent */
-    fun appSetNetworkReversalConsent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent", requiresAuth = true)
+    fun appSetNetworkReversalConsent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/network/v1/consent", requiresAuth = true, requiresIntegrity = false)
 
     /** PUT /app/pg/v1/accounts/{id}/status */
     fun appSetPgAccountStatus(id: String): AppRoute =
-        AppRoute(AppHttpMethod.PUT, "/app/pg/v1/accounts/${pathSegment(id)}/status", requiresAuth = true)
+        AppRoute(AppHttpMethod.PUT, "/app/pg/v1/accounts/${pathSegment(id)}/status", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/pin/setup */
-    fun appSetupPin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/pin/setup", requiresAuth = false)
+    fun appSetupPin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/pin/setup", requiresAuth = false, requiresIntegrity = false)
 
     /** POST /app/auth/v1/tpin/setup */
-    fun appSetupTpin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/setup", requiresAuth = true)
+    fun appSetupTpin(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/tpin/setup", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/aeps/v1/intents */
-    fun appStartAepsIntent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/intents", requiresAuth = true)
+    fun appStartAepsIntent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/intents", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders/kyc/otp */
-    fun appStartDmtKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/otp", requiresAuth = true)
+    fun appStartDmtKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/otp", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/{customerId}/digilocker/start */
     fun appStartPgCustomerKyc(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/digilocker/start", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/digilocker/start", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/bbps/v1/consent */
-    fun appSubmitBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/consent", requiresAuth = true)
+    fun appSubmitBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/consent", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders/kyc/biometric */
-    fun appSubmitDmtKycBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/biometric", requiresAuth = true)
+    fun appSubmitDmtKycBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/biometric", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/registration/v1/{option} */
     fun appSubmitRegistrationStep(option: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/unlock */
-    fun appUnlock(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/unlock", requiresAuth = false)
+    fun appUnlock(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/unlock", requiresAuth = false, requiresIntegrity = false)
 
     /** PUT /app/pg/v1/customers/{customerId}/profile */
     fun appUpdatePgCustomerProfile(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.PUT, "/app/pg/v1/customers/${pathSegment(customerId)}/profile", requiresAuth = true)
+        AppRoute(AppHttpMethod.PUT, "/app/pg/v1/customers/${pathSegment(customerId)}/profile", requiresAuth = true, requiresIntegrity = false)
 
     /** PUT /app/profile/v1/me/profile/details */
-    fun appUpdateProfileDetails(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/profile/v1/me/profile/details", requiresAuth = true)
+    fun appUpdateProfileDetails(): AppRoute = AppRoute(AppHttpMethod.PUT, "/app/profile/v1/me/profile/details", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/credit/v1/slips */
-    fun appUploadCreditSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/credit/v1/slips", requiresAuth = true)
+    fun appUploadCreditSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/credit/v1/slips", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/profile/v1/me/profile/iibf */
-    fun appUploadIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/profile/v1/me/profile/iibf", requiresAuth = true)
+    fun appUploadIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/profile/v1/me/profile/iibf", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/credit/slips */
-    fun appUploadPgCreditSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/credit/slips", requiresAuth = true)
+    fun appUploadPgCreditSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/credit/slips", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/settlement/v1/slips */
-    fun appUploadSettlementSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/slips", requiresAuth = true)
+    fun appUploadSettlementSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/slips", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/depositions/{id}/verify */
     fun appVerifyCmsDeposition(id: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/verify", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/verify", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/dmt/v1/senders/kyc/otp/verify */
-    fun appVerifyDmtKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/otp/verify", requiresAuth = true)
+    fun appVerifyDmtKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/otp/verify", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/dmt/v1/senders/verify */
-    fun appVerifyDmtSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/verify", requiresAuth = true)
+    fun appVerifyDmtSender(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/verify", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/accounts/{id}/verify */
     fun appVerifyPgAccount(id: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts/${pathSegment(id)}/verify", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts/${pathSegment(id)}/verify", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/accounts/penny-drop */
-    fun appVerifyPgBankAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts/penny-drop", requiresAuth = true)
+    fun appVerifyPgBankAccount(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/accounts/penny-drop", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/{customerId}/accounts/penny-drop */
     fun appVerifyPgCustomerBankAccount(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/accounts/penny-drop", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/accounts/penny-drop", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/{customerId}/otp/verify */
     fun appVerifyPgCustomerOtp(customerId: String): AppRoute =
-        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/otp/verify", requiresAuth = true)
+        AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/otp/verify", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/imps/penny-drop */
-    fun appVerifyPgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/penny-drop", requiresAuth = true)
+    fun appVerifyPgImpsBeneficiary(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/penny-drop", requiresAuth = true, requiresIntegrity = true)
 
     /** POST /app/pg/v1/imps/otp/verify */
-    fun appVerifyPgImpsOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/otp/verify", requiresAuth = true)
+    fun appVerifyPgImpsOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/imps/otp/verify", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/auth/v1/recover/password/verify */
-    fun appVerifyRecoveryPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password/verify", requiresAuth = false)
+    fun appVerifyRecoveryPassword(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/auth/v1/recover/password/verify", requiresAuth = false, requiresIntegrity = false)
 
     private fun pathSegment(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 }

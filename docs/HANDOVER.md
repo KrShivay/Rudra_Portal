@@ -102,7 +102,7 @@ pnpm workspace. Packages are named `@rd/<name>`.
 | `bff`                                                                                                                   | `@rd/bff`                        | Agent API, worker, Core simulator, migrations (`bff/drizzle`, `bff/drizzle-sim`)                                                      |
 | `admin/api`, `admin/web`                                                                                                | `@rd/admin-api`, `@rd/admin-web` | Back-office API and web app                                                                                                           |
 | `kyc/web`                                                                                                               | `@rd/kyc-web`                    | KYC review web app                                                                                                                    |
-| `mobile/onboarding-sdk`                                                                                                 | Gradle project                   | Android onboarding SDK (`:onboarding`) and demo app (`:demo`)                                                                         |
+| `mobile/android`                                                                                                        | Gradle project                   | Android Field SDK kit, onboarding SDK (`:onboarding`, `:onboarding-demo`), and agent app (`:agent:*`)                                 |
 | `contracts`                                                                                                             |                                  | OpenAPI contracts for the BFF, back-office and Core APIs                                                                              |
 | `deploy`                                                                                                                |                                  | Server runbook, nginx, systemd units, SQL grants, secrets layout, local deployment scripts, monitoring stack                          |
 | `e2e`                                                                                                                   |                                  | Playwright browser tests (smoke, visual, and one suite per service against the local deployment)                                      |
@@ -338,7 +338,7 @@ pnpm deploy:local:otp 9999000002
 
 It prints the code and its remaining lifetime. Each code can be read once. OTPs last 5 minutes and can be resent after 30 seconds, at most 3 sends per sign-in attempt.
 
-**Onboarding test contacts** (Android SDK against the local deployment): mobiles `99991xxxxx` and emails ending in `@example.test` go to the same test inbox. `pnpm deploy:local:otp 9999123401` or `pnpm deploy:local:otp name@example.test` prints the code (Aadhaar OTP in the simulator is always `123456`). The device test (`pnpm test:onboarding:emulator`) reads the same inbox through an OTP relay (`mobile/onboarding-sdk/scripts/otp-relay.mjs`). Emails to any other address are delivered to Mailpit (<http://127.0.0.1:58025>).
+**Onboarding test contacts** (Android SDK against the local deployment): mobiles `99991xxxxx` and emails ending in `@example.test` go to the same test inbox. `pnpm deploy:local:otp 9999123401` or `pnpm deploy:local:otp name@example.test` prints the code (Aadhaar OTP in the simulator is always `123456`). The device test (`pnpm test:onboarding:emulator`) reads the same inbox through an OTP relay (`mobile/android/onboarding/scripts/otp-relay.mjs`). Emails to any other address are delivered to Mailpit (<http://127.0.0.1:58025>).
 
 **Sessions.** Every deployed browser suite (`pnpm test:*:local`) resets the fixtures when it starts, and most suites again before each test. A reset signs out anyone using those accounts. Do not run suites while someone is testing by hand.
 
@@ -380,20 +380,20 @@ CI (`.github/workflows/verify.yml`) runs on every push and pull request: a gitle
 
 ## Android onboarding SDK
 
-A standalone Gradle project in `mobile/onboarding-sdk`. `:onboarding` is the library (Kotlin, Jetpack Compose, min SDK 24, target 35). `:demo` is a host app for trying both journeys.
+Part of the `mobile/android` Gradle project. `:onboarding` is the library (Kotlin, Jetpack Compose, min SDK 24, target 35). `:onboarding-demo` is a host app for trying both journeys.
 
 ```sh
-cd mobile/onboarding-sdk
-./gradlew :onboarding:testDebugUnitTest :demo:assembleDebug :onboarding:assembleRelease lint
+cd mobile/android
+./gradlew :onboarding:testDebugUnitTest :onboarding-demo:assembleDebug :onboarding:assembleRelease :onboarding:lint
 ```
 
 | Output           | Path                                                          |
 | ---------------- | ------------------------------------------------------------- |
-| Demo APK         | `demo/build/outputs/apk/debug/demo-debug.apk`                 |
+| Demo APK         | `onboarding-demo/build/outputs/apk/debug/onboarding-demo-debug.apk` |
 | Release AAR      | `onboarding/build/outputs/aar/onboarding-release.aar`         |
 | Unit test report | `onboarding/build/reports/tests/testDebugUnitTest/index.html` |
 
-The demo app's "Fake backend" switch needs no server. Use code `123456` for every challenge and Aadhaar `234567890124`. The "Local deploy" switch talks to the BFF of the local HTTPS deployment. `pnpm test:onboarding:emulator` runs the device journey on a connected device or emulator. How a host app embeds the SDK, the result types and the device setup are in the [SDK README](../mobile/onboarding-sdk/README.md).
+The demo app's "Fake backend" switch needs no server. Use code `123456` for every challenge and Aadhaar `234567890124`. The "Local deploy" switch talks to the BFF of the local HTTPS deployment. `pnpm test:onboarding:emulator` runs the device journey on a connected device or emulator. How a host app embeds the SDK, the result types and the device setup are in the [SDK README](../mobile/android/onboarding/README.md).
 
 ## Server deployment
 
@@ -557,4 +557,4 @@ Load tests (`load:peak`, `load:soak`) and ZAP active scans were not run in this 
 | [Encrypted environment](../deploy/secrets/README.md)                                    | Every runtime setting and how secrets are managed        |
 | [Authentication threat model](THREAT_MODEL_AUTH.md) and [ASVS L2 checklist](ASVS_L2.md) | Security review                                          |
 | [UX brief](UX_REVAMP.md) and [fintech UI brief](UX_FINTECH.md)                          | Visual and interaction rules                             |
-| [Android SDK README](../mobile/onboarding-sdk/README.md)                                | Embedding the SDK                                        |
+| [Android SDK README](../mobile/android/onboarding/README.md)                              | Embedding the SDK                                        |

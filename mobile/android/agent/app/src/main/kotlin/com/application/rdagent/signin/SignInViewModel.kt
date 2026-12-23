@@ -504,7 +504,7 @@ class SignInViewModel(
                         simBindingError = null,
                         outcomeError = OutcomeError(
                             title = strings().otpErrorTitle,
-                            message = error.message,
+                            message = if (error.code == "APP_CHALLENGE_INVALID") strings().sessionExpiredDefault else error.message,
                             code = error.code,
                             requestId = error.requestId,
                         ),

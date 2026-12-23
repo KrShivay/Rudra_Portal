@@ -45,6 +45,8 @@ object IndianStates {
         "West Bengal",
     )
 
+    val allSet: Set<String> = all.toSet()
+
     private val byLower: Map<String, String> = all.associateBy { it.lowercase(Locale.US) }
 
     private val aliases: Map<String, String> = mapOf(

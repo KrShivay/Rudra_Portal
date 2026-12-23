@@ -13,6 +13,7 @@ import {
 import type { Config } from "./config.js";
 import type { Database } from "./db.js";
 import { getRequestGeo } from "./request-geo.js";
+import { getRequestIntegrity, getRequestLocationCheck } from "./integrity/request-checks.js";
 import { auditLog, moneySubmissions } from "./db-schema.js";
 import { ApplicationError, isRedisUnavailable, outcomeUnknown } from "./errors.js";
 import { createIdempotencyStore, requestHash } from "./idempotency.js";
@@ -137,6 +138,8 @@ export function createMoneySubmitter(
               idempotencyKey: key,
               status: "unconfirmed",
               deadlineAt: new Date(at.getTime() + config.CORE_CREATE_DEADLINE_SECONDS * 1000),
+              integrity: getRequestIntegrity() ?? null,
+              locationCheck: getRequestLocationCheck() ?? null,
               createdAt: at,
               updatedAt: at,
               nextCheckAt: new Date(at.getTime() + config.TXN_STATUS_DELAYS_MS[0]!),
@@ -147,6 +150,8 @@ export function createMoneySubmitter(
               agentId,
               operation,
               geo: getRequestGeo(),
+              integrity: getRequestIntegrity() ?? null,
+              locationCheck: getRequestLocationCheck() ?? null,
               createdAt: at,
             });
           }

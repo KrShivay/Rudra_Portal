@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect } from "react";
-import { Alert, Button, Stack, ThemeModeProvider, ToastProvider, Typography } from "@rd/ui";
-import { Link, Navigate, Route, Routes } from "react-router-dom";
+import { Alert, Button, ThemeModeProvider, ToastProvider, Typography } from "@rd/ui";
+import { Navigate, Route, Routes } from "react-router-dom";
 import { api, useGetV1MeQuery } from "./api/generated-api";
 import { sessionEnded } from "./api/base-api";
 import { AdminFrame } from "./AdminFrame";
@@ -19,14 +19,17 @@ import { QueryError, useSubmission } from "./forms";
 import { messages as m } from "./messages";
 import { signedIn, useAdminDispatch, useProfile } from "./store";
 
-import { canViewOnboardingConfig, onboardingConfigPath } from "./onboarding-config/access";
-import { canViewLanguages, languagesPath } from "./i18n/access";
-import { canViewSdkConfig, sdkConfigPath } from "./sdk-config/access";
+import { onboardingConfigPath } from "./onboarding-config/access";
+import { languagesPath } from "./i18n/access";
+import { sdkConfigPath } from "./sdk-config/access";
+import { can, firstPermittedPath, rolesPath } from "./roles/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
 const AuthSettingsPage = lazy(() => import("./auth-settings"));
+const SecuritySettingsPage = lazy(() => import("./security-settings"));
 const LanguagesPage = lazy(() => import("./i18n/page"));
 const SdkConfigPage = lazy(() => import("./sdk-config/page"));
+const RolesPage = lazy(() => import("./roles/page"));
 
 export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
   const dispatch = useAdminDispatch();
@@ -49,7 +52,15 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
   const operationsRole =
     profile?.role === "manager" || profile?.role === "officer" || profile?.role === "support"
       ? profile.role
-      : undefined;
+      : "officer";
+  const agentRole =
+    profile?.role === "admin" ||
+    profile?.role === "manager" ||
+    profile?.role === "officer" ||
+    profile?.role === "support"
+      ? profile.role
+      : "officer";
+  const landingPath = firstPermittedPath(profile);
   return (
     <ThemeModeProvider>
       <ToastProvider>
@@ -89,121 +100,132 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
             </Routes>
           ) : (
             <Routes>
-              <Route
-                path="/"
-                element={
-                  <Navigate
-                    replace
-                    to={
-                      profile.role === "admin"
-                        ? "/users"
-                        : operationsRole
-                          ? "/credit/requests"
-                          : "/kyc-account"
-                    }
-                  />
-                }
-              />
+              <Route path="/" element={<Navigate replace to={landingPath} />} />
               <Route path="/login" element={<Navigate replace to="/" />} />
               <Route path="/password/change" element={<Navigate replace to="/" />} />
-              {profile.role === "admin" ? (
+              {can(profile, "admin.auth-settings.read") && (
+                <Route
+                  path="/settings/auth"
+                  element={
+                    <Suspense
+                      fallback={
+                        <Typography role="status" data-testid="admin-auth-settings-loading">
+                          {m.loading}
+                        </Typography>
+                      }
+                    >
+                      <AuthSettingsPage />
+                    </Suspense>
+                  }
+                />
+              )}
+              {can(profile, "admin.security-settings.read") && (
+                <Route
+                  path="/settings/security"
+                  element={
+                    <Suspense
+                      fallback={
+                        <Typography role="status" data-testid="admin-security-settings-loading">
+                          {m.loading}
+                        </Typography>
+                      }
+                    >
+                      <SecuritySettingsPage />
+                    </Suspense>
+                  }
+                />
+              )}
+              {can(profile, "admin.users.read") && (
+                <Route path="/users" element={<Users profile={profile} />} />
+              )}
+              {can(profile, "admin.credit-accounts.manage") && (
+                <Route path="/credit/accounts" element={<BankAccounts />} />
+              )}
+              {can(profile, "admin.agents.read") && (
                 <>
-                  <Route
-                    path="/settings/auth"
-                    element={
-                      <Suspense
-                        fallback={
-                          <Typography role="status" data-testid="admin-auth-settings-loading">
-                            {m.loading}
-                          </Typography>
-                        }
-                      >
-                        <AuthSettingsPage />
-                      </Suspense>
-                    }
-                  />
-                  <Route path="/users" element={<Users profile={profile} />} />
-                  <Route path="/credit/accounts" element={<BankAccounts />} />
+                  <Route path="/agents" element={<Agents role={agentRole} />} />
+                  <Route path="/agents/:id" element={<AgentDetail role={agentRole} />} />
                 </>
-              ) : operationsRole ? (
-                <>
-                  <Route path="/agents" element={<Agents role={operationsRole} />} />
-                  <Route path="/agents/:id" element={<AgentDetail role={operationsRole} />} />
-                  <Route path="/support" element={<SupportTickets role={operationsRole} />} />
-                  {profile.role !== "support" && (
-                    <Route path="/iibf" element={<IibfCertificates role={operationsRole} />} />
-                  )}
-                  <Route
-                    path="/credit/requests"
-                    element={<CreditRequests role={operationsRole} adminApiUrl={adminApiUrl} />}
-                  />
-                </>
-              ) : (
+              )}
+              {can(profile, "support.tickets.read") && (
+                <Route path="/support" element={<SupportTickets role={operationsRole} />} />
+              )}
+              {can(profile, "admin.iibf.read") && (
+                <Route path="/iibf" element={<IibfCertificates role={operationsRole} />} />
+              )}
+              {can(profile, "admin.credit-requests.read") && (
+                <Route
+                  path="/credit/requests"
+                  element={<CreditRequests role={operationsRole} adminApiUrl={adminApiUrl} />}
+                />
+              )}
+              {(profile.role === "kyc_officer" || profile.role === "kyc_manager") && (
                 <Route
                   path="/kyc-account"
                   element={<Alert severity="info">Use the KYC portal to review cases.</Alert>}
                 />
               )}
-              {canViewOnboardingConfig(profile.role) && (
+              {can(profile, "admin.onboarding-config.read") && (
                 <Route
                   path={onboardingConfigPath}
                   element={
                     <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
-                      <OnboardingConfigPage canManage={profile.role === "admin"} />
+                      <OnboardingConfigPage
+                        canManage={can(profile, "admin.onboarding-config.edit")}
+                      />
                     </Suspense>
                   }
                 />
               )}
-              {canViewLanguages(profile.role) && (
+              {can(profile, "admin.i18n.read") && (
                 <Route
                   path={languagesPath}
                   element={
                     <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
-                      <LanguagesPage canManage={profile.role === "admin"} />
+                      <LanguagesPage canManage={can(profile, "admin.i18n.translate")} />
                     </Suspense>
                   }
                 />
               )}
-              {canViewSdkConfig(profile.role) && (
+              {can(profile, "admin.sdk-config.read") && (
                 <Route
                   path={sdkConfigPath}
                   element={
                     <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
-                      <SdkConfigPage canManage={profile.role === "admin"} />
+                      <SdkConfigPage canManage={can(profile, "admin.sdk-config.edit")} />
                     </Suspense>
                   }
                 />
               )}
-              {profile.role === "manager" && (
+              {can(profile, "admin.roles.manage") && (
+                <Route
+                  path={rolesPath}
+                  element={
+                    <Suspense
+                      fallback={
+                        <Typography role="status" data-testid="admin-roles-loading">
+                          {m.loading}
+                        </Typography>
+                      }
+                    >
+                      <RolesPage />
+                    </Suspense>
+                  }
+                />
+              )}
+              {can(profile, "admin.content.manage") && (
                 <>
                   <Route path="/banners" element={<Content kind="banners" key="banners" />} />
                   <Route path="/notices" element={<Content kind="notices" key="notices" />} />
                 </>
               )}
-              {(profile.role === "manager" || profile.role === "support") && (
+              {can(profile, "admin.incidents.manage") && (
                 <Route path="/incidents" element={<Incidents />} />
               )}
-              {(profile.role === "admin" || profile.role === "manager") && (
+              {can(profile, "admin.downloads.manage") && (
                 <Route path="/downloads" element={<Downloads />} />
               )}
-              <Route
-                path="*"
-                element={
-                  <Stack spacing={2}>
-                    <Typography component="h1" variant="h1">
-                      {m.notFound}
-                    </Typography>
-                    <Button
-                      data-testid="admin-route-back"
-                      component={Link}
-                      to="/"
-                      sx={{ alignSelf: "start" }}
-                    >
-                      {m.back}
-                    </Button>
-                  </Stack>
-                }
-              />
+              <Route path="*" element={<Navigate replace to={landingPath} />} />
             </Routes>
           )}
         </AdminFrame>

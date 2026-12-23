@@ -59,6 +59,10 @@
     "./validation-fields": {
       "types": "./src/validation-fields.d.ts",
       "default": "./src/validation-fields.js"
+    },
+    "./permissions": {
+      "types": "./src/permissions.d.ts",
+      "default": "./src/permissions.js"
     }
   },
   "scripts": {

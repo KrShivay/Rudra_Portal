@@ -191,6 +191,12 @@ internal object HttpStatusMatcherSerializer : KSerializer<HttpStatusMatcher> {
 }
 
 @Serializable
+enum class SubmitWire {
+    @SerialName("flat") FLAT,
+    @SerialName("bff") BFF,
+}
+
+@Serializable
 data class SubmitSuccessConfig(
     val httpStatus: HttpStatusMatcher,
     val jsonPath: String? = null,
@@ -216,6 +222,7 @@ data class SubmitTarget(
     val referencePath: String? = null,
     val nextStepPath: String? = null,
     val sessionExpired: SessionExpiredConfig? = null,
+    val wire: SubmitWire = SubmitWire.FLAT,
 )
 
 // --- NextTarget ---

@@ -100,7 +100,7 @@ fun LocationDisclosureScreen(
                 verticalArrangement = Arrangement.spacedBy(spacing.sm),
             ) {
                 KitButton(
-                    label = LocationStrings.text("sdk.location.disclosure.allow", "Continue"),
+                    label = config.allowLabelOverride ?: LocationStrings.text("sdk.location.disclosure.allow", "Continue"),
                     onClick = onAllow,
                     variant = KitButtonVariant.Primary,
                     size = KitButtonSize.Lg,
@@ -109,13 +109,13 @@ fun LocationDisclosureScreen(
                         .testTag("location-disclosure-allow"),
                 )
                 KitButton(
-                    label = LocationStrings.text("sdk.location.disclosure.dismiss", "Not now"),
+                    label = config.dismissLabelOverride ?: LocationStrings.text("sdk.location.disclosure.dismiss", "Not now"),
                     onClick = onDismiss,
                     variant = KitButtonVariant.Outline,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("location-disclosure-dismiss"),
+                        .testTag(config.dismissTestTag),
                 )
             }
         }

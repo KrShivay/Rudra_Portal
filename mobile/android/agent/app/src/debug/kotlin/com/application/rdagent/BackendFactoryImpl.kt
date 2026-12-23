@@ -23,6 +23,7 @@ import com.application.rdagent.push.PushTokenProvider
 import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.biometric.BiometricClient
 import dev.rd.kit.biometric.SimulatedBiometricClient
+import dev.rd.kit.core.http.IntegrityTokenSource
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.ui.components.KitModalDialog
@@ -84,6 +85,7 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
                 debugHostAddress = BuildConfig.DEBUG_HOST_ADDRESS,
                 logger = Diagnostics.sharedHttpLogger,
                 geoProvider = { LocationFixCoordinator.shared.currentFreshFix(AppGraph.appContext) },
+                integrityTokenSource = AppGraph.integrityTokenSource,
             ),
             onLocationProblem = { LocationFixCoordinator.shared.onLocationRequiredFromServer(AppGraph.appContext) },
         )
@@ -100,6 +102,13 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
 
     override fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider =
         SimulatedPushTokenProvider(installIdProvider)
+
+    override fun createIntegrityTokenSource(context: Context): IntegrityTokenSource =
+        SimulatedIntegrityTokenSource(
+            simKey = BuildConfig.INTEGRITY_SIM_KEY,
+            packageName = BuildConfig.APPLICATION_ID,
+            versionCode = BuildConfig.VERSION_CODE.toString(),
+        )
 
     private val activeBadge: @Composable () -> Unit = {
         KitStatusPill(status = KitStatus.Info, label = DebugSettingsStrings.devActiveBadge)

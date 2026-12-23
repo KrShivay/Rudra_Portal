@@ -36,6 +36,23 @@ const summary = z.object({
 });
 const date = z.iso.datetime().nullable();
 const factor = z.object({ set: z.boolean(), locked: z.boolean() });
+const integrityExemption = z.object({
+  id: z.uuid(),
+  reason: z.string(),
+  grantedByEmail: z.string(),
+  expiresAt: date,
+  createdAt: z.iso.datetime(),
+});
+const moneySubmission = z.object({
+  id: z.uuid(),
+  agentId: z.uuid(),
+  source: z.enum(["submission", "standalone"]),
+  operationOrService: z.string(),
+  status: z.string().nullable(),
+  integrity: z.record(z.string(), z.unknown()).nullable(),
+  locationCheck: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: z.iso.datetime(),
+});
 const detail = summary.omit({ mobileMasked: true }).extend({
   mobile,
   createdAt: z.iso.datetime(),
@@ -50,6 +67,7 @@ const detail = summary.omit({ mobileMasked: true }).extend({
   moneyBlockedUntil: date,
   proofs: z.object({ pan: z.boolean(), dob: z.boolean() }),
   entitlements: z.array(z.string()),
+  integrityExemption: integrityExemption.nullable(),
 });
 const temporaryPassword = z.object({ temporaryPassword: z.string() });
 const appDevice = z.object({
@@ -67,9 +85,10 @@ export function registerAgentRoutes(
   auth: AuthService,
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
-  const read = auth.requireRole("manager", "officer", "support");
+  const read = auth.requireRole("admin", "manager", "officer", "support");
   const manager = auth.requireRole("manager");
   const support = auth.requireRole("manager", "support");
+  const adminOnly = auth.requireRole("admin");
 
   api.get(
     "/agents",
@@ -242,5 +261,62 @@ export function registerAgentRoutes(
       await service.clearCooldown(auditContext(request, request.staff!.user), request.params.id);
       return { ok: true } as const;
     },
+  );
+
+  api.post(
+    "/agents/:id/integrity-exemption",
+    {
+      preHandler: adminOnly,
+      schema: {
+        params: idParams,
+        body: z.strictObject({
+          reason: z.string().trim().min(3).max(500),
+          expiresAt: z.iso.datetime().optional(),
+        }),
+        response: { 200: integrityExemption, ...targetErrors, 422: problemSchema },
+      },
+    },
+    async (request) =>
+      service.grantIntegrityExemption(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body,
+      ),
+  );
+
+  api.post(
+    "/agents/:id/integrity-exemption/revoke",
+    {
+      preHandler: adminOnly,
+      schema: {
+        params: idParams,
+        body: z.strictObject({ reason: z.string().trim().min(3).max(500) }),
+        response: { 200: z.object({ revoked: z.boolean() }), ...targetErrors, 422: problemSchema },
+      },
+    },
+    async (request) =>
+      service.revokeIntegrityExemption(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body.reason,
+      ),
+  );
+
+  api.get(
+    "/agents/:id/money-submissions",
+    {
+      preHandler: read,
+      schema: { params: idParams, response: { 200: z.array(moneySubmission), ...targetErrors } },
+    },
+    async (request) => service.listMoneySubmissions(request.params.id),
+  );
+
+  api.get(
+    "/money-submissions/:id",
+    {
+      preHandler: read,
+      schema: { params: idParams, response: { 200: moneySubmission, ...targetErrors } },
+    },
+    async (request) => service.getMoneySubmission(request.params.id),
   );
 }

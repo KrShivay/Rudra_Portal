@@ -142,7 +142,11 @@ function moneyDatabase(getEntitlement: () => boolean, isPasswordLocked: () => bo
                     : [],
             ).then(resolve),
           for: async () => (table === creditSlips && slip ? [slip] : []),
-          orderBy: async () => (table === creditAccounts ? [creditAccount] : []),
+          orderBy: () => ({
+            limit: async () => [],
+            then: <T>(resolve: (rows: unknown[]) => T) =>
+              Promise.resolve(table === creditAccounts ? [creditAccount] : []).then(resolve),
+          }),
           limit: async () => {
             if (table === entitlements) return [{ enabled: getEntitlement() }];
             if (table === idempotencyKeys) return idempotency ? [idempotency] : [];

@@ -271,7 +271,7 @@ it("lists SDK configs, blocks publish on contrast error, publishes valid draft, 
   expect(await screen.findByTestId("admin-sdk-config-table")).toBeVisible();
 
   // Publish draft v3.
-  fireEvent.click(screen.getByTestId(`admin-sdk-config-publish-${draftId}`));
+  fireEvent.click(await screen.findByTestId(`admin-sdk-config-publish-${draftId}`));
   const dialog = await screen.findByTestId("admin-sdk-config-publish-dialog");
   expect(await within(dialog).findByTestId("admin-sdk-config-diff-table")).toBeVisible();
   fireEvent.click(within(dialog).getByTestId("admin-sdk-config-publish-confirm"));

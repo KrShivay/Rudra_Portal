@@ -216,6 +216,16 @@ const envSchema = z.object({
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),
+  INTEGRITY_MODE: z.enum(["google", "simulated", "off"]).default("simulated"),
+  INTEGRITY_PACKAGE_NAME: z.string().trim().min(1).default("com.application.rdagent"),
+  INTEGRITY_CERT_SHA256: z.string().trim().default(""),
+  INTEGRITY_GOOGLE_SA_JSON: optionalTrimmed(z.string().optional()),
+  INTEGRITY_REQUIRE_STRONG: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  INTEGRITY_MAX_AGE_SECONDS: positiveInt(120).pipe(z.number().max(600)),
+  INTEGRITY_SIM_KEY: z.string().trim().default(""),
   HOST: z.enum(["127.0.0.1", "::1"]).default("127.0.0.1"),
   PORT: positiveInt(3001).pipe(z.number().max(65535)),
   WORKER_METRICS_PORT: positiveInt(9401).pipe(z.number().max(65535)),
@@ -487,6 +497,11 @@ export function loadConfig(
         ["PUSH_TRANSPORT"],
         "non-fake PUSH_TRANSPORT required in production",
       );
+    if (result.data.INTEGRITY_MODE === "simulated" || result.data.INTEGRITY_MODE === "off")
+      throw new ConfigurationError(
+        ["INTEGRITY_MODE"],
+        "google INTEGRITY_MODE required in production",
+      );
     if (!result.data.SESSION_COOKIE_SECURE)
       throw new ConfigurationError(["SESSION_COOKIE_SECURE"], "must be true in production");
     if (URL.parse(result.data.CORE_BASE_URL)?.protocol !== "https:")
@@ -496,5 +511,16 @@ export function loadConfig(
     if (missingTlsFiles.length)
       throw new ConfigurationError(missingTlsFiles, "mTLS files required in production");
   }
-  return { ...result.data, HOSTED_PROVIDERS: hostedProviders };
+  let integritySimKey = result.data.INTEGRITY_SIM_KEY;
+  if (result.data.INTEGRITY_MODE === "simulated" && !integritySimKey) {
+    if (result.data.DEPLOY_ENV === "local" || result.data.NODE_ENV === "test") {
+      integritySimKey = "dev-integrity-sim-key-change-me";
+    } else {
+      throw new ConfigurationError(
+        ["INTEGRITY_SIM_KEY"],
+        "INTEGRITY_SIM_KEY required when INTEGRITY_MODE=simulated outside local/test",
+      );
+    }
+  }
+  return { ...result.data, INTEGRITY_SIM_KEY: integritySimKey, HOSTED_PROVIDERS: hostedProviders };
 }

@@ -151,7 +151,7 @@ const portableRegexSchema = z
 
 const dateBoundSchema = z
   .string()
-  .min(4)
+  .min(3)
   .max(20)
   .refine(
     (value) => ISO_DATE_RE.test(value) || RELATIVE_DATE_RE.test(value),
@@ -224,6 +224,11 @@ export const ruleSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("dateMax"), date: dateBoundSchema, message: textRefSchema }),
   z.strictObject({
     type: z.literal("timeNotPastIfToday"),
+    dateField: fieldKeySchema,
+    message: textRefSchema,
+  }),
+  z.strictObject({
+    type: z.literal("timeNotFutureIfToday"),
     dateField: fieldKeySchema,
     message: textRefSchema,
   }),
@@ -575,6 +580,8 @@ export const submitTargetSchema = z.strictObject({
   messagePath: dotPathSchema.optional(),
   referencePath: dotPathSchema.optional(),
   nextStepPath: dotPathSchema.optional(),
+  // "flat" (default): sfrta-style flat JSON/multipart. "bff": Rudra BFF {journeyVersion, values, files} + raw-byte upload.
+  wire: z.enum(["flat", "bff"]).optional(),
   sessionExpired: z
     .strictObject({
       httpStatus: z.array(z.number().int().min(100).max(599)).min(1).max(10),
@@ -1103,7 +1110,7 @@ export const journeySchema = z
                       message: `equalsField references unknown field: ${rule.field}`,
                     });
                   }
-                  if (rule.type === "timeNotPastIfToday" && !knownKeys.has(rule.dateField)) {
+                  if ((rule.type === "timeNotPastIfToday" || rule.type === "timeNotFutureIfToday") && !knownKeys.has(rule.dateField)) {
                     ctx.addIssue({
                       code: "custom",
                       path: [
@@ -1120,7 +1127,7 @@ export const journeySchema = z
                         rIdx,
                         "dateField",
                       ],
-                      message: `timeNotPastIfToday references unknown field: ${rule.dateField}`,
+                      message: `${rule.type} references unknown field: ${rule.dateField}`,
                     });
                   }
                 });
@@ -1134,11 +1141,11 @@ export const journeySchema = z
                   message: `equalsField references unknown field: ${rule.field}`,
                 });
               }
-              if (rule.type === "timeNotPastIfToday" && !knownKeys.has(rule.dateField)) {
+              if ((rule.type === "timeNotPastIfToday" || rule.type === "timeNotFutureIfToday") && !knownKeys.has(rule.dateField)) {
                 ctx.addIssue({
                   code: "custom",
                   path: ["steps", sIdx, "pages", pIdx, "fields", fIdx, "rules", rIdx, "dateField"],
-                  message: `timeNotPastIfToday references unknown field: ${rule.dateField}`,
+                  message: `${rule.type} references unknown field: ${rule.dateField}`,
                 });
               }
             });

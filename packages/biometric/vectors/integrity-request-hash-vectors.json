@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "description": "Shared Play Integrity requestHash test vectors for BFF (TS) and Android (Kotlin).",
+  "vectors": [
+    {
+      "id": "post-json-upi-collection",
+      "method": "POST",
+      "path": "/app/upi/v1/collections",
+      "idempotencyKey": "11111111-1111-4111-8111-111111111111",
+      "bodyUtf8": "{\"amountPaise\":50000,\"vpa\":\"agent@upi\",\"tpin\":\"123456\"}",
+      "xGeo": "19.076,72.8777,12,1800000000000,precise,real",
+      "bodySha256Hex": "0f4291c104472b66989393e2ddc29acd0c3adf42abfa8fad44d970bd816544cf",
+      "canonical": "rd-integrity-v1\nPOST\n/app/upi/v1/collections\n11111111-1111-4111-8111-111111111111\n0f4291c104472b66989393e2ddc29acd0c3adf42abfa8fad44d970bd816544cf\n19.076,72.8777,12,1800000000000,precise,real",
+      "requestHash": "Jicq97ZnqfQbj5qgUWiJBBskDU2DaNJ4DQN2Ec_hD7Y"
+    },
+    {
+      "id": "post-empty-body",
+      "method": "POST",
+      "path": "/app/credit/v1/requests/req-1/cancel",
+      "idempotencyKey": "22222222-2222-4222-8222-222222222222",
+      "bodyUtf8": "",
+      "xGeo": "28.6139,77.209,25,1800000010000,precise,real",
+      "bodySha256Hex": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "canonical": "rd-integrity-v1\nPOST\n/app/credit/v1/requests/req-1/cancel\n22222222-2222-4222-8222-222222222222\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n28.6139,77.209,25,1800000010000,precise,real",
+      "requestHash": "um4M0r3kql3_ZTuYkvch2axSgCrmCHl-mYWkeSBmvzg"
+    },
+    {
+      "id": "put-unicode-body",
+      "method": "PUT",
+      "path": "/app/credit/v1/requests/req-2",
+      "idempotencyKey": "33333333-3333-4333-8333-333333333333",
+      "bodyUtf8": "{\"remarks\":\"भुगतान test ₹500\"}",
+      "xGeo": "12.9716,77.5946,8,1800000020000,precise,real",
+      "bodySha256Hex": "8e730e291e0660700e8d3db8395227865bb65abd45e26d8d5d7c05bead040d65",
+      "canonical": "rd-integrity-v1\nPUT\n/app/credit/v1/requests/req-2\n33333333-3333-4333-8333-333333333333\n8e730e291e0660700e8d3db8395227865bb65abd45e26d8d5d7c05bead040d65\n12.9716,77.5946,8,1800000020000,precise,real",
+      "requestHash": "fQKoKj86VIOYdo0FY25RC_kwvsgZzdKF3LcfSy8u6xk"
+    }
+  ]
+}

@@ -11,6 +11,7 @@ import com.application.rdagent.common.net.decodeProblemIssues
 import com.application.rdagent.common.net.extractFieldErrors
 import com.application.rdagent.common.session.AppAuthException
 import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.messageForProblemCode
 import dev.rd.kit.core.KitError
 import dev.rd.kit.core.http.RawHttpResponse
 import java.util.Locale
@@ -70,6 +71,7 @@ class MoneySubmitter(
     private val clock: () -> Long = System::currentTimeMillis,
     private val newKey: () -> String = { UUID.randomUUID().toString() },
     private val localeProvider: () -> Locale = { Locale.getDefault() },
+    private val refreshLocation: suspend () -> Unit = {},
 ) {
     /** Unfinished payments of one service that can still be resumed (TPIN already stripped). */
     fun pendingRecords(serviceId: String): List<PendingMoneyRecord> =
@@ -135,6 +137,9 @@ class MoneySubmitter(
                 return unknown(null)
             }
             var attemptFieldErrors: Map<String, List<String>> = emptyMap()
+            if (action.route.requiresIntegrity) {
+                refreshLocation()
+            }
             val attempt = try {
                 val response = send(action.route, body.toString(), key, headers)
                 val problem = response.appProblem()
@@ -183,9 +188,12 @@ class MoneySubmitter(
                 }
                 else -> {
                     pending.remove(key)
+                    val code = attempt.code ?: "UNKNOWN_ERROR"
+                    val message = AgentStrings.forLocale(localeProvider())
+                        .messageForProblemCode(code, attempt.detail)
                     return MoneyOutcome.Failed(
-                        code = attempt.code ?: "UNKNOWN_ERROR",
-                        message = attempt.detail,
+                        code = code,
+                        message = message,
                         requestId = attempt.requestId,
                         fieldErrors = attemptFieldErrors,
                     )
@@ -204,10 +212,10 @@ class MoneySubmitter(
         key: String,
         headers: Map<String, String>,
     ): RawHttpResponse = when (route.method) {
-        AppHttpMethod.POST -> transport.postJson(route.path, body, key, route.requiresAuth, headers)
-        AppHttpMethod.PUT -> transport.putJson(route.path, body, key, route.requiresAuth, headers)
-        AppHttpMethod.PATCH -> transport.patchJson(route.path, body, key, route.requiresAuth, headers)
-        AppHttpMethod.DELETE -> transport.deleteJson(route.path, body, key, route.requiresAuth, headers)
+        AppHttpMethod.POST -> transport.postJson(route.path, body, key, route.requiresAuth, headers, route.requiresIntegrity)
+        AppHttpMethod.PUT -> transport.putJson(route.path, body, key, route.requiresAuth, headers, route.requiresIntegrity)
+        AppHttpMethod.PATCH -> transport.patchJson(route.path, body, key, route.requiresAuth, headers, route.requiresIntegrity)
+        AppHttpMethod.DELETE -> transport.deleteJson(route.path, body, key, route.requiresAuth, headers, route.requiresIntegrity)
         else -> error("Money actions require a JSON write route")
     }
 

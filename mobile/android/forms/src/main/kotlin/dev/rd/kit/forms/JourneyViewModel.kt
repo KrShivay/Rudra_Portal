@@ -389,7 +389,11 @@ class JourneyViewModel(
             ResultMessageSource.DEFAULT_ONLY -> defaultMsg
             ResultMessageSource.SERVER_OR_DEFAULT -> s.serverMessage?.takeIf { it.isNotBlank() } ?: defaultMsg
         }
-        val customerName = s.values["customerName"]?.toString().orEmpty()
+        // Field keys can be namespaced per branch ("prospect.customerName"), so look at both forms.
+        val customerName = (
+            s.values["customerName"]
+                ?: s.values.entries.firstOrNull { it.key.endsWith(".customerName") && it.value != null }?.value
+            )?.toString().orEmpty()
         val date = s.values["schedule"]?.toString()
             ?: java.time.LocalDate.now(SdkEvalContext.DEFAULT_TIME_ZONE).toString()
         return raw
@@ -449,6 +453,7 @@ class JourneyViewModel(
                 values = s.values,
                 idempotencyKey = idempotencyKey,
                 queue = submissionQueue,
+                visitedStepIds = s.stepHistory + step.id,
             )
             if (outcome !is SubmitOutcome.Rejected) savedStateHandle.remove<String>(submitKeyFor(step.id))
             when (outcome) {
@@ -500,6 +505,7 @@ class JourneyViewModel(
                         it.copy(
                             isSubmitting = false,
                             submitError = outcome.message,
+                            fieldErrors = serverFieldErrors(outcome.fieldErrors),
                         )
                     }
                 }
@@ -521,6 +527,18 @@ class JourneyViewModel(
                 }
             }
         }
+    }
+
+    /** Problem `fields` (field key -> message codes) as display text (kept in state for the host UI). */
+    private fun serverFieldErrors(fields: Map<String, List<String>>): Map<String, String> {
+        if (fields.isEmpty()) return emptyMap()
+        val ruleMessages = journey.steps.filter { it is FormStep || it is ScheduleStep }
+            .map { collectRuleMessages(it) }
+        return fields.mapNotNull { (key, codes) ->
+            val code = codes.firstOrNull() ?: return@mapNotNull null
+            val ref = ruleMessages.firstNotNullOfOrNull { it[key]?.get(code) }
+            key to if (ref != null) FormsStrings.text(ref) else FormsStrings.validationMessage(code)
+        }.toMap()
     }
 
     private fun validateFormFields(fields: List<FormField>, values: Map<String, Any?>): Map<String, String> {

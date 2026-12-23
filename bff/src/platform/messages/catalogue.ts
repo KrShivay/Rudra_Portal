@@ -608,6 +608,18 @@ export const messages = {
     en: "Your IIBF certificate has already been approved.",
     hi: "आपका IIBF प्रमाणपत्र पहले ही मंज़ूर हो चुका है।",
   },
+  INTEGRITY_FAILED: {
+    en: "This device or app could not be verified. Install the app from Google Play on a supported device.",
+    hi: "इस डिवाइस या ऐप की पुष्टि नहीं हो सकी। समर्थित डिवाइस पर Google Play से ऐप इंस्टॉल करें।",
+  },
+  INTEGRITY_REQUIRED: {
+    en: "Verify this device and try the transaction again.",
+    hi: "इस डिवाइस की पुष्टि करें और लेन-देन फिर से आज़माएँ।",
+  },
+  INTEGRITY_UNAVAILABLE: {
+    en: "We could not verify this device right now. Please try again in a few minutes.",
+    hi: "हम अभी इस डिवाइस की पुष्टि नहीं कर सके। कृपया कुछ मिनट बाद फिर कोशिश करें।",
+  },
   INTERNAL_ERROR: {
     en: "Something went wrong. Please try again later.",
     hi: "कुछ गड़बड़ हुई। कृपया बाद में फिर कोशिश करें।",
@@ -720,6 +732,10 @@ export const messages = {
   LOCATION_MOCKED: {
     en: "Turn off simulated location before making this transaction.",
     hi: "इस लेन-देन से पहले नकली लोकेशन बंद करें।",
+  },
+  LOCATION_UNTRUSTED: {
+    en: "We could not confirm your location. Move to open sky or turn off any location-changing app, then retry.",
+    hi: "हम आपकी लोकेशन की पुष्टि नहीं कर सके। खुले स्थान पर जाएँ या कोई भी लोकेशन बदलने वाला ऐप बंद करें, फिर कोशिश करें।",
   },
   MOCK_LOCATION_BLOCKED: {
     en: "Turn off simulated location and share your current location.",

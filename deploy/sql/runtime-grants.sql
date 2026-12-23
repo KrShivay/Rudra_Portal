@@ -4,7 +4,7 @@
 -- DDL, TRUNCATE, migration-schema access or UPDATE/DELETE on audit_log.
 GRANT SELECT, INSERT ON public.audit_log TO app;
 GRANT SELECT, INSERT, UPDATE ON public.session_locations TO app;
-GRANT INSERT ON public.money_submissions TO app;
+GRANT SELECT, INSERT ON public.money_submissions TO app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.outbox TO app;
 -- Login and factor transactions lock the agent row (SELECT ... FOR UPDATE needs UPDATE on at
 -- least one column). The onboarding worker also inserts newly approved agents.
@@ -80,6 +80,7 @@ GRANT UPDATE (status, updated_at) ON public.sdk_files TO app;
 -- Agent app authentication retains device, PIN and token records through status changes.
 GRANT SELECT, INSERT, UPDATE ON public.app_devices, public.app_pins, public.app_refresh_tokens TO app;
 GRANT SELECT ON public.app_auth_settings, public.auth_settings TO app;
+GRANT SELECT ON public.security_settings, public.agent_integrity_exemptions TO app;
 -- 0048 settlement/credit parity (also granted in the migration).
 GRANT SELECT, INSERT ON public.settlement_slips, public.credit_edits TO app;
 GRANT UPDATE (status, error_code, processed_at) ON public.credit_edits TO app;

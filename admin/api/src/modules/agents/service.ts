@@ -73,7 +73,7 @@ export function createAgentService(
       return (await repository.findByIdOrMobile(resolved.agentId, resolved.mobile)).map(mask);
     },
     async detail(id: string) {
-      const { row, services } = await repository.detail(id);
+      const { row, services, exemption } = await repository.detail(id);
       return {
         id: row.id,
         agentCode: row.agentCode.toString(),
@@ -96,7 +96,45 @@ export function createAgentService(
         moneyBlockedUntil: row.moneyBlockedUntil?.toISOString() ?? null,
         proofs: { pan: row.pan, dob: row.dob },
         entitlements: services,
+        integrityExemption: exemption && {
+          id: exemption.id,
+          reason: exemption.reason,
+          grantedByEmail: exemption.grantedByEmail,
+          expiresAt: exemption.expiresAt?.toISOString() ?? null,
+          createdAt: exemption.createdAt.toISOString(),
+        },
       };
+    },
+    async grantIntegrityExemption(
+      context: AuditContext,
+      id: string,
+      input: { reason: string; expiresAt?: string },
+    ) {
+      const verb = "integrity_exemption_grant" as const;
+      const created = await repository.grantIntegrityExemption(context, id, {
+        reason: input.reason,
+        expiresAt: input.expiresAt ? new Date(input.expiresAt) : undefined,
+        verb,
+      });
+      return {
+        id: created.id,
+        reason: created.reason,
+        grantedByEmail: created.grantedByEmail,
+        expiresAt: created.expiresAt?.toISOString() ?? null,
+        createdAt: created.createdAt.toISOString(),
+      };
+    },
+    async revokeIntegrityExemption(context: AuditContext, id: string, reason: string) {
+      const verb = "integrity_exemption_revoke" as const;
+      return repository.revokeIntegrityExemption(context, id, reason, verb);
+    },
+    async listMoneySubmissions(agentId: string) {
+      const rows = await repository.listMoneySubmissions(agentId);
+      return rows.map((row) => ({ ...row, createdAt: row.createdAt.toISOString() }));
+    },
+    async getMoneySubmission(id: string) {
+      const row = await repository.getMoneySubmission(id);
+      return { ...row, createdAt: row.createdAt.toISOString() };
     },
     async create(
       context: AuditContext,

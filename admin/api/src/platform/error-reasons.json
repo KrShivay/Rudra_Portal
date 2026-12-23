@@ -1,5 +1,80 @@
 [
   {
+    "reason": "ADMIN_ROLES_ASSIGN_ROLE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Role to assign was not found."
+  },
+  {
+    "reason": "ADMIN_ROLES_ASSIGNMENT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "User role assignment was not found."
+  },
+  {
+    "reason": "ADMIN_ROLES_PERMISSION_ESCALATION",
+    "code": "FORBIDDEN",
+    "meaning": "Actor tried to grant a permission or scope they do not hold."
+  },
+  {
+    "reason": "ADMIN_ROLES_RESPONSIBILITY_CREATE_NAME_EXISTS",
+    "code": "CONFLICT",
+    "meaning": "A responsibility with this name already exists on create."
+  },
+  {
+    "reason": "ADMIN_ROLES_RESPONSIBILITY_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Responsibility was not found."
+  },
+  {
+    "reason": "ADMIN_ROLES_RESPONSIBILITY_SYSTEM_IMMUTABLE",
+    "code": "SYSTEM_IMMUTABLE",
+    "meaning": "System responsibilities cannot be renamed, emptied, or disabled."
+  },
+  {
+    "reason": "ADMIN_ROLES_RESPONSIBILITY_UPDATE_NAME_EXISTS",
+    "code": "CONFLICT",
+    "meaning": "A responsibility with this name already exists on update."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_CREATE_NAME_EXISTS",
+    "code": "CONFLICT",
+    "meaning": "A role with this name already exists in this portal on create."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_CREATE_RESP_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "One or more referenced responsibility IDs do not exist on role create."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_EMPLOYEES_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Role was not found when listing employees."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_SYSTEM_IMMUTABLE",
+    "code": "SYSTEM_IMMUTABLE",
+    "meaning": "System roles cannot be renamed, emptied, or disabled."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_UPDATE_NAME_EXISTS",
+    "code": "CONFLICT",
+    "meaning": "A role with this name already exists in this portal on update."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_UPDATE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Role was not found on update."
+  },
+  {
+    "reason": "ADMIN_ROLES_ROLE_UPDATE_RESP_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "One or more referenced responsibility IDs do not exist on role update."
+  },
+  {
+    "reason": "ADMIN_ROLES_USER_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Back-office user was not found."
+  },
+  {
     "reason": "ADMIN_BRAND_CONFIG_CORRUPT",
     "code": "BRAND_CONFIG_CORRUPT",
     "meaning": "The published brand configuration row failed schema validation."
@@ -783,5 +858,25 @@
     "reason": "UNHANDLED_EXCEPTION",
     "code": "INTERNAL_ERROR",
     "meaning": "An exception fell through to the generic internal error response."
+  },
+  {
+    "reason": "STAFF_AGENT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No agent matches the supplied ID."
+  },
+  {
+    "reason": "STAFF_AGENT_EXEMPTION_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No active Play Integrity exemption exists for this agent."
+  },
+  {
+    "reason": "STAFF_MONEY_SUBMISSION_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No money submission or standalone transaction matches the supplied ID."
+  },
+  {
+    "reason": "EXEMPTION_EXPIRY_IN_PAST",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Play Integrity exemption expiry timestamp is in the past."
   }
 ]

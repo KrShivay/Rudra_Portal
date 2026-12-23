@@ -273,7 +273,7 @@ describe("SDK i18n routes (/sdk/i18n/v1/*)", () => {
     expect(await redis.get("sdk:i18n:packs:pub:hi")).toBeNull();
   });
 
-  it("builds EN/HI sdk.messages, sdk.chrome, and EN sdk.journeys seed packs", () => {
+  it("builds EN/HI sdk.messages, sdk.chrome, and EN/HI sdk.journeys seed packs", () => {
     const packs = buildAllSeedPacks();
     expect(packs.map((p) => `${p.namespace}:${p.locale}`)).toEqual([
       "sdk.chrome:en",
@@ -281,12 +281,15 @@ describe("SDK i18n routes (/sdk/i18n/v1/*)", () => {
       "sdk.messages:en",
       "sdk.messages:hi",
       "sdk.journeys:en",
+      "sdk.journeys:hi",
     ]);
     const msgEn = packs.find((p) => p.namespace === "sdk.messages" && p.locale === "en")!;
     const msgHi = packs.find((p) => p.namespace === "sdk.messages" && p.locale === "hi")!;
     expect(msgEn.body["sdk.messages.tokenRequired"]).toBeTruthy();
     expect(msgHi.body["sdk.messages.tokenRequired"]).toBeTruthy();
     const journeysEn = packs.find((p) => p.namespace === "sdk.journeys" && p.locale === "en")!;
+    const journeysHi = packs.find((p) => p.namespace === "sdk.journeys" && p.locale === "hi")!;
     expect(Object.keys(journeysEn.body).length).toBeGreaterThan(100);
+    expect(Object.keys(journeysHi.body).length).toBeGreaterThan(100);
   });
 });

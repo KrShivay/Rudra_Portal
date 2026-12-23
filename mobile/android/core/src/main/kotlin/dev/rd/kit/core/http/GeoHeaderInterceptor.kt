@@ -20,8 +20,8 @@ private fun formatCoord(value: Double): String {
 }
 
 fun formatGeoHeader(fix: GeoFix): String {
-    val base = "${formatCoord(fix.latitude)},${formatCoord(fix.longitude)},${fix.accuracyM.coerceAtLeast(0)},${fix.fixAtEpochMs},${fix.precision}"
-    return if (fix.mock) "$base,mock" else base
+    val mockFlag = if (fix.mock) "mock" else "real"
+    return "${formatCoord(fix.latitude)},${formatCoord(fix.longitude)},${fix.accuracyM.coerceAtLeast(0)},${fix.fixAtEpochMs},${fix.precision},$mockFlag"
 }
 
 class GeoHeaderInterceptor(

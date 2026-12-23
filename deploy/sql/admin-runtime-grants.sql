@@ -41,3 +41,9 @@ GRANT SELECT (device_id, status) ON public.app_refresh_tokens TO admin_app;
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_refresh_tokens TO admin_app;
 -- Public brand route reads the published tenant brand configuration.
 GRANT SELECT ON public.sdk_configs TO admin_app;
+-- Play Integrity & location settings, per-agent exemptions, and transaction check audit views (PI-1).
+GRANT SELECT, INSERT, UPDATE ON public.security_settings, public.agent_integrity_exemptions TO admin_app;
+GRANT SELECT ON public.money_submissions, public.standalone_transactions TO admin_app;
+-- Roles and responsibilities (WP14). Roles, responsibilities and user-role assignments are never deleted.
+GRANT SELECT, INSERT, UPDATE ON admin.backoffice_responsibilities, admin.backoffice_roles, admin.backoffice_user_roles TO admin_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON admin.backoffice_responsibility_permissions, admin.backoffice_role_responsibilities TO admin_app;

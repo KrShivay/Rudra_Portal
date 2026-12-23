@@ -24552,7 +24552,7 @@
                     },
                     "date": {
                       "type": "string",
-                      "minLength": 4,
+                      "minLength": 3,
                       "maxLength": 20
                     },
                     "message": {
@@ -24593,7 +24593,7 @@
                     },
                     "date": {
                       "type": "string",
-                      "minLength": 4,
+                      "minLength": 3,
                       "maxLength": 20
                     },
                     "message": {
@@ -24631,6 +24631,48 @@
                     "type": {
                       "type": "string",
                       "const": "timeNotPastIfToday"
+                    },
+                    "dateField": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 80,
+                      "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                    },
+                    "message": {
+                      "type": "object",
+                      "properties": {
+                        "key": {
+                          "type": "string",
+                          "minLength": 3,
+                          "maxLength": 120,
+                          "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                        },
+                        "en": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "en"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "dateField",
+                    "message"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "type": "string",
+                      "const": "timeNotFutureIfToday"
                     },
                     "dateField": {
                       "type": "string",
@@ -25871,7 +25913,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -25912,7 +25954,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -25950,6 +25992,48 @@
                                 "type": {
                                   "type": "string",
                                   "const": "timeNotPastIfToday"
+                                },
+                                "dateField": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                },
+                                "message": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                                    },
+                                    "en": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "en"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "dateField",
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "timeNotFutureIfToday"
                                 },
                                 "dateField": {
                                   "type": "string",
@@ -26782,7 +26866,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -26823,7 +26907,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -26861,6 +26945,48 @@
                                 "type": {
                                   "type": "string",
                                   "const": "timeNotPastIfToday"
+                                },
+                                "dateField": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                },
+                                "message": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                                    },
+                                    "en": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "en"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "dateField",
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "timeNotFutureIfToday"
                                 },
                                 "dateField": {
                                   "type": "string",
@@ -27693,7 +27819,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -27734,7 +27860,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -27772,6 +27898,48 @@
                                 "type": {
                                   "type": "string",
                                   "const": "timeNotPastIfToday"
+                                },
+                                "dateField": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                },
+                                "message": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                                    },
+                                    "en": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "en"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "dateField",
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "timeNotFutureIfToday"
                                 },
                                 "dateField": {
                                   "type": "string",
@@ -28604,7 +28772,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -28645,7 +28813,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -28683,6 +28851,48 @@
                                 "type": {
                                   "type": "string",
                                   "const": "timeNotPastIfToday"
+                                },
+                                "dateField": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                },
+                                "message": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                                    },
+                                    "en": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "en"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "dateField",
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "timeNotFutureIfToday"
                                 },
                                 "dateField": {
                                   "type": "string",
@@ -29515,7 +29725,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -29556,7 +29766,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -29594,6 +29804,48 @@
                                 "type": {
                                   "type": "string",
                                   "const": "timeNotPastIfToday"
+                                },
+                                "dateField": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                },
+                                "message": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                                    },
+                                    "en": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "en"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "dateField",
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "timeNotFutureIfToday"
                                 },
                                 "dateField": {
                                   "type": "string",
@@ -30426,7 +30678,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -30467,7 +30719,7 @@
                                 },
                                 "date": {
                                   "type": "string",
-                                  "minLength": 4,
+                                  "minLength": 3,
                                   "maxLength": 20
                                 },
                                 "message": {
@@ -30505,6 +30757,48 @@
                                 "type": {
                                   "type": "string",
                                   "const": "timeNotPastIfToday"
+                                },
+                                "dateField": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 80,
+                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                },
+                                "message": {
+                                  "type": "object",
+                                  "properties": {
+                                    "key": {
+                                      "type": "string",
+                                      "minLength": 3,
+                                      "maxLength": 120,
+                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$"
+                                    },
+                                    "en": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 200
+                                    }
+                                  },
+                                  "required": [
+                                    "key",
+                                    "en"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              },
+                              "required": [
+                                "type",
+                                "dateField",
+                                "message"
+                              ],
+                              "additionalProperties": false
+                            },
+                            {
+                              "type": "object",
+                              "properties": {
+                                "type": {
+                                  "type": "string",
+                                  "const": "timeNotFutureIfToday"
                                 },
                                 "dateField": {
                                   "type": "string",

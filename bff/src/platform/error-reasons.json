@@ -4802,5 +4802,95 @@
     "reason": "SIM_CMS_DEPOSITION_KEY_MISMATCH",
     "code": "VALIDATION_ERROR",
     "meaning": "The Core idempotency key differs from the client reference."
+  },
+  {
+    "reason": "REQUEST_INTEGRITY_MISSING",
+    "code": "INTEGRITY_REQUIRED",
+    "meaning": "An app money write omitted the X-Integrity header."
+  },
+  {
+    "reason": "INTEGRITY_TOKEN_INVALID",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The X-Integrity token is malformed, empty, or oversized."
+  },
+  {
+    "reason": "INTEGRITY_PACKAGE_MISMATCH",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity verdict package name does not match the configured package."
+  },
+  {
+    "reason": "INTEGRITY_APP_UNRECOGNIZED",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity appRecognitionVerdict is not PLAY_RECOGNIZED."
+  },
+  {
+    "reason": "INTEGRITY_CERT_MISMATCH",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "No Play Integrity certificate SHA-256 digest matches the configured digests."
+  },
+  {
+    "reason": "INTEGRITY_DEVICE_UNTRUSTED",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity deviceRecognitionVerdict lacks MEETS_DEVICE_INTEGRITY (or MEETS_STRONG_INTEGRITY when required)."
+  },
+  {
+    "reason": "INTEGRITY_UNLICENSED",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity appLicensingVerdict is UNLICENSED while licensing is required."
+  },
+  {
+    "reason": "INTEGRITY_REQUEST_HASH_MISMATCH",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity requestHash does not match the canonical hash of the received request."
+  },
+  {
+    "reason": "INTEGRITY_TOKEN_STALE",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity token timestamp is outside the allowed age window."
+  },
+  {
+    "reason": "INTEGRITY_TOKEN_REPLAYED",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "The Play Integrity token was already used."
+  },
+  {
+    "reason": "INTEGRITY_TESTING_RESPONSE",
+    "code": "INTEGRITY_FAILED",
+    "meaning": "A Play Console testing response was received in production."
+  },
+  {
+    "reason": "INTEGRITY_GOOGLE_UNAVAILABLE",
+    "code": "INTEGRITY_UNAVAILABLE",
+    "meaning": "Play Integrity verification was unavailable and admin policy is set to block."
+  },
+  {
+    "reason": "REQUEST_LOCATION_FLAG_MISSING",
+    "code": "LOCATION_UNTRUSTED",
+    "meaning": "An app money write omitted the explicit real|mock flag in X-Geo."
+  },
+  {
+    "reason": "REQUEST_LOCATION_APPROXIMATE_NOT_ALLOWED",
+    "code": "LOCATION_UNTRUSTED",
+    "meaning": "A money write used an approximate location fix when precise is required."
+  },
+  {
+    "reason": "REQUEST_LOCATION_ACCURACY_TOO_HIGH",
+    "code": "LOCATION_UNTRUSTED",
+    "meaning": "A money write location accuracy exceeded the configured maximum."
+  },
+  {
+    "reason": "REQUEST_LOCATION_MONEY_FIX_EXPIRED",
+    "code": "LOCATION_UNTRUSTED",
+    "meaning": "A money write location fix exceeded the configured money-write maximum age."
+  },
+  {
+    "reason": "REQUEST_LOCATION_OUTSIDE_INDIA",
+    "code": "LOCATION_UNTRUSTED",
+    "meaning": "A money write location fix fell outside the India bounding box."
+  },
+  {
+    "reason": "REQUEST_LOCATION_IMPOSSIBLE_TRAVEL",
+    "code": "LOCATION_UNTRUSTED",
+    "meaning": "A money write location fix implied impossible travel speed from the previous saved fix."
   }
 ]

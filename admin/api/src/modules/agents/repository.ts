@@ -1,11 +1,15 @@
-import { and, asc, eq, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import {
   agentCredentials,
   agentIdentityProofs,
+  agentIntegrityExemptions,
   agents,
+  backofficeUsers,
   entitlements,
+  moneySubmissions,
+  standaloneTransactions,
 } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { appDevices, appRefreshTokens } from "./app-device-schema.js";
@@ -129,7 +133,187 @@ export function createAgentRepository(db: Db) {
         .orderBy(asc(entitlements.serviceCode));
       const row = rows[0];
       if (!row) throw notFound("STAFF_AGENT_DETAIL_OR_CREDENTIAL_ROW_MISSING");
-      return { row, services: rows.flatMap(({ service }) => (service === null ? [] : [service])) };
+      const now = new Date();
+      const [exemption] = await db
+        .select({
+          id: agentIntegrityExemptions.id,
+          reason: agentIntegrityExemptions.reason,
+          grantedByEmail: agentIntegrityExemptions.grantedByEmail,
+          expiresAt: agentIntegrityExemptions.expiresAt,
+          createdAt: agentIntegrityExemptions.createdAt,
+        })
+        .from(agentIntegrityExemptions)
+        .where(
+          and(
+            eq(agentIntegrityExemptions.agentId, id),
+            isNull(agentIntegrityExemptions.revokedAt),
+            or(
+              isNull(agentIntegrityExemptions.expiresAt),
+              gt(agentIntegrityExemptions.expiresAt, now),
+            ),
+          ),
+        );
+      return {
+        row,
+        services: rows.flatMap(({ service }) => (service === null ? [] : [service])),
+        exemption: exemption ?? null,
+      };
+    },
+    async grantIntegrityExemption(
+      context: AuditContext,
+      id: string,
+      input: { reason: string; expiresAt?: Date; verb: string },
+    ) {
+      return db.transaction(async (tx) => {
+        const [agent] = await tx.select({ id: agents.id }).from(agents).where(eq(agents.id, id));
+        if (!agent) throw notFound("STAFF_AGENT_NOT_FOUND");
+        const actorId = context.actor!.id;
+        const [staff] = await tx
+          .select({ email: backofficeUsers.email })
+          .from(backofficeUsers)
+          .where(eq(backofficeUsers.id, actorId));
+        const now = new Date();
+        if (input.expiresAt && input.expiresAt <= now) {
+          throw new ApplicationError(
+            422,
+            "VALIDATION_ERROR",
+            "Exemption expiry must be in the future",
+            ["expiresAt"],
+            { reason: "EXEMPTION_EXPIRY_IN_PAST" },
+          );
+        }
+        await tx
+          .update(agentIntegrityExemptions)
+          .set({
+            revokedAt: now,
+            revokedBy: actorId,
+            revokeReason: "Superseded",
+          })
+          .where(
+            and(
+              eq(agentIntegrityExemptions.agentId, id),
+              isNull(agentIntegrityExemptions.revokedAt),
+            ),
+          );
+        const [created] = await tx
+          .insert(agentIntegrityExemptions)
+          .values({
+            agentId: id,
+            reason: input.reason,
+            grantedBy: actorId,
+            grantedByEmail: staff?.email ?? actorId,
+            expiresAt: input.expiresAt ?? null,
+            createdAt: now,
+          })
+          .returning({
+            id: agentIntegrityExemptions.id,
+            reason: agentIntegrityExemptions.reason,
+            grantedByEmail: agentIntegrityExemptions.grantedByEmail,
+            expiresAt: agentIntegrityExemptions.expiresAt,
+            createdAt: agentIntegrityExemptions.createdAt,
+          });
+        await appendAudit(tx, context, `agent.${input.verb}`, id, input.reason);
+        return created!;
+      });
+    },
+    async revokeIntegrityExemption(
+      context: AuditContext,
+      id: string,
+      reason: string,
+      verb: string,
+    ) {
+      return db.transaction(async (tx) => {
+        const now = new Date();
+        const [revoked] = await tx
+          .update(agentIntegrityExemptions)
+          .set({
+            revokedAt: now,
+            revokedBy: context.actor!.id,
+            revokeReason: reason,
+          })
+          .where(
+            and(
+              eq(agentIntegrityExemptions.agentId, id),
+              isNull(agentIntegrityExemptions.revokedAt),
+            ),
+          )
+          .returning({ id: agentIntegrityExemptions.id });
+        if (!revoked) throw notFound("STAFF_AGENT_EXEMPTION_NOT_FOUND");
+        await appendAudit(tx, context, `agent.${verb}`, id, reason);
+        return { revoked: true };
+      });
+    },
+    async listMoneySubmissions(agentId: string) {
+      const [subs, standalones] = await Promise.all([
+        db
+          .select()
+          .from(moneySubmissions)
+          .where(eq(moneySubmissions.agentId, agentId))
+          .orderBy(desc(moneySubmissions.createdAt))
+          .limit(25),
+        db
+          .select()
+          .from(standaloneTransactions)
+          .where(eq(standaloneTransactions.agentId, agentId))
+          .orderBy(desc(standaloneTransactions.createdAt))
+          .limit(25),
+      ]);
+      const combined = [
+        ...subs.map((s) => ({
+          id: s.id,
+          agentId: s.agentId,
+          source: "submission" as const,
+          operationOrService: s.operation,
+          status: null as string | null,
+          integrity: s.integrity ?? null,
+          locationCheck: s.locationCheck ?? null,
+          createdAt: s.createdAt,
+        })),
+        ...standalones.map((s) => ({
+          id: s.id,
+          agentId: s.agentId,
+          source: "standalone" as const,
+          operationOrService: s.service,
+          status: s.status as string | null,
+          integrity: s.integrity ?? null,
+          locationCheck: s.locationCheck ?? null,
+          createdAt: s.createdAt,
+        })),
+      ];
+      combined.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+      return combined.slice(0, 25);
+    },
+    async getMoneySubmission(id: string) {
+      const [sub] = await db.select().from(moneySubmissions).where(eq(moneySubmissions.id, id));
+      if (sub) {
+        return {
+          id: sub.id,
+          agentId: sub.agentId,
+          source: "submission" as const,
+          operationOrService: sub.operation,
+          status: null as string | null,
+          integrity: sub.integrity ?? null,
+          locationCheck: sub.locationCheck ?? null,
+          createdAt: sub.createdAt,
+        };
+      }
+      const [standalone] = await db
+        .select()
+        .from(standaloneTransactions)
+        .where(eq(standaloneTransactions.id, id));
+      if (standalone) {
+        return {
+          id: standalone.id,
+          agentId: standalone.agentId,
+          source: "standalone" as const,
+          operationOrService: standalone.service,
+          status: standalone.status as string | null,
+          integrity: standalone.integrity ?? null,
+          locationCheck: standalone.locationCheck ?? null,
+          createdAt: standalone.createdAt,
+        };
+      }
+      throw notFound("STAFF_MONEY_SUBMISSION_NOT_FOUND");
     },
     async create(
       context: AuditContext,

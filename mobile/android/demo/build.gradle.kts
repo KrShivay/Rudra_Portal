@@ -31,6 +31,9 @@ android {
     buildFeatures {
         compose = true
     }
+
+    // The shop-visit journey is read from the shared contract samples (single source, no copy).
+    sourceSets["main"].assets.srcDir(rootProject.file("../../contracts/sdk-config/samples"))
 }
 
 androidComponents {

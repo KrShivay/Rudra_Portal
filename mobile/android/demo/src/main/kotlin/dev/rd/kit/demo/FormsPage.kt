@@ -74,6 +74,7 @@ internal fun FormsPageScreen(onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val pending by FormsKit.pendingSubmissions(context).collectAsState(initial = emptyList())
     var lastResult by remember { mutableStateOf<String>("No journey run yet.") }
+    val currentLocale by FieldKit.strings.currentLocale.collectAsState()
 
     val launcher = rememberLauncherForActivityResult(FormContract()) { result ->
         lastResult = when (result) {
@@ -147,7 +148,7 @@ internal fun FormsPageScreen(onBack: () -> Unit) {
                     KitKeyValueList(
                         rows = listOf(
                             KitKeyValueRow(label = "Pending items", value = pending.size.toString()),
-                            KitKeyValueRow(label = "Current locale", value = FieldKit.strings.currentLocale.value),
+                            KitKeyValueRow(label = "Current locale", value = currentLocale),
                         ),
                     )
                     KitButton(

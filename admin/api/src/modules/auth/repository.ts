@@ -1,11 +1,96 @@
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { backofficeUsers } from "../../platform/db-schema.js";
+import {
+  backofficeResponsibilities,
+  backofficeResponsibilityPermissions,
+  backofficeRoleResponsibilities,
+  backofficeRoles,
+  backofficeUserRoles,
+} from "../roles/schema.js";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "@rd/server-kit/password";
 import { passwordProblem } from "@rd/server-kit/password-policy";
+import {
+  mergePermissionGrants,
+  permissionsForRole,
+  type EffectivePermission,
+} from "@rd/server-kit/permissions";
 import { hasKycAccess } from "../../platform/schemas.js";
 import type { Session } from "../../platform/session.js";
+
+const GRANT_TO_PERMISSION: Record<string, string> = {
+  kyc_crm_agent: "kyc.crm.read",
+  kyc_profile_edit: "kyc.profile.edit",
+  kyc_document_verification: "kyc.documents.verify",
+};
+
+async function loadEffectivePermissions(
+  db: Pick<Database["db"], "select">,
+  userId: string,
+  fallbackRole: string,
+  grants?: readonly string[],
+): Promise<EffectivePermission[]> {
+  const grantEntries: EffectivePermission[] = (grants ?? [])
+    .map((g) => GRANT_TO_PERMISSION[g])
+    .filter((p): p is string => Boolean(p))
+    .map((permission) => ({ permission, scopes: null }));
+  try {
+    const existingAssignments = await db
+      .select({ roleId: backofficeUserRoles.roleId })
+      .from(backofficeUserRoles)
+      .where(eq(backofficeUserRoles.userId, userId))
+      .limit(1);
+
+    if (existingAssignments.length === 0) {
+      return mergePermissionGrants([...permissionsForRole(fallbackRole), ...grantEntries]);
+    }
+
+    const rows = await db
+      .select({
+        permission: backofficeResponsibilityPermissions.permission,
+        scope: backofficeResponsibilityPermissions.scope,
+      })
+      .from(backofficeUserRoles)
+      .innerJoin(
+        backofficeRoles,
+        and(
+          eq(backofficeUserRoles.roleId, backofficeRoles.id),
+          eq(backofficeRoles.status, "active"),
+        ),
+      )
+      .innerJoin(
+        backofficeRoleResponsibilities,
+        eq(backofficeRoles.id, backofficeRoleResponsibilities.roleId),
+      )
+      .innerJoin(
+        backofficeResponsibilities,
+        and(
+          eq(backofficeRoleResponsibilities.responsibilityId, backofficeResponsibilities.id),
+          eq(backofficeResponsibilities.status, "active"),
+        ),
+      )
+      .innerJoin(
+        backofficeResponsibilityPermissions,
+        eq(backofficeResponsibilities.id, backofficeResponsibilityPermissions.responsibilityId),
+      )
+      .where(
+        and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.status, "active")),
+      );
+
+    return mergePermissionGrants([
+      ...rows.map((r) => ({ permission: r.permission, scopes: r.scope ?? null })),
+      ...grantEntries,
+    ]);
+  } catch (error: unknown) {
+    const err = error as { code?: string; cause?: { code?: string } } | null;
+    const code = err?.code ?? err?.cause?.code;
+    if (code === "42P01") {
+      return mergePermissionGrants([...permissionsForRole(fallbackRole), ...grantEntries]);
+    }
+    throw error;
+  }
+}
 
 export function createAuthRepository(db: Database["db"]) {
   return {
@@ -23,14 +108,16 @@ export function createAuthRepository(db: Database["db"]) {
         })
         .from(backofficeUsers)
         .where(eq(backofficeUsers.id, id));
-      return user;
+      if (!user) return undefined;
+      const permissions = await loadEffectivePermissions(db, user.id, user.role, user.grants);
+      return { ...user, permissions };
     },
     async authenticate(
       context: AuditContext,
       password: string,
       attempt: { email: string; kycOrigin?: boolean } | { session: Session; newPassword: string },
     ) {
-      return db.transaction(async (tx) => {
+      const result = await db.transaction(async (tx) => {
         const login = "email" in attempt;
         const [user] = await tx
           .select()
@@ -114,6 +201,14 @@ export function createAuthRepository(db: Database["db"]) {
           },
         } as const;
       });
+      if ("reason" in result && result.reason) return { reason: result.reason } as const;
+      const permissions = await loadEffectivePermissions(
+        db,
+        result.user.id,
+        result.user.role,
+        result.user.grants,
+      );
+      return { user: { ...result.user, permissions } } as const;
     },
     async auditLogout(context: AuditContext, userId: string) {
       await appendAudit(db, context, "auth.logout", userId);

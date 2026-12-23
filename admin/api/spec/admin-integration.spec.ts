@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { and, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import type { InjectOptions } from "fastify";
 import postgres from "postgres";
@@ -625,7 +625,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     expect(currentLogin.statusCode).toBe(200);
     const cookie = cookieOf(currentLogin);
     const agentPath = `/agents/${fixture.id}`;
-    const readers = ["manager", "officer", "support"];
+    const readers = ["admin", "manager", "officer", "support"];
     const support = ["manager", "support"];
 
     const cases: Array<[InjectOptions["method"], string, string[], number, object?]> = [
@@ -2992,6 +2992,95 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       expect(logs).toContain('"pages":1');
       expect(logs).not.toContain(five.agentMobile);
       expect(logs).not.toContain(six.agentMobile);
+    });
+  });
+
+  it("enforces admin-only integrity exemptions, rejects past expiry without revoking, and audits security settings diffs", async () => {
+    const adminUser = await staff("admin");
+    const managerUser = await staff("manager");
+    const supportUser = await staff("support");
+    const adminCookie = cookieOf(await login(adminUser.email));
+    const managerCookie = cookieOf(await login(managerUser.email));
+    const supportCookie = cookieOf(await login(supportUser.email));
+
+    const created = await call("POST", "/agents", managerCookie, {
+      mobile: mobile(),
+      name: "Integrity Test Agent",
+    });
+    expect(created.statusCode).toBe(201);
+    const agentId = (created.json() as { agent: { id: string } }).agent.id;
+
+    // Finding 2: support and manager get 403 on grant and revoke; admin succeeds
+    for (const c of [managerCookie, supportCookie]) {
+      const g = await call("POST", `/agents/${agentId}/integrity-exemption`, c, {
+        reason: "Non-admin attempt",
+      });
+      expect(g.statusCode).toBe(403);
+      const r = await call("POST", `/agents/${agentId}/integrity-exemption/revoke`, c, {
+        reason: "Non-admin revoke attempt",
+      });
+      expect(r.statusCode).toBe(403);
+    }
+
+    const future = new Date(Date.now() + 3600_000).toISOString();
+    const granted = await call("POST", `/agents/${agentId}/integrity-exemption`, adminCookie, {
+      reason: "Play-less handset",
+      expiresAt: future,
+    });
+    expect(granted.statusCode).toBe(200);
+
+    // Finding 11: past expiresAt -> 422 without revoking active exemption
+    const past = new Date(Date.now() - 60_000).toISOString();
+    const pastGrant = await call("POST", `/agents/${agentId}/integrity-exemption`, adminCookie, {
+      reason: "Already expired",
+      expiresAt: past,
+    });
+    expect(pastGrant.statusCode).toBe(422);
+    const detailAfterPast = await call("GET", `/agents/${agentId}`, adminCookie);
+    expect(detailAfterPast.statusCode).toBe(200);
+    expect((detailAfterPast.json() as { integrityExemption: { reason: string } | null }).integrityExemption?.reason).toBe("Play-less handset");
+
+    const revoked = await call("POST", `/agents/${agentId}/integrity-exemption/revoke`, adminCookie, {
+      reason: "Device replaced",
+    });
+    expect(revoked.statusCode).toBe(200);
+    expect(revoked.json()).toEqual({ revoked: true });
+
+    // Owner decision 23 Dec + Finding 10 + Finding 12: security settings default off, no integrityOnUnavailable, maxAge <= 300, audit diff
+    const getInitial = await call("GET", "/settings/security", adminCookie);
+    expect(getInitial.statusCode).toBe(200);
+    const initialBody = getInitial.json() as Record<string, unknown>;
+    expect(initialBody.integrityEnforcement).toBe("off");
+    expect(initialBody).not.toHaveProperty("integrityOnUnavailable");
+
+    const overMaxAge = await call("PUT", "/settings/security", adminCookie, {
+      ...initialBody,
+      locationMoneyMaxAgeS: 600,
+      reason: "Too high",
+    });
+    expect(overMaxAge.statusCode).toBe(422);
+
+    const updated = await call("PUT", "/settings/security", adminCookie, {
+      ...initialBody,
+      integrityEnforcement: "enforce",
+      locationMoneyMaxAgeS: 180,
+      reason: "Enable enforcement",
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).not.toHaveProperty("integrityOnUnavailable");
+
+    const [auditRow] = await database.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "admin.security_settings.update"))
+      .orderBy(desc(auditLog.at))
+      .limit(1);
+    expect(auditRow?.meta).toMatchObject({
+      reason: "Enable enforcement",
+      changes: {
+        integrityEnforcement: { from: "off", to: "enforce" },
+        locationMoneyMaxAgeS: { from: 120, to: 180 },
+      },
     });
   });
 });

@@ -1,0 +1,501 @@
+import { z } from "zod";
+
+export const PORTALS = ["admin", "kyc", "support"];
+export const portalSchema = z.enum(PORTALS);
+
+export const PERMISSION_CATALOGUE = [
+  {
+    code: "admin.auth-settings.read",
+    portal: "admin",
+    labelKey: "perm.admin.auth-settings.read",
+    label: "View auth settings",
+    description: "View password reset cooling-off period settings.",
+    scopeType: null,
+  },
+  {
+    code: "admin.auth-settings.edit",
+    portal: "admin",
+    labelKey: "perm.admin.auth-settings.edit",
+    label: "Edit auth settings",
+    description: "Update password reset cooling-off period settings.",
+    scopeType: null,
+  },
+  {
+    code: "admin.security-settings.read",
+    portal: "admin",
+    labelKey: "perm.admin.security-settings.read",
+    label: "View security settings",
+    description: "View Play Integrity and money-write location settings.",
+    scopeType: null,
+  },
+  {
+    code: "admin.security-settings.edit",
+    portal: "admin",
+    labelKey: "perm.admin.security-settings.edit",
+    label: "Edit security settings",
+    description: "Update Play Integrity and money-write location settings.",
+    scopeType: null,
+  },
+  {
+    code: "admin.users.read",
+    portal: "admin",
+    labelKey: "perm.admin.users.read",
+    label: "View staff users",
+    description: "List back-office staff accounts.",
+    scopeType: null,
+  },
+  {
+    code: "admin.users.manage",
+    portal: "admin",
+    labelKey: "perm.admin.users.manage",
+    label: "Manage staff users",
+    description: "Create, edit, and disable back-office staff accounts.",
+    scopeType: null,
+  },
+  {
+    code: "admin.credit-accounts.manage",
+    portal: "admin",
+    labelKey: "perm.admin.credit-accounts.manage",
+    label: "Manage funding bank accounts",
+    description: "Create and update company funding bank accounts.",
+    scopeType: null,
+  },
+  {
+    code: "admin.credit-requests.read",
+    portal: "admin",
+    labelKey: "perm.admin.credit-requests.read",
+    label: "View credit requests",
+    description: "View agent credit requests and deposit slips.",
+    scopeType: null,
+  },
+  {
+    code: "admin.credit-requests.decide",
+    portal: "admin",
+    labelKey: "perm.admin.credit-requests.decide",
+    label: "Decide credit requests",
+    description: "Approve or reject agent credit requests.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.read",
+    portal: "admin",
+    labelKey: "perm.admin.agents.read",
+    label: "View agents",
+    description: "Search agents, view profiles, and inspect money submissions.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.manage",
+    portal: "admin",
+    labelKey: "perm.admin.agents.manage",
+    label: "Manage agents",
+    description: "Create agents, activate agents, and update entitlements.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.proofs.edit",
+    portal: "admin",
+    labelKey: "perm.admin.agents.proofs.edit",
+    label: "Edit agent identity proofs",
+    description: "Update agent PAN and Aadhaar identity proofs.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.kyc.read",
+    portal: "admin",
+    labelKey: "perm.admin.agents.kyc.read",
+    label: "View agent KYC",
+    description: "Read agent KYC summary and review details.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.credentials.reset",
+    portal: "admin",
+    labelKey: "perm.admin.agents.credentials.reset",
+    label: "Reset agent credentials",
+    description: "Reset agent PIN, TPIN, password, money cooldown, and bound devices.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.integrity-exemption.manage",
+    portal: "admin",
+    labelKey: "perm.admin.agents.integrity-exemption.manage",
+    label: "Manage agent integrity exemptions",
+    description: "Grant or revoke temporary Play Integrity exemptions for an agent.",
+    scopeType: null,
+  },
+  {
+    code: "admin.iibf.read",
+    portal: "admin",
+    labelKey: "perm.admin.iibf.read",
+    label: "View IIBF certificates",
+    description: "List and inspect agent IIBF certificate submissions.",
+    scopeType: null,
+  },
+  {
+    code: "admin.iibf.review",
+    portal: "admin",
+    labelKey: "perm.admin.iibf.review",
+    label: "Review IIBF certificates",
+    description: "Approve or reject agent IIBF certificate submissions.",
+    scopeType: null,
+  },
+  {
+    code: "admin.content.manage",
+    portal: "admin",
+    labelKey: "perm.admin.content.manage",
+    label: "Manage banners and notices",
+    description: "Create, edit, and retire portal banners and notices.",
+    scopeType: null,
+  },
+  {
+    code: "admin.incidents.manage",
+    portal: "admin",
+    labelKey: "perm.admin.incidents.manage",
+    label: "Manage service incidents",
+    description: "Create and update service incident banners and statuses.",
+    scopeType: null,
+  },
+  {
+    code: "admin.downloads.manage",
+    portal: "admin",
+    labelKey: "perm.admin.downloads.manage",
+    label: "Manage downloads",
+    description: "Upload and manage downloadable files for agents.",
+    scopeType: null,
+  },
+  {
+    code: "admin.onboarding-config.read",
+    portal: "admin",
+    labelKey: "perm.admin.onboarding-config.read",
+    label: "View onboarding config",
+    description: "View onboarding configuration drafts and published versions.",
+    scopeType: null,
+  },
+  {
+    code: "admin.onboarding-config.edit",
+    portal: "admin",
+    labelKey: "perm.admin.onboarding-config.edit",
+    label: "Edit onboarding config",
+    description: "Create and edit onboarding configuration drafts.",
+    scopeType: null,
+  },
+  {
+    code: "admin.onboarding-config.publish",
+    portal: "admin",
+    labelKey: "perm.admin.onboarding-config.publish",
+    label: "Publish onboarding config",
+    description: "Publish or retire onboarding configuration versions.",
+    scopeType: null,
+  },
+  {
+    code: "admin.sdk-config.read",
+    portal: "admin",
+    labelKey: "perm.admin.sdk-config.read",
+    label: "View SDK config",
+    description: "View Field SDK brand and journey configurations.",
+    scopeType: "journey",
+  },
+  {
+    code: "admin.sdk-config.edit",
+    portal: "admin",
+    labelKey: "perm.admin.sdk-config.edit",
+    label: "Edit SDK config",
+    description: "Create and edit Field SDK brand and journey drafts.",
+    scopeType: "journey",
+  },
+  {
+    code: "admin.sdk-config.publish",
+    portal: "admin",
+    labelKey: "perm.admin.sdk-config.publish",
+    label: "Publish SDK config",
+    description: "Publish or retire Field SDK brand and journey configurations.",
+    scopeType: "journey",
+  },
+  {
+    code: "admin.sdk-options.edit",
+    portal: "admin",
+    labelKey: "perm.admin.sdk-options.edit",
+    label: "Edit SDK option lists",
+    description: "Edit Field SDK dropdown option lists and items.",
+    scopeType: "option_list",
+  },
+  {
+    code: "admin.i18n.read",
+    portal: "admin",
+    labelKey: "perm.admin.i18n.read",
+    label: "View language packs",
+    description: "View configured locales and translation packs.",
+    scopeType: "locale",
+  },
+  {
+    code: "admin.i18n.translate",
+    portal: "admin",
+    labelKey: "perm.admin.i18n.translate",
+    label: "Translate language packs",
+    description: "Edit draft translation entries for configured locales.",
+    scopeType: "locale",
+  },
+  {
+    code: "admin.i18n.publish",
+    portal: "admin",
+    labelKey: "perm.admin.i18n.publish",
+    label: "Publish language packs",
+    description: "Enable locales and publish translation packs.",
+    scopeType: "locale",
+  },
+  {
+    code: "admin.attendance.correct",
+    portal: "admin",
+    labelKey: "perm.admin.attendance.correct",
+    label: "Correct attendance records",
+    description: "Apply audited status corrections to field attendance events.",
+    scopeType: null,
+  },
+  {
+    code: "admin.roles.manage",
+    portal: "admin",
+    labelKey: "perm.admin.roles.manage",
+    label: "Manage roles and responsibilities",
+    description: "Create and update roles, responsibilities, and user role assignments.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.cases.read",
+    portal: "kyc",
+    labelKey: "perm.kyc.cases.read",
+    label: "View KYC cases",
+    description: "View KYC review details and case history.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.cases.mine",
+    portal: "kyc",
+    labelKey: "perm.kyc.cases.mine",
+    label: "Work own KYC queue",
+    description: "Claim, release, and save drafts on assigned KYC cases.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.cases.decide",
+    portal: "kyc",
+    labelKey: "perm.kyc.cases.decide",
+    label: "Decide KYC cases",
+    description: "Approve, reject, or request resubmission on KYC cases.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.cases.manage",
+    portal: "kyc",
+    labelKey: "perm.kyc.cases.manage",
+    label: "Manage KYC operations",
+    description: "Assign KYC cases, view dashboards, and export reports.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.documents.verify",
+    portal: "kyc",
+    labelKey: "perm.kyc.documents.verify",
+    label: "Verify KYC documents",
+    description: "Inspect and verify uploaded KYC document bytes.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.crm.read",
+    portal: "kyc",
+    labelKey: "perm.kyc.crm.read",
+    label: "View KYC CRM",
+    description: "Look up agent KYC profiles in the CRM view.",
+    scopeType: null,
+  },
+  {
+    code: "kyc.profile.edit",
+    portal: "kyc",
+    labelKey: "perm.kyc.profile.edit",
+    label: "Edit KYC profiles",
+    description: "Edit agent profile fields during KYC review.",
+    scopeType: null,
+  },
+  {
+    code: "support.tickets.read",
+    portal: "support",
+    labelKey: "perm.support.tickets.read",
+    label: "View support tickets",
+    description: "List and read agent support tickets.",
+    scopeType: null,
+  },
+  {
+    code: "support.tickets.reply",
+    portal: "support",
+    labelKey: "perm.support.tickets.reply",
+    label: "Reply to support tickets",
+    description: "Post replies and internal remarks on support tickets.",
+    scopeType: null,
+  },
+];
+
+export const PERMISSION_CODES = PERMISSION_CATALOGUE.map((p) => p.code);
+
+export const permissionCodeSchema = z.enum(
+  /** @type {[string, ...string[]]} */ (PERMISSION_CODES),
+);
+
+export const permissionByCode = new Map(PERMISSION_CATALOGUE.map((entry) => [entry.code, entry]));
+
+export const DEFAULT_PORTAL_FOR_ROLE = {
+  admin: "admin",
+  manager: "admin",
+  officer: "admin",
+  support: "support",
+  kyc_officer: "kyc",
+  kyc_manager: "kyc",
+};
+
+export const SYSTEM_ROLE_PERMISSIONS = {
+  admin: [
+    "admin.auth-settings.read",
+    "admin.auth-settings.edit",
+    "admin.security-settings.read",
+    "admin.security-settings.edit",
+    "admin.users.read",
+    "admin.users.manage",
+    "admin.credit-accounts.manage",
+    "admin.agents.read",
+    "admin.agents.integrity-exemption.manage",
+    "admin.downloads.manage",
+    "admin.onboarding-config.read",
+    "admin.onboarding-config.edit",
+    "admin.onboarding-config.publish",
+    "admin.sdk-config.read",
+    "admin.sdk-config.edit",
+    "admin.sdk-config.publish",
+    "admin.sdk-options.edit",
+    "admin.i18n.read",
+    "admin.i18n.translate",
+    "admin.i18n.publish",
+    "admin.attendance.correct",
+    "admin.roles.manage",
+  ],
+  manager: [
+    "admin.credit-requests.read",
+    "admin.credit-requests.decide",
+    "admin.agents.read",
+    "admin.agents.manage",
+    "admin.agents.proofs.edit",
+    "admin.agents.kyc.read",
+    "admin.agents.credentials.reset",
+    "admin.iibf.read",
+    "admin.iibf.review",
+    "admin.content.manage",
+    "admin.incidents.manage",
+    "admin.downloads.manage",
+    "admin.onboarding-config.read",
+    "admin.sdk-config.read",
+    "admin.i18n.read",
+    "support.tickets.read",
+    "support.tickets.reply",
+  ],
+  officer: [
+    "admin.credit-requests.read",
+    "admin.agents.read",
+    "admin.agents.proofs.edit",
+    "admin.agents.kyc.read",
+    "admin.iibf.read",
+    "admin.iibf.review",
+    "support.tickets.read",
+  ],
+  support: [
+    "admin.credit-requests.read",
+    "admin.agents.read",
+    "admin.agents.credentials.reset",
+    "admin.incidents.manage",
+    "support.tickets.read",
+    "support.tickets.reply",
+  ],
+  kyc_officer: [
+    "kyc.cases.read",
+    "kyc.cases.mine",
+    "kyc.cases.decide",
+    "kyc.documents.verify",
+  ],
+  kyc_manager: [
+    "admin.onboarding-config.read",
+    "admin.sdk-config.read",
+    "admin.i18n.read",
+    "kyc.cases.read",
+    "kyc.cases.manage",
+    "kyc.documents.verify",
+  ],
+};
+
+/**
+ * @param {string} role
+ * @returns {Array<{ permission: string, scopes: string[] | null }>}
+ */
+export function permissionsForRole(role) {
+  const list = SYSTEM_ROLE_PERMISSIONS[/** @type {keyof typeof SYSTEM_ROLE_PERMISSIONS} */ (role)] ?? [];
+  return list.map((permission) => ({ permission, scopes: null }));
+}
+
+/**
+ * Merge a list of permission grants (with optional scopes) into effective grants.
+ * `scopes: null` means unscoped (all resources).
+ * @param {Array<{ permission: string, scopes: string[] | null }>} entries
+ * @returns {Array<{ permission: string, scopes: string[] | null }>}
+ */
+export function mergePermissionGrants(entries) {
+  /** @type {Map<string, Set<string> | null>} */
+  const map = new Map();
+  for (const { permission, scopes } of entries) {
+    if (!permissionByCode.has(permission)) continue;
+    const existing = map.get(permission);
+    if (existing === null) continue; // already unscoped
+    if (!scopes || scopes.length === 0) {
+      map.set(permission, null);
+    } else {
+      const set = existing ?? new Set();
+      for (const s of scopes) set.add(s);
+      map.set(permission, set);
+    }
+  }
+  return [...map.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([permission, set]) => ({
+      permission,
+      scopes: set === null ? null : [...set].sort(),
+    }));
+}
+
+/**
+ * Check if an effective permissions list allows `permission` (and optional `targetScope`).
+ * @param {Array<{ permission: string, scopes: string[] | null }> | undefined} effective
+ * @param {string} permission
+ * @param {string | undefined} [targetScope]
+ * @returns {boolean}
+ */
+export function hasPermission(effective, permission, targetScope) {
+  if (!effective?.length) return false;
+  const grant = effective.find((entry) => entry.permission === permission);
+  if (!grant) return false;
+  if (targetScope === undefined) return true;
+  if (grant.scopes === null) return true;
+  return grant.scopes.includes(targetScope);
+}
+
+/**
+ * Check whether an actor holding `actorPermissions` may grant `permission` with `targetScopes`.
+ * Prevents privilege escalation: actor must hold the permission, and if actor is scoped,
+ * actor cannot grant unscoped (null) or any scope they do not hold.
+ * @param {Array<{ permission: string, scopes: string[] | null }> | undefined} actorPermissions
+ * @param {string} permission
+ * @param {string[] | null | undefined} targetScopes
+ * @returns {boolean}
+ */
+export function canGrantPermission(actorPermissions, permission, targetScopes) {
+  if (!actorPermissions?.length) return false;
+  const grant = actorPermissions.find((entry) => entry.permission === permission);
+  if (!grant) return false;
+  if (grant.scopes === null) return true;
+  if (!targetScopes || targetScopes.length === 0) return false;
+  return targetScopes.every((scope) => grant.scopes.includes(scope));
+}

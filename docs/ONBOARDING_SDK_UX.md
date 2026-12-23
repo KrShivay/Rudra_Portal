@@ -20,7 +20,7 @@ Reviewed all 42 English flow screenshots, the two English location captures, six
 
 ## B. Small implementation batches
 
-Paths below are relative to `mobile/onboarding-sdk/`. **SDK Kotlin** means `onboarding/src/main/kotlin/dev/rd/onboarding/`, **SDK res** means `onboarding/src/main/res/`, and **Demo res** means `demo/src/main/res/`. Reuse the existing activity, routes, theme, and components.
+Paths below are relative to `mobile/android/`. **SDK Kotlin** means `onboarding/src/main/kotlin/dev/rd/onboarding/`, **SDK res** means `onboarding/src/main/res/`, and **Demo res** means `onboarding-demo/src/main/res/`. Reuse the existing activity, routes, theme, and components.
 
 ### 1. Give the launcher and startup a neutral identity
 

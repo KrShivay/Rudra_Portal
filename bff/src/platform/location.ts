@@ -6,12 +6,15 @@ import { getRequestGeo, runWithRequestGeo, type RequestGeo } from "./request-geo
 const coordinate = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 const integer = /^\d+$/;
 
-export function parseGeoHeader(raw: unknown, now = Date.now()) {
+export function parseGeoHeaderWithMeta(
+  raw: unknown,
+  now = Date.now(),
+): { geo: RequestGeo; flagPresent: boolean } | undefined {
   if (typeof raw !== "string" || raw.length > 128) return;
   const [lat = "", lon = "", accuracy = "", epoch = "", precision, mock, ...extra] = raw.split(",");
   if (
     extra.length ||
-    (mock !== undefined && mock !== "mock") ||
+    (mock !== undefined && mock !== "mock" && mock !== "real") ||
     !coordinate.test(lat) ||
     !coordinate.test(lon) ||
     !integer.test(accuracy) ||
@@ -21,14 +24,20 @@ export function parseGeoHeader(raw: unknown, now = Date.now()) {
     return;
   const fix = Number(epoch);
   if (!Number.isSafeInteger(fix) || fix > now + 60_000 || fix > 253402300799999) return;
-  return captureGeoSchema.safeParse({
+  const parsed = captureGeoSchema.safeParse({
     latitude: Number(lat),
     longitude: Number(lon),
     accuracyM: Number(accuracy),
     fixAt: new Date(fix).toISOString(),
     precision,
     mock: mock === "mock",
-  }).data;
+  });
+  if (!parsed.data) return;
+  return { geo: parsed.data, flagPresent: mock === "real" || mock === "mock" };
+}
+
+export function parseGeoHeader(raw: unknown, now = Date.now()) {
+  return parseGeoHeaderWithMeta(raw, now)?.geo;
 }
 
 // /v1/transactions/events is a read-only SSE stream; the session already has a saved fix.
@@ -78,7 +87,7 @@ export function requiresRealLocation(operationId: string | undefined) {
   return moneyOperations.has(operationId?.replace(/^app(?=[A-Z])/, "").toLowerCase() ?? "");
 }
 
-function mockLocationError(geo: RequestGeo | undefined) {
+export function mockLocationError(geo: RequestGeo | undefined) {
   if (geo?.mock)
     return new ApplicationError(
       403,
@@ -97,7 +106,8 @@ export function enforceLocation(maxAgeSeconds: number): onRequestHookHandler {
   return (request, _reply, done) => {
     const route = request.routeOptions.url;
     const now = Date.now();
-    const geo = parseGeoHeader(request.headers["x-geo"], now);
+    const parsed = parseGeoHeaderWithMeta(request.headers["x-geo"], now);
+    const geo = parsed?.geo;
     if (route && requiresLocation(request.method, route)) {
       if (!geo)
         return done(
@@ -116,7 +126,7 @@ export function enforceLocation(maxAgeSeconds: number): onRequestHookHandler {
         if (error) return done(error);
       }
     }
-    if (geo) runWithRequestGeo(geo, new Date(now), done);
+    if (parsed) runWithRequestGeo(parsed.geo, new Date(now), done, parsed.flagPresent);
     else done();
   };
 }

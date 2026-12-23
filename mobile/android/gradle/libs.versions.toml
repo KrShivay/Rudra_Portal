@@ -23,6 +23,7 @@ desugar-jdk-libs = "2.1.5"
 zxing = "3.5.3"
 sentry = "8.68.0"
 play-services-location = "21.3.0"
+play-integrity = "1.7.0"
 work = "2.10.2"
 mlkit-face-detection = "16.1.7"
 mlkit-barcode-scanning = "17.3.0"
@@ -36,6 +37,7 @@ camera-camera2 = { module = "androidx.camera:camera-camera2", version.ref = "cam
 camera-lifecycle = { module = "androidx.camera:camera-lifecycle", version.ref = "camerax" }
 camera-view = { module = "androidx.camera:camera-view", version.ref = "camerax" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
+play-integrity = { module = "com.google.android.play:integrity", version.ref = "play-integrity" }
 work-runtime-ktx = { module = "androidx.work:work-runtime-ktx", version.ref = "work" }
 mlkit-face-detection = { module = "com.google.mlkit:face-detection", version.ref = "mlkit-face-detection" }
 mlkit-barcode-scanning = { module = "com.google.mlkit:barcode-scanning", version.ref = "mlkit-barcode-scanning" }

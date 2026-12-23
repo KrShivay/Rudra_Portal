@@ -28,6 +28,7 @@ import {
   useGetV1AgentsQuery,
   useGetV1AgentsByIdQuery,
   useGetV1AgentsByIdAppDeviceQuery,
+  useGetV1AgentsByIdMoneySubmissionsQuery,
   type GetV1MeApiResponse,
 } from "./api/generated-api";
 import {
@@ -43,9 +44,10 @@ import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { useLocalTable } from "./table-helpers";
 
-type AgentRole = Exclude<GetV1MeApiResponse["role"], "admin">;
+type AgentRole = GetV1MeApiResponse["role"];
 const canReset = (role: AgentRole) => role === "manager" || role === "support";
 const canEditProofs = (role: AgentRole) => role === "manager" || role === "officer";
+const canManageIntegrityExemption = (role: AgentRole) => role === "admin";
 const services = (data: FormData) =>
   field(data, "services")
     .split("\n")
@@ -312,6 +314,8 @@ const actionLabels = {
   entitlements: m.editEntitlements,
   activate: m.activate,
   revokeAppDevice: "Revoke app device",
+  grantExemption: "Exempt from Play Integrity",
+  revokeExemption: "Revoke Play Integrity exemption",
 };
 
 export function AgentDetail({ role }: { role: AgentRole }) {
@@ -323,6 +327,10 @@ export function AgentDetail({ role }: { role: AgentRole }) {
     refetchOnMountOrArgChange: true,
   });
   const device = deviceQuery.currentData;
+  const submissionsQuery = useGetV1AgentsByIdMoneySubmissionsQuery(
+    agent ? { id: agent.id } : skipToken,
+  );
+  const submissions = submissionsQuery.currentData ?? [];
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<keyof typeof actionLabels>();
   const [password, setPassword] = useState<string>();
@@ -432,6 +440,43 @@ export function AgentDetail({ role }: { role: AgentRole }) {
         void deviceQuery.refetch();
         break;
       }
+      case "grantExemption": {
+        const reason = field(data, "reason").trim();
+        const expiresRaw = field(data, "expiresAt").trim();
+        await dispatch(
+          api.endpoints.postV1AgentsByIdIntegrityExemption.initiate(
+            {
+              id,
+              body: {
+                reason,
+                expiresAt: expiresRaw ? new Date(expiresRaw).toISOString() : undefined,
+              },
+            },
+            options,
+          ),
+        ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Exemption granted",
+          message: "Play Integrity exemption is active for this agent.",
+        });
+        break;
+      }
+      case "revokeExemption": {
+        const reason = field(data, "reason").trim();
+        await dispatch(
+          api.endpoints.postV1AgentsByIdIntegrityExemptionRevoke.initiate(
+            { id, body: { reason } },
+            options,
+          ),
+        ).unwrap();
+        showOutcome({
+          severity: "success",
+          title: "Exemption revoked",
+          message: "Play Integrity exemption has been revoked.",
+        });
+        break;
+      }
     }
     setAction(undefined);
     void query.refetch();
@@ -443,7 +488,7 @@ export function AgentDetail({ role }: { role: AgentRole }) {
     ...(role === "manager" ? (["entitlements"] as const) : []),
     ...(role === "manager" && agent?.status === "approved" ? (["activate"] as const) : []),
   ];
-  const hasRail = visible.length > 0 || canReset(role);
+  const hasRail = visible.length > 0 || canReset(role) || canManageIntegrityExemption(role);
 
   return (
     <Stack spacing={2} data-testid="admin-agent-detail-screen">
@@ -506,6 +551,19 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                   { label: m.agentCode, value: agent.agentCode },
                   { label: m.mobile, value: agent.mobile },
                   { label: m.status, value: agentStatus(agent.status) },
+                  {
+                    label: "Play Integrity",
+                    value: agent.integrityExemption ? (
+                      <Chip
+                        data-testid="admin-agent-integrity-exemption-badge"
+                        size="small"
+                        color="warning"
+                        label={`Exempt (${agent.integrityExemption.reason})`}
+                      />
+                    ) : (
+                      "Standard"
+                    ),
+                  },
                 ]}
               />
             </Paper>
@@ -597,6 +655,67 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               )}
             </Panel>
 
+            <Panel title="Device and location checks" data-testid="admin-agent-money-checks">
+              {submissionsQuery.isError ? (
+                <QueryError error={submissionsQuery.error} retry={submissionsQuery.refetch} />
+              ) : submissions.length === 0 ? (
+                <Typography variant="body2" color="text.secondary">
+                  No recent money submissions.
+                </Typography>
+              ) : (
+                <Stack spacing={1.5}>
+                  {submissions.slice(0, 5).map((sub) => {
+                    const integrity = sub.integrity as Record<string, unknown> | null;
+                    const loc = sub.locationCheck as Record<string, unknown> | null;
+                    const deviceLabels = Array.isArray(integrity?.deviceLabels)
+                      ? (integrity.deviceLabels as string[]).join(", ")
+                      : "—";
+                    const locReasons = Array.isArray(loc?.reasons)
+                      ? (loc.reasons as string[]).join(", ")
+                      : "";
+                    return (
+                      <Paper
+                        key={sub.id}
+                        variant="outlined"
+                        sx={{ p: 1.5 }}
+                        data-testid={`admin-txn-checks-${sub.id}`}
+                      >
+                        <KeyValueList
+                          layout="grid"
+                          columns={2}
+                          rows={[
+                            { label: "Operation", value: sub.operationOrService },
+                            { label: "At", value: formatDateTime(sub.createdAt) },
+                            {
+                              label: "Integrity",
+                              value: integrity
+                                ? `${String(integrity.result ?? "—")}${integrity.reason ? ` (${String(integrity.reason)})` : ""}`
+                                : "—",
+                            },
+                            { label: "Device labels", value: deviceLabels || "—" },
+                            {
+                              label: "Licensing",
+                              value: integrity?.licensing ? String(integrity.licensing) : "—",
+                            },
+                            {
+                              label: "App version",
+                              value: integrity?.versionCode ? String(integrity.versionCode) : "—",
+                            },
+                            {
+                              label: "Location",
+                              value: loc
+                                ? `${String(loc.result ?? "—")}${locReasons ? ` (${locReasons})` : ""}`
+                                : "—",
+                            },
+                          ]}
+                        />
+                      </Paper>
+                    );
+                  })}
+                </Stack>
+              )}
+            </Panel>
+
             {canEditProofs(role) && (
               <Stack spacing={1}>
                 <Button
@@ -643,6 +762,46 @@ export function AgentDetail({ role }: { role: AgentRole }) {
                         {actionLabels[key]}
                       </Button>
                     ))}
+                  </Stack>
+                </Panel>
+              )}
+
+              {canManageIntegrityExemption(role) && (
+                <Panel title="Play Integrity bypass">
+                  <Stack spacing={1.5}>
+                    {agent.integrityExemption ? (
+                      <>
+                        <KeyValueList
+                          layout="list"
+                          rows={[
+                            { label: "Reason", value: agent.integrityExemption.reason },
+                            { label: "Granted by", value: agent.integrityExemption.grantedByEmail },
+                            {
+                              label: "Expires at",
+                              value: date(agent.integrityExemption.expiresAt),
+                            },
+                          ]}
+                        />
+                        <Button
+                          testId="admin-agent-revoke-exemption"
+                          color="warning"
+                          variant="outlined"
+                          fullWidth
+                          onClick={() => setAction("revokeExemption")}
+                        >
+                          {actionLabels.revokeExemption}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        testId="admin-agent-grant-exemption"
+                        variant="outlined"
+                        fullWidth
+                        onClick={() => setAction("grantExemption")}
+                      >
+                        {actionLabels.grantExemption}
+                      </Button>
+                    )}
                   </Stack>
                 </Panel>
               )}
@@ -711,6 +870,42 @@ export function AgentDetail({ role }: { role: AgentRole }) {
               <Entitlements initial={agent.entitlements} invalid={fields.includes("services")} />
             ) : action === "revokeAppDevice" ? (
               <Typography>The agent will be signed out of the app immediately.</Typography>
+            ) : action === "grantExemption" ? (
+              <Stack spacing={2}>
+                <TextField
+                  data-testid="admin-agent-exemption-reason-field"
+                  name="reason"
+                  label="Reason"
+                  required
+                  autoComplete="off"
+                  inputProps={{
+                    minLength: 3,
+                    maxLength: 500,
+                    "data-testid": "admin-agent-exemption-reason",
+                  }}
+                />
+                <TextField
+                  data-testid="admin-agent-exemption-expires-field"
+                  name="expiresAt"
+                  label="Expires at (optional)"
+                  type="datetime-local"
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ "data-testid": "admin-agent-exemption-expires" }}
+                />
+              </Stack>
+            ) : action === "revokeExemption" ? (
+              <TextField
+                data-testid="admin-agent-exemption-revoke-reason-field"
+                name="reason"
+                label="Reason"
+                required
+                autoComplete="off"
+                inputProps={{
+                  minLength: 3,
+                  maxLength: 500,
+                  "data-testid": "admin-agent-exemption-revoke-reason",
+                }}
+              />
             ) : (
               <Typography>{agent.name}</Typography>
             )

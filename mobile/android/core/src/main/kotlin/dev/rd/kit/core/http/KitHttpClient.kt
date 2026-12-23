@@ -86,6 +86,7 @@ class KitHttpClient internal constructor(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val geoProvider: (() -> GeoFix?)? = null,
+    private val integrityTokenSource: IntegrityTokenSource? = null,
 ) {
     constructor(
         baseUrl: String,
@@ -96,6 +97,7 @@ class KitHttpClient internal constructor(
         logger: KitLogger = KitLogger.None,
         debugHostAddress: String? = null,
         geoProvider: (() -> GeoFix?)? = null,
+        integrityTokenSource: IntegrityTokenSource? = null,
     ) : this(
         baseUrl = baseUrl,
         authProvider = authProvider,
@@ -106,6 +108,7 @@ class KitHttpClient internal constructor(
         debugHostAddress = debugHostAddress,
         allowInsecureForTests = false,
         geoProvider = geoProvider,
+        integrityTokenSource = integrityTokenSource,
     )
     private val baseRoot: HttpUrl = requireNotNull(baseUrl.trimEnd('/').plus("/").toHttpUrlOrNull()) {
         "Invalid baseUrl"
@@ -126,6 +129,7 @@ class KitHttpClient internal constructor(
         hostAddress = debugHostAddress,
         allowInsecureForTests = allowInsecureForTests,
         geoProvider = geoProvider,
+        integrityTokenSource = integrityTokenSource,
     )
 
     suspend fun get(
@@ -174,6 +178,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = "POST",
         pathOrUrl = pathOrUrl,
@@ -181,6 +186,7 @@ class KitHttpClient internal constructor(
         requiresAuth = requiresAuth,
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
+        requiresIntegrity = requiresIntegrity,
     )
 
     suspend fun putJson(
@@ -189,6 +195,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = "PUT",
         pathOrUrl = pathOrUrl,
@@ -196,6 +203,7 @@ class KitHttpClient internal constructor(
         requiresAuth = requiresAuth,
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
+        requiresIntegrity = requiresIntegrity,
     )
 
     suspend fun patchJson(
@@ -204,6 +212,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = "PATCH",
         pathOrUrl = pathOrUrl,
@@ -211,6 +220,7 @@ class KitHttpClient internal constructor(
         requiresAuth = requiresAuth,
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
+        requiresIntegrity = requiresIntegrity,
     )
 
     suspend fun deleteJson(
@@ -219,6 +229,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = "DELETE",
         pathOrUrl = pathOrUrl,
@@ -226,6 +237,7 @@ class KitHttpClient internal constructor(
         requiresAuth = requiresAuth,
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
+        requiresIntegrity = requiresIntegrity,
     )
 
     suspend fun delete(
@@ -233,6 +245,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = "DELETE",
         pathOrUrl = pathOrUrl,
@@ -240,6 +253,7 @@ class KitHttpClient internal constructor(
         requiresAuth = requiresAuth,
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
+        requiresIntegrity = requiresIntegrity,
     )
 
     suspend fun postBytes(
@@ -249,6 +263,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = "POST",
         pathOrUrl = pathOrUrl,
@@ -256,6 +271,7 @@ class KitHttpClient internal constructor(
         requiresAuth = requiresAuth,
         idempotencyKey = idempotencyKey ?: newId(),
         extraHeaders = headers,
+        requiresIntegrity = requiresIntegrity,
     )
 
     data class MultipartFilePart(
@@ -487,6 +503,7 @@ class KitHttpClient internal constructor(
         requiresAuth: Boolean,
         idempotencyKey: String?,
         extraHeaders: Map<String, String>,
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse = execute(
         method = method,
         pathOrUrl = pathOrUrl,
@@ -495,6 +512,7 @@ class KitHttpClient internal constructor(
         idempotencyKey = idempotencyKey,
         extraHeaders = extraHeaders,
         allowNotModified = false,
+        requiresIntegrity = requiresIntegrity,
     )
 
     private suspend fun execute(
@@ -505,6 +523,7 @@ class KitHttpClient internal constructor(
         idempotencyKey: String?,
         extraHeaders: Map<String, String>,
         allowNotModified: Boolean,
+        requiresIntegrity: Boolean = false,
     ): RawHttpResponse {
         val target = resolveUrl(pathOrUrl)
         val origin = originOf(target)
@@ -533,6 +552,9 @@ class KitHttpClient internal constructor(
             .method(method, body)
             .header("X-Request-ID", requestId)
             .header("Accept-Language", localeProvider().ifBlank { "en" })
+        if (requiresIntegrity) {
+            builder.tag(IntegrityRequiredTag::class.java, IntegrityRequiredTag)
+        }
 
         if (idempotencyKey != null || method in WRITE_METHODS) {
             builder.header("Idempotency-Key", idempotencyKey ?: newId())
@@ -616,11 +638,24 @@ class KitHttpClient internal constructor(
             })
         }
 
+        fun newHardenedOkHttpClient(
+            host: String,
+            hostAddress: String? = null,
+            allowInsecureForTests: Boolean = false,
+        ): OkHttpClient = buildOkHttp(
+            host = host,
+            hostAddress = hostAddress,
+            allowInsecureForTests = allowInsecureForTests,
+            geoProvider = null,
+            integrityTokenSource = null,
+        )
+
         private fun buildOkHttp(
             host: String,
             hostAddress: String?,
             allowInsecureForTests: Boolean,
             geoProvider: (() -> GeoFix?)?,
+            integrityTokenSource: IntegrityTokenSource?,
         ): OkHttpClient {
             val builder = OkHttpClient.Builder()
                 .connectTimeout(10, TimeUnit.SECONDS)
@@ -631,6 +666,7 @@ class KitHttpClient internal constructor(
                 .cache(null)
                 .apply {
                     if (geoProvider != null) addInterceptor(GeoHeaderInterceptor(geoProvider))
+                    if (integrityTokenSource != null) addInterceptor(IntegrityInterceptor(integrityTokenSource))
                 }
                 .connectionSpecs(
                     if (allowInsecureForTests) {

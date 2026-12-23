@@ -33,6 +33,8 @@ cd mobile/android
 | `:location`  | `dev.rd.kit.location`  | `:core`                                                        | shell  |
 | `:forms`     | `dev.rd.kit.forms`     | `:core`, `:camera`, `:location`                                | shell  |
 | `:biometric` | `dev.rd.kit.biometric` | `:core`                                                        | shell  |
+| `:onboarding` | `dev.rd.onboarding`   | `:core`, `:camera`, `:location`                                | ready ([onboarding README](onboarding/README.md)) |
+| `:onboarding-demo` | `dev.rd.onboarding.demo` | `:onboarding`                                             | debug-only demo |
 | `:demo`      | `dev.rd.kit.demo`      | `:ui`, `:core`, `:camera`, `:location`, `:forms`, `:biometric` | shell  |
 
 ## `:ui` Design System
@@ -96,6 +98,7 @@ Hosts call `FieldKit.init(context, KitConfig(...))` once in `Application.onCreat
 | `:location` | Precise and approximate coordinates, accuracy, mock flag, resolved address, pincode; optional day-tracking trail (foreground service only after the user starts it) | Yes: fix with form submissions and requests (geo headers), trail batches to the tracking endpoint, pincode lookups | Visit and attendance verification, field-agent audit | Trail points sit in the encrypted `SecureStore` buffer until the server acknowledges them, then are removed. Single fixes are not stored. |
 | `:forms` | Form answers (name, mobile, address, anything the journey config defines), attachments, submission references | Yes: to the journey's submit target when the user submits | Capture the visit, lead or attendance record | Drafts and the offline queue are encrypted in `SecureStore`. Fields marked `sensitive` (for example Aadhaar) are never stored. Drafts expire after `offline.maxAgeHours`; queue items are removed after a successful send. |
 | `:biometric` | Fingerprint PID block from the RD Service app, device info, quality score | PID goes to the host app, which sends it to the server for verification; the SDK itself never uploads or stores it | Aadhaar-based authentication (AePS, DMT, KYC) | In memory only, never written to disk or saved state; `toString` is redacted. |
+| `:agent:common` (Play Integrity) | Play Integrity attestation token (device integrity, app recognition, licensing status) bound to a SHA-256 request hash | Yes: sent to the Rudra BFF in `X-Integrity` on money writes; Google Play Services receives the opaque request hash | Verify genuine app and device integrity to prevent tampering and fraud on money transactions | In-memory token provider only; tokens are single-use and never persisted on device or server (only the verdict summary is audited on BFF). |
 
 ## Agent app (P10)
 

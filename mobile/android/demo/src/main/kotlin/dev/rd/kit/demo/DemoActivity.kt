@@ -36,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -78,7 +79,10 @@ class DemoActivity : ComponentActivity() {
         initFieldKit(KitEnvironment.SIMULATED)
         applyKitFlagSecure(FieldKit.isSecureScreensEnabled())
         setContent {
-            DemoApp(onSwitchEnvironment = ::initFieldKit)
+            DemoApp(
+                onSwitchEnvironment = ::initFieldKit,
+                onUseMockSfrta = ::initFieldKitForMockSfrta,
+            )
         }
     }
 
@@ -92,15 +96,33 @@ class DemoActivity : ComponentActivity() {
             context = this,
             config = KitConfig(
                 baseUrl = baseUrl,
+                authProvider = DemoSession.authProvider,
                 environment = environment,
                 debugHostAddress = if (environment == KitEnvironment.LIVE) "10.0.2.2" else null,
+            ),
+        )
+    }
+
+    /** Shop visit page, sfrta target: real HTTP to the debug-only mock on loopback, cookie-style session. */
+    private fun initFieldKitForMockSfrta(origin: String) {
+        FieldKit.init(
+            context = this,
+            config = KitConfig(
+                baseUrl = origin,
+                authProvider = { mapOf("Cookie" to "JSESSIONID=demo-session") },
+                allowedOrigins = setOf(origin),
+                environment = KitEnvironment.LIVE,
+                allowInsecureForTests = true,
             ),
         )
     }
 }
 
 @Composable
-private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
+private fun DemoApp(
+    onSwitchEnvironment: (KitEnvironment) -> Unit,
+    onUseMockSfrta: (String) -> Unit,
+) {
     var palette by rememberSaveable { mutableStateOf(KitPalette.GraphiteEmerald) }
     var chromeSurfaces by rememberSaveable { mutableStateOf(KitSurfaceChrome.Neutral) }
     var chromeNavigation by rememberSaveable { mutableStateOf(KitNavigationChrome.Neutral) }
@@ -113,6 +135,7 @@ private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
     var showLocation by rememberSaveable { mutableStateOf(false) }
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var showForms by rememberSaveable { mutableStateOf(false) }
+    var showShopVisit by rememberSaveable { mutableStateOf(false) }
     val chrome = KitChrome(surfaces = chromeSurfaces, navigation = chromeNavigation)
 
     val baseDensity = LocalDensity.current
@@ -136,6 +159,16 @@ private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
                 showLocation -> LocationPageScreen(onBack = { showLocation = false })
                 showCamera -> CameraPageScreen(onBack = { showCamera = false })
                 showForms -> FormsPageScreen(onBack = { showForms = false })
+                showShopVisit -> ShopVisitPageScreen(
+                    palette = palette,
+                    onSelectPalette = { palette = it },
+                    appearance = appearance,
+                    onSelectAppearance = { appearance = it },
+                    environment = environment,
+                    onUseMockSfrta = onUseMockSfrta,
+                    onRestoreEnvironment = { onSwitchEnvironment(environment) },
+                    onBack = { showShopVisit = false },
+                )
                 showCore -> CorePageScreen(
                     environment = environment,
                     onSelectEnvironment = {
@@ -188,6 +221,7 @@ private fun DemoApp(onSwitchEnvironment: (KitEnvironment) -> Unit) {
                     onOpenLocation = { showLocation = true },
                     onOpenCamera = { showCamera = true },
                     onOpenForms = { showForms = true },
+                    onOpenShopVisit = { showShopVisit = true },
                 )
             }
         }
@@ -213,6 +247,7 @@ private fun DemoHomeScreen(
     onOpenLocation: () -> Unit,
     onOpenCamera: () -> Unit,
     onOpenForms: () -> Unit,
+    onOpenShopVisit: () -> Unit,
 ) {
     val modules = listOf(
         UiKit.MODULE,
@@ -283,6 +318,16 @@ private fun DemoHomeScreen(
                     icon = Icons.Filled.Build,
                     selected = false,
                     onClick = onOpenForms,
+                )
+            }
+            item {
+                KitSelectableTile(
+                    title = "Shop visit",
+                    subtitle = "sfrta journey: BFF or mocked sfrta endpoint",
+                    icon = Icons.Filled.Build,
+                    selected = false,
+                    onClick = onOpenShopVisit,
+                    modifier = Modifier.testTag("demo-open-shopvisit"),
                 )
             }
             item {

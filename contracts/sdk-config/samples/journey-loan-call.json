@@ -1,0 +1,359 @@
+{
+  "kind": "journey",
+  "schemaVersion": 1,
+  "id": "loan-call",
+  "version": 1,
+  "minSdkVersion": "1.0.0",
+  "title": {
+    "key": "journey.loanCall.title",
+    "en": "Capture Call Info"
+  },
+  "entry": {
+    "title": {
+      "key": "journey.loanCall.entry.title",
+      "en": "Capture Call Info"
+    },
+    "purpose": {
+      "key": "journey.loanCall.entry.purpose",
+      "en": "Record the outcome of a call to an overdue-loan customer."
+    },
+    "estimate": {
+      "key": "journey.loanCall.entry.estimate",
+      "en": "Takes 1-2 minutes"
+    }
+  },
+  "allowedOrigins": ["https://field-backend.example.test"],
+  "offline": {
+    "drafts": true,
+    "queue": true,
+    "maxAgeHours": 48
+  },
+  "prefill": {
+    "customerName": "host.customerName",
+    "customerMobile": "host.customerMobile",
+    "mid": "host.mid",
+    "overdueAmt": "host.overdueAmt",
+    "dpdCount": "host.dpdCount",
+    "edi": "host.edi",
+    "loanId": "host.loanId",
+    "pan": "host.pan",
+    "nbfcCode": "host.nbfcCode",
+    "eMandateStatus": "host.eMandateStatus",
+    "employeeName": "host.employeeName",
+    "employeeEmail": "host.employeeEmail",
+    "pageName": "host.pageName"
+  },
+  "submitTargets": {
+    "call": {
+      "endpoint": "https://field-backend.example.test/v1/saveCallData",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "https://field-backend.example.test/uploadImage",
+        "fileField": "profile_pic",
+        "resultPath": "responseData.imagePath",
+        "fileNamePattern": "capture_visit_<timestamp>.jpg"
+      },
+      "staticFields": {
+        "requestType": "CALL_INFO"
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "responseCode",
+        "equals": "200"
+      },
+      "messagePath": "responseMessage",
+      "sessionExpired": {
+        "httpStatus": [200, 302, 401, 403],
+        "htmlBody": true
+      },
+      "transforms": {
+        "callDate": [
+          {
+            "type": "dateFormat",
+            "pattern": "dd-MM-yyyy"
+          }
+        ]
+      }
+    }
+  },
+  "startStep": "form_call",
+  "steps": [
+    {
+      "id": "form_call",
+      "kind": "form",
+      "title": {
+        "key": "journey.loanCall.step.form.title",
+        "en": "Capture Call Info"
+      },
+      "group": {
+        "key": "journey.loanCall.group.details",
+        "en": "Details"
+      },
+      "pages": [
+        {
+          "id": "call_main",
+          "fields": [
+            {
+              "key": "call.callDate",
+              "payloadKey": "callDate",
+              "type": "date",
+              "label": {
+                "key": "journey.loanCall.field.callDate.label",
+                "en": "Date and Time of Call"
+              },
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "dateMin",
+                  "date": "-1d",
+                  "message": {
+                    "key": "journey.loanCall.field.callDate.range",
+                    "en": "Please select a valid date!"
+                  }
+                },
+                {
+                  "type": "dateMax",
+                  "date": "today",
+                  "message": {
+                    "key": "journey.loanCall.field.callDate.range",
+                    "en": "Please select a valid date!"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.callTime",
+              "payloadKey": "callTime",
+              "type": "time",
+              "label": {
+                "key": "journey.loanCall.field.callTime.label",
+                "en": "Select Time"
+              },
+              "layout": {
+                "row": 1,
+                "weight": 0.5
+              },
+              "rules": [
+                {
+                  "type": "timeNotFutureIfToday",
+                  "dateField": "call.callDate",
+                  "message": {
+                    "key": "journey.loanCall.field.callTime.invalid",
+                    "en": "Please select a valid time!"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.callOutcomeRemarks",
+              "payloadKey": "callOutcomeRemarks",
+              "type": "select",
+              "required": true,
+              "label": {
+                "key": "journey.loanCall.field.callOutcomeRemarks.label",
+                "en": "Call Outcome Remarks"
+              },
+              "options": {
+                "source": "callOutcomeData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.callOutcomeRemarks.required",
+                    "en": "Please select a Call Outcome Remark"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.amount",
+              "payloadKey": "amount",
+              "type": "text",
+              "label": {
+                "key": "journey.loanCall.field.amount.label",
+                "en": "Amount"
+              },
+              "visibleIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "requiredIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.amount.required",
+                    "en": "Please provide a valid Amount"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[0-9]*$",
+                  "message": {
+                    "key": "journey.loanCall.field.amount.pattern",
+                    "en": "Invalid Amount"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.captureProof",
+              "payloadKey": "proofImage",
+              "type": "photo",
+              "label": {
+                "key": "journey.loanCall.field.captureProof.label",
+                "en": "Capture Proof"
+              },
+              "visibleIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "requiredIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "capture": {
+                "mode": "PHOTO",
+                "lens": "BACK",
+                "overlay": "RECT",
+                "allowGallery": true,
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "flash": "OFF",
+                "compression": {
+                  "maxDimension": 2048,
+                  "quality": 90,
+                  "maxBytes": 5242880
+                }
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.captureProof.required",
+                    "en": "Please provide a valid proof"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.reasonForNonPayment",
+              "payloadKey": "nonPaymentReason",
+              "type": "select",
+              "label": {
+                "key": "journey.loanCall.field.reasonForNonPayment.label",
+                "en": "Reasons for non-payment"
+              },
+              "options": {
+                "source": "nonPaymentReasonData",
+                "searchable": false
+              },
+              "visibleIf": {
+                "all": [
+                  {
+                    "field": "call.callOutcomeRemarks",
+                    "op": "notEmpty"
+                  },
+                  {
+                    "field": "call.callOutcomeRemarks",
+                    "op": "ne",
+                    "value": "Payment made"
+                  }
+                ]
+              },
+              "requiredIf": {
+                "all": [
+                  {
+                    "field": "call.callOutcomeRemarks",
+                    "op": "notEmpty"
+                  },
+                  {
+                    "field": "call.callOutcomeRemarks",
+                    "op": "ne",
+                    "value": "Payment made"
+                  }
+                ]
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.reasonForNonPayment.required",
+                    "en": "Please Enter a reason"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.locationStamp",
+              "payloadKey": "locationStamp",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "timeoutMs": 15000
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.location.required",
+                    "en": "Unable to fetch location, Please try again!"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": "submit_call"
+    },
+    {
+      "id": "submit_call",
+      "kind": "submit",
+      "title": {
+        "key": "journey.loanCall.step.submit.title",
+        "en": "Saving Details"
+      },
+      "targetId": "call",
+      "next": "result_default"
+    },
+    {
+      "id": "result_default",
+      "kind": "result",
+      "title": {
+        "key": "journey.loanCall.step.result.title",
+        "en": "Details Saved"
+      },
+      "messageSource": "serverOrDefault",
+      "defaultMessage": {
+        "key": "journey.loanCall.result.default",
+        "en": "Your details have been saved successfully"
+      },
+      "actions": [
+        {
+          "label": {
+            "key": "journey.loanCall.action.done",
+            "en": "Done"
+          },
+          "kind": "done"
+        }
+      ]
+    }
+  ]
+}

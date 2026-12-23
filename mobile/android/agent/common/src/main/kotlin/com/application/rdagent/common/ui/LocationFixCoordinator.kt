@@ -16,6 +16,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 const val LOCATION_MAX_AGE_MS: Long = 240_000L
+const val LOCATION_MONEY_MAX_AGE_MS: Long = 120_000L
+const val LOCATION_MONEY_MAX_ACCURACY_M: Int = 200
 const val LOCATION_REFRESH_INTERVAL_MS: Long = 120_000L
 const val LOCATION_ACQUIRE_TIMEOUT_MS: Long = 15_000L
 private const val FORCED_REFRESH_MAX_AGE_MS: Long = 5_000L
@@ -49,6 +51,14 @@ class LocationFixCoordinator(
         acquireViaLocationKit(
             context = ctx,
             maxAgeMs = if (forceRefresh) FORCED_REFRESH_MAX_AGE_MS else maxAgeMs,
+        )
+    },
+    private val moneyFixFetcher: suspend (Context) -> FixAcquireResult = { ctx ->
+        acquireViaLocationKit(
+            context = ctx,
+            maxAgeMs = FORCED_REFRESH_MAX_AGE_MS,
+            requirePrecise = true,
+            accuracyM = LOCATION_MONEY_MAX_ACCURACY_M.toFloat(),
         )
     },
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -177,6 +187,37 @@ class LocationFixCoordinator(
     }
 
     /**
+     * Refreshes the location fix right before a money write if the current fix is missing,
+     * approximate, less accurate than [LOCATION_MONEY_MAX_ACCURACY_M], or older than
+     * [LOCATION_MONEY_MAX_AGE_MS].
+     */
+    suspend fun ensureFreshFixForMoney(context: Context): LocationGateState = mutex.withLock {
+        val base = statusEvaluator(context)
+        if (base != LocationGateStatus.READY) {
+            val next = LocationGateState(base, null)
+            mutableState.value = next
+            return@withLock next
+        }
+        val current = mutableState.value.fix
+        val ageMs = current?.let { (clock() - it.fixAtEpochMs).coerceAtLeast(0L) } ?: Long.MAX_VALUE
+        val alreadySuitable = current != null &&
+            current.precision == "precise" &&
+            current.accuracyM <= LOCATION_MONEY_MAX_ACCURACY_M &&
+            ageMs <= LOCATION_MONEY_MAX_AGE_MS / 2
+        if (alreadySuitable) {
+            return@withLock LocationGateState(LocationGateStatus.READY, current)
+        }
+        val acquired = runCatching { moneyFixFetcher(context) }
+            .getOrDefault(FixAcquireResult.Unavailable)
+        if (acquired is FixAcquireResult.Success && isFixFresh(acquired.fix)) {
+            val next = LocationGateState(LocationGateStatus.READY, acquired.fix)
+            mutableState.value = next
+            return@withLock next
+        }
+        mutableState.value
+    }
+
+    /**
      * Called when the server rejects a request with 428 (`LOCATION_REQUIRED` / `LOCATION_STALE`).
      * Immediately blocks the gate and triggers an active fix refresh.
      */
@@ -205,10 +246,12 @@ class LocationFixCoordinator(
 private suspend fun acquireViaLocationKit(
     context: Context,
     maxAgeMs: Long,
+    requirePrecise: Boolean = false,
+    accuracyM: Float = DEFAULT_LOCATION_ACCURACY_M,
 ): FixAcquireResult {
     val request = LocationRequest(
-        requirePrecise = false,
-        accuracyM = DEFAULT_LOCATION_ACCURACY_M,
+        requirePrecise = requirePrecise,
+        accuracyM = accuracyM,
         timeoutMs = LOCATION_ACQUIRE_TIMEOUT_MS,
         maxAgeMs = maxAgeMs,
         blockMockLocation = false,

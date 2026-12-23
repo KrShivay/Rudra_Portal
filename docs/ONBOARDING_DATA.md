@@ -1,6 +1,6 @@
 # Onboarding Data Inventory
 
-This document inventories the device, network, and location context collected by the Android onboarding SDK (`mobile/onboarding-sdk`), validated and stored by the BFF (`bff`), and forwarded to Core (`contracts/core-api`) and the KYC portal (`kyc/web`).
+This document inventories the device, network, and location context collected by the Android onboarding SDK (`mobile/android/onboarding`), validated and stored by the BFF (`bff`), and forwarded to Core (`contracts/core-api`) and the KYC portal (`kyc/web`).
 
 ## 1. SDK Wire Data (Headers & Body `context`)
 

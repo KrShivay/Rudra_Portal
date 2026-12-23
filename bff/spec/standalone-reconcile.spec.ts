@@ -121,6 +121,8 @@ function makeRow(overrides: Partial<StandaloneTransactionRow> = {}): StandaloneT
     completedAt: null,
     nextCheckAt: new Date(createdAt.getTime() + 2000),
     checkAttempts: 0,
+    integrity: null,
+    locationCheck: null,
     ...overrides,
   };
 }

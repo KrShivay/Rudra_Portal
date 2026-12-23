@@ -19,10 +19,20 @@
         "name": "X-Geo",
         "in": "header",
         "required": true,
-        "description": "Current device location fix: latitude,longitude,accuracyM,epochMs,precision[,mock].",
+        "description": "Current device location fix: latitude,longitude,accuracyM,epochMs,precision[,real|mock].",
         "schema": {
           "type": "string",
           "maxLength": 128
+        }
+      },
+      "XIntegrity": {
+        "name": "X-Integrity",
+        "in": "header",
+        "required": false,
+        "description": "Play Integrity token or 'unavailable;<reason>' on Android app money writes.",
+        "schema": {
+          "type": "string",
+          "maxLength": 8192
         }
       }
     },
@@ -126577,6 +126587,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -126847,7 +126860,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -126911,7 +126924,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/devices/v1/dispatches/{id}": {
@@ -128244,6 +128258,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -128631,7 +128648,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -128695,7 +128712,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/upi/v1/collections/{id}": {
@@ -129892,6 +129910,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -130269,7 +130290,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -130333,7 +130354,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/upi/v1/dynamic-qr/{id}": {
@@ -133513,6 +133535,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -133999,7 +134024,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -134063,7 +134088,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/accounts/ifsc": {
@@ -138222,6 +138248,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -138538,7 +138567,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -138602,7 +138631,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/transfer-config": {
@@ -141033,6 +141063,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -141283,7 +141316,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -141347,7 +141380,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/imps/beneficiaries": {
@@ -142182,6 +142216,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -142590,7 +142627,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -142654,7 +142691,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       },
       "get": {
         "operationId": "appListPgImpsTransfers",
@@ -143831,6 +143869,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -144161,7 +144202,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -144225,7 +144266,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/inter-ft/agents": {
@@ -144731,6 +144773,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -145021,7 +145066,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -145085,7 +145130,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/add-funds/sessions": {
@@ -145133,6 +145179,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -145367,7 +145416,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -145431,7 +145480,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/add-funds/sessions/{id}": {
@@ -146284,6 +146334,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -146722,7 +146775,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -146766,7 +146819,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/pg/v1/credit/requests/{id}": {
@@ -147598,6 +147652,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -148018,7 +148075,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -148082,7 +148139,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/cms/v1/depositions/by-key/{key}": {
@@ -148765,6 +148823,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -149040,7 +149101,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -149104,7 +149165,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/cms/v1/depositions/{id}/resend": {
@@ -150581,6 +150643,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -150887,7 +150952,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -150951,7 +151016,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/cms/v1/payments/{id}": {
@@ -152409,6 +152475,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -152753,7 +152822,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -152817,7 +152886,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/network/v1/transfers/{id}": {
@@ -154957,6 +155027,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -155331,7 +155404,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -155395,7 +155468,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/credit/v1/accounts": {
@@ -156521,6 +156595,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -156959,7 +157036,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -157003,7 +157080,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       },
       "get": {
         "operationId": "appListCreditRequests",
@@ -157805,6 +157883,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -158074,7 +158155,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -158118,7 +158199,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/credit/v1/requests/{id}/cancel": {
@@ -158160,6 +158242,9 @@
             "$ref": "#/components/parameters/XGeo"
           },
           {
+            "$ref": "#/components/parameters/XIntegrity"
+          },
+          {
             "$ref": "#/components/parameters/AcceptLanguage"
           }
         ],
@@ -158429,7 +158514,7 @@
             }
           },
           "428": {
-            "description": "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+            "description": "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED).",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -158473,7 +158558,8 @@
               }
             }
           }
-        }
+        },
+        "x-requires-integrity": true
       }
     },
     "/app/dashboard/v1/home": {

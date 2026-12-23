@@ -122,6 +122,108 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    getAdminRolesV1Permissions: build.query<
+      GetAdminRolesV1PermissionsApiResponse,
+      GetAdminRolesV1PermissionsApiArg
+    >({
+      query: () => ({ url: `/admin/roles/v1/permissions` }),
+    }),
+    getAdminRolesV1Responsibilities: build.query<
+      GetAdminRolesV1ResponsibilitiesApiResponse,
+      GetAdminRolesV1ResponsibilitiesApiArg
+    >({
+      query: () => ({ url: `/admin/roles/v1/responsibilities` }),
+    }),
+    postAdminRolesV1Responsibilities: build.mutation<
+      PostAdminRolesV1ResponsibilitiesApiResponse,
+      PostAdminRolesV1ResponsibilitiesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/responsibilities`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    patchAdminRolesV1ResponsibilitiesById: build.mutation<
+      PatchAdminRolesV1ResponsibilitiesByIdApiResponse,
+      PatchAdminRolesV1ResponsibilitiesByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/responsibilities/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminRolesV1Roles: build.query<GetAdminRolesV1RolesApiResponse, GetAdminRolesV1RolesApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/roles`,
+        params: {
+          portal: queryArg.portal,
+        },
+      }),
+    }),
+    postAdminRolesV1Roles: build.mutation<
+      PostAdminRolesV1RolesApiResponse,
+      PostAdminRolesV1RolesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/roles`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    patchAdminRolesV1RolesById: build.mutation<
+      PatchAdminRolesV1RolesByIdApiResponse,
+      PatchAdminRolesV1RolesByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/roles/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminRolesV1RolesByIdEmployees: build.query<
+      GetAdminRolesV1RolesByIdEmployeesApiResponse,
+      GetAdminRolesV1RolesByIdEmployeesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/roles/${encodeURIComponent(String(queryArg.id))}/employees`,
+      }),
+    }),
+    getAdminRolesV1Users: build.query<GetAdminRolesV1UsersApiResponse, GetAdminRolesV1UsersApiArg>({
+      query: () => ({ url: `/admin/roles/v1/users` }),
+    }),
+    postAdminRolesV1UsersByUserIdRoles: build.mutation<
+      PostAdminRolesV1UsersByUserIdRolesApiResponse,
+      PostAdminRolesV1UsersByUserIdRolesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/users/${encodeURIComponent(String(queryArg.userId))}/roles`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminRolesV1UsersByUserIdRolesByRoleIdRevoke: build.mutation<
+      PostAdminRolesV1UsersByUserIdRolesByRoleIdRevokeApiResponse,
+      PostAdminRolesV1UsersByUserIdRolesByRoleIdRevokeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/users/${encodeURIComponent(String(queryArg.userId))}/roles/${encodeURIComponent(String(queryArg.roleId))}/revoke`,
+        method: "POST",
+      }),
+    }),
+    getAdminRolesV1WhoCan: build.query<
+      GetAdminRolesV1WhoCanApiResponse,
+      GetAdminRolesV1WhoCanApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/roles/v1/who-can`,
+        params: {
+          permission: queryArg.permission,
+          scope: queryArg.scope,
+        },
+      }),
+    }),
     listAdminSdkConfigs: build.query<ListAdminSdkConfigsApiResponse, ListAdminSdkConfigsApiArg>({
       query: (queryArg) => ({
         url: `/admin/sdk-config/v1/configs`,
@@ -260,6 +362,26 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    postV1AgentsByIdIntegrityExemption: build.mutation<
+      PostV1AgentsByIdIntegrityExemptionApiResponse,
+      PostV1AgentsByIdIntegrityExemptionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/integrity-exemption`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postV1AgentsByIdIntegrityExemptionRevoke: build.mutation<
+      PostV1AgentsByIdIntegrityExemptionRevokeApiResponse,
+      PostV1AgentsByIdIntegrityExemptionRevokeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/integrity-exemption/revoke`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     getV1AgentsByIdKyc: build.query<GetV1AgentsByIdKycApiResponse, GetV1AgentsByIdKycApiArg>({
       query: (queryArg) => ({
         url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/kyc`,
@@ -280,6 +402,14 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/money-cooldown/clear`,
         method: "POST",
+      }),
+    }),
+    getV1AgentsByIdMoneySubmissions: build.query<
+      GetV1AgentsByIdMoneySubmissionsApiResponse,
+      GetV1AgentsByIdMoneySubmissionsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/money-submissions`,
       }),
     }),
     postV1AgentsByIdPasswordReset: build.mutation<
@@ -631,6 +761,14 @@ const injectedRtkApi = api.injectEndpoints({
     getV1Me: build.query<GetV1MeApiResponse, GetV1MeApiArg>({
       query: () => ({ url: `/v1/me` }),
     }),
+    getV1MoneySubmissionsById: build.query<
+      GetV1MoneySubmissionsByIdApiResponse,
+      GetV1MoneySubmissionsByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/money-submissions/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
     getV1Notices: build.query<GetV1NoticesApiResponse, GetV1NoticesApiArg>({
       query: () => ({ url: `/v1/notices` }),
     }),
@@ -736,6 +874,22 @@ const injectedRtkApi = api.injectEndpoints({
     putV1SettingsAuth: build.mutation<PutV1SettingsAuthApiResponse, PutV1SettingsAuthApiArg>({
       query: (queryArg) => ({
         url: `/v1/settings/auth`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    getV1SettingsSecurity: build.query<
+      GetV1SettingsSecurityApiResponse,
+      GetV1SettingsSecurityApiArg
+    >({
+      query: () => ({ url: `/v1/settings/security` }),
+    }),
+    putV1SettingsSecurity: build.mutation<
+      PutV1SettingsSecurityApiResponse,
+      PutV1SettingsSecurityApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/settings/security`,
         method: "PUT",
         body: queryArg.body,
       }),
@@ -1087,6 +1241,464 @@ export type ValidateAdminI18NPackApiResponse = /** status 200 Default Response *
 };
 export type ValidateAdminI18NPackApiArg = {
   id: string;
+};
+export type GetAdminRolesV1PermissionsApiResponse = /** status 200 Default Response */ {
+  permissions: {
+    code: string;
+    description: string;
+    label: string;
+    labelKey: string;
+    portal: "admin" | "kyc" | "support";
+    scopeType: ("option_list" | "journey" | "locale") | null;
+  }[];
+};
+export type GetAdminRolesV1PermissionsApiArg = void;
+export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default Response */ {
+  responsibilities: {
+    createdAt: string;
+    description: string;
+    id: string;
+    isSystem: boolean;
+    name: string;
+    permissions: {
+      permission:
+        | "admin.auth-settings.read"
+        | "admin.auth-settings.edit"
+        | "admin.security-settings.read"
+        | "admin.security-settings.edit"
+        | "admin.users.read"
+        | "admin.users.manage"
+        | "admin.credit-accounts.manage"
+        | "admin.credit-requests.read"
+        | "admin.credit-requests.decide"
+        | "admin.agents.read"
+        | "admin.agents.manage"
+        | "admin.agents.proofs.edit"
+        | "admin.agents.kyc.read"
+        | "admin.agents.credentials.reset"
+        | "admin.agents.integrity-exemption.manage"
+        | "admin.iibf.read"
+        | "admin.iibf.review"
+        | "admin.content.manage"
+        | "admin.incidents.manage"
+        | "admin.downloads.manage"
+        | "admin.onboarding-config.read"
+        | "admin.onboarding-config.edit"
+        | "admin.onboarding-config.publish"
+        | "admin.sdk-config.read"
+        | "admin.sdk-config.edit"
+        | "admin.sdk-config.publish"
+        | "admin.sdk-options.edit"
+        | "admin.i18n.read"
+        | "admin.i18n.translate"
+        | "admin.i18n.publish"
+        | "admin.attendance.correct"
+        | "admin.roles.manage"
+        | "kyc.cases.read"
+        | "kyc.cases.mine"
+        | "kyc.cases.decide"
+        | "kyc.cases.manage"
+        | "kyc.documents.verify"
+        | "kyc.crm.read"
+        | "kyc.profile.edit"
+        | "support.tickets.read"
+        | "support.tickets.reply";
+      scopes: string[] | null;
+    }[];
+    status: "active" | "disabled";
+    updatedAt: string;
+  }[];
+};
+export type GetAdminRolesV1ResponsibilitiesApiArg = void;
+export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  description: string;
+  id: string;
+  isSystem: boolean;
+  name: string;
+  permissions: {
+    permission:
+      | "admin.auth-settings.read"
+      | "admin.auth-settings.edit"
+      | "admin.security-settings.read"
+      | "admin.security-settings.edit"
+      | "admin.users.read"
+      | "admin.users.manage"
+      | "admin.credit-accounts.manage"
+      | "admin.credit-requests.read"
+      | "admin.credit-requests.decide"
+      | "admin.agents.read"
+      | "admin.agents.manage"
+      | "admin.agents.proofs.edit"
+      | "admin.agents.kyc.read"
+      | "admin.agents.credentials.reset"
+      | "admin.agents.integrity-exemption.manage"
+      | "admin.iibf.read"
+      | "admin.iibf.review"
+      | "admin.content.manage"
+      | "admin.incidents.manage"
+      | "admin.downloads.manage"
+      | "admin.onboarding-config.read"
+      | "admin.onboarding-config.edit"
+      | "admin.onboarding-config.publish"
+      | "admin.sdk-config.read"
+      | "admin.sdk-config.edit"
+      | "admin.sdk-config.publish"
+      | "admin.sdk-options.edit"
+      | "admin.i18n.read"
+      | "admin.i18n.translate"
+      | "admin.i18n.publish"
+      | "admin.attendance.correct"
+      | "admin.roles.manage"
+      | "kyc.cases.read"
+      | "kyc.cases.mine"
+      | "kyc.cases.decide"
+      | "kyc.cases.manage"
+      | "kyc.documents.verify"
+      | "kyc.crm.read"
+      | "kyc.profile.edit"
+      | "support.tickets.read"
+      | "support.tickets.reply";
+    scopes: string[] | null;
+  }[];
+  status: "active" | "disabled";
+  updatedAt: string;
+};
+export type PostAdminRolesV1ResponsibilitiesApiArg = {
+  body: {
+    description?: string;
+    name: string;
+    permissions: {
+      permission:
+        | "admin.auth-settings.read"
+        | "admin.auth-settings.edit"
+        | "admin.security-settings.read"
+        | "admin.security-settings.edit"
+        | "admin.users.read"
+        | "admin.users.manage"
+        | "admin.credit-accounts.manage"
+        | "admin.credit-requests.read"
+        | "admin.credit-requests.decide"
+        | "admin.agents.read"
+        | "admin.agents.manage"
+        | "admin.agents.proofs.edit"
+        | "admin.agents.kyc.read"
+        | "admin.agents.credentials.reset"
+        | "admin.agents.integrity-exemption.manage"
+        | "admin.iibf.read"
+        | "admin.iibf.review"
+        | "admin.content.manage"
+        | "admin.incidents.manage"
+        | "admin.downloads.manage"
+        | "admin.onboarding-config.read"
+        | "admin.onboarding-config.edit"
+        | "admin.onboarding-config.publish"
+        | "admin.sdk-config.read"
+        | "admin.sdk-config.edit"
+        | "admin.sdk-config.publish"
+        | "admin.sdk-options.edit"
+        | "admin.i18n.read"
+        | "admin.i18n.translate"
+        | "admin.i18n.publish"
+        | "admin.attendance.correct"
+        | "admin.roles.manage"
+        | "kyc.cases.read"
+        | "kyc.cases.mine"
+        | "kyc.cases.decide"
+        | "kyc.cases.manage"
+        | "kyc.documents.verify"
+        | "kyc.crm.read"
+        | "kyc.profile.edit"
+        | "support.tickets.read"
+        | "support.tickets.reply";
+      scopes: string[] | null;
+    }[];
+  };
+};
+export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  description: string;
+  id: string;
+  isSystem: boolean;
+  name: string;
+  permissions: {
+    permission:
+      | "admin.auth-settings.read"
+      | "admin.auth-settings.edit"
+      | "admin.security-settings.read"
+      | "admin.security-settings.edit"
+      | "admin.users.read"
+      | "admin.users.manage"
+      | "admin.credit-accounts.manage"
+      | "admin.credit-requests.read"
+      | "admin.credit-requests.decide"
+      | "admin.agents.read"
+      | "admin.agents.manage"
+      | "admin.agents.proofs.edit"
+      | "admin.agents.kyc.read"
+      | "admin.agents.credentials.reset"
+      | "admin.agents.integrity-exemption.manage"
+      | "admin.iibf.read"
+      | "admin.iibf.review"
+      | "admin.content.manage"
+      | "admin.incidents.manage"
+      | "admin.downloads.manage"
+      | "admin.onboarding-config.read"
+      | "admin.onboarding-config.edit"
+      | "admin.onboarding-config.publish"
+      | "admin.sdk-config.read"
+      | "admin.sdk-config.edit"
+      | "admin.sdk-config.publish"
+      | "admin.sdk-options.edit"
+      | "admin.i18n.read"
+      | "admin.i18n.translate"
+      | "admin.i18n.publish"
+      | "admin.attendance.correct"
+      | "admin.roles.manage"
+      | "kyc.cases.read"
+      | "kyc.cases.mine"
+      | "kyc.cases.decide"
+      | "kyc.cases.manage"
+      | "kyc.documents.verify"
+      | "kyc.crm.read"
+      | "kyc.profile.edit"
+      | "support.tickets.read"
+      | "support.tickets.reply";
+    scopes: string[] | null;
+  }[];
+  status: "active" | "disabled";
+  updatedAt: string;
+};
+export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
+  id: string;
+  body: {
+    description?: string;
+    name?: string;
+    permissions?: {
+      permission:
+        | "admin.auth-settings.read"
+        | "admin.auth-settings.edit"
+        | "admin.security-settings.read"
+        | "admin.security-settings.edit"
+        | "admin.users.read"
+        | "admin.users.manage"
+        | "admin.credit-accounts.manage"
+        | "admin.credit-requests.read"
+        | "admin.credit-requests.decide"
+        | "admin.agents.read"
+        | "admin.agents.manage"
+        | "admin.agents.proofs.edit"
+        | "admin.agents.kyc.read"
+        | "admin.agents.credentials.reset"
+        | "admin.agents.integrity-exemption.manage"
+        | "admin.iibf.read"
+        | "admin.iibf.review"
+        | "admin.content.manage"
+        | "admin.incidents.manage"
+        | "admin.downloads.manage"
+        | "admin.onboarding-config.read"
+        | "admin.onboarding-config.edit"
+        | "admin.onboarding-config.publish"
+        | "admin.sdk-config.read"
+        | "admin.sdk-config.edit"
+        | "admin.sdk-config.publish"
+        | "admin.sdk-options.edit"
+        | "admin.i18n.read"
+        | "admin.i18n.translate"
+        | "admin.i18n.publish"
+        | "admin.attendance.correct"
+        | "admin.roles.manage"
+        | "kyc.cases.read"
+        | "kyc.cases.mine"
+        | "kyc.cases.decide"
+        | "kyc.cases.manage"
+        | "kyc.documents.verify"
+        | "kyc.crm.read"
+        | "kyc.profile.edit"
+        | "support.tickets.read"
+        | "support.tickets.reply";
+      scopes: string[] | null;
+    }[];
+    status?: "active" | "disabled";
+  };
+};
+export type GetAdminRolesV1RolesApiResponse = /** status 200 Default Response */ {
+  roles: {
+    createdAt: string;
+    description: string;
+    id: string;
+    isSystem: boolean;
+    name: string;
+    portal: "admin" | "kyc" | "support";
+    responsibilities: {
+      id: string;
+      name: string;
+      status: "active" | "disabled";
+    }[];
+    status: "active" | "disabled";
+    updatedAt: string;
+  }[];
+};
+export type GetAdminRolesV1RolesApiArg = {
+  portal?: "admin" | "kyc" | "support";
+};
+export type PostAdminRolesV1RolesApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  description: string;
+  id: string;
+  isSystem: boolean;
+  name: string;
+  portal: "admin" | "kyc" | "support";
+  responsibilities: {
+    id: string;
+    name: string;
+    status: "active" | "disabled";
+  }[];
+  status: "active" | "disabled";
+  updatedAt: string;
+};
+export type PostAdminRolesV1RolesApiArg = {
+  body: {
+    description?: string;
+    name: string;
+    portal: "admin" | "kyc" | "support";
+    responsibilityIds: string[];
+  };
+};
+export type PatchAdminRolesV1RolesByIdApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  description: string;
+  id: string;
+  isSystem: boolean;
+  name: string;
+  portal: "admin" | "kyc" | "support";
+  responsibilities: {
+    id: string;
+    name: string;
+    status: "active" | "disabled";
+  }[];
+  status: "active" | "disabled";
+  updatedAt: string;
+};
+export type PatchAdminRolesV1RolesByIdApiArg = {
+  id: string;
+  body: {
+    description?: string;
+    name?: string;
+    responsibilityIds?: string[];
+    status?: "active" | "disabled";
+  };
+};
+export type GetAdminRolesV1RolesByIdEmployeesApiResponse = /** status 200 Default Response */ {
+  employees: {
+    email: string;
+    grantedAt: string;
+    grantedBy: string | null;
+    name: string;
+    revokedAt: string | null;
+    status: "active" | "revoked";
+    userId: string;
+  }[];
+};
+export type GetAdminRolesV1RolesByIdEmployeesApiArg = {
+  id: string;
+};
+export type GetAdminRolesV1UsersApiResponse = /** status 200 Default Response */ {
+  users: {
+    disabled: boolean;
+    email: string;
+    id: string;
+    name: string;
+    role: string;
+    roles: {
+      grantedAt: string;
+      portal: "admin" | "kyc" | "support";
+      roleId: string;
+      roleName: string;
+      status: "active" | "revoked";
+    }[];
+  }[];
+};
+export type GetAdminRolesV1UsersApiArg = void;
+export type PostAdminRolesV1UsersByUserIdRolesApiResponse = /** status 200 Default Response */ {
+  roleId: string;
+  status: "active" | "revoked";
+  userId: string;
+};
+export type PostAdminRolesV1UsersByUserIdRolesApiArg = {
+  userId: string;
+  body: {
+    roleId: string;
+  };
+};
+export type PostAdminRolesV1UsersByUserIdRolesByRoleIdRevokeApiResponse =
+  /** status 200 Default Response */ {
+    roleId: string;
+    status: "active" | "revoked";
+    userId: string;
+  };
+export type PostAdminRolesV1UsersByUserIdRolesByRoleIdRevokeApiArg = {
+  userId: string;
+  roleId: string;
+};
+export type GetAdminRolesV1WhoCanApiResponse = /** status 200 Default Response */ {
+  users: {
+    email: string;
+    grants: {
+      portal: "admin" | "kyc" | "support";
+      responsibilityName: string;
+      roleId: string;
+      roleName: string;
+      scopes: string[] | null;
+    }[];
+    name: string;
+    userId: string;
+  }[];
+};
+export type GetAdminRolesV1WhoCanApiArg = {
+  permission:
+    | "admin.auth-settings.read"
+    | "admin.auth-settings.edit"
+    | "admin.security-settings.read"
+    | "admin.security-settings.edit"
+    | "admin.users.read"
+    | "admin.users.manage"
+    | "admin.credit-accounts.manage"
+    | "admin.credit-requests.read"
+    | "admin.credit-requests.decide"
+    | "admin.agents.read"
+    | "admin.agents.manage"
+    | "admin.agents.proofs.edit"
+    | "admin.agents.kyc.read"
+    | "admin.agents.credentials.reset"
+    | "admin.agents.integrity-exemption.manage"
+    | "admin.iibf.read"
+    | "admin.iibf.review"
+    | "admin.content.manage"
+    | "admin.incidents.manage"
+    | "admin.downloads.manage"
+    | "admin.onboarding-config.read"
+    | "admin.onboarding-config.edit"
+    | "admin.onboarding-config.publish"
+    | "admin.sdk-config.read"
+    | "admin.sdk-config.edit"
+    | "admin.sdk-config.publish"
+    | "admin.sdk-options.edit"
+    | "admin.i18n.read"
+    | "admin.i18n.translate"
+    | "admin.i18n.publish"
+    | "admin.attendance.correct"
+    | "admin.roles.manage"
+    | "kyc.cases.read"
+    | "kyc.cases.mine"
+    | "kyc.cases.decide"
+    | "kyc.cases.manage"
+    | "kyc.documents.verify"
+    | "kyc.crm.read"
+    | "kyc.profile.edit"
+    | "support.tickets.read"
+    | "support.tickets.reply";
+  scope?: string;
 };
 export type ListAdminSdkConfigsApiResponse = /** status 200 Default Response */ {
   checksum: string;
@@ -2709,6 +3321,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               type: "timeNotPastIfToday";
                             }
                           | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotFutureIfToday";
+                            }
+                          | {
                               message: {
                                 en: string;
                                 key: string;
@@ -3167,6 +3787,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                 key: string;
                               };
                               type: "timeNotPastIfToday";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotFutureIfToday";
                             }
                           | {
                               message: {
@@ -3629,6 +4257,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               type: "timeNotPastIfToday";
                             }
                           | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotFutureIfToday";
+                            }
+                          | {
                               message: {
                                 en: string;
                                 key: string;
@@ -4087,6 +4723,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                 key: string;
                               };
                               type: "timeNotPastIfToday";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotFutureIfToday";
                             }
                           | {
                               message: {
@@ -4549,6 +5193,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               type: "timeNotPastIfToday";
                             }
                           | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotFutureIfToday";
+                            }
+                          | {
                               message: {
                                 en: string;
                                 key: string;
@@ -5007,6 +5659,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                 key: string;
                               };
                               type: "timeNotPastIfToday";
+                            }
+                          | {
+                              dateField: string;
+                              message: {
+                                en: string;
+                                key: string;
+                              };
+                              type: "timeNotFutureIfToday";
                             }
                           | {
                               message: {
@@ -5857,6 +6517,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                           key: string;
                         };
                         type: "timeNotPastIfToday";
+                      }
+                    | {
+                        dateField: string;
+                        message: {
+                          en: string;
+                          key: string;
+                        };
+                        type: "timeNotFutureIfToday";
                       }
                     | {
                         message: {
@@ -6935,6 +7603,14 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                     type: "timeNotPastIfToday";
                   }
                 | {
+                    dateField: string;
+                    message: {
+                      en: string;
+                      key: string;
+                    };
+                    type: "timeNotFutureIfToday";
+                  }
+                | {
                     message: {
                       en: string;
                       key: string;
@@ -7743,6 +8419,7 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                   }
               )[];
             };
+            wire?: "flat" | "bff";
           };
         };
         title: {
@@ -7858,6 +8535,13 @@ export type GetV1AgentsByIdApiResponse = /** status 200 Default Response */ {
   createdAt: string;
   entitlements: string[];
   id: string;
+  integrityExemption: {
+    createdAt: string;
+    expiresAt: string | null;
+    grantedByEmail: string;
+    id: string;
+    reason: string;
+  } | null;
   mobile: string;
   moneyBlockedUntil: string | null;
   name: string;
@@ -7931,6 +8615,30 @@ export type PostV1AgentsByIdFactorsTpinResetApiResponse = /** status 200 Default
 export type PostV1AgentsByIdFactorsTpinResetApiArg = {
   id: string;
 };
+export type PostV1AgentsByIdIntegrityExemptionApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  expiresAt: string | null;
+  grantedByEmail: string;
+  id: string;
+  reason: string;
+};
+export type PostV1AgentsByIdIntegrityExemptionApiArg = {
+  id: string;
+  body: {
+    expiresAt?: string;
+    reason: string;
+  };
+};
+export type PostV1AgentsByIdIntegrityExemptionRevokeApiResponse =
+  /** status 200 Default Response */ {
+    revoked: boolean;
+  };
+export type PostV1AgentsByIdIntegrityExemptionRevokeApiArg = {
+  id: string;
+  body: {
+    reason: string;
+  };
+};
 export type GetV1AgentsByIdKycApiResponse = /** status 200 Default Response */ {
   captured: {
     fields: {
@@ -7972,6 +8680,23 @@ export type PostV1AgentsByIdMoneyCooldownClearApiResponse = /** status 200 Defau
   ok: true;
 };
 export type PostV1AgentsByIdMoneyCooldownClearApiArg = {
+  id: string;
+};
+export type GetV1AgentsByIdMoneySubmissionsApiResponse = /** status 200 Default Response */ {
+  agentId: string;
+  createdAt: string;
+  id: string;
+  integrity: {
+    [key: string]: any;
+  } | null;
+  locationCheck: {
+    [key: string]: any;
+  } | null;
+  operationOrService: string;
+  source: "submission" | "standalone";
+  status: string | null;
+}[];
+export type GetV1AgentsByIdMoneySubmissionsApiArg = {
   id: string;
 };
 export type PostV1AgentsByIdPasswordResetApiResponse = /** status 200 Default Response */ {
@@ -9059,6 +9784,10 @@ export type PostV1LoginApiResponse = /** status 200 Default Response */ {
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
 };
 export type PostV1LoginApiArg = {
@@ -9077,9 +9806,30 @@ export type GetV1MeApiResponse = /** status 200 Default Response */ {
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
 };
 export type GetV1MeApiArg = void;
+export type GetV1MoneySubmissionsByIdApiResponse = /** status 200 Default Response */ {
+  agentId: string;
+  createdAt: string;
+  id: string;
+  integrity: {
+    [key: string]: any;
+  } | null;
+  locationCheck: {
+    [key: string]: any;
+  } | null;
+  operationOrService: string;
+  source: "submission" | "standalone";
+  status: string | null;
+};
+export type GetV1MoneySubmissionsByIdApiArg = {
+  id: string;
+};
 export type GetV1NoticesApiResponse = /** status 200 Default Response */ {
   active: boolean;
   body: string;
@@ -10101,6 +10851,10 @@ export type PostV1PasswordChangeApiResponse = /** status 200 Default Response */
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
 };
 export type PostV1PasswordChangeApiArg = {
@@ -10120,6 +10874,43 @@ export type PutV1SettingsAuthApiResponse = /** status 200 Default Response */ {
 export type PutV1SettingsAuthApiArg = {
   body: {
     passwordResetCoolOffMinutes: number;
+  };
+};
+export type GetV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
+  integrityEnforcement: "off" | "log_only" | "enforce";
+  integrityRequireLicensed: boolean;
+  locationMoneyAllowApproximate: boolean;
+  locationMoneyBaselineResetH: number;
+  locationMoneyIndiaBounds: boolean;
+  locationMoneyMaxAccuracyM: number;
+  locationMoneyMaxAgeS: number;
+  locationMoneyMaxSpeedKmh: number;
+  locationMoneyMinTravelKm: number;
+};
+export type GetV1SettingsSecurityApiArg = void;
+export type PutV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
+  integrityEnforcement: "off" | "log_only" | "enforce";
+  integrityRequireLicensed: boolean;
+  locationMoneyAllowApproximate: boolean;
+  locationMoneyBaselineResetH: number;
+  locationMoneyIndiaBounds: boolean;
+  locationMoneyMaxAccuracyM: number;
+  locationMoneyMaxAgeS: number;
+  locationMoneyMaxSpeedKmh: number;
+  locationMoneyMinTravelKm: number;
+};
+export type PutV1SettingsSecurityApiArg = {
+  body: {
+    integrityEnforcement: "off" | "log_only" | "enforce";
+    integrityRequireLicensed: boolean;
+    locationMoneyAllowApproximate: boolean;
+    locationMoneyBaselineResetH: number;
+    locationMoneyIndiaBounds: boolean;
+    locationMoneyMaxAccuracyM: number;
+    locationMoneyMaxAgeS: number;
+    locationMoneyMaxSpeedKmh: number;
+    locationMoneyMinTravelKm: number;
+    reason: string;
   };
 };
 export type GetV1SupportRequestsByRequestIdApiResponse = /** status 200 Default Response */ {
@@ -10282,6 +11073,10 @@ export type GetV1UsersApiResponse = /** status 200 Default Response */ {
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
   temporaryExpiresAt: string | null;
 }[];
@@ -10295,6 +11090,10 @@ export type PostV1UsersApiResponse = /** status 201 Default Response */ {
     id: string;
     mustChange: boolean;
     name: string;
+    permissions?: {
+      permission: string;
+      scopes: string[] | null;
+    }[];
     role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
     temporaryExpiresAt: string | null;
   };
@@ -10314,6 +11113,10 @@ export type PatchV1UsersByIdApiResponse = /** status 200 Default Response */ {
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
   temporaryExpiresAt: string | null;
 };
@@ -10356,6 +11159,18 @@ export const {
   usePublishAdminI18NPackMutation,
   useRetireAdminI18NPackMutation,
   useValidateAdminI18NPackMutation,
+  useGetAdminRolesV1PermissionsQuery,
+  useGetAdminRolesV1ResponsibilitiesQuery,
+  usePostAdminRolesV1ResponsibilitiesMutation,
+  usePatchAdminRolesV1ResponsibilitiesByIdMutation,
+  useGetAdminRolesV1RolesQuery,
+  usePostAdminRolesV1RolesMutation,
+  usePatchAdminRolesV1RolesByIdMutation,
+  useGetAdminRolesV1RolesByIdEmployeesQuery,
+  useGetAdminRolesV1UsersQuery,
+  usePostAdminRolesV1UsersByUserIdRolesMutation,
+  usePostAdminRolesV1UsersByUserIdRolesByRoleIdRevokeMutation,
+  useGetAdminRolesV1WhoCanQuery,
   useListAdminSdkConfigsQuery,
   useCreateAdminSdkConfigMutation,
   useDiffAdminSdkConfigsQuery,
@@ -10372,9 +11187,12 @@ export const {
   usePutV1AgentsByIdEntitlementsMutation,
   usePostV1AgentsByIdFactorsPinResetMutation,
   usePostV1AgentsByIdFactorsTpinResetMutation,
+  usePostV1AgentsByIdIntegrityExemptionMutation,
+  usePostV1AgentsByIdIntegrityExemptionRevokeMutation,
   useGetV1AgentsByIdKycQuery,
   useGetV1AgentsByIdKycDocumentsAndDocumentIdQuery,
   usePostV1AgentsByIdMoneyCooldownClearMutation,
+  useGetV1AgentsByIdMoneySubmissionsQuery,
   usePostV1AgentsByIdPasswordResetMutation,
   usePutV1AgentsByIdProofsMutation,
   useGetV1BannersQuery,
@@ -10419,6 +11237,7 @@ export const {
   usePostV1LoginMutation,
   usePostV1LogoutMutation,
   useGetV1MeQuery,
+  useGetV1MoneySubmissionsByIdQuery,
   useGetV1NoticesQuery,
   usePostV1NoticesMutation,
   useDeleteV1NoticesByIdMutation,
@@ -10433,6 +11252,8 @@ export const {
   usePostV1PasswordChangeMutation,
   useGetV1SettingsAuthQuery,
   usePutV1SettingsAuthMutation,
+  useGetV1SettingsSecurityQuery,
+  usePutV1SettingsSecurityMutation,
   useGetV1SupportRequestsByRequestIdQuery,
   useGetV1SupportTicketsQuery,
   useGetV1SupportTicketsByIdQuery,

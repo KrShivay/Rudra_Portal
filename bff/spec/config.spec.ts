@@ -45,6 +45,7 @@ const productionCoreEnv = {
   PORTAL_ORIGIN: "https://portal.invalid",
   SMS_TRANSPORT: "gateway",
   PUSH_TRANSPORT: "fcm",
+  INTEGRITY_MODE: "google",
   FCM_PROJECT_ID: "rudra-prod",
   FCM_SERVICE_ACCOUNT_FILE: fcmSaFile,
   CORE_BASE_URL: "https://core.invalid",

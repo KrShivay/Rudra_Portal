@@ -26,7 +26,10 @@ vi.mock("../src/app.js", async (importOriginal) => {
             requiresLocation(options.method ?? "GET", url) &&
             !Object.keys(headers).some((name) => name.toLowerCase() === "x-geo")
           )
-            headers["x-geo"] = "19.076,72.8777,10," + Date.now() + ",precise";
+            headers["x-geo"] =
+              "19.076,72.8777,10," +
+              Date.now() +
+              (url?.startsWith("/app/") ? ",precise,real" : ",precise");
           return Reflect.apply(inject, app, [
             { ...options, headers },
             ...(callback ? [callback] : []),

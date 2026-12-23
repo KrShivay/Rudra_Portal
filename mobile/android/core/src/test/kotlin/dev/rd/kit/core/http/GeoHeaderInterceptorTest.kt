@@ -26,7 +26,7 @@ class GeoHeaderInterceptorTest {
     @Test
     fun formatGeoHeaderFormatsCoordinatesAccuracyAndMockFlag() {
         assertEquals(
-            "12.9716,77.594601,19,1700000000123,precise",
+            "12.9716,77.594601,19,1700000000123,precise,real",
             formatGeoHeader(
                 GeoFix(
                     latitude = 12.9716004,

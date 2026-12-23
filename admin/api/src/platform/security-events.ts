@@ -37,6 +37,9 @@ export const securityActions = new Map<string, (reason?: string) => ClassifiedCa
     ["agent.entitlements_replace", () => "privileged_change"],
     ["agent.proofs_write", () => "privileged_change"],
     ["agent.money_cooldown_clear", () => "privileged_change"],
+    ["agent.integrity_exemption_grant", () => "privileged_change"],
+    ["agent.integrity_exemption_revoke", () => "privileged_change"],
+    ["security_settings.update", () => "privileged_change"],
     ["bootstrap.created", () => "privileged_change"],
     ["user.create", () => "privileged_change"],
     [

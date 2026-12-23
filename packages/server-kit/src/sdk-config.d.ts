@@ -24,6 +24,7 @@ export type ValidationRule =
   | { type: "dateMin"; date: string; message: TextRef }
   | { type: "dateMax"; date: string; message: TextRef }
   | { type: "timeNotPastIfToday"; dateField: string; message: TextRef }
+  | { type: "timeNotFutureIfToday"; dateField: string; message: TextRef }
   | { type: "mobileIN"; message: TextRef }
   | { type: "email"; message: TextRef }
   | { type: "pincode"; message: TextRef }

@@ -23,6 +23,15 @@ interface AppTransport {
         headers: Map<String, String> = emptyMap(),
     ): RawHttpResponse
 
+    suspend fun postJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean,
+    ): RawHttpResponse = postJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers)
+
     suspend fun putJson(
         pathOrUrl: String,
         jsonBody: String,
@@ -30,6 +39,15 @@ interface AppTransport {
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
     ): RawHttpResponse
+
+    suspend fun putJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean,
+    ): RawHttpResponse = putJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers)
 
     suspend fun patchJson(
         pathOrUrl: String,
@@ -39,12 +57,29 @@ interface AppTransport {
         headers: Map<String, String> = emptyMap(),
     ): RawHttpResponse = throw UnsupportedOperationException("This transport does not send PATCH requests")
 
+    suspend fun patchJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean,
+    ): RawHttpResponse = patchJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers)
+
     suspend fun delete(
         pathOrUrl: String,
         idempotencyKey: String? = null,
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
     ): RawHttpResponse
+
+    suspend fun delete(
+        pathOrUrl: String,
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean,
+    ): RawHttpResponse = delete(pathOrUrl, idempotencyKey, requiresAuth, headers)
 
     suspend fun deleteJson(
         pathOrUrl: String,
@@ -53,6 +88,15 @@ interface AppTransport {
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
     ): RawHttpResponse = throw UnsupportedOperationException("This transport does not send JSON DELETE requests")
+
+    suspend fun deleteJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean,
+    ): RawHttpResponse = deleteJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers)
 
     /** Raw file upload (e.g. a credit deposit slip). Test transports may leave it unsupported. */
     suspend fun postBytes(
@@ -63,6 +107,16 @@ interface AppTransport {
         requiresAuth: Boolean = true,
         headers: Map<String, String> = emptyMap(),
     ): RawHttpResponse = throw UnsupportedOperationException("This transport does not upload files")
+
+    suspend fun postBytes(
+        pathOrUrl: String,
+        bytes: ByteArray,
+        contentType: String,
+        idempotencyKey: String? = null,
+        requiresAuth: Boolean = true,
+        headers: Map<String, String> = emptyMap(),
+        requiresIntegrity: Boolean,
+    ): RawHttpResponse = postBytes(pathOrUrl, bytes, contentType, idempotencyKey, requiresAuth, headers)
 }
 
 /** The session supplies bearer headers explicitly. Use a client without a session auth provider. */
@@ -93,7 +147,18 @@ class KitAppTransport(
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = runCall { client.postJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
+    ) = postJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers, requiresIntegrity = false)
+
+    override suspend fun postJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+        requiresIntegrity: Boolean,
+    ) = runCall {
+        client.postJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers, requiresIntegrity)
+    }
 
     override suspend fun putJson(
         pathOrUrl: String,
@@ -101,7 +166,18 @@ class KitAppTransport(
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = runCall { client.putJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
+    ) = putJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers, requiresIntegrity = false)
+
+    override suspend fun putJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+        requiresIntegrity: Boolean,
+    ) = runCall {
+        client.putJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers, requiresIntegrity)
+    }
 
     override suspend fun patchJson(
         pathOrUrl: String,
@@ -109,14 +185,35 @@ class KitAppTransport(
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = runCall { client.patchJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
+    ) = patchJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers, requiresIntegrity = false)
+
+    override suspend fun patchJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+        requiresIntegrity: Boolean,
+    ) = runCall {
+        client.patchJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers, requiresIntegrity)
+    }
 
     override suspend fun delete(
         pathOrUrl: String,
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = runCall { client.delete(pathOrUrl, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
+    ) = delete(pathOrUrl, idempotencyKey, requiresAuth, headers, requiresIntegrity = false)
+
+    override suspend fun delete(
+        pathOrUrl: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+        requiresIntegrity: Boolean,
+    ) = runCall {
+        client.delete(pathOrUrl, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers, requiresIntegrity)
+    }
 
     override suspend fun deleteJson(
         pathOrUrl: String,
@@ -124,7 +221,18 @@ class KitAppTransport(
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = runCall { client.deleteJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
+    ) = deleteJson(pathOrUrl, jsonBody, idempotencyKey, requiresAuth, headers, requiresIntegrity = false)
+
+    override suspend fun deleteJson(
+        pathOrUrl: String,
+        jsonBody: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+        requiresIntegrity: Boolean,
+    ) = runCall {
+        client.deleteJson(pathOrUrl, jsonBody, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers, requiresIntegrity)
+    }
 
     override suspend fun postBytes(
         pathOrUrl: String,
@@ -133,7 +241,19 @@ class KitAppTransport(
         idempotencyKey: String?,
         requiresAuth: Boolean,
         headers: Map<String, String>,
-    ) = runCall { client.postBytes(pathOrUrl, bytes, contentType, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers) }
+    ) = postBytes(pathOrUrl, bytes, contentType, idempotencyKey, requiresAuth, headers, requiresIntegrity = false)
+
+    override suspend fun postBytes(
+        pathOrUrl: String,
+        bytes: ByteArray,
+        contentType: String,
+        idempotencyKey: String?,
+        requiresAuth: Boolean,
+        headers: Map<String, String>,
+        requiresIntegrity: Boolean,
+    ) = runCall {
+        client.postBytes(pathOrUrl, bytes, contentType, idempotencyKey, needsAuthProvider(requiresAuth, headers), headers, requiresIntegrity)
+    }
 
     private fun needsAuthProvider(requiresAuth: Boolean, headers: Map<String, String>): Boolean =
         requiresAuth && headers.none { (name, value) -> name.equals("Authorization", ignoreCase = true) && value.isNotBlank() }
@@ -177,7 +297,7 @@ internal fun KitError.appProblem(): AppProblem {
 }
 
 internal fun AppProblem.isLocationProblem(): Boolean =
-    status == 428L || code == "LOCATION_REQUIRED" || code == "LOCATION_STALE"
+    code == "LOCATION_REQUIRED" || code == "LOCATION_STALE" || (status == 428L && code != "INTEGRITY_REQUIRED")
 
 private fun KitError.kitProblem(): AppProblem = AppProblem(
     code = code,

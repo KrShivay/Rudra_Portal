@@ -24,6 +24,10 @@ val releaseBaseUrlProp: String? = (project.findProperty("rdagent.baseUrl") as St
 val sentryDsn: String = (project.findProperty("rdagent.sentryDsn") as String?)?.trim().orEmpty()
 val sentryEnvironment: String? = (project.findProperty("rdagent.sentryEnvironment") as String?)
     ?.trim()?.takeIf { it.isNotEmpty() }
+val integrityCloudProject: Long = (project.findProperty("rdagent.integrityCloudProject") as String?)
+    ?.trim()?.toLongOrNull() ?: 0L
+val integritySimKey: String = (project.findProperty("rdagent.integritySimKey") as String?)
+    ?.trim()?.takeIf { it.isNotEmpty() } ?: "dev-integrity-sim-key-change-me"
 val requestedReleaseTask: Boolean = gradle.startParameter.taskNames.any {
     it.contains("release", ignoreCase = true)
 }
@@ -45,6 +49,7 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("long", "INTEGRITY_CLOUD_PROJECT_NUMBER", "${integrityCloudProject}L")
     }
 
     buildTypes {
@@ -53,6 +58,7 @@ android {
             buildConfigField("String", "DEFAULT_BASE_URL", "\"https://api.v2.localhost:8443\"")
             buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
             buildConfigField("String", "SENTRY_ENVIRONMENT", "\"${sentryEnvironment ?: "debug"}\"")
+            buildConfigField("String", "INTEGRITY_SIM_KEY", "\"$integritySimKey\"")
         }
         release {
             isMinifyEnabled = true

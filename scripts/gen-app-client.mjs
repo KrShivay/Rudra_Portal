@@ -245,13 +245,14 @@ function renderRoute({ path, method, operation, pathParameters }, security) {
   const requiresAuth = (operation.security ?? security ?? []).some((requirement) =>
     Object.hasOwn(requirement, "appBearer"),
   );
+  const requiresIntegrity = Boolean(operation["x-requires-integrity"]);
   const template = parts
     .map((part, index) =>
       index % 2 ? `\${pathSegment(${names.get(part)})}` : kotlinString(part).slice(1, -1),
     )
     .join("");
   const signature = `    fun ${operation.operationId}(${params}): AppRoute =`;
-  const expression = `AppRoute(AppHttpMethod.${verb}, "${template}", requiresAuth = ${requiresAuth})`;
+  const expression = `AppRoute(AppHttpMethod.${verb}, "${template}", requiresAuth = ${requiresAuth}, requiresIntegrity = ${requiresIntegrity})`;
   return [
     query.length
       ? `    /**\n     * ${verb} ${comment(path)}\n     * // query: ${comment(query.join(", "))}\n     */`
@@ -302,7 +303,7 @@ export function generate(openapi) {
     routes: `${header}
 enum class AppHttpMethod { GET, POST, PUT, PATCH, DELETE }
 
-data class AppRoute(val method: AppHttpMethod, val path: String, val requiresAuth: Boolean)
+data class AppRoute(val method: AppHttpMethod, val path: String, val requiresAuth: Boolean, val requiresIntegrity: Boolean = false)
 
 object AppRoutes {
 ${routes.join("\n\n")}

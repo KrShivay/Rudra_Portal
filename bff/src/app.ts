@@ -10,7 +10,16 @@ import {
 import { createSecurityAlerts, silentAlerts } from "./modules/notifications/alerts.js";
 import { createProofRepository } from "./modules/auth/proofs.js";
 import { OtpRetryError } from "./modules/auth/otp.js";
-import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
+import Fastify, {
+  type FastifyBaseLogger,
+  type FastifyInstance,
+  type preHandlerHookHandler,
+} from "fastify";
+import { rawBodyHashHook } from "./platform/integrity/hash.js";
+import { createIntegrityEnforcer, createIntegrityVerifier } from "./platform/integrity/policy.js";
+import { runWithRequestChecks } from "./platform/integrity/request-checks.js";
+import { createSecuritySettingsStore } from "./platform/integrity/settings.js";
+import { createMoneyLocationEnforcer } from "./platform/location-check.js";
 import { Counter } from "prom-client";
 import swagger from "@fastify/swagger";
 import { z } from "zod";
@@ -333,8 +342,16 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
             in: "header",
             required: true,
             description:
-              "Current device location fix: latitude,longitude,accuracyM,epochMs,precision[,mock].",
+              "Current device location fix: latitude,longitude,accuracyM,epochMs,precision[,real|mock].",
             schema: { type: "string", maxLength: 128 },
+          },
+          XIntegrity: {
+            name: "X-Integrity",
+            in: "header",
+            required: false,
+            description:
+              "Play Integrity token or 'unavailable;<reason>' on Android app money writes.",
+            schema: { type: "string", maxLength: 8192 },
           },
         },
         headers: {
@@ -465,17 +482,43 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
                 { $ref: "#/components/parameters/XGeo" },
               ];
             }
+            const isAppMoneyWrite =
+              url.startsWith("/app/") && requiresRealLocation(operation.operationId);
+            if (isAppMoneyWrite) {
+              const hasXIntegrity = (operation.parameters ?? []).some(
+                (param) => "$ref" in param && param.$ref === "#/components/parameters/XIntegrity",
+              );
+              if (!hasXIntegrity) {
+                operation.parameters = [
+                  ...(operation.parameters ?? []),
+                  { $ref: "#/components/parameters/XIntegrity" },
+                ];
+              }
+              (operation as Record<string, unknown>)["x-requires-integrity"] = true;
+            }
             operation.responses ??= {};
             operation.responses["428"] ??= {
-              description: "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
+              description: isAppMoneyWrite
+                ? "Device location or app integrity verification required or stale (LOCATION_REQUIRED, LOCATION_STALE, INTEGRITY_REQUIRED)."
+                : "Device location required or stale (LOCATION_REQUIRED, LOCATION_STALE).",
               content: { "application/json": { schema: { $ref: "#/components/schemas/Problem" } } },
             };
             if (requiresRealLocation(operation.operationId)) {
               operation.responses["403"] ??= {
-                description:
-                  "Mock location is not allowed for this transaction (LOCATION_MOCKED).",
+                description: isAppMoneyWrite
+                  ? "Mock/untrusted location or app integrity failure (LOCATION_MOCKED, LOCATION_UNTRUSTED, INTEGRITY_FAILED)."
+                  : "Mock or untrusted location is not allowed for this transaction (LOCATION_MOCKED, LOCATION_UNTRUSTED).",
                 content: { "application/json": { schema: { $ref: "#/components/schemas/Problem" } } },
               };
+              if (isAppMoneyWrite) {
+                operation.responses["503"] ??= {
+                  description:
+                    "Integrity verification unavailable when admin policy blocks (INTEGRITY_UNAVAILABLE).",
+                  content: {
+                    "application/json": { schema: { $ref: "#/components/schemas/Problem" } },
+                  },
+                };
+              }
             }
           }
           let hasProblem = false;
@@ -508,6 +551,51 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await registerSecurity(app, config, dependencies.redis, (request) => globalRejection(request));
   registerResponseSecurityHeaders(app);
   app.addHook("onRequest", enforceLocation(config.LOCATION_MAX_AGE_SECONDS));
+  app.addHook("onRequest", (request, _reply, done) =>
+    runWithRequestChecks(done, {
+      deferSessionGeo: requiresRealLocation(request.routeOptions.schema?.operationId),
+    }),
+  );
+  const securitySettingsStore = createSecuritySettingsStore(
+    dependencies.database.db,
+    dependencies.redis,
+    config.DEPLOY_ENV,
+  );
+  const integrityVerifier = createIntegrityVerifier(config);
+  const moneyLocationEnforcer = createMoneyLocationEnforcer({
+    db: dependencies.database.db,
+    settingsStore: securitySettingsStore,
+  });
+  const integrityEnforcer = createIntegrityEnforcer({
+    config,
+    db: dependencies.database.db,
+    redis: dependencies.redis,
+    verifier: integrityVerifier,
+    settingsStore: securitySettingsStore,
+  });
+  const stopSecurityInvalidation = await securitySettingsStore.startInvalidationListener();
+  app.addHook("onClose", stopSecurityInvalidation);
+  app.addHook("preParsing", function (request, reply, payload, done) {
+    if (
+      request.url.startsWith("/app/") &&
+      requiresRealLocation(request.routeOptions.schema?.operationId)
+    ) {
+      return rawBodyHashHook.call(this, request, reply, payload, done);
+    }
+    return done(null, payload);
+  });
+  app.addHook("onRoute", (route) => {
+    if (!requiresRealLocation(route.schema?.operationId)) return;
+    const existing = route.preHandler
+      ? Array.isArray(route.preHandler)
+        ? route.preHandler
+        : [route.preHandler]
+      : [];
+    const extra: preHandlerHookHandler[] = route.url.startsWith("/app/")
+      ? [integrityEnforcer, moneyLocationEnforcer]
+      : [moneyLocationEnforcer];
+    route.preHandler = [...existing, ...extra];
+  });
   const { registry, sse, globalRejection, countSecurityEvent } = registerMetrics(
     app,
     dependencies.database.poolStats ? { poolStats: dependencies.database.poolStats } : undefined,

@@ -52,6 +52,7 @@ import com.application.rdagent.signin.SignInFlowScreen
 import com.application.rdagent.signin.SignInViewModel
 import dev.rd.kit.core.log.Diagnostics
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -125,6 +126,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                 // Keep the last known services; the next unlock retries.
             }
             AppGraph.pushTokenRegistrar.registerIfReady(context, AppGraph.tokenStore.deviceId)
+            launch(Dispatchers.IO) { AppGraph.integrityTokenSource.prepare() }
         } else {
             AppGraph.clearSessionInfo()
         }

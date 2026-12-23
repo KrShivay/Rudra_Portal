@@ -438,6 +438,17 @@ object SdkEvaluator {
                     true
                 }
             }
+            is ValidationRule.TimeNotFutureIfToday -> {
+                if (value !is String || !HHMM_RE.matches(value)) return false
+                val dateVal = unwrap(ctx.values[rule.dateField])
+                val zoned = ctx.now.atZone(ctx.timeZone)
+                if (dateVal == zoned.toLocalDate().toString()) {
+                    val nowHhmm = String.format(Locale.ROOT, "%02d:%02d", zoned.hour, zoned.minute)
+                    value <= nowHhmm
+                } else {
+                    true
+                }
+            }
             is ValidationRule.MobileIn -> value is String && MOBILE_IN_RE.matches(value)
             is ValidationRule.Email -> value is String && EMAIL_RE.matches(value.trim())
             is ValidationRule.Pincode -> value is String && PINCODE_RE.matches(value)

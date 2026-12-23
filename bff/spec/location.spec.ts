@@ -8,6 +8,7 @@ import { loadConfig } from "../src/platform/config.js";
 import {
   enforceLocation,
   parseGeoHeader,
+  parseGeoHeaderWithMeta,
   requiresLocation,
   requiresRealLocation,
 } from "../src/platform/location.js";
@@ -29,6 +30,18 @@ describe("X-Geo", () => {
       mock: false,
     });
     expect(parseGeoHeader(header(now) + ",mock", now)?.mock).toBe(true);
+    expect(parseGeoHeaderWithMeta(header(now) + ",real", now)).toEqual({
+      geo: {
+        latitude: 19.076,
+        longitude: 72.8777,
+        accuracyM: 10,
+        fixAt: new Date(now).toISOString(),
+        precision: "precise",
+        mock: false,
+      },
+      flagPresent: true,
+    });
+    expect(parseGeoHeaderWithMeta(header(now), now)?.flagPresent).toBe(false);
     expect(parseGeoHeader(header(now + 60_000), now)).toBeDefined();
     expect(parseGeoHeader(header(now + 60_001), now)).toBeUndefined();
   });

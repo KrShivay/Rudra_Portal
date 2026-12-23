@@ -3,6 +3,8 @@ package com.application.rdagent.common.net
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.api.generated.AppHttpMethod
 import com.application.rdagent.common.api.generated.AppRoute
+import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.messageForProblemCode
 import dev.rd.kit.core.KitError
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
@@ -22,7 +24,7 @@ class AgentCallException(
     val retryAfterSeconds: Int? = null,
 ) : Exception(message) {
     val isSessionExpired: Boolean get() = code == "SESSION_EXPIRED" || status == 401
-    val isLocationRequired: Boolean get() = status == 428 || code == "LOCATION_REQUIRED" || code == "LOCATION_STALE"
+    val isLocationRequired: Boolean get() = code == "LOCATION_REQUIRED" || code == "LOCATION_STALE" || (status == 428 && code != "INTEGRITY_REQUIRED")
 }
 
 /**
@@ -41,10 +43,10 @@ suspend fun <Res> AgentHost.call(
     return execute(responseSerializer) { headers ->
         when (route.method) {
             AppHttpMethod.GET -> transport.get(path, route.requiresAuth, headers)
-            AppHttpMethod.POST -> transport.postJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers)
-            AppHttpMethod.PUT -> transport.putJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers)
-            AppHttpMethod.PATCH -> transport.patchJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers)
-            AppHttpMethod.DELETE -> transport.delete(path, null, route.requiresAuth, headers)
+            AppHttpMethod.POST -> transport.postJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers, route.requiresIntegrity)
+            AppHttpMethod.PUT -> transport.putJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers, route.requiresIntegrity)
+            AppHttpMethod.PATCH -> transport.patchJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers, route.requiresIntegrity)
+            AppHttpMethod.DELETE -> transport.delete(path, null, route.requiresAuth, headers, route.requiresIntegrity)
         }
     }
 }
@@ -60,9 +62,9 @@ suspend fun <Res> AgentHost.callWithIdempotencyKey(
     idempotencyKey: String,
 ): Res = execute(responseSerializer) { headers ->
     when (route.method) {
-        AppHttpMethod.PUT -> transport.putJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
-        AppHttpMethod.PATCH -> transport.patchJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
-        else -> transport.postJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers)
+        AppHttpMethod.PUT -> transport.putJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers, route.requiresIntegrity)
+        AppHttpMethod.PATCH -> transport.patchJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers, route.requiresIntegrity)
+        else -> transport.postJson(route.path, jsonBody, idempotencyKey, route.requiresAuth, headers, route.requiresIntegrity)
     }
 }
 
@@ -73,7 +75,7 @@ suspend fun <Res> AgentHost.upload(
     contentType: String,
     responseSerializer: KSerializer<Res>,
 ): Res = execute(responseSerializer) { headers ->
-    transport.postBytes(route.path, bytes, contentType, null, route.requiresAuth, headers)
+    transport.postBytes(route.path, bytes, contentType, null, route.requiresAuth, headers, route.requiresIntegrity)
 }
 
 private suspend fun <Res> AgentHost.execute(
@@ -87,9 +89,11 @@ private suspend fun <Res> AgentHost.execute(
     } catch (error: KitError) {
         val problem = error.appProblem()
         val issues = error.problemBody?.let(::decodeProblemIssues)
+        val code = problem.code ?: error.code
+        val message = AgentStrings.forLocale().messageForProblemCode(code, problem.detail ?: error.message) ?: error.message
         throw AgentCallException(
-            problem.code ?: error.code,
-            problem.detail ?: error.message,
+            code,
+            message,
             problem.requestId ?: error.requestId,
             problem.status?.toInt() ?: error.problemStatus,
             fieldErrors = issues.extractFieldErrors((error as? KitError.Validation)?.fields.orEmpty()),
@@ -100,9 +104,11 @@ private suspend fun <Res> AgentHost.execute(
     }
     response.appProblem()?.let { problem ->
         val issues = decodeProblemIssues(response.bodyText)
+        val code = problem.code ?: "HTTP_${response.status}"
+        val message = AgentStrings.forLocale().messageForProblemCode(code, problem.detail ?: "Request failed") ?: "Request failed"
         throw AgentCallException(
-            problem.code ?: "HTTP_${response.status}",
-            problem.detail ?: "Request failed",
+            code,
+            message,
             problem.requestId,
             response.status,
             fieldErrors = issues.extractFieldErrors(),

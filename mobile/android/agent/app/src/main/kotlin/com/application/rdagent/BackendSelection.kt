@@ -9,6 +9,7 @@ import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.push.PushTokenProvider
 import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.biometric.BiometricClient
+import dev.rd.kit.core.http.IntegrityTokenSource
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -41,6 +42,7 @@ interface AppBackendFactory {
     fun createRdCaptureProvider(launch: suspend (Intent) -> ActivityResult?): RdCaptureProvider
     fun createSimBindingProvider(): SimBindingProvider
     fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider
+    fun createIntegrityTokenSource(context: Context): IntegrityTokenSource
 
     companion object {
         private val ALWAYS_FALSE: StateFlow<Boolean> = MutableStateFlow(false)

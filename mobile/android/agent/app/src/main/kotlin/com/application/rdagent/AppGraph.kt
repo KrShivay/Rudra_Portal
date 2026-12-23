@@ -17,14 +17,19 @@ import com.application.rdagent.push.PushTokenRegistrar
 import com.application.rdagent.registration.RegistrationRedirects
 import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.core.config.BrandConfig
+import dev.rd.kit.core.http.IntegrityTokenSource
 import dev.rd.kit.core.repo.BundledBrand
 import dev.rd.kit.core.store.SecureStore
 import dev.rd.kit.ui.theme.KitAppearance
 import java.io.File
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * Lightweight app-scoped dependency graph (no DI framework).
@@ -78,6 +83,11 @@ object AppGraph {
 
     lateinit var pushTokenRegistrar: PushTokenRegistrar
         private set
+
+    lateinit var integrityTokenSource: IntegrityTokenSource
+        private set
+
+    private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val mutablePendingDeepLink = MutableStateFlow<String?>(null)
     val pendingDeepLink: StateFlow<String?> = mutablePendingDeepLink.asStateFlow()
@@ -165,6 +175,8 @@ object AppGraph {
         tpinController = TpinController()
         simBindingProvider = backendFactory.createSimBindingProvider()
         pushTokenProvider = backendFactory.createPushTokenProvider { tokenStore.installId }
+        integrityTokenSource = backendFactory.createIntegrityTokenSource(appContext)
+        backgroundScope.launch { integrityTokenSource.prepare() }
 
         rebuildSessionGraph()
     }
@@ -210,6 +222,8 @@ object AppGraph {
             tpin = tpinController,
             pending = pendingMoneyStore,
             localeProvider = { Locale.forLanguageTag(language.value) },
+            // Owner, 23 Dec 2026: server accepts the app's fix (location checks record-only), so no
+            // pre-submit precise refresh; ensureFreshFixForMoney stays for when checks are enforced.
         )
     }
 

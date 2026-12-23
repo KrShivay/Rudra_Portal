@@ -1,8 +1,0 @@
-.gradle/
-.gradle-user-home/
-.wrapper-bootstrap/
-.kotlin/
-build/
-local.properties
-.idea/
-!/gradle/wrapper/gradle-wrapper.jar

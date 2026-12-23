@@ -1175,10 +1175,11 @@ export type CommissionPlan = z.infer<typeof commissionPlanSchema>;
 export type CommissionEarningsQuery = z.input<typeof commissionEarningsQuerySchema>;
 export type CommissionEarnings = z.infer<typeof commissionEarningsSchema>;
 
-// Shared Core headers. Idempotency and location apply to writes.
+// Shared Core headers. Idempotency, location, and integrity audit apply to writes.
 export const coreHeaders = {
   requestId: "x-request-id",
   traceparent: "traceparent",
   agentGeo: "x-agent-geo",
+  agentIntegrity: "x-agent-integrity",
   idempotencyKey: "idempotency-key",
 } as const;

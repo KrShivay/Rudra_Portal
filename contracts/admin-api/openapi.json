@@ -2437,6 +2437,2114 @@
         }
       }
     },
+    "/admin/roles/v1/permissions": {
+      "get": {
+        "operationId": "getAdminRolesV1Permissions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "code": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "label": {
+                            "type": "string"
+                          },
+                          "labelKey": {
+                            "type": "string"
+                          },
+                          "portal": {
+                            "enum": [
+                              "admin",
+                              "kyc",
+                              "support"
+                            ],
+                            "type": "string"
+                          },
+                          "scopeType": {
+                            "enum": [
+                              "option_list",
+                              "journey",
+                              "locale"
+                            ],
+                            "nullable": true,
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "portal",
+                          "labelKey",
+                          "label",
+                          "description",
+                          "scopeType"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "permissions"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/responsibilities": {
+      "get": {
+        "operationId": "getAdminRolesV1Responsibilities",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "responsibilities": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "createdAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "isSystem": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "permissions": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "permission": {
+                                  "enum": [
+                                    "admin.auth-settings.read",
+                                    "admin.auth-settings.edit",
+                                    "admin.security-settings.read",
+                                    "admin.security-settings.edit",
+                                    "admin.users.read",
+                                    "admin.users.manage",
+                                    "admin.credit-accounts.manage",
+                                    "admin.credit-requests.read",
+                                    "admin.credit-requests.decide",
+                                    "admin.agents.read",
+                                    "admin.agents.manage",
+                                    "admin.agents.proofs.edit",
+                                    "admin.agents.kyc.read",
+                                    "admin.agents.credentials.reset",
+                                    "admin.agents.integrity-exemption.manage",
+                                    "admin.iibf.read",
+                                    "admin.iibf.review",
+                                    "admin.content.manage",
+                                    "admin.incidents.manage",
+                                    "admin.downloads.manage",
+                                    "admin.onboarding-config.read",
+                                    "admin.onboarding-config.edit",
+                                    "admin.onboarding-config.publish",
+                                    "admin.sdk-config.read",
+                                    "admin.sdk-config.edit",
+                                    "admin.sdk-config.publish",
+                                    "admin.sdk-options.edit",
+                                    "admin.i18n.read",
+                                    "admin.i18n.translate",
+                                    "admin.i18n.publish",
+                                    "admin.attendance.correct",
+                                    "admin.roles.manage",
+                                    "kyc.cases.read",
+                                    "kyc.cases.mine",
+                                    "kyc.cases.decide",
+                                    "kyc.cases.manage",
+                                    "kyc.documents.verify",
+                                    "kyc.crm.read",
+                                    "kyc.profile.edit",
+                                    "support.tickets.read",
+                                    "support.tickets.reply"
+                                  ],
+                                  "type": "string"
+                                },
+                                "scopes": {
+                                  "items": {
+                                    "maxLength": 64,
+                                    "minLength": 1,
+                                    "pattern": "^[a-zA-Z0-9._-]+$",
+                                    "type": "string"
+                                  },
+                                  "maxItems": 100,
+                                  "nullable": true,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "permission",
+                                "scopes"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "status": {
+                            "enum": [
+                              "active",
+                              "disabled"
+                            ],
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "description",
+                          "isSystem",
+                          "status",
+                          "permissions",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "responsibilities"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAdminRolesV1Responsibilities",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "default": "",
+                    "maxLength": 240,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 80,
+                    "minLength": 2,
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "items": {
+                      "properties": {
+                        "permission": {
+                          "enum": [
+                            "admin.auth-settings.read",
+                            "admin.auth-settings.edit",
+                            "admin.security-settings.read",
+                            "admin.security-settings.edit",
+                            "admin.users.read",
+                            "admin.users.manage",
+                            "admin.credit-accounts.manage",
+                            "admin.credit-requests.read",
+                            "admin.credit-requests.decide",
+                            "admin.agents.read",
+                            "admin.agents.manage",
+                            "admin.agents.proofs.edit",
+                            "admin.agents.kyc.read",
+                            "admin.agents.credentials.reset",
+                            "admin.agents.integrity-exemption.manage",
+                            "admin.iibf.read",
+                            "admin.iibf.review",
+                            "admin.content.manage",
+                            "admin.incidents.manage",
+                            "admin.downloads.manage",
+                            "admin.onboarding-config.read",
+                            "admin.onboarding-config.edit",
+                            "admin.onboarding-config.publish",
+                            "admin.sdk-config.read",
+                            "admin.sdk-config.edit",
+                            "admin.sdk-config.publish",
+                            "admin.sdk-options.edit",
+                            "admin.i18n.read",
+                            "admin.i18n.translate",
+                            "admin.i18n.publish",
+                            "admin.attendance.correct",
+                            "admin.roles.manage",
+                            "kyc.cases.read",
+                            "kyc.cases.mine",
+                            "kyc.cases.decide",
+                            "kyc.cases.manage",
+                            "kyc.documents.verify",
+                            "kyc.crm.read",
+                            "kyc.profile.edit",
+                            "support.tickets.read",
+                            "support.tickets.reply"
+                          ],
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "items": {
+                            "maxLength": 64,
+                            "minLength": 1,
+                            "pattern": "^[a-zA-Z0-9._-]+$",
+                            "type": "string"
+                          },
+                          "maxItems": 100,
+                          "nullable": true,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "permission",
+                        "scopes"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "name",
+                  "permissions"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "isSystem": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "permission": {
+                            "enum": [
+                              "admin.auth-settings.read",
+                              "admin.auth-settings.edit",
+                              "admin.security-settings.read",
+                              "admin.security-settings.edit",
+                              "admin.users.read",
+                              "admin.users.manage",
+                              "admin.credit-accounts.manage",
+                              "admin.credit-requests.read",
+                              "admin.credit-requests.decide",
+                              "admin.agents.read",
+                              "admin.agents.manage",
+                              "admin.agents.proofs.edit",
+                              "admin.agents.kyc.read",
+                              "admin.agents.credentials.reset",
+                              "admin.agents.integrity-exemption.manage",
+                              "admin.iibf.read",
+                              "admin.iibf.review",
+                              "admin.content.manage",
+                              "admin.incidents.manage",
+                              "admin.downloads.manage",
+                              "admin.onboarding-config.read",
+                              "admin.onboarding-config.edit",
+                              "admin.onboarding-config.publish",
+                              "admin.sdk-config.read",
+                              "admin.sdk-config.edit",
+                              "admin.sdk-config.publish",
+                              "admin.sdk-options.edit",
+                              "admin.i18n.read",
+                              "admin.i18n.translate",
+                              "admin.i18n.publish",
+                              "admin.attendance.correct",
+                              "admin.roles.manage",
+                              "kyc.cases.read",
+                              "kyc.cases.mine",
+                              "kyc.cases.decide",
+                              "kyc.cases.manage",
+                              "kyc.documents.verify",
+                              "kyc.crm.read",
+                              "kyc.profile.edit",
+                              "support.tickets.read",
+                              "support.tickets.reply"
+                            ],
+                            "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "pattern": "^[a-zA-Z0-9._-]+$",
+                              "type": "string"
+                            },
+                            "maxItems": 100,
+                            "nullable": true,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "permission",
+                          "scopes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "isSystem",
+                    "status",
+                    "permissions",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/responsibilities/{id}": {
+      "patch": {
+        "operationId": "patchAdminRolesV1ResponsibilitiesById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 240,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 80,
+                    "minLength": 2,
+                    "type": "string"
+                  },
+                  "permissions": {
+                    "items": {
+                      "properties": {
+                        "permission": {
+                          "enum": [
+                            "admin.auth-settings.read",
+                            "admin.auth-settings.edit",
+                            "admin.security-settings.read",
+                            "admin.security-settings.edit",
+                            "admin.users.read",
+                            "admin.users.manage",
+                            "admin.credit-accounts.manage",
+                            "admin.credit-requests.read",
+                            "admin.credit-requests.decide",
+                            "admin.agents.read",
+                            "admin.agents.manage",
+                            "admin.agents.proofs.edit",
+                            "admin.agents.kyc.read",
+                            "admin.agents.credentials.reset",
+                            "admin.agents.integrity-exemption.manage",
+                            "admin.iibf.read",
+                            "admin.iibf.review",
+                            "admin.content.manage",
+                            "admin.incidents.manage",
+                            "admin.downloads.manage",
+                            "admin.onboarding-config.read",
+                            "admin.onboarding-config.edit",
+                            "admin.onboarding-config.publish",
+                            "admin.sdk-config.read",
+                            "admin.sdk-config.edit",
+                            "admin.sdk-config.publish",
+                            "admin.sdk-options.edit",
+                            "admin.i18n.read",
+                            "admin.i18n.translate",
+                            "admin.i18n.publish",
+                            "admin.attendance.correct",
+                            "admin.roles.manage",
+                            "kyc.cases.read",
+                            "kyc.cases.mine",
+                            "kyc.cases.decide",
+                            "kyc.cases.manage",
+                            "kyc.documents.verify",
+                            "kyc.crm.read",
+                            "kyc.profile.edit",
+                            "support.tickets.read",
+                            "support.tickets.reply"
+                          ],
+                          "type": "string"
+                        },
+                        "scopes": {
+                          "items": {
+                            "maxLength": 64,
+                            "minLength": 1,
+                            "pattern": "^[a-zA-Z0-9._-]+$",
+                            "type": "string"
+                          },
+                          "maxItems": 100,
+                          "nullable": true,
+                          "type": "array"
+                        }
+                      },
+                      "required": [
+                        "permission",
+                        "scopes"
+                      ],
+                      "type": "object"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "status": {
+                    "enum": [
+                      "active",
+                      "disabled"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "isSystem": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "permission": {
+                            "enum": [
+                              "admin.auth-settings.read",
+                              "admin.auth-settings.edit",
+                              "admin.security-settings.read",
+                              "admin.security-settings.edit",
+                              "admin.users.read",
+                              "admin.users.manage",
+                              "admin.credit-accounts.manage",
+                              "admin.credit-requests.read",
+                              "admin.credit-requests.decide",
+                              "admin.agents.read",
+                              "admin.agents.manage",
+                              "admin.agents.proofs.edit",
+                              "admin.agents.kyc.read",
+                              "admin.agents.credentials.reset",
+                              "admin.agents.integrity-exemption.manage",
+                              "admin.iibf.read",
+                              "admin.iibf.review",
+                              "admin.content.manage",
+                              "admin.incidents.manage",
+                              "admin.downloads.manage",
+                              "admin.onboarding-config.read",
+                              "admin.onboarding-config.edit",
+                              "admin.onboarding-config.publish",
+                              "admin.sdk-config.read",
+                              "admin.sdk-config.edit",
+                              "admin.sdk-config.publish",
+                              "admin.sdk-options.edit",
+                              "admin.i18n.read",
+                              "admin.i18n.translate",
+                              "admin.i18n.publish",
+                              "admin.attendance.correct",
+                              "admin.roles.manage",
+                              "kyc.cases.read",
+                              "kyc.cases.mine",
+                              "kyc.cases.decide",
+                              "kyc.cases.manage",
+                              "kyc.documents.verify",
+                              "kyc.crm.read",
+                              "kyc.profile.edit",
+                              "support.tickets.read",
+                              "support.tickets.reply"
+                            ],
+                            "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "maxLength": 64,
+                              "minLength": 1,
+                              "pattern": "^[a-zA-Z0-9._-]+$",
+                              "type": "string"
+                            },
+                            "maxItems": 100,
+                            "nullable": true,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "permission",
+                          "scopes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "name",
+                    "description",
+                    "isSystem",
+                    "status",
+                    "permissions",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/roles": {
+      "get": {
+        "operationId": "getAdminRolesV1Roles",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "portal",
+            "required": false,
+            "schema": {
+              "enum": [
+                "admin",
+                "kyc",
+                "support"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "roles": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "createdAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "isSystem": {
+                            "type": "boolean"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "portal": {
+                            "enum": [
+                              "admin",
+                              "kyc",
+                              "support"
+                            ],
+                            "type": "string"
+                          },
+                          "responsibilities": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "id": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                "name": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "active",
+                                    "disabled"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "name",
+                                "status"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "status": {
+                            "enum": [
+                              "active",
+                              "disabled"
+                            ],
+                            "type": "string"
+                          },
+                          "updatedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "portal",
+                          "name",
+                          "description",
+                          "isSystem",
+                          "status",
+                          "responsibilities",
+                          "createdAt",
+                          "updatedAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "roles"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      },
+      "post": {
+        "operationId": "postAdminRolesV1Roles",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "default": "",
+                    "maxLength": 240,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 80,
+                    "minLength": 2,
+                    "type": "string"
+                  },
+                  "portal": {
+                    "enum": [
+                      "admin",
+                      "kyc",
+                      "support"
+                    ],
+                    "type": "string"
+                  },
+                  "responsibilityIds": {
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "portal",
+                  "name",
+                  "responsibilityIds"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "isSystem": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "portal": {
+                      "enum": [
+                        "admin",
+                        "kyc",
+                        "support"
+                      ],
+                      "type": "string"
+                    },
+                    "responsibilities": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "active",
+                              "disabled"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "portal",
+                    "name",
+                    "description",
+                    "isSystem",
+                    "status",
+                    "responsibilities",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/roles/{id}": {
+      "patch": {
+        "operationId": "patchAdminRolesV1RolesById",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 240,
+                    "type": "string"
+                  },
+                  "name": {
+                    "maxLength": 80,
+                    "minLength": 2,
+                    "type": "string"
+                  },
+                  "responsibilityIds": {
+                    "items": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "maxItems": 100,
+                    "type": "array"
+                  },
+                  "status": {
+                    "enum": [
+                      "active",
+                      "disabled"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    },
+                    "description": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "isSystem": {
+                      "type": "boolean"
+                    },
+                    "name": {
+                      "type": "string"
+                    },
+                    "portal": {
+                      "enum": [
+                        "admin",
+                        "kyc",
+                        "support"
+                      ],
+                      "type": "string"
+                    },
+                    "responsibilities": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "active",
+                              "disabled"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "name",
+                          "status"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "disabled"
+                      ],
+                      "type": "string"
+                    },
+                    "updatedAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "portal",
+                    "name",
+                    "description",
+                    "isSystem",
+                    "status",
+                    "responsibilities",
+                    "createdAt",
+                    "updatedAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/roles/{id}/employees": {
+      "get": {
+        "operationId": "getAdminRolesV1RolesByIdEmployees",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "employees": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "email": {
+                            "format": "email",
+                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                            "type": "string"
+                          },
+                          "grantedAt": {
+                            "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "grantedBy": {
+                            "format": "uuid",
+                            "nullable": true,
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "revokedAt": {
+                            "format": "date-time",
+                            "nullable": true,
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                            "type": "string"
+                          },
+                          "status": {
+                            "enum": [
+                              "active",
+                              "revoked"
+                            ],
+                            "type": "string"
+                          },
+                          "userId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "email",
+                          "name",
+                          "status",
+                          "grantedBy",
+                          "grantedAt",
+                          "revokedAt"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "employees"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/users": {
+      "get": {
+        "operationId": "getAdminRolesV1Users",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "users": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "disabled": {
+                            "type": "boolean"
+                          },
+                          "email": {
+                            "format": "email",
+                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                            "type": "string"
+                          },
+                          "id": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "role": {
+                            "type": "string"
+                          },
+                          "roles": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "grantedAt": {
+                                  "format": "date-time",
+                                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
+                                  "type": "string"
+                                },
+                                "portal": {
+                                  "enum": [
+                                    "admin",
+                                    "kyc",
+                                    "support"
+                                  ],
+                                  "type": "string"
+                                },
+                                "roleId": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                "roleName": {
+                                  "type": "string"
+                                },
+                                "status": {
+                                  "enum": [
+                                    "active",
+                                    "revoked"
+                                  ],
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "roleId",
+                                "roleName",
+                                "portal",
+                                "status",
+                                "grantedAt"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "email",
+                          "name",
+                          "role",
+                          "disabled",
+                          "roles"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/users/{userId}/roles": {
+      "post": {
+        "operationId": "postAdminRolesV1UsersByUserIdRoles",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "roleId": {
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "roleId"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "roleId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "revoked"
+                      ],
+                      "type": "string"
+                    },
+                    "userId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "roleId",
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/users/{userId}/roles/{roleId}/revoke": {
+      "post": {
+        "operationId": "postAdminRolesV1UsersByUserIdRolesByRoleIdRevoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "userId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "roleId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "roleId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "status": {
+                      "enum": [
+                        "active",
+                        "revoked"
+                      ],
+                      "type": "string"
+                    },
+                    "userId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "userId",
+                    "roleId",
+                    "status"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/admin/roles/v1/who-can": {
+      "get": {
+        "operationId": "getAdminRolesV1WhoCan",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "permission",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin.auth-settings.read",
+                "admin.auth-settings.edit",
+                "admin.security-settings.read",
+                "admin.security-settings.edit",
+                "admin.users.read",
+                "admin.users.manage",
+                "admin.credit-accounts.manage",
+                "admin.credit-requests.read",
+                "admin.credit-requests.decide",
+                "admin.agents.read",
+                "admin.agents.manage",
+                "admin.agents.proofs.edit",
+                "admin.agents.kyc.read",
+                "admin.agents.credentials.reset",
+                "admin.agents.integrity-exemption.manage",
+                "admin.iibf.read",
+                "admin.iibf.review",
+                "admin.content.manage",
+                "admin.incidents.manage",
+                "admin.downloads.manage",
+                "admin.onboarding-config.read",
+                "admin.onboarding-config.edit",
+                "admin.onboarding-config.publish",
+                "admin.sdk-config.read",
+                "admin.sdk-config.edit",
+                "admin.sdk-config.publish",
+                "admin.sdk-options.edit",
+                "admin.i18n.read",
+                "admin.i18n.translate",
+                "admin.i18n.publish",
+                "admin.attendance.correct",
+                "admin.roles.manage",
+                "kyc.cases.read",
+                "kyc.cases.mine",
+                "kyc.cases.decide",
+                "kyc.cases.manage",
+                "kyc.documents.verify",
+                "kyc.crm.read",
+                "kyc.profile.edit",
+                "support.tickets.read",
+                "support.tickets.reply"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "minLength": 1,
+              "pattern": "^[a-zA-Z0-9._-]+$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "users": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "email": {
+                            "format": "email",
+                            "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$",
+                            "type": "string"
+                          },
+                          "grants": {
+                            "items": {
+                              "additionalProperties": false,
+                              "properties": {
+                                "portal": {
+                                  "enum": [
+                                    "admin",
+                                    "kyc",
+                                    "support"
+                                  ],
+                                  "type": "string"
+                                },
+                                "responsibilityName": {
+                                  "type": "string"
+                                },
+                                "roleId": {
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                                  "type": "string"
+                                },
+                                "roleName": {
+                                  "type": "string"
+                                },
+                                "scopes": {
+                                  "items": {
+                                    "type": "string"
+                                  },
+                                  "nullable": true,
+                                  "type": "array"
+                                }
+                              },
+                              "required": [
+                                "roleId",
+                                "roleName",
+                                "portal",
+                                "responsibilityName",
+                                "scopes"
+                              ],
+                              "type": "object"
+                            },
+                            "type": "array"
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "userId": {
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "userId",
+                          "email",
+                          "name",
+                          "grants"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "users"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/admin/sdk-config/v1/configs": {
       "get": {
         "operationId": "listAdminSdkConfigs",
@@ -12611,7 +14719,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -12654,7 +14762,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -12725,6 +14833,50 @@
                                                                         "type": {
                                                                           "enum": [
                                                                             "timeNotPastIfToday"
+                                                                          ],
+                                                                          "type": "string"
+                                                                        }
+                                                                      },
+                                                                      "required": [
+                                                                        "type",
+                                                                        "dateField",
+                                                                        "message"
+                                                                      ],
+                                                                      "type": "object"
+                                                                    },
+                                                                    {
+                                                                      "additionalProperties": false,
+                                                                      "properties": {
+                                                                        "dateField": {
+                                                                          "maxLength": 80,
+                                                                          "minLength": 1,
+                                                                          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                                          "type": "string"
+                                                                        },
+                                                                        "message": {
+                                                                          "additionalProperties": false,
+                                                                          "properties": {
+                                                                            "en": {
+                                                                              "maxLength": 200,
+                                                                              "minLength": 1,
+                                                                              "type": "string"
+                                                                            },
+                                                                            "key": {
+                                                                              "maxLength": 120,
+                                                                              "minLength": 3,
+                                                                              "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                              "type": "string"
+                                                                            }
+                                                                          },
+                                                                          "required": [
+                                                                            "key",
+                                                                            "en"
+                                                                          ],
+                                                                          "type": "object"
+                                                                        },
+                                                                        "type": {
+                                                                          "enum": [
+                                                                            "timeNotFutureIfToday"
                                                                           ],
                                                                           "type": "string"
                                                                         }
@@ -15437,7 +17589,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -15480,7 +17632,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -15551,6 +17703,50 @@
                                                                         "type": {
                                                                           "enum": [
                                                                             "timeNotPastIfToday"
+                                                                          ],
+                                                                          "type": "string"
+                                                                        }
+                                                                      },
+                                                                      "required": [
+                                                                        "type",
+                                                                        "dateField",
+                                                                        "message"
+                                                                      ],
+                                                                      "type": "object"
+                                                                    },
+                                                                    {
+                                                                      "additionalProperties": false,
+                                                                      "properties": {
+                                                                        "dateField": {
+                                                                          "maxLength": 80,
+                                                                          "minLength": 1,
+                                                                          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                                          "type": "string"
+                                                                        },
+                                                                        "message": {
+                                                                          "additionalProperties": false,
+                                                                          "properties": {
+                                                                            "en": {
+                                                                              "maxLength": 200,
+                                                                              "minLength": 1,
+                                                                              "type": "string"
+                                                                            },
+                                                                            "key": {
+                                                                              "maxLength": 120,
+                                                                              "minLength": 3,
+                                                                              "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                              "type": "string"
+                                                                            }
+                                                                          },
+                                                                          "required": [
+                                                                            "key",
+                                                                            "en"
+                                                                          ],
+                                                                          "type": "object"
+                                                                        },
+                                                                        "type": {
+                                                                          "enum": [
+                                                                            "timeNotFutureIfToday"
                                                                           ],
                                                                           "type": "string"
                                                                         }
@@ -18263,7 +20459,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -18306,7 +20502,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -18377,6 +20573,50 @@
                                                                         "type": {
                                                                           "enum": [
                                                                             "timeNotPastIfToday"
+                                                                          ],
+                                                                          "type": "string"
+                                                                        }
+                                                                      },
+                                                                      "required": [
+                                                                        "type",
+                                                                        "dateField",
+                                                                        "message"
+                                                                      ],
+                                                                      "type": "object"
+                                                                    },
+                                                                    {
+                                                                      "additionalProperties": false,
+                                                                      "properties": {
+                                                                        "dateField": {
+                                                                          "maxLength": 80,
+                                                                          "minLength": 1,
+                                                                          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                                          "type": "string"
+                                                                        },
+                                                                        "message": {
+                                                                          "additionalProperties": false,
+                                                                          "properties": {
+                                                                            "en": {
+                                                                              "maxLength": 200,
+                                                                              "minLength": 1,
+                                                                              "type": "string"
+                                                                            },
+                                                                            "key": {
+                                                                              "maxLength": 120,
+                                                                              "minLength": 3,
+                                                                              "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                              "type": "string"
+                                                                            }
+                                                                          },
+                                                                          "required": [
+                                                                            "key",
+                                                                            "en"
+                                                                          ],
+                                                                          "type": "object"
+                                                                        },
+                                                                        "type": {
+                                                                          "enum": [
+                                                                            "timeNotFutureIfToday"
                                                                           ],
                                                                           "type": "string"
                                                                         }
@@ -21089,7 +23329,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -21132,7 +23372,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -21203,6 +23443,50 @@
                                                                         "type": {
                                                                           "enum": [
                                                                             "timeNotPastIfToday"
+                                                                          ],
+                                                                          "type": "string"
+                                                                        }
+                                                                      },
+                                                                      "required": [
+                                                                        "type",
+                                                                        "dateField",
+                                                                        "message"
+                                                                      ],
+                                                                      "type": "object"
+                                                                    },
+                                                                    {
+                                                                      "additionalProperties": false,
+                                                                      "properties": {
+                                                                        "dateField": {
+                                                                          "maxLength": 80,
+                                                                          "minLength": 1,
+                                                                          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                                          "type": "string"
+                                                                        },
+                                                                        "message": {
+                                                                          "additionalProperties": false,
+                                                                          "properties": {
+                                                                            "en": {
+                                                                              "maxLength": 200,
+                                                                              "minLength": 1,
+                                                                              "type": "string"
+                                                                            },
+                                                                            "key": {
+                                                                              "maxLength": 120,
+                                                                              "minLength": 3,
+                                                                              "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                              "type": "string"
+                                                                            }
+                                                                          },
+                                                                          "required": [
+                                                                            "key",
+                                                                            "en"
+                                                                          ],
+                                                                          "type": "object"
+                                                                        },
+                                                                        "type": {
+                                                                          "enum": [
+                                                                            "timeNotFutureIfToday"
                                                                           ],
                                                                           "type": "string"
                                                                         }
@@ -23915,7 +26199,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -23958,7 +26242,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -24029,6 +26313,50 @@
                                                                         "type": {
                                                                           "enum": [
                                                                             "timeNotPastIfToday"
+                                                                          ],
+                                                                          "type": "string"
+                                                                        }
+                                                                      },
+                                                                      "required": [
+                                                                        "type",
+                                                                        "dateField",
+                                                                        "message"
+                                                                      ],
+                                                                      "type": "object"
+                                                                    },
+                                                                    {
+                                                                      "additionalProperties": false,
+                                                                      "properties": {
+                                                                        "dateField": {
+                                                                          "maxLength": 80,
+                                                                          "minLength": 1,
+                                                                          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                                          "type": "string"
+                                                                        },
+                                                                        "message": {
+                                                                          "additionalProperties": false,
+                                                                          "properties": {
+                                                                            "en": {
+                                                                              "maxLength": 200,
+                                                                              "minLength": 1,
+                                                                              "type": "string"
+                                                                            },
+                                                                            "key": {
+                                                                              "maxLength": 120,
+                                                                              "minLength": 3,
+                                                                              "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                              "type": "string"
+                                                                            }
+                                                                          },
+                                                                          "required": [
+                                                                            "key",
+                                                                            "en"
+                                                                          ],
+                                                                          "type": "object"
+                                                                        },
+                                                                        "type": {
+                                                                          "enum": [
+                                                                            "timeNotFutureIfToday"
                                                                           ],
                                                                           "type": "string"
                                                                         }
@@ -26741,7 +29069,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -26784,7 +29112,7 @@
                                                                       "properties": {
                                                                         "date": {
                                                                           "maxLength": 20,
-                                                                          "minLength": 4,
+                                                                          "minLength": 3,
                                                                           "type": "string"
                                                                         },
                                                                         "message": {
@@ -26855,6 +29183,50 @@
                                                                         "type": {
                                                                           "enum": [
                                                                             "timeNotPastIfToday"
+                                                                          ],
+                                                                          "type": "string"
+                                                                        }
+                                                                      },
+                                                                      "required": [
+                                                                        "type",
+                                                                        "dateField",
+                                                                        "message"
+                                                                      ],
+                                                                      "type": "object"
+                                                                    },
+                                                                    {
+                                                                      "additionalProperties": false,
+                                                                      "properties": {
+                                                                        "dateField": {
+                                                                          "maxLength": 80,
+                                                                          "minLength": 1,
+                                                                          "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                                          "type": "string"
+                                                                        },
+                                                                        "message": {
+                                                                          "additionalProperties": false,
+                                                                          "properties": {
+                                                                            "en": {
+                                                                              "maxLength": 200,
+                                                                              "minLength": 1,
+                                                                              "type": "string"
+                                                                            },
+                                                                            "key": {
+                                                                              "maxLength": 120,
+                                                                              "minLength": 3,
+                                                                              "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                              "type": "string"
+                                                                            }
+                                                                          },
+                                                                          "required": [
+                                                                            "key",
+                                                                            "en"
+                                                                          ],
+                                                                          "type": "object"
+                                                                        },
+                                                                        "type": {
+                                                                          "enum": [
+                                                                            "timeNotFutureIfToday"
                                                                           ],
                                                                           "type": "string"
                                                                         }
@@ -31952,7 +34324,7 @@
                                                           "properties": {
                                                             "date": {
                                                               "maxLength": 20,
-                                                              "minLength": 4,
+                                                              "minLength": 3,
                                                               "type": "string"
                                                             },
                                                             "message": {
@@ -31995,7 +34367,7 @@
                                                           "properties": {
                                                             "date": {
                                                               "maxLength": 20,
-                                                              "minLength": 4,
+                                                              "minLength": 3,
                                                               "type": "string"
                                                             },
                                                             "message": {
@@ -32066,6 +34438,50 @@
                                                             "type": {
                                                               "enum": [
                                                                 "timeNotPastIfToday"
+                                                              ],
+                                                              "type": "string"
+                                                            }
+                                                          },
+                                                          "required": [
+                                                            "type",
+                                                            "dateField",
+                                                            "message"
+                                                          ],
+                                                          "type": "object"
+                                                        },
+                                                        {
+                                                          "additionalProperties": false,
+                                                          "properties": {
+                                                            "dateField": {
+                                                              "maxLength": 80,
+                                                              "minLength": 1,
+                                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                              "type": "string"
+                                                            },
+                                                            "message": {
+                                                              "additionalProperties": false,
+                                                              "properties": {
+                                                                "en": {
+                                                                  "maxLength": 200,
+                                                                  "minLength": 1,
+                                                                  "type": "string"
+                                                                },
+                                                                "key": {
+                                                                  "maxLength": 120,
+                                                                  "minLength": 3,
+                                                                  "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                                  "type": "string"
+                                                                }
+                                                              },
+                                                              "required": [
+                                                                "key",
+                                                                "en"
+                                                              ],
+                                                              "type": "object"
+                                                            },
+                                                            "type": {
+                                                              "enum": [
+                                                                "timeNotFutureIfToday"
                                                               ],
                                                               "type": "string"
                                                             }
@@ -34655,12 +37071,12 @@
                                       },
                                       "maxDate": {
                                         "maxLength": 20,
-                                        "minLength": 4,
+                                        "minLength": 3,
                                         "type": "string"
                                       },
                                       "minDate": {
                                         "maxLength": 20,
-                                        "minLength": 4,
+                                        "minLength": 3,
                                         "type": "string"
                                       },
                                       "next": {
@@ -38703,7 +41119,7 @@
                                               "properties": {
                                                 "date": {
                                                   "maxLength": 20,
-                                                  "minLength": 4,
+                                                  "minLength": 3,
                                                   "type": "string"
                                                 },
                                                 "message": {
@@ -38746,7 +41162,7 @@
                                               "properties": {
                                                 "date": {
                                                   "maxLength": 20,
-                                                  "minLength": 4,
+                                                  "minLength": 3,
                                                   "type": "string"
                                                 },
                                                 "message": {
@@ -38817,6 +41233,50 @@
                                                 "type": {
                                                   "enum": [
                                                     "timeNotPastIfToday"
+                                                  ],
+                                                  "type": "string"
+                                                }
+                                              },
+                                              "required": [
+                                                "type",
+                                                "dateField",
+                                                "message"
+                                              ],
+                                              "type": "object"
+                                            },
+                                            {
+                                              "additionalProperties": false,
+                                              "properties": {
+                                                "dateField": {
+                                                  "maxLength": 80,
+                                                  "minLength": 1,
+                                                  "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$",
+                                                  "type": "string"
+                                                },
+                                                "message": {
+                                                  "additionalProperties": false,
+                                                  "properties": {
+                                                    "en": {
+                                                      "maxLength": 200,
+                                                      "minLength": 1,
+                                                      "type": "string"
+                                                    },
+                                                    "key": {
+                                                      "maxLength": 120,
+                                                      "minLength": 3,
+                                                      "pattern": "^[a-z][A-Za-z0-9]*(\\.[A-Za-z0-9_-]+)+$",
+                                                      "type": "string"
+                                                    }
+                                                  },
+                                                  "required": [
+                                                    "key",
+                                                    "en"
+                                                  ],
+                                                  "type": "object"
+                                                },
+                                                "type": {
+                                                  "enum": [
+                                                    "timeNotFutureIfToday"
                                                   ],
                                                   "type": "string"
                                                 }
@@ -43956,6 +46416,13 @@
                                       "type": "array"
                                     },
                                     "type": "object"
+                                  },
+                                  "wire": {
+                                    "enum": [
+                                      "flat",
+                                      "bff"
+                                    ],
+                                    "type": "string"
                                   }
                                 },
                                 "required": [
@@ -45417,6 +47884,42 @@
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "type": "string"
                     },
+                    "integrityExemption": {
+                      "additionalProperties": false,
+                      "nullable": true,
+                      "properties": {
+                        "createdAt": {
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "type": "string"
+                        },
+                        "expiresAt": {
+                          "format": "date-time",
+                          "nullable": true,
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                          "type": "string"
+                        },
+                        "grantedByEmail": {
+                          "type": "string"
+                        },
+                        "id": {
+                          "format": "uuid",
+                          "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "reason",
+                        "grantedByEmail",
+                        "expiresAt",
+                        "createdAt"
+                      ],
+                      "type": "object"
+                    },
                     "mobile": {
                       "pattern": "^\\d{10}$",
                       "type": "string"
@@ -45531,7 +48034,8 @@
                     "tpin",
                     "moneyBlockedUntil",
                     "proofs",
-                    "entitlements"
+                    "entitlements",
+                    "integrityExemption"
                   ],
                   "type": "object"
                 }
@@ -46172,6 +48676,252 @@
         }
       }
     },
+    "/v1/agents/{id}/integrity-exemption": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "expiresAt": {
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                    "type": "string"
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "minLength": 3,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "expiresAt": {
+                      "format": "date-time",
+                      "nullable": true,
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "grantedByEmail": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "reason",
+                    "grantedByEmail",
+                    "expiresAt",
+                    "createdAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/agents/{id}/integrity-exemption/revoke": {
+      "post": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "maxLength": 500,
+                    "minLength": 3,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "revoked": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "revoked"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
     "/v1/agents/{id}/kyc": {
       "get": {
         "parameters": [
@@ -46543,6 +49293,129 @@
                     "ok"
                   ],
                   "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/agents/{id}/money-submissions": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "agentId": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "createdAt": {
+                        "format": "date-time",
+                        "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                        "type": "string"
+                      },
+                      "id": {
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                        "type": "string"
+                      },
+                      "integrity": {
+                        "additionalProperties": {},
+                        "nullable": true,
+                        "type": "object"
+                      },
+                      "locationCheck": {
+                        "additionalProperties": {},
+                        "nullable": true,
+                        "type": "object"
+                      },
+                      "operationOrService": {
+                        "type": "string"
+                      },
+                      "source": {
+                        "enum": [
+                          "submission",
+                          "standalone"
+                        ],
+                        "type": "string"
+                      },
+                      "status": {
+                        "nullable": true,
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "agentId",
+                      "source",
+                      "operationOrService",
+                      "status",
+                      "integrity",
+                      "locationCheck",
+                      "createdAt"
+                    ],
+                    "type": "object"
+                  },
+                  "type": "array"
                 }
               }
             },
@@ -55115,6 +57988,29 @@
                     "name": {
                       "type": "string"
                     },
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "permission": {
+                            "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "nullable": true,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "permission",
+                          "scopes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "role": {
                       "enum": [
                         "admin",
@@ -55297,6 +58193,29 @@
                     "name": {
                       "type": "string"
                     },
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "permission": {
+                            "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "nullable": true,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "permission",
+                          "scopes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "role": {
                       "enum": [
                         "admin",
@@ -55333,6 +58252,126 @@
             "description": "Default Response"
           },
           "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/money-submissions/{id}": {
+      "get": {
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "agentId": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "createdAt": {
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                      "type": "string"
+                    },
+                    "id": {
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                      "type": "string"
+                    },
+                    "integrity": {
+                      "additionalProperties": {},
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "locationCheck": {
+                      "additionalProperties": {},
+                      "nullable": true,
+                      "type": "object"
+                    },
+                    "operationOrService": {
+                      "type": "string"
+                    },
+                    "source": {
+                      "enum": [
+                        "submission",
+                        "standalone"
+                      ],
+                      "type": "string"
+                    },
+                    "status": {
+                      "nullable": true,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "agentId",
+                    "source",
+                    "operationOrService",
+                    "status",
+                    "integrity",
+                    "locationCheck",
+                    "createdAt"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -61007,6 +64046,29 @@
                     "name": {
                       "type": "string"
                     },
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "permission": {
+                            "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "nullable": true,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "permission",
+                          "scopes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
                     "role": {
                       "enum": [
                         "admin",
@@ -61178,6 +64240,285 @@
                   },
                   "required": [
                     "passwordResetCoolOffMinutes"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      }
+    },
+    "/v1/settings/security": {
+      "get": {
+        "operationId": "getV1SettingsSecurity",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "integrityEnforcement": {
+                      "enum": [
+                        "off",
+                        "log_only",
+                        "enforce"
+                      ],
+                      "type": "string"
+                    },
+                    "integrityRequireLicensed": {
+                      "type": "boolean"
+                    },
+                    "locationMoneyAllowApproximate": {
+                      "type": "boolean"
+                    },
+                    "locationMoneyBaselineResetH": {
+                      "maximum": 720,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "locationMoneyIndiaBounds": {
+                      "type": "boolean"
+                    },
+                    "locationMoneyMaxAccuracyM": {
+                      "maximum": 5000,
+                      "minimum": 10,
+                      "type": "integer"
+                    },
+                    "locationMoneyMaxAgeS": {
+                      "maximum": 300,
+                      "minimum": 10,
+                      "type": "integer"
+                    },
+                    "locationMoneyMaxSpeedKmh": {
+                      "maximum": 1000,
+                      "minimum": 10,
+                      "type": "integer"
+                    },
+                    "locationMoneyMinTravelKm": {
+                      "maximum": 500,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "integrityEnforcement",
+                    "integrityRequireLicensed",
+                    "locationMoneyMaxAccuracyM",
+                    "locationMoneyMaxAgeS",
+                    "locationMoneyMaxSpeedKmh",
+                    "locationMoneyMinTravelKm",
+                    "locationMoneyBaselineResetH",
+                    "locationMoneyAllowApproximate",
+                    "locationMoneyIndiaBounds"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "401": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminProblem"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        }
+      },
+      "put": {
+        "operationId": "putV1SettingsSecurity",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "X-Requested-With",
+            "required": true,
+            "schema": {
+              "enum": [
+                "admin"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "integrityEnforcement": {
+                    "enum": [
+                      "off",
+                      "log_only",
+                      "enforce"
+                    ],
+                    "type": "string"
+                  },
+                  "integrityRequireLicensed": {
+                    "type": "boolean"
+                  },
+                  "locationMoneyAllowApproximate": {
+                    "type": "boolean"
+                  },
+                  "locationMoneyBaselineResetH": {
+                    "maximum": 720,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "locationMoneyIndiaBounds": {
+                    "type": "boolean"
+                  },
+                  "locationMoneyMaxAccuracyM": {
+                    "maximum": 5000,
+                    "minimum": 10,
+                    "type": "integer"
+                  },
+                  "locationMoneyMaxAgeS": {
+                    "maximum": 300,
+                    "minimum": 10,
+                    "type": "integer"
+                  },
+                  "locationMoneyMaxSpeedKmh": {
+                    "maximum": 1000,
+                    "minimum": 10,
+                    "type": "integer"
+                  },
+                  "locationMoneyMinTravelKm": {
+                    "maximum": 500,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "minLength": 3,
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "integrityEnforcement",
+                  "integrityRequireLicensed",
+                  "locationMoneyMaxAccuracyM",
+                  "locationMoneyMaxAgeS",
+                  "locationMoneyMaxSpeedKmh",
+                  "locationMoneyMinTravelKm",
+                  "locationMoneyBaselineResetH",
+                  "locationMoneyAllowApproximate",
+                  "locationMoneyIndiaBounds",
+                  "reason"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "integrityEnforcement": {
+                      "enum": [
+                        "off",
+                        "log_only",
+                        "enforce"
+                      ],
+                      "type": "string"
+                    },
+                    "integrityRequireLicensed": {
+                      "type": "boolean"
+                    },
+                    "locationMoneyAllowApproximate": {
+                      "type": "boolean"
+                    },
+                    "locationMoneyBaselineResetH": {
+                      "maximum": 720,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "locationMoneyIndiaBounds": {
+                      "type": "boolean"
+                    },
+                    "locationMoneyMaxAccuracyM": {
+                      "maximum": 5000,
+                      "minimum": 10,
+                      "type": "integer"
+                    },
+                    "locationMoneyMaxAgeS": {
+                      "maximum": 300,
+                      "minimum": 10,
+                      "type": "integer"
+                    },
+                    "locationMoneyMaxSpeedKmh": {
+                      "maximum": 1000,
+                      "minimum": 10,
+                      "type": "integer"
+                    },
+                    "locationMoneyMinTravelKm": {
+                      "maximum": 500,
+                      "minimum": 1,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "integrityEnforcement",
+                    "integrityRequireLicensed",
+                    "locationMoneyMaxAccuracyM",
+                    "locationMoneyMaxAgeS",
+                    "locationMoneyMaxSpeedKmh",
+                    "locationMoneyMinTravelKm",
+                    "locationMoneyBaselineResetH",
+                    "locationMoneyAllowApproximate",
+                    "locationMoneyIndiaBounds"
                   ],
                   "type": "object"
                 }
@@ -62378,6 +65719,29 @@
                       "name": {
                         "type": "string"
                       },
+                      "permissions": {
+                        "items": {
+                          "additionalProperties": false,
+                          "properties": {
+                            "permission": {
+                              "type": "string"
+                            },
+                            "scopes": {
+                              "items": {
+                                "type": "string"
+                              },
+                              "nullable": true,
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "permission",
+                            "scopes"
+                          ],
+                          "type": "object"
+                        },
+                        "type": "array"
+                      },
                       "role": {
                         "enum": [
                           "admin",
@@ -62546,6 +65910,29 @@
                         },
                         "name": {
                           "type": "string"
+                        },
+                        "permissions": {
+                          "items": {
+                            "additionalProperties": false,
+                            "properties": {
+                              "permission": {
+                                "type": "string"
+                              },
+                              "scopes": {
+                                "items": {
+                                  "type": "string"
+                                },
+                                "nullable": true,
+                                "type": "array"
+                              }
+                            },
+                            "required": [
+                              "permission",
+                              "scopes"
+                            ],
+                            "type": "object"
+                          },
+                          "type": "array"
                         },
                         "role": {
                           "enum": [
@@ -62738,6 +66125,29 @@
                     },
                     "name": {
                       "type": "string"
+                    },
+                    "permissions": {
+                      "items": {
+                        "additionalProperties": false,
+                        "properties": {
+                          "permission": {
+                            "type": "string"
+                          },
+                          "scopes": {
+                            "items": {
+                              "type": "string"
+                            },
+                            "nullable": true,
+                            "type": "array"
+                          }
+                        },
+                        "required": [
+                          "permission",
+                          "scopes"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
                     },
                     "role": {
                       "enum": [

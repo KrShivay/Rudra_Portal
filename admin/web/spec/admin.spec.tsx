@@ -46,6 +46,7 @@ const server = setupServer(
   http.get(origin + "/v1/banners", () => HttpResponse.json([])),
   http.get(origin + "/v1/agents/:id", () => HttpResponse.json(agent)),
   http.get(origin + "/v1/agents/:id/app-device", () => HttpResponse.json(null)),
+  http.get(origin + "/v1/agents/:id/money-submissions", () => HttpResponse.json([])),
 );
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
@@ -313,15 +314,18 @@ const roleCases = [
   [
     "admin",
     [
+      "Agents",
       "Users",
       "Bank accounts",
       "Downloads",
       "Security settings",
+      "Integrity & location",
+      "Roles & Responsibilities",
       "Onboarding config",
       "Languages",
       "SDK config",
     ],
-    [],
+    ["Exempt from Play Integrity"],
   ],
   [
     "manager",
@@ -372,27 +376,21 @@ it.each(roleCases)(
         .map((link) => link.textContent),
     ).toEqual(links);
     expect(within(nav).queryByRole("button", { name: "Configuration" })).toBeNull();
-    if (role !== "admin") {
-      expect(within(nav).getByRole("link", { name: "Agents" })).toHaveAttribute(
-        "aria-current",
-        "page",
-      );
-    }
-    if (role === "admin") {
-      expect(screen.getByRole("heading", { name: "Page not found" })).toBeVisible();
-    } else {
-      await screen.findByRole("heading", { name: agent.name });
-      const main = within(screen.getByRole("main"));
-      const copyId = main.getByRole("button", { name: "Copy Agent ID" });
-      const visible = main.getAllByRole("button").filter((button) => button !== copyId);
-      expect(visible.map((element) => element.textContent)).toEqual(actions);
-      if (role === "manager") {
-        const reset = main.getByRole("button", { name: "Reset PIN" });
-        expect(reset).toHaveClass("MuiButton-outlinedError");
-        expect(screen.getByRole("heading", { name: "Reset credentials" })).toBeVisible();
-        fireEvent.click(button("Edit entitlements"));
-        expect(screen.getByLabelText("Entitlements")).toHaveValue(agent.entitlements.join("\n"));
-      }
+    expect(within(nav).getByRole("link", { name: "Agents" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await screen.findByRole("heading", { name: agent.name });
+    const main = within(screen.getByRole("main"));
+    const copyId = main.getByRole("button", { name: "Copy Agent ID" });
+    const visible = main.getAllByRole("button").filter((button) => button !== copyId);
+    expect(visible.map((element) => element.textContent)).toEqual(actions);
+    if (role === "manager") {
+      const reset = main.getByRole("button", { name: "Reset PIN" });
+      expect(reset).toHaveClass("MuiButton-outlinedError");
+      expect(screen.getByRole("heading", { name: "Reset credentials" })).toBeVisible();
+      fireEvent.click(button("Edit entitlements"));
+      expect(screen.getByLabelText("Entitlements")).toHaveValue(agent.entitlements.join("\n"));
     }
   },
 );
@@ -918,7 +916,7 @@ it.each(["officer", "support"] as const)(
 it("keeps credit requests out of the admin workspace", async () => {
   server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))));
   open("/credit/requests");
-  expect(await screen.findByRole("heading", { name: "Page not found" })).toBeVisible();
+  expect(await screen.findByRole("heading", { name: "Users" })).toBeVisible();
   const nav = await screen.findByRole("navigation", { name: "Main navigation" });
   expect(within(nav).getByRole("link", { name: "Bank accounts" })).toBeVisible();
   expect(within(nav).queryByRole("link", { name: "Credit requests" })).toBeNull();

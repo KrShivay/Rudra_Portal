@@ -1190,6 +1190,90 @@
       "expected": []
     },
     {
+      "id": "rule-timeNotFuture-today-pass",
+      "kind": "rule",
+      "input": {
+        "rule": {
+          "type": "timeNotFutureIfToday",
+          "dateField": "d",
+          "message": {
+            "key": "err.time",
+            "en": "err.time"
+          }
+        },
+        "value": "18:29",
+        "now": "2026-12-11T18:29:00Z",
+        "timeZone": "UTC",
+        "values": {
+          "d": "2026-12-11"
+        }
+      },
+      "expected": []
+    },
+    {
+      "id": "rule-timeNotFuture-today-fail",
+      "kind": "rule",
+      "input": {
+        "rule": {
+          "type": "timeNotFutureIfToday",
+          "dateField": "d",
+          "message": {
+            "key": "err.time",
+            "en": "err.time"
+          }
+        },
+        "value": "18:30",
+        "now": "2026-12-11T18:29:00Z",
+        "timeZone": "UTC",
+        "values": {
+          "d": "2026-12-11"
+        }
+      },
+      "expected": ["err.time"]
+    },
+    {
+      "id": "rule-timeNotFuture-other-date",
+      "kind": "rule",
+      "input": {
+        "rule": {
+          "type": "timeNotFutureIfToday",
+          "dateField": "d",
+          "message": {
+            "key": "err.time",
+            "en": "err.time"
+          }
+        },
+        "value": "23:00",
+        "now": "2026-12-11T18:29:00Z",
+        "timeZone": "UTC",
+        "values": {
+          "d": "2026-12-10"
+        }
+      },
+      "expected": []
+    },
+    {
+      "id": "rule-timeNotFuture-bad-format",
+      "kind": "rule",
+      "input": {
+        "rule": {
+          "type": "timeNotFutureIfToday",
+          "dateField": "d",
+          "message": {
+            "key": "err.time",
+            "en": "err.time"
+          }
+        },
+        "value": "6pm",
+        "now": "2026-12-11T18:29:00Z",
+        "timeZone": "UTC",
+        "values": {
+          "d": "2026-12-11"
+        }
+      },
+      "expected": ["err.time"]
+    },
+    {
       "id": "rule-mobileIN-pass",
       "kind": "rule",
       "input": {

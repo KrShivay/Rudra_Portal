@@ -3,20 +3,26 @@ package dev.rd.kit.forms.submit
 import dev.rd.kit.core.FieldKit
 import dev.rd.kit.core.KitEnvironment
 import dev.rd.kit.core.KitError
+import dev.rd.kit.core.config.CaptureStep
+import dev.rd.kit.core.config.FieldType
 import dev.rd.kit.core.config.FileUploadMode
+import dev.rd.kit.core.config.FormStep
 import dev.rd.kit.core.config.JourneyConfig
 import dev.rd.kit.core.config.SdkConfigJson
 import dev.rd.kit.core.config.SdkEvalContext
+import dev.rd.kit.core.config.ScheduleStep
 import dev.rd.kit.core.config.SdkEvaluator
 import dev.rd.kit.core.config.SubmitBodyFormat
 import dev.rd.kit.core.config.SubmitMethod
 import dev.rd.kit.core.config.SubmitTarget
+import dev.rd.kit.core.config.SubmitWire
 import dev.rd.kit.core.http.ApiPaths
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.forms.JsonHelpers
 import java.io.File
 import java.net.URI
 import java.time.Instant
+import java.util.Locale
 import java.util.UUID
 import kotlinx.serialization.json.JsonElement
 
@@ -77,9 +83,13 @@ class FormSubmitter(
         values: Map<String, Any?>,
         idempotencyKey: String = newId(),
         queue: SubmissionQueue? = null,
+        visitedStepIds: Collection<String>? = null,
     ): SubmitOutcome {
         val target = journey.submitTargets[targetId]
             ?: return SubmitOutcome.Rejected("UNKNOWN_TARGET", "Unknown submit target: $targetId")
+        // Branching journeys keep values of steps the user left again; send only the visited path.
+        @Suppress("NAME_SHADOWING")
+        val values = if (visitedStepIds == null) values else restrictToVisited(journey, values, visitedStepIds)
 
         if (simulated) {
             cleanupLocalFiles(extractFileAttachments(values))
@@ -119,7 +129,11 @@ class FormSubmitter(
         } catch (e: KitError.Validation) {
             SubmitOutcome.Rejected(e.code, e.message, e.fields)
         } catch (e: KitError.Server) {
-            SubmitOutcome.Rejected(e.code, e.message)
+            if (expiredByStatus(target, e.status, e.problemBody)) {
+                SubmitOutcome.SessionExpired(e.message)
+            } else {
+                SubmitOutcome.Rejected(e.code, e.message)
+            }
         } catch (e: KitError.RateLimited) {
             SubmitOutcome.Rejected(e.code, e.message)
         } catch (e: KitError.Network) {
@@ -159,10 +173,14 @@ class FormSubmitter(
         attachments: List<FileAttachmentRef>,
         idempotencyKey: String,
     ): SubmitOutcome {
+        if (target.wire == SubmitWire.BFF) {
+            return executeBffSubmit(client, journey, target, values, attachments, idempotencyKey)
+        }
         val ctx = SdkEvalContext(now = clock(), values = values)
         val mutableValues = values.toMutableMap()
         val filesCfg = target.files
         val inlineFiles = mutableListOf<KitHttpClient.MultipartFilePart>()
+        val uploadedRefsByField = linkedMapOf<String, MutableList<String>>()
 
         if (filesCfg != null && attachments.isNotEmpty()) {
             when (filesCfg.mode) {
@@ -171,29 +189,49 @@ class FormSubmitter(
                     val originCheck = checkJourneyAllowedOrigin(journey, uploadPath)
                     if (originCheck != null) return originCheck
 
-                    val uploadedRefsByField = linkedMapOf<String, MutableList<String>>()
                     attachments.forEachIndexed { idx, att ->
                         val file = File(att.path)
                         if (file.isFile) {
+                            val uploadName = resolveUploadFileName(
+                                pattern = filesCfg.fileNamePattern,
+                                fallback = att.fileName,
+                                index = idx,
+                                payloadValues = payloadValuesByKey(journey, values),
+                                now = ctx.now,
+                            )
                             val resp = client.sendMultipart(
                                 method = "POST",
                                 pathOrUrl = uploadPath,
                                 files = listOf(
                                     KitHttpClient.MultipartFilePart(
                                         fieldName = filesCfg.fileField,
-                                        fileName = att.fileName,
+                                        fileName = uploadName,
                                         bytes = file.readBytes(),
                                         contentType = att.mimeType,
                                     ),
                                 ),
                                 idempotencyKey = "$idempotencyKey-file-$idx",
                             )
+                            if (expiredByStatus(target, resp.status, resp.bodyText)) {
+                                return SubmitOutcome.SessionExpired("Session expired")
+                            }
                             val parsed = runCatching {
                                 JsonHelpers.jsonElementToAny(SdkConfigJson.parseToJsonElement(resp.bodyText))
                             }.getOrNull()
-                            val ref = filesCfg.resultPath?.let { path ->
-                                SdkEvaluator.readPath(parsed, path)?.toString()
-                            } ?: parsed?.toString()
+                            val ref = if (filesCfg.resultPath != null) {
+                                SdkEvaluator.readPath(parsed, filesCfg.resultPath!!)?.toString()
+                            } else {
+                                parsed?.toString()
+                            }
+                            if (ref.isNullOrBlank() && filesCfg.resultPath != null) {
+                                // The server did not accept the photo: stop before the POST.
+                                val why = listOf("responseMessage", "message")
+                                    .firstNotNullOfOrNull { SdkEvaluator.readPath(parsed, it) as? String }
+                                return SubmitOutcome.Rejected(
+                                    "UPLOAD_FAILED",
+                                    why ?: "Could not complete request! Please try again.",
+                                )
+                            }
                             if (!ref.isNullOrBlank()) {
                                 uploadedRefsByField.getOrPut(att.fieldKey) { mutableListOf() }.add(ref)
                             }
@@ -221,7 +259,8 @@ class FormSubmitter(
             }
         }
 
-        val payload = SdkEvaluator.buildPayload(journey, targetId, mutableValues, ctx)
+        val payload = SdkEvaluator.buildPayload(journey, targetId, mutableValues, ctx).toMutableMap()
+        addPayloadExtras(journey, target, mutableValues, uploadedRefsByField.keys, payload, ctx)
         val endpoint = resolveEndpoint(target.endpoint)
         val methodName = when (target.method) {
             SubmitMethod.POST -> "POST"
@@ -275,6 +314,64 @@ class FormSubmitter(
             message = eval.message ?: "Submitted successfully",
             nextStep = eval.nextStep,
         )
+    }
+
+    /**
+     * `wire: "bff"`: each photo goes as raw bytes to the SDK file route, then one JSON body
+     * `{journeyVersion, values, files}` is posted. `values` are the visited field values by field key
+     * (the server re-validates them); `files` maps each capture/photo key to its `fileRef`s.
+     */
+    private suspend fun executeBffSubmit(
+        client: KitHttpClient,
+        journey: JourneyConfig,
+        target: SubmitTarget,
+        values: Map<String, Any?>,
+        attachments: List<FileAttachmentRef>,
+        idempotencyKey: String,
+    ): SubmitOutcome {
+        val filesCfg = target.files
+        val uploadPath = resolveEndpoint(filesCfg?.uploadEndpoint ?: ApiPaths.FILES_UPLOAD)
+        val refPath = filesCfg?.resultPath ?: "fileRef"
+        val refsByField = linkedMapOf<String, MutableList<String>>()
+        attachments.forEachIndexed { idx, att ->
+            val file = File(att.path)
+            if (!file.isFile) return@forEachIndexed
+            val resp = client.postBytes(
+                pathOrUrl = uploadPath,
+                bytes = file.readBytes(),
+                contentType = att.mimeType,
+                idempotencyKey = "$idempotencyKey-file-$idx",
+            )
+            val parsed = runCatching {
+                JsonHelpers.jsonElementToAny(SdkConfigJson.parseToJsonElement(resp.bodyText))
+            }.getOrNull()
+            val ref = SdkEvaluator.readPath(parsed, refPath)?.toString()
+            if (ref.isNullOrBlank()) {
+                return SubmitOutcome.Rejected("UPLOAD_FAILED", "Could not complete request! Please try again.")
+            }
+            refsByField.getOrPut(att.fieldKey) { mutableListOf() }.add(ref)
+        }
+        val attachmentKeys = attachments.map { it.fieldKey }.toSet()
+        val body = linkedMapOf<String, Any?>(
+            "journeyVersion" to journey.version,
+            "values" to values.filterKeys { it !in attachmentKeys },
+        )
+        if (refsByField.isNotEmpty()) body["files"] = refsByField
+        val raw = client.postJson(
+            resolveEndpoint(target.endpoint),
+            SdkConfigJson.encodeToString(JsonElement.serializer(), JsonHelpers.mapToJsonObject(body)),
+            idempotencyKey = idempotencyKey,
+        )
+        val parsedBody: Any? = runCatching {
+            JsonHelpers.jsonElementToAny(SdkConfigJson.parseToJsonElement(raw.bodyText))
+        }.getOrElse { raw.bodyText }
+        val eval = SdkEvaluator.evaluateSuccess(target, raw.status, parsedBody)
+        if (eval.sessionExpired) return SubmitOutcome.SessionExpired(eval.message ?: "Session expired")
+        if (!eval.ok) {
+            return SubmitOutcome.Rejected("SUBMIT_REJECTED", eval.message ?: "Submission rejected by server")
+        }
+        cleanupLocalFiles(attachments)
+        return SubmitOutcome.Success(eval.reference, eval.message ?: "Submitted successfully", eval.nextStep)
     }
 
     private suspend fun enqueueOrFail(
@@ -335,6 +432,136 @@ class FormSubmitter(
             val isSim = FieldKit.isInitialized && FieldKit.config.environment == KitEnvironment.SIMULATED
             val client = if (FieldKit.isInitialized) FieldKit.httpClient else null
             return FormSubmitter(httpClient = client, simulated = isSim)
+        }
+
+        private fun plain(v: Any?): Any? = if (v is JsonElement) JsonHelpers.jsonElementToAny(v) else v
+
+        private val HTML_BODY_RE = Regex("<html|<body|<!doctype", RegexOption.IGNORE_CASE)
+        private val FILE_TOKEN_RE = Regex("<([A-Za-z0-9_]+)>")
+        private val UNSAFE_NAME_CHARS_RE = Regex("[^A-Za-z0-9._-]")
+
+        /** True when [status] is listed in `sessionExpired` (HTML body, or a redirect, where there is no body). */
+        internal fun expiredByStatus(target: SubmitTarget, status: Int, body: String?): Boolean {
+            val cfg = target.sessionExpired ?: return false
+            if (status !in cfg.httpStatus) return false
+            return !cfg.htmlBody || status in 300..399 || (body != null && HTML_BODY_RE.containsMatchIn(body))
+        }
+
+        /** Drops values of form/schedule steps that are not in [visited]; other keys (prefill, capture) stay. */
+        internal fun restrictToVisited(
+            journey: JourneyConfig,
+            values: Map<String, Any?>,
+            visited: Collection<String>,
+        ): Map<String, Any?> {
+            val visitedSet = visited.toSet()
+            val keep = mutableSetOf<String>()
+            val drop = mutableSetOf<String>()
+            for (step in journey.steps) {
+                val keys = when (step) {
+                    is FormStep -> step.pages.flatMap { p -> p.fields.map { it.key } }
+                    is ScheduleStep -> scheduleKeys(step)
+                    else -> continue
+                }
+                if (step.id in visitedSet) keep += keys else drop += keys
+            }
+            val toDrop = drop - keep
+            return values.filterKeys { it !in toDrop }
+        }
+
+        private fun scheduleKeys(step: ScheduleStep): List<String> = listOf(
+            step.dateKey ?: "schedule",
+            step.startTimeKey ?: "startTime",
+            step.endTimeKey ?: "endTime",
+            "details",
+            "remarks",
+        )
+
+        /** Visible, filled form values by wire name (`payloadKey`), used for upload file names. */
+        private fun payloadValuesByKey(journey: JourneyConfig, values: Map<String, Any?>): Map<String, String> {
+            val out = linkedMapOf<String, String>()
+            for (step in journey.steps) {
+                if (step !is FormStep) continue
+                for (field in step.pages.flatMap { it.fields }) {
+                    val v = plain(values[field.key]) as? String ?: continue
+                    if (v.isNotBlank()) out.putIfAbsent(field.payloadKey ?: field.key, v)
+                }
+            }
+            return out
+        }
+
+        /**
+         * Applies `fileNamePattern`. `<timestamp>` = day of year (3 digits) + HHmmss, as sfrta names its photos;
+         * `<mobile>` is the contact number; any other `<payloadKey>` reads that form value.
+         */
+        internal fun resolveUploadFileName(
+            pattern: String?,
+            fallback: String,
+            index: Int,
+            payloadValues: Map<String, String>,
+            now: Instant,
+        ): String {
+            if (pattern.isNullOrBlank()) return fallback
+            val zoned = now.atZone(SdkEvalContext.DEFAULT_TIME_ZONE)
+            val stamp = String.format(
+                Locale.ROOT, "%03d%02d%02d%02d",
+                zoned.dayOfYear, zoned.hour, zoned.minute, zoned.second,
+            )
+            val name = FILE_TOKEN_RE.replace(pattern) { m ->
+                val token = m.groupValues[1]
+                val raw = when (token) {
+                    "timestamp" -> stamp
+                    "mobile" -> payloadValues["contactDetails"].orEmpty()
+                    else -> payloadValues[token].orEmpty()
+                }
+                UNSAFE_NAME_CHARS_RE.replace(raw, "_")
+            }
+            if (index == 0) return name
+            val dot = name.lastIndexOf('.')
+            return if (dot > 0) "${name.substring(0, dot)}-$index${name.substring(dot)}" else "$name-$index"
+        }
+
+        /**
+         * Wire fields that do not come from form fields: schedule values, host prefill, the uploaded photo
+         * reference under the capture `outputKey`, and flat `latitude`/`longitude` from a location stamp.
+         */
+        private fun addPayloadExtras(
+            journey: JourneyConfig,
+            target: SubmitTarget,
+            values: Map<String, Any?>,
+            uploadedKeys: Set<String>,
+            payload: MutableMap<String, Any?>,
+            ctx: SdkEvalContext,
+        ) {
+            val added = linkedSetOf<String>()
+            fun put(key: String, value: Any?) {
+                if (value == null || payload.containsKey(key)) return
+                payload[key] = value
+                added += key
+            }
+            for (step in journey.steps) {
+                when (step) {
+                    is ScheduleStep -> for (key in scheduleKeys(step)) {
+                        val v = plain(values[key])?.toString()?.trim()
+                        if (!v.isNullOrEmpty()) put(key, v)
+                    }
+                    is CaptureStep -> {
+                        val key = step.outputKey ?: step.id
+                        if (key in uploadedKeys) put(key, plain(values[key]))
+                    }
+                    is FormStep -> for (field in step.pages.flatMap { it.fields }) {
+                        if (field.type != FieldType.LOCATION_STAMP) continue
+                        val stamp = plain(values[field.key]) as? Map<*, *> ?: continue
+                        put("latitude", stamp["lat"])
+                        put("longitude", stamp["lon"])
+                    }
+                    else -> Unit
+                }
+            }
+            journey.prefill?.keys?.forEach { key -> put(key, plain(values[key])) }
+            for (key in added) {
+                val transforms = target.transforms?.get(key) ?: continue
+                payload[key] = SdkEvaluator.applyTransforms(payload[key], transforms, ctx)
+            }
         }
 
         internal fun extractFileAttachments(values: Map<String, Any?>): List<FileAttachmentRef> {

@@ -379,6 +379,27 @@
       "when": 1797944400000,
       "tag": "0053_request_geo",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1797960000000,
+      "tag": "0054_integrity_audit",
+      "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1797975000000,
+      "tag": "0055_integrity_off_default",
+      "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797990000000,
+      "tag": "0056_roles_responsibilities",
+      "breakpoints": true
     }
   ]
 }

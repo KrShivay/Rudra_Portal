@@ -78,6 +78,7 @@ Patterns must compile with `new RegExp(pattern)` (no flags) AND `java.util.regex
   - `today` resolves to the calendar date `YYYY-MM-DD` of `now` in `timeZone`.
   - `±Nd` adds/subtracts `N` calendar days.
   - `±Nm` / `±Ny` adds/subtracts `N` months/years, clamping the day to the last day of the target month (e.g. Jan 31 + 1m → Feb 28/29; Feb 29 2024 + 1y → Feb 28 2025).
+- `timeNotFutureIfToday`: validates `HH:mm`. If `values[rule.dateField]` equals `today` in `timeZone`, requires `value <= nowHHmm` in `timeZone` (opposite of `timeNotPastIfToday`).
 - `timeNotPastIfToday`: validates `HH:mm` (`00:00`–`23:59`). If `values[rule.dateField]` equals `today` in `timeZone`, requires `value >= nowHHmm` in `timeZone`.
 
 ### 5. Transforms & Payload Building
@@ -156,3 +157,7 @@ When an `addressBlock` field configures `addressConfig.parts` (`line`, `pincode`
 - `brandResolve`: `input: { brand, mode, role }`, `expected: string` (resolved hex color)
 - `brandContrast`: `input: { brand }`, `expected: { errorCount: number }` (WCAG AA errors excluding `textMuted` warnings)
 - `portableRegex`: `input: { pattern }`, `expected: { valid: boolean }` (portable regex subset acceptance)
+
+## Language packs for sample journeys
+
+`i18n/sdk.journeys.hi.json` is the Hindi `sdk.journeys` pack for `journey-shop-visit`, `journey-loan-visit` and `journey-loan-call` (flat `key -> text`, same keys as the English TextRefs). `packages/server-kit/spec/sdk-journeys-hi.spec.ts` fails if an English key has no Hindi value. The BFF seed (`bff/src/modules/sdk/i18n/seed.ts`) builds only the English `sdk.journeys` pack from the samples today; it must also seed this file as `{ namespace: "sdk.journeys", locale: "hi" }`.

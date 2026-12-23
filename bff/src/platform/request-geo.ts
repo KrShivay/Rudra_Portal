@@ -3,10 +3,19 @@ import type postgres from "postgres";
 import type { CaptureContext } from "../core/contract/capture-context.js";
 
 export type RequestGeo = NonNullable<CaptureContext["geo"]>;
-const location = new AsyncLocalStorage<{ geo: RequestGeo; receivedAt: Date }>();
+const location = new AsyncLocalStorage<{
+  geo: RequestGeo;
+  receivedAt: Date;
+  flagPresent: boolean;
+}>();
 
-export function runWithRequestGeo(geo: RequestGeo, receivedAt: Date, done: () => void) {
-  location.run({ geo, receivedAt }, done);
+export function runWithRequestGeo(
+  geo: RequestGeo,
+  receivedAt: Date,
+  done: () => void,
+  flagPresent = false,
+) {
+  location.run({ geo, receivedAt, flagPresent }, done);
 }
 export function getRequestGeo() {
   return location.getStore()?.geo;

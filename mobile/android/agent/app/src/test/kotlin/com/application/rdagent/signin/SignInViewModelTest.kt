@@ -15,6 +15,7 @@ import com.application.rdagent.common.api.generated.AppLoginResponse
 import com.application.rdagent.common.api.generated.AppLoginResponseMethod
 import com.application.rdagent.common.api.generated.AppLoginResponseSimBinding
 import com.application.rdagent.common.api.generated.AppNonceResponse
+import com.application.rdagent.common.api.generated.AppOtpFallbackResponse
 import com.application.rdagent.common.api.generated.AppOtpResendResponse
 import com.application.rdagent.common.api.generated.AppOtpVerifyResponse
 import com.application.rdagent.common.api.generated.AppProblem
@@ -239,6 +240,25 @@ class SignInViewModelTest {
         vm.fallbackToSmsOtp()
         advanceUntilIdle()
         assertEquals(SignInStep.OTP, vm.state.value.step)
+    }
+
+    @Test
+    fun fallbackWithInvalidChallengeReturnsToSignInWithFriendlyMessage() = runTest {
+        transport.loginMethod = AppLoginResponseMethod.SIM_BINDING
+        val vm = createVm(simBindingProvider = FakeSimBindingProvider().apply { granted = true })
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+
+        transport.nextFallbackError = problem(422, "APP_CHALLENGE_INVALID", "APP_CHALLENGE_INVALID")
+        vm.fallbackToSmsOtp()
+        advanceUntilIdle()
+
+        assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
+        assertNull(vm.state.value.challengeId)
+        assertEquals(AppStrings.sessionExpiredDefault, vm.state.value.outcomeError?.message)
+        assertEquals("APP_CHALLENGE_INVALID", vm.state.value.outcomeError?.code)
     }
 
     @Test
@@ -620,6 +640,7 @@ private class ScriptedAuthTransport : AppTransport {
     var bindPinMode = AppBindDeviceResponsePin.SETUP
     var nextLoginError: RawHttpResponse? = null
     var nextOtpError: RawHttpResponse? = null
+    var nextFallbackError: RawHttpResponse? = null
     var nextSetupPinError: RawHttpResponse? = null
     var nextUnlockError: RawHttpResponse? = null
     var nextRecoverError: RawHttpResponse? = null
@@ -681,8 +702,11 @@ private class ScriptedAuthTransport : AppTransport {
             nextRecoverResetError?.also { nextRecoverResetError = null }
                 ?: ok(AppJson.encodeToString(AppResetPasswordResponse("ok")))
         }
-        pathOrUrl.endsWith("/otp/resend") || pathOrUrl.endsWith("/otp/fallback") ->
+        pathOrUrl.endsWith("/otp/resend") ->
             ok(AppJson.encodeToString(AppOtpResendResponse(300, 25, 1)))
+        pathOrUrl.endsWith("/otp/fallback") ->
+            nextFallbackError?.also { nextFallbackError = null }
+                ?: ok(AppJson.encodeToString(AppOtpFallbackResponse(300, 25, 1)))
         pathOrUrl.endsWith("/otp/verify") -> {
             nextOtpError?.also { nextOtpError = null }
                 ?: ok(AppJson.encodeToString(AppOtpVerifyResponse("verified")))

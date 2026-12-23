@@ -597,3 +597,77 @@ export const onboardingConfigs = pgTable(
     ),
   ],
 );
+
+export const securitySettings = pgTable(
+  "security_settings",
+  {
+    id: smallint().primaryKey(),
+    integrityEnforcement: text("integrity_enforcement", {
+      enum: ["off", "log_only", "enforce"],
+    })
+      .notNull()
+      .default("log_only"),
+    integrityOnUnavailable: text("integrity_on_unavailable", { enum: ["allow", "block"] })
+      .notNull()
+      .default("allow"),
+    integrityRequireLicensed: boolean("integrity_require_licensed").notNull().default(true),
+    locationMoneyMaxAccuracyM: integer("location_money_max_accuracy_m").notNull().default(200),
+    locationMoneyMaxAgeS: integer("location_money_max_age_s").notNull().default(120),
+    locationMoneyMaxSpeedKmh: integer("location_money_max_speed_kmh").notNull().default(250),
+    locationMoneyMinTravelKm: integer("location_money_min_travel_km").notNull().default(5),
+    locationMoneyBaselineResetH: integer("location_money_baseline_reset_h").notNull().default(24),
+    locationMoneyAllowApproximate: boolean("location_money_allow_approximate")
+      .notNull()
+      .default(false),
+    locationMoneyIndiaBounds: boolean("location_money_india_bounds").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [check("security_settings_single_row_check", sql`${table.id} = 1`)],
+);
+
+export const agentIntegrityExemptions = pgTable(
+  "agent_integrity_exemptions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    reason: text().notNull(),
+    grantedBy: uuid("granted_by").notNull(),
+    grantedByEmail: text("granted_by_email").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: uuid("revoked_by"),
+    revokeReason: text("revoke_reason"),
+  },
+  (table) => [
+    uniqueIndex("agent_integrity_exemptions_active_idx")
+      .on(table.agentId)
+      .where(sql`${table.revokedAt} is null`),
+  ],
+);
+
+export const moneySubmissions = pgTable("money_submissions", {
+  id: uuid().primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  operation: text().notNull(),
+  geo: jsonb().$type<Record<string, unknown>>(),
+  integrity: jsonb().$type<Record<string, unknown>>(),
+  locationCheck: jsonb("location_check").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const standaloneTransactions = pgTable("standalone_transactions", {
+  id: uuid().primaryKey(),
+  agentId: uuid("agent_id").notNull(),
+  service: text().notNull(),
+  idempotencyKey: uuid("idempotency_key").notNull(),
+  coreId: text("core_id"),
+  status: text().notNull(),
+  reasonCode: text("reason_code"),
+  geo: jsonb().$type<Record<string, unknown>>(),
+  integrity: jsonb().$type<Record<string, unknown>>(),
+  locationCheck: jsonb("location_check").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});

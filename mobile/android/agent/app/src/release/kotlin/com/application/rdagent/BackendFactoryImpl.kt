@@ -1,9 +1,11 @@
 package com.application.rdagent
 
+import android.content.Context
 import android.content.Intent
 import androidx.activity.result.ActivityResult
 import com.application.rdagent.aeps.IntentRdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureProvider
+import com.application.rdagent.common.integrity.PlayIntegrityTokenSource
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
 import com.application.rdagent.common.ui.LocationFixCoordinator
@@ -14,6 +16,7 @@ import com.application.rdagent.signin.SimBindingProvider
 import dev.rd.kit.biometric.BiometricClient
 import dev.rd.kit.biometric.IntentBiometricClient
 import dev.rd.kit.biometric.RdServiceDiscovery
+import dev.rd.kit.core.http.IntegrityTokenSource
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.core.log.Diagnostics
 
@@ -27,6 +30,7 @@ private object ReleaseBackendFactory : AppBackendFactory {
             localeProvider = localeProvider,
             logger = Diagnostics.sharedHttpLogger,
             geoProvider = { LocationFixCoordinator.shared.currentFreshFix(AppGraph.appContext) },
+            integrityTokenSource = AppGraph.integrityTokenSource,
         ),
         onLocationProblem = { LocationFixCoordinator.shared.onLocationRequiredFromServer(AppGraph.appContext) },
     )
@@ -44,4 +48,10 @@ private object ReleaseBackendFactory : AppBackendFactory {
 
     override fun createPushTokenProvider(installIdProvider: () -> String): PushTokenProvider =
         ReleasePushTokenProvider()
+
+    override fun createIntegrityTokenSource(context: Context): IntegrityTokenSource =
+        PlayIntegrityTokenSource(
+            context = context,
+            cloudProjectNumber = BuildConfig.INTEGRITY_CLOUD_PROJECT_NUMBER,
+        )
 }

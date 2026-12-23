@@ -17,9 +17,14 @@ import {
   creditAccounts,
   creditRequests,
   creditSlips,
+  moneySubmissions,
 } from "../../platform/db-schema.js";
 import { ApplicationError, isRedisUnavailable } from "../../platform/errors.js";
 import { createIdempotencyStore, requestHash } from "../../platform/idempotency.js";
+import {
+  getRequestIntegrity,
+  getRequestLocationCheck,
+} from "../../platform/integrity/request-checks.js";
 import { createKeyring } from "../../platform/keyring.js";
 import type { FieldMessage } from "../../platform/messages/index.js";
 import { redisPrefix } from "../../platform/redis.js";
@@ -27,6 +32,7 @@ import {
   recordRedisSideEffectFailure,
   type RedisEffectLogger,
 } from "../../platform/redis-metrics.js";
+import { getRequestGeo } from "../../platform/request-geo.js";
 import { istDay } from "../auth/factor-repository.js";
 import { transactionChannel } from "../transactions/types.js";
 import {
@@ -237,6 +243,17 @@ export function createCreditService({
           agentId,
           createdAt: at,
           updatedAt: at,
+        });
+        const integrity = getRequestIntegrity();
+        const locationCheck = getRequestLocationCheck();
+        await tx.insert(moneySubmissions).values({
+          id,
+          agentId,
+          operation,
+          geo: getRequestGeo(),
+          integrity: integrity ?? null,
+          locationCheck: locationCheck ?? null,
+          createdAt: at,
         });
         await tx.insert(auditLog).values({
           actorId: agentId,

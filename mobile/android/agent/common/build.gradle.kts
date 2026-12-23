@@ -23,6 +23,7 @@ dependencies {
     api(project(":core"))
     api(project(":biometric"))
     implementation(project(":location"))
+    implementation(libs.play.integrity)
     api(libs.navigation.compose)
     implementation(libs.coroutines.android)
     implementation(libs.serialization.json)

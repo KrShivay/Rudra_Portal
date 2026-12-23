@@ -5,6 +5,7 @@ import dev.rd.kit.biometric.IntentBiometricClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -44,6 +45,11 @@ class ReleaseBackendAbsenceTest {
     fun releaseExcludesSimulatedSimBindingAndPushProviders() {
         assertClassAbsent("com.application.rdagent.SimulatedSimBindingProvider")
         assertClassAbsent("com.application.rdagent.SimulatedPushTokenProvider")
+        assertClassAbsent("com.application.rdagent.SimulatedIntegrityTokenSource")
+        assertTrue(
+            "Release BuildConfig must not declare INTEGRITY_SIM_KEY",
+            BuildConfig::class.java.declaredFields.none { it.name == "INTEGRITY_SIM_KEY" },
+        )
     }
 
     private fun assertClassAbsent(name: String) {

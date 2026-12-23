@@ -1,3 +1,4 @@
+import { hasPermission } from "@rd/server-kit/permissions";
 import type { FastifyRequest } from "fastify";
 import type { Role } from "../../platform/audit.js";
 import { auditContext } from "../../platform/audit.js";
@@ -19,6 +20,7 @@ const unauthenticated = (reason: string) =>
 const verifyResult = (
   result: Awaited<ReturnType<ReturnType<typeof createAuthRepository>["authenticate"]>>,
 ) => {
+  if (!("reason" in result) || !result.reason) return result.user!;
   switch (result.reason) {
     case "INVALID_CREDENTIALS":
       throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", undefined, {
@@ -50,8 +52,6 @@ const verifyResult = (
         ["newPassword"],
         { reason: "STAFF_PASSWORD_CHANGE_PREDICTABILITY_CHECK_FAILED" },
       );
-    default:
-      return result.user;
   }
 };
 
@@ -79,7 +79,7 @@ export function createAuthService(
     };
   }
 
-  function requireAccess(allowed: (user: Staff) => boolean) {
+  function requireAccess(allowed: (user: Staff, request: FastifyRequest) => boolean) {
     return async (request: FastifyRequest) => {
       await authenticateRequest(request);
       const { user } = request.staff!;
@@ -91,7 +91,7 @@ export function createAuthService(
           undefined,
           { reason: "STAFF_ROUTE_PASSWORD_CHANGE_PENDING" },
         );
-      if (!allowed(user))
+      if (!allowed(user, request))
         throw new ApplicationError(403, "FORBIDDEN", "Access forbidden", undefined, {
           reason: "STAFF_ROUTE_REQUIRED_GRANT_MISSING",
         });
@@ -106,6 +106,14 @@ export function createAuthService(
     },
     requireRole(...roles: Role[]) {
       return requireAccess((user) => roles.includes(user.role));
+    },
+    requirePermission(
+      permission: string,
+      scopeFrom?: (request: FastifyRequest) => string | undefined,
+    ) {
+      return requireAccess((user, request) =>
+        hasPermission(user.permissions, permission, scopeFrom?.(request)),
+      );
     },
     requireGrant(grant: z.infer<typeof grantSchema>, ...roles: Role[]) {
       return requireAccess(

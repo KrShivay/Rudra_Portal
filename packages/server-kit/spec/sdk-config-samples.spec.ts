@@ -52,4 +52,13 @@ describe("sdk-config samples", () => {
       "Confirm and submit",
     ]);
   });
+
+  it.each(["journey-loan-visit.json", "journey-loan-call.json"])(
+    "%s parses cleanly as a journey",
+    (file) => {
+      const parsed = parseSdkConfig(loadSample(file)) as JourneyConfig;
+      expect(parsed.kind).toBe("journey");
+      expect(entryGroups(parsed).length).toBeGreaterThan(0);
+    },
+  );
 });

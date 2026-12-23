@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 import type { Config } from "../../platform/config.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { setRequestActor } from "../../platform/logger.js";
+import { setRequestAgentId } from "../../platform/integrity/request-checks.js";
 import { sessionCookie, type createSessionStore, type Session } from "../../platform/session.js";
 import type { AuthRepository } from "./repository.js";
 import type { FactorRepository } from "./factor-repository.js";
@@ -76,6 +77,7 @@ export async function readSession(sessions: SessionStore, id: string | undefined
     throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
       reason: "WEB_SESSION_RECORD_MISSING",
     });
+  setRequestAgentId(session.agentId);
   return session;
 }
 

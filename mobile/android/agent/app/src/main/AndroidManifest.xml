@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="android.permission.SEND_SMS" />
+    <!-- SIM binding is optional: phones without telephony use the SMS OTP fallback. -->
+    <uses-feature android:name="android.hardware.telephony" android:required="false" />
     <application
         android:name=".AgentApplication"
         android:allowBackup="false"

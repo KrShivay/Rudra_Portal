@@ -272,6 +272,9 @@ sealed interface ValidationRule {
     data class TimeNotPastIfToday(val dateField: String, override val message: TextRef) : ValidationRule
 
     @Serializable
+    data class TimeNotFutureIfToday(val dateField: String, override val message: TextRef) : ValidationRule
+
+    @Serializable
     data class MobileIn(override val message: TextRef) : ValidationRule
 
     @Serializable
@@ -338,6 +341,7 @@ internal object ValidationRuleSerializer : KSerializer<ValidationRule> {
             "dateMin" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.DateMin.serializer(), obj)
             "dateMax" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.DateMax.serializer(), obj)
             "timeNotPastIfToday" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.TimeNotPastIfToday.serializer(), obj)
+            "timeNotFutureIfToday" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.TimeNotFutureIfToday.serializer(), obj)
             "mobileIN" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.MobileIn.serializer(), obj)
             "email" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.Email.serializer(), obj)
             "pincode" -> jsonDecoder.json.decodeFromJsonElement(ValidationRule.Pincode.serializer(), obj)
@@ -388,6 +392,9 @@ internal object ValidationRuleSerializer : KSerializer<ValidationRule> {
             }
             is ValidationRule.TimeNotPastIfToday -> encodeWithDiscriminator(encoder, "type", "timeNotPastIfToday") {
                 it.json.encodeToJsonElement(ValidationRule.TimeNotPastIfToday.serializer(), value).jsonObject
+            }
+            is ValidationRule.TimeNotFutureIfToday -> encodeWithDiscriminator(encoder, "type", "timeNotFutureIfToday") {
+                it.json.encodeToJsonElement(ValidationRule.TimeNotFutureIfToday.serializer(), value).jsonObject
             }
             is ValidationRule.MobileIn -> encodeWithDiscriminator(encoder, "type", "mobileIN") {
                 it.json.encodeToJsonElement(ValidationRule.MobileIn.serializer(), value).jsonObject

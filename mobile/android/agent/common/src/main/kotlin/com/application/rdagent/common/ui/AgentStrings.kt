@@ -55,6 +55,10 @@ data class AgentMessageSet(
     val locationUnavailableTitle: String = "Location fix unavailable",
     val locationUnavailableBody: String = "Could not get a current device location. Check GPS signal and try again.",
     val moneyOutcomeUnknown: String,
+    val integrityRequiredError: String = "We could not verify this device for the transaction. Please try again. If this keeps happening on your phone, ask your admin for a bypass.",
+    val integrityFailedError: String = "This device or app could not be verified. Install the app from Google Play on a supported device, or ask your admin for a bypass.",
+    val integrityUnavailableError: String = "We could not verify this device right now. Please try again in a few minutes, or ask your admin for a bypass.",
+    val locationUntrustedError: String = "We could not confirm your location for this transaction. Move to open sky, turn off any location-changing app, and try again.",
     val showBalance: String = AgentStrings.showBalance,
     val hideBalance: String = AgentStrings.hideBalance,
     val refreshBalance: String = AgentStrings.refreshBalance,
@@ -252,6 +256,10 @@ object AgentStrings {
         locationUnavailableTitle = "स्थान उपलब्ध नहीं है",
         locationUnavailableBody = "वर्तमान डिवाइस स्थान प्राप्त नहीं हो सका। GPS सिग्नल जाँचें और पुनः प्रयास करें।",
         moneyOutcomeUnknown = "हम स्थिति की पुष्टि नहीं कर सके। पुनः प्रयास करने से पहले लेनदेन इतिहास जाँचें।",
+        integrityRequiredError = "हम इस लेन-देन के लिए आपके डिवाइस की पुष्टि नहीं कर सके। कृपया पुनः प्रयास करें। यदि आपके फ़ोन पर यह समस्या बनी रहती है, तो अपने एडमिन से बायपास के लिए कहें।",
+        integrityFailedError = "इस डिवाइस या ऐप की पुष्टि नहीं हो सकी। समर्थित डिवाइस पर Google Play से ऐप इंस्टॉल करें, या अपने एडमिन से बायपास के लिए कहें।",
+        integrityUnavailableError = "हम अभी इस डिवाइस की पुष्टि नहीं कर सके। कृपया कुछ मिनट बाद पुनः प्रयास करें, या अपने एडमिन से बायपास के लिए कहें।",
+        locationUntrustedError = "हम इस लेन-देन के लिए आपकी लोकेशन की पुष्टि नहीं कर सके। खुले स्थान पर जाएँ, कोई भी लोकेशन बदलने वाला ऐप बंद करें, और पुनः प्रयास करें।",
         showBalance = "बैलेंस दिखाएँ",
         hideBalance = "बैलेंस छुपाएँ",
         refreshBalance = "बैलेंस रीफ़्रेश करें",
@@ -293,4 +301,12 @@ fun rememberAgentStrings(): AgentMessageSet {
     val config = LocalConfiguration.current
     val locale = config.locales[0] ?: Locale.getDefault()
     return AgentStrings.forLocale(locale)
+}
+
+fun AgentMessageSet.messageForProblemCode(code: String?, fallbackDetail: String?): String? = when (code) {
+    "INTEGRITY_FAILED" -> integrityFailedError
+    "INTEGRITY_REQUIRED" -> integrityRequiredError
+    "INTEGRITY_UNAVAILABLE" -> integrityUnavailableError
+    "LOCATION_UNTRUSTED" -> locationUntrustedError
+    else -> fallbackDetail
 }

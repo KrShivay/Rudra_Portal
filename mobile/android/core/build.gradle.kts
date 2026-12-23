@@ -19,6 +19,7 @@ android {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
             it.systemProperty("sdkContractsDir", rootProject.file("../../contracts/sdk-config").absolutePath)
+            it.systemProperty("integrityVectorsDir", rootProject.file("../../packages/biometric/vectors").absolutePath)
         }
     }
 

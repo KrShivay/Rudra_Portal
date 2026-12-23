@@ -60,6 +60,9 @@ data class LocationDisclosureConfig(
     val features: List<String> = listOf("shop visit geotag", "attendance", "daily route"),
     val titleOverride: String? = null,
     val bodyOverride: String? = null,
+    val allowLabelOverride: String? = null,
+    val dismissLabelOverride: String? = null,
+    val dismissTestTag: String = "location-disclosure-dismiss",
 )
 
 enum class AddressSource {

@@ -371,6 +371,70 @@ class MoneySubmitterTest {
         assertEquals(MoneyOutcome.Pending(null, AgentStrings.hi.moneyOutcomeUnknown, "net-hi-ref"), outcome)
     }
 
+    @Test
+    fun mapsIntegrityAndLocationErrorsToLocalizedEnAndHiMessages() = runTest {
+        val codes = listOf(
+            "INTEGRITY_FAILED" to (403 to AgentStrings.en.integrityFailedError to AgentStrings.hi.integrityFailedError),
+            "INTEGRITY_REQUIRED" to (428 to AgentStrings.en.integrityRequiredError to AgentStrings.hi.integrityRequiredError),
+            "LOCATION_UNTRUSTED" to (403 to AgentStrings.en.locationUntrustedError to AgentStrings.hi.locationUntrustedError),
+        )
+        for ((code, spec) in codes) {
+            val (statusAndEn, expectedHi) = spec
+            val (status, expectedEn) = statusAndEn
+            val transport = FakeAppTransport { problem(code, status) }
+            val enOutcome = MoneySubmitter(
+                transport = transport,
+                session = session,
+                tpin = Prompt("111111"),
+                pending = memory(),
+                clock = { currentTime },
+                newKey = { KEY },
+                localeProvider = { Locale.ENGLISH },
+            ).submit(action())
+            assertEquals(MoneyOutcome.Failed(code, expectedEn, "problem-ref"), enOutcome)
+
+            val hiOutcome = MoneySubmitter(
+                transport = transport,
+                session = session,
+                tpin = Prompt("111111"),
+                pending = memory(),
+                clock = { currentTime },
+                newKey = { KEY },
+                localeProvider = { Locale.forLanguageTag("hi") },
+            ).submit(action())
+            assertEquals(MoneyOutcome.Failed(code, expectedHi, "problem-ref"), hiOutcome)
+        }
+    }
+
+    @Test
+    fun refreshesLocationBeforeIntegrityMoneyWrite() = runTest {
+        var refreshed = 0
+        val transport = FakeAppTransport { transaction("SUCCESS") }
+        val integrityAction = MoneyAction(
+            serviceId = "upi",
+            route = AppRoute(AppHttpMethod.POST, "/app/upi/v1/collections", requiresAuth = true, requiresIntegrity = true),
+            title = "Collect",
+            amountPaise = 500,
+            buildBody = { pin -> Body(pin, listOf(Item(500, pin))) },
+            serializer = Body.serializer(),
+            responseSerializer = Result.serializer(),
+            stateOf = { it.state },
+            referenceOf = { null },
+            messageOf = { it.message },
+        )
+        val submitter = MoneySubmitter(
+            transport = transport,
+            session = session,
+            tpin = Prompt("111111"),
+            pending = memory(),
+            clock = { currentTime },
+            newKey = { KEY },
+            refreshLocation = { refreshed++ },
+        )
+        assertTrue(submitter.submit(integrityAction) is MoneyOutcome.Success)
+        assertEquals(1, refreshed)
+    }
+
     private fun <Req, Res> MoneyAction<Req, Res>.copyWithoutTpin() = MoneyAction(
         serviceId, route, title, amountPaise, buildBody, serializer, responseSerializer,
         stateOf, referenceOf, messageOf, poll, tpinRequired = false,

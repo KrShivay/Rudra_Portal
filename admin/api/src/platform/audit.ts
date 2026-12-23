@@ -31,6 +31,7 @@ export async function appendAudit(
   target?: string,
   reason?: string,
   credit?: { amount: number; utrMasked: string | null },
+  extra?: Record<string, unknown>,
 ) {
   const auditAction = `admin.${action}`;
   try {
@@ -45,6 +46,7 @@ export async function appendAudit(
         role: context.actor?.role,
         reason,
         ...credit,
+        ...extra,
         ...(context.client ? { client: context.client } : {}),
       },
     });

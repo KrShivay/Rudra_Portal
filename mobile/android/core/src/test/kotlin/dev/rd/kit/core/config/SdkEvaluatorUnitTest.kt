@@ -83,6 +83,28 @@ class SdkEvaluatorUnitTest {
             SdkEvalContext(beforeMidnightIst, ist, mapOf("d" to "2026-06-15")),
         )
         assertTrue(okIst.isEmpty())
+
+        // timeNotFutureIfToday is the opposite: 23:59 IST is "now", 23:58 passes, 23:59 is not after now
+        val futureRule = ValidationRule.TimeNotFutureIfToday("d", TextRef("t.future", "Future"))
+        val futureField = FormField(key = "t", type = FieldType.TIME, label = TextRef("t.l", "T"), rules = listOf(futureRule))
+        val today = SdkEvalContext(beforeMidnightIst, ist, mapOf("d" to "2026-06-15"))
+        assertTrue(SdkEvaluator.validateField(futureField, "23:59", today).isEmpty())
+        assertTrue(SdkEvaluator.validateField(futureField, "08:00", today).isEmpty())
+        assertEquals(
+            listOf("t.future"),
+            SdkEvaluator.validateField(
+                futureField,
+                "23:59",
+                SdkEvalContext(beforeMidnightIst.minusSeconds(120), ist, mapOf("d" to "2026-06-15")),
+            ),
+        )
+        assertTrue(
+            SdkEvaluator.validateField(
+                futureField,
+                "23:59",
+                SdkEvalContext(beforeMidnightIst.minusSeconds(120), ist, mapOf("d" to "2026-06-14")),
+            ).isEmpty(),
+        )
     }
 
     @Test

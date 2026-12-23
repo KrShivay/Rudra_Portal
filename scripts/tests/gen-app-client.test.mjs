@@ -7,6 +7,7 @@ const fixture = {
   security: [{ appBearer: [] }],
   paths: {
     "/app/last": { get: { operationId: "appZ", security: [] } },
+    "/app/money": { post: { operationId: "appMoney", "x-requires-integrity": true } },
     "/v1/ignore": { get: { operationId: "ignore" } },
     "/app/things/{thingId}/{part}": {
       parameters: [{ in: "query", name: "filter" }],
@@ -127,12 +128,16 @@ test("orders app routes, encodes parameters, and uses operation or default secur
   assert.match(routes, /fun appA\(thingId: String, part: String\): AppRoute =/);
   assert.match(
     routes,
-    /AppHttpMethod\.POST, "\/app\/things\/\$\{pathSegment\(thingId\)\}\/\$\{pathSegment\(part\)\}", requiresAuth = true/,
+    /AppHttpMethod\.POST, "\/app\/things\/\$\{pathSegment\(thingId\)\}\/\$\{pathSegment\(part\)\}", requiresAuth = true, requiresIntegrity = false/,
   );
   assert.match(routes, /\/\/ query: filter, limit/);
   assert.match(
     routes,
-    /fun appZ\(\): AppRoute = AppRoute\(AppHttpMethod\.GET, "\/app\/last", requiresAuth = false\)/,
+    /fun appZ\(\): AppRoute = AppRoute\(AppHttpMethod\.GET, "\/app\/last", requiresAuth = false, requiresIntegrity = false\)/,
+  );
+  assert.match(
+    routes,
+    /fun appMoney\(\): AppRoute = AppRoute\(AppHttpMethod\.POST, "\/app\/money", requiresAuth = true, requiresIntegrity = true\)/,
   );
   assert.ok(routes.indexOf("fun appA") < routes.indexOf("fun appZ"));
   assert.doesNotMatch(routes, /ignore/);

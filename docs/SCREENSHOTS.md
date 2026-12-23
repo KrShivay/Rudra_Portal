@@ -251,7 +251,7 @@ KYC officers review onboarding cases and their documents; managers reassign and 
 
 ## Android onboarding SDK
 
-Captured on 7 December 2026 on a Pixel 9 Pro emulator with `mobile/onboarding-sdk/scripts/capture-screenshots.sh`, English and Hindi side by side.
+Captured on 7 December 2026 on a Pixel 9 Pro emulator with `mobile/android/onboarding/scripts/capture-screenshots.sh`, English and Hindi side by side.
 
 ### Location disclosure (English, Hindi)
 

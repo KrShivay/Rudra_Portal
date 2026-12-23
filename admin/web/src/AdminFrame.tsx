@@ -1,5 +1,6 @@
 import { useId, useState, type FormEvent, type PropsWithChildren } from "react";
 import AccountBalanceOutlined from "@mui/icons-material/AccountBalanceOutlined";
+import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined";
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
@@ -39,10 +40,16 @@ import {
 import { useLocation, useNavigate } from "react-router-dom";
 import type { GetV1MeApiResponse as Profile } from "./api/generated-api";
 import { agentSearchHtmlPattern } from "./agents";
-import { canViewLanguages, languagesPath } from "./i18n/access";
-import { authSettingsMessages, messages as m } from "./messages";
-import { canViewOnboardingConfig, onboardingConfigPath } from "./onboarding-config/access";
-import { canViewSdkConfig, sdkConfigPath } from "./sdk-config/access";
+import { languagesPath } from "./i18n/access";
+import {
+  authSettingsMessages,
+  securitySettingsMessages,
+  messages as m,
+} from "./messages";
+import { onboardingConfigPath } from "./onboarding-config/access";
+import { can, rolesPath } from "./roles/access";
+import { rolesMessages } from "./roles/messages";
+import { sdkConfigPath } from "./sdk-config/access";
 
 const creditPath = "/credit/requests";
 const operations = "Operations";
@@ -50,21 +57,76 @@ const configuration = "Configuration";
 const platform = "Platform";
 
 const links = [
-  { path: creditPath, label: m.creditRequests, icon: AssignmentOutlined, group: operations },
-  { path: "/agents", label: m.agents, icon: GroupsOutlined, group: operations },
-  { path: "/support", label: "Complaints", icon: SupportAgentOutlined, group: operations },
-  { path: "/iibf", label: "IIBF certificates", icon: VerifiedOutlined, group: operations },
-  { path: "/users", label: m.users, icon: ManageAccountsOutlined, group: configuration },
+  {
+    path: creditPath,
+    label: m.creditRequests,
+    icon: AssignmentOutlined,
+    group: operations,
+    permission: "admin.credit-requests.read",
+  },
+  {
+    path: "/agents",
+    label: m.agents,
+    icon: GroupsOutlined,
+    group: operations,
+    permission: "admin.agents.read",
+  },
+  {
+    path: "/support",
+    label: "Complaints",
+    icon: SupportAgentOutlined,
+    group: operations,
+    permission: "support.tickets.read",
+  },
+  {
+    path: "/iibf",
+    label: "IIBF certificates",
+    icon: VerifiedOutlined,
+    group: operations,
+    permission: "admin.iibf.read",
+  },
+  {
+    path: "/users",
+    label: m.users,
+    icon: ManageAccountsOutlined,
+    group: configuration,
+    permission: "admin.users.read",
+  },
   {
     path: "/credit/accounts",
     label: m.bankAccounts,
     icon: AccountBalanceOutlined,
     group: configuration,
+    permission: "admin.credit-accounts.manage",
   },
-  { path: "/banners", label: m.banners, icon: CampaignOutlined, group: configuration },
-  { path: "/notices", label: m.notices, icon: NotificationsOutlined, group: configuration },
-  { path: "/incidents", label: m.incidents, icon: ReportProblemOutlined, group: configuration },
-  { path: "/downloads", label: "Downloads", icon: DownloadOutlined, group: configuration },
+  {
+    path: "/banners",
+    label: m.banners,
+    icon: CampaignOutlined,
+    group: configuration,
+    permission: "admin.content.manage",
+  },
+  {
+    path: "/notices",
+    label: m.notices,
+    icon: NotificationsOutlined,
+    group: configuration,
+    permission: "admin.content.manage",
+  },
+  {
+    path: "/incidents",
+    label: m.incidents,
+    icon: ReportProblemOutlined,
+    group: configuration,
+    permission: "admin.incidents.manage",
+  },
+  {
+    path: "/downloads",
+    label: "Downloads",
+    icon: DownloadOutlined,
+    group: configuration,
+    permission: "admin.downloads.manage",
+  },
 ];
 
 const onboardingConfigLink = {
@@ -72,18 +134,21 @@ const onboardingConfigLink = {
   label: "Onboarding config",
   icon: TuneOutlined,
   group: platform,
+  permission: "admin.onboarding-config.read",
 };
 const languagesLink = {
   path: languagesPath,
   label: m.languages,
   icon: TranslateOutlined,
   group: platform,
+  permission: "admin.i18n.read",
 };
 const sdkConfigLink = {
   path: sdkConfigPath,
   label: "SDK config",
   icon: PaletteOutlined,
   group: platform,
+  permission: "admin.sdk-config.read",
 };
 
 type Lookup = "mobile" | "request";
@@ -114,35 +179,37 @@ export function AdminFrame({
 }>) {
   const { language } = useLanguage();
   const role = !profile?.mustChange && profile?.role;
-  const roleLinks =
-    role === "admin"
-      ? links.filter(({ path }) => ["/users", "/credit/accounts", "/downloads"].includes(path))
-      : role === "manager"
-        ? links.filter(({ path }) => path !== "/users" && path !== "/credit/accounts")
-        : role === "officer"
-          ? links.filter(({ group }) => group === operations)
-          : role === "support"
-            ? links.filter(
-                ({ group, path }) =>
-                  (group === operations && path !== "/iibf") || path === "/incidents",
-              )
-            : [];
-  const pages = [
-    ...roleLinks,
-    ...(role === "admin"
-      ? [
-          {
-            path: "/settings/auth",
-            label: authSettingsMessages[language].title,
-            icon: TuneOutlined,
-            group: configuration,
-          },
-        ]
-      : []),
-    ...(canViewOnboardingConfig(role) ? [onboardingConfigLink] : []),
-    ...(canViewLanguages(role) ? [languagesLink] : []),
-    ...(canViewSdkConfig(role) ? [sdkConfigLink] : []),
+  const activeProfile = !profile?.mustChange ? profile : null;
+  const candidatePages = [
+    ...links,
+    {
+      path: "/settings/auth",
+      label: authSettingsMessages[language].title,
+      icon: TuneOutlined,
+      group: configuration,
+      permission: "admin.auth-settings.read",
+    },
+    {
+      path: "/settings/security",
+      label: securitySettingsMessages[language].title,
+      icon: TuneOutlined,
+      group: configuration,
+      permission: "admin.security-settings.read",
+    },
+    {
+      path: rolesPath,
+      label: rolesMessages[language].title,
+      icon: AdminPanelSettingsOutlined,
+      group: configuration,
+      permission: "admin.roles.manage",
+    },
+    onboardingConfigLink,
+    languagesLink,
+    sdkConfigLink,
   ];
+  const pages = activeProfile
+    ? candidatePages.filter((page) => can(activeProfile, page.permission))
+    : [];
 
   const location = useLocation();
   const navigate = useNavigate();
@@ -389,14 +456,26 @@ export function AdminFrame({
             group,
             onSelect: () => navigate(path),
           })),
-          ...(role === "admin"
-            ? []
-            : (Object.keys(lookups) as Lookup[]).map((kind) => ({
-                id: kind,
-                label: lookups[kind].title,
-                group: "Find records",
-                onSelect: () => setLookup(kind),
-              }))),
+          ...(can(activeProfile, "admin.agents.read")
+            ? [
+                {
+                  id: "mobile",
+                  label: lookups.mobile.title,
+                  group: "Find records",
+                  onSelect: () => setLookup("mobile"),
+                },
+              ]
+            : []),
+          ...(can(activeProfile, "admin.credit-requests.read")
+            ? [
+                {
+                  id: "request",
+                  label: lookups.request.title,
+                  group: "Find records",
+                  onSelect: () => setLookup("request"),
+                },
+              ]
+            : []),
         ]}
       />
 

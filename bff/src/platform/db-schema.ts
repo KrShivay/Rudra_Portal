@@ -1,5 +1,6 @@
 import type { CaptureContext } from "../core/contract/capture-context.js";
 import { getRequestGeo, type RequestGeo } from "./request-geo.js";
+import type { IntegrityAuditRecord, LocationCheckSummary } from "./integrity/types.js";
 import { sql } from "drizzle-orm";
 import type { CashBranch, DepositDetails } from "../modules/credit/deposit-schemas.js";
 import type { OnboardingConfig } from "../modules/onboarding/config-schema.js";
@@ -1114,6 +1115,8 @@ export const standaloneTransactions = pgTable(
     completedAt: timestamp("completed_at", { withTimezone: true }),
     nextCheckAt: timestamp("next_check_at", { withTimezone: true }),
     checkAttempts: integer("check_attempts").notNull().default(0),
+    integrity: jsonb().$type<IntegrityAuditRecord>(),
+    locationCheck: jsonb("location_check").$type<LocationCheckSummary>(),
   },
   (t) => [
     check(
@@ -1263,5 +1266,67 @@ export const moneySubmissions = pgTable("money_submissions", {
   agentId: uuid("agent_id").notNull(),
   operation: text().notNull(),
   geo: jsonb().$type<RequestGeo>(),
+  integrity: jsonb().$type<IntegrityAuditRecord>(),
+  locationCheck: jsonb("location_check").$type<LocationCheckSummary>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
 });
+
+export const securitySettings = pgTable(
+  "security_settings",
+  {
+    id: smallint().primaryKey(),
+    integrityEnforcement: text("integrity_enforcement", {
+      enum: ["off", "log_only", "enforce"],
+    })
+      .notNull()
+      .default("off"),
+    integrityOnUnavailable: text("integrity_on_unavailable", { enum: ["allow", "block"] })
+      .notNull()
+      .default("block"),
+    integrityRequireLicensed: boolean("integrity_require_licensed").notNull().default(true),
+    locationMoneyMaxAccuracyM: integer("location_money_max_accuracy_m").notNull().default(200),
+    locationMoneyMaxAgeS: integer("location_money_max_age_s").notNull().default(120),
+    locationMoneyMaxSpeedKmh: integer("location_money_max_speed_kmh").notNull().default(250),
+    locationMoneyMinTravelKm: integer("location_money_min_travel_km").notNull().default(5),
+    locationMoneyBaselineResetH: integer("location_money_baseline_reset_h").notNull().default(24),
+    locationMoneyAllowApproximate: boolean("location_money_allow_approximate")
+      .notNull()
+      .default(false),
+    locationMoneyIndiaBounds: boolean("location_money_india_bounds").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("security_settings_single_row_check", sql`${table.id} = 1`),
+    check(
+      "security_settings_enforcement_check",
+      sql`${table.integrityEnforcement} in ('off', 'log_only', 'enforce')`,
+    ),
+    check(
+      "security_settings_on_unavailable_check",
+      sql`${table.integrityOnUnavailable} in ('allow', 'block')`,
+    ),
+  ],
+);
+
+export const agentIntegrityExemptions = pgTable(
+  "agent_integrity_exemptions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    agentId: uuid("agent_id")
+      .notNull()
+      .references(() => agents.id),
+    reason: text().notNull(),
+    grantedBy: uuid("granted_by").notNull(),
+    grantedByEmail: text("granted_by_email").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    revokedBy: uuid("revoked_by"),
+    revokeReason: text("revoke_reason"),
+  },
+  (table) => [
+    uniqueIndex("agent_integrity_exemptions_active_idx")
+      .on(table.agentId)
+      .where(sql`${table.revokedAt} is null`),
+  ],
+);

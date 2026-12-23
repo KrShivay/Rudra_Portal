@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
@@ -14,14 +15,20 @@ import {
   cmsPaymentIdSchema,
   type CmsDeposition,
 } from "../../core/contract/cms.js";
+import { moneySubmissions } from "../../platform/db-schema.js";
 import { ApplicationError, logRequestFailure, moneyProblemSchema } from "../../platform/errors.js";
 import { createIdempotencyStore, normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import {
+  getRequestIntegrity,
+  getRequestLocationCheck,
+} from "../../platform/integrity/request-checks.js";
 import {
   outcomeMessage,
   selectMessageLanguage,
   userMessage,
 } from "../../platform/messages/index.js";
 import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
+import { getRequestGeo } from "../../platform/request-geo.js";
 import {
   createCoreCaller,
   createServiceContext,
@@ -269,6 +276,22 @@ export function registerCmsDepositionRoutes(
     },
     (r, reply) =>
       moneyResponse(r, reply, async () => {
+        const integrity = getRequestIntegrity();
+        const locationCheck = getRequestLocationCheck();
+        if (database.db && (integrity || locationCheck)) {
+          await database.db
+            .insert(moneySubmissions)
+            .values({
+              id: randomUUID(),
+              agentId: agentId(r),
+              operation: "cms.deposition.verify",
+              geo: getRequestGeo(),
+              integrity: integrity ?? null,
+              locationCheck: locationCheck ?? null,
+              createdAt: new Date(),
+            })
+            .catch(() => {});
+        }
         const result = await coreCall(() =>
           callMoneySubmit(() =>
             core.verifyCmsDeposition(agentId(r), r.params.id, r.body, requestContext(r)),

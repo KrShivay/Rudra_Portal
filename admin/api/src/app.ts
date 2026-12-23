@@ -29,6 +29,7 @@ import { registerContentRoutes } from "./modules/content/routes.js";
 import { createContentService } from "./modules/content/service.js";
 import { createCreditRepository } from "./modules/credit/repository.js";
 import { registerAuthSettingsRoutes } from "./modules/auth/settings.js";
+import { registerSecuritySettingsRoutes } from "./modules/auth/security-settings.js";
 import { registerCreditRoutes } from "./modules/credit/routes.js";
 import { createDownloadRepository } from "./modules/downloads/repository.js";
 import { registerDownloadRoutes } from "./modules/downloads/routes.js";
@@ -41,6 +42,8 @@ import { registerIncidentRoutes } from "./modules/incidents/routes.js";
 import { createIncidentService } from "./modules/incidents/service.js";
 import { createOnboardingConfigRepository } from "./modules/onboarding-config/repository.js";
 import { registerOnboardingConfigRoutes } from "./modules/onboarding-config/routes.js";
+import { createRolesRepository } from "./modules/roles/repository.js";
+import { registerRolesRoutes } from "./modules/roles/routes.js";
 import { createSdkConfigRepository } from "./modules/sdk-config/repository.js";
 import { registerSdkConfigRoutes } from "./modules/sdk-config/routes.js";
 import { createSupportRepository } from "./modules/support/repository.js";
@@ -241,6 +244,7 @@ export async function buildApp(
         deployEnv: config.DEPLOY_ENV,
       });
       registerAuthSettingsRoutes(api, db, auth);
+      registerSecuritySettingsRoutes(api, db, auth, redis, config.DEPLOY_ENV);
       registerUserRoutes(api, createUserService(createUserRepository(db), config), auth);
       const transport = createCoreTransport(config);
       api.addHook("onClose", transport.close);
@@ -300,6 +304,15 @@ export async function buildApp(
       registerSdkConfigRoutes(api, createSdkConfigRepository(db), auth, redis, config.DEPLOY_ENV);
     },
     { prefix: "/admin/sdk-config/v1" },
+  );
+  await app.register(
+    async (api) => {
+      api.addHook("onRoute", (route) => {
+        if (route.preHandler) route.attachValidation = true;
+      });
+      registerRolesRoutes(api, createRolesRepository(db), auth);
+    },
+    { prefix: "/admin/roles/v1" },
   );
   return app;
 }

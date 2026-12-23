@@ -146,15 +146,25 @@ function buildSdkJourneysEnSeed(
   );
 }
 
+function buildSdkJourneysHiSeed(
+  file = fileURLToPath(
+    new URL("../../../../../contracts/sdk-config/i18n/sdk.journeys.hi.json", import.meta.url),
+  ),
+): Record<string, string> {
+  return JSON.parse(readFileSync(file, "utf8")) as Record<string, string>;
+}
+
 export function buildAllSeedPacks() {
   const messages = buildSdkMessagesSeed();
   const journeysEn = buildSdkJourneysEnSeed();
+  const journeysHi = buildSdkJourneysHiSeed();
   return [
     { namespace: "sdk.chrome", locale: "en", body: SEED_CHROME_EN },
     { namespace: "sdk.chrome", locale: "hi", body: SEED_CHROME_HI },
     { namespace: "sdk.messages", locale: "en", body: messages.en },
     { namespace: "sdk.messages", locale: "hi", body: messages.hi },
     { namespace: "sdk.journeys", locale: "en", body: journeysEn },
+    { namespace: "sdk.journeys", locale: "hi", body: journeysHi },
   ];
 }
 

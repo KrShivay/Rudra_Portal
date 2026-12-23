@@ -1,0 +1,405 @@
+{
+  "kind": "journey",
+  "schemaVersion": 1,
+  "id": "loan-visit",
+  "version": 1,
+  "minSdkVersion": "1.0.0",
+  "title": {
+    "key": "journey.loanVisit.title",
+    "en": "Capture Visit"
+  },
+  "entry": {
+    "title": {
+      "key": "journey.loanVisit.entry.title",
+      "en": "Capture Visit"
+    },
+    "purpose": {
+      "key": "journey.loanVisit.entry.purpose",
+      "en": "Record the outcome of a visit to an overdue-loan customer."
+    },
+    "estimate": {
+      "key": "journey.loanVisit.entry.estimate",
+      "en": "Takes 1-2 minutes"
+    }
+  },
+  "allowedOrigins": ["https://field-backend.example.test"],
+  "offline": {
+    "drafts": true,
+    "queue": true,
+    "maxAgeHours": 48
+  },
+  "prefill": {
+    "customerName": "host.customerName",
+    "customerMobile": "host.customerMobile",
+    "mid": "host.mid",
+    "overdueAmt": "host.overdueAmt",
+    "dpdCount": "host.dpdCount",
+    "edi": "host.edi",
+    "loanId": "host.loanId",
+    "pan": "host.pan",
+    "nbfcCode": "host.nbfcCode",
+    "eMandateStatus": "host.eMandateStatus",
+    "employeeName": "host.employeeName",
+    "employeeEmail": "host.employeeEmail",
+    "pageName": "host.pageName"
+  },
+  "submitTargets": {
+    "visit": {
+      "endpoint": "https://field-backend.example.test/v1/saveCallData",
+      "method": "POST",
+      "body": "json",
+      "files": {
+        "mode": "uploadFirst",
+        "uploadEndpoint": "https://field-backend.example.test/uploadImage",
+        "fileField": "profile_pic",
+        "resultPath": "responseData.imagePath",
+        "fileNamePattern": "capture_visit_<timestamp>.jpg"
+      },
+      "staticFields": {
+        "requestType": "VISIT_INFO"
+      },
+      "success": {
+        "httpStatus": "2xx",
+        "jsonPath": "responseCode",
+        "equals": "200"
+      },
+      "messagePath": "responseMessage",
+      "sessionExpired": {
+        "httpStatus": [200, 302, 401, 403],
+        "htmlBody": true
+      }
+    }
+  },
+  "startStep": "capture_shop",
+  "steps": [
+    {
+      "id": "capture_shop",
+      "kind": "capture",
+      "title": {
+        "key": "journey.loanVisit.step.captureShop.title",
+        "en": "Capture Shop Photo"
+      },
+      "group": {
+        "key": "journey.loanVisit.group.shopPhoto",
+        "en": "Shop photo"
+      },
+      "outputKey": "shopImage",
+      "required": true,
+      "capture": {
+        "mode": "PHOTO",
+        "lens": "BACK",
+        "overlay": "RECT",
+        "instructions": {
+          "key": "journey.loanVisit.capture.shop.instructions",
+          "en": "Take a clear photo of the shop."
+        },
+        "allowGallery": false,
+        "count": {
+          "min": 1,
+          "max": 1
+        },
+        "flash": "OFF",
+        "compression": {
+          "maxDimension": 2048,
+          "quality": 90,
+          "maxBytes": 5242880
+        }
+      },
+      "next": "form_visit"
+    },
+    {
+      "id": "form_visit",
+      "kind": "form",
+      "title": {
+        "key": "journey.loanVisit.step.form.title",
+        "en": "Capture Visit"
+      },
+      "group": {
+        "key": "journey.loanVisit.group.details",
+        "en": "Details"
+      },
+      "pages": [
+        {
+          "id": "visit_main",
+          "fields": [
+            {
+              "key": "visit.callOutcomeRemarks",
+              "payloadKey": "callOutcomeRemarks",
+              "type": "select",
+              "required": true,
+              "label": {
+                "key": "journey.loanVisit.field.callOutcomeRemarks.label",
+                "en": "Visit Outcome Remarks"
+              },
+              "options": {
+                "source": "callOutcomeData",
+                "searchable": false
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.callOutcomeRemarks.required",
+                    "en": "Please select a Visit Outcome Remark"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.amount",
+              "payloadKey": "amount",
+              "type": "text",
+              "label": {
+                "key": "journey.loanVisit.field.amount.label",
+                "en": "Amount"
+              },
+              "visibleIf": {
+                "field": "visit.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "requiredIf": {
+                "field": "visit.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.amount.required",
+                    "en": "Please provide a valid Amount"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[0-9]*$",
+                  "message": {
+                    "key": "journey.loanVisit.field.amount.pattern",
+                    "en": "Invalid Amount"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.captureProof",
+              "payloadKey": "proofImage",
+              "type": "photo",
+              "label": {
+                "key": "journey.loanVisit.field.captureProof.label",
+                "en": "Capture Proof"
+              },
+              "visibleIf": {
+                "field": "visit.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "requiredIf": {
+                "field": "visit.callOutcomeRemarks",
+                "op": "eq",
+                "value": "Payment made"
+              },
+              "capture": {
+                "mode": "PHOTO",
+                "lens": "BACK",
+                "overlay": "RECT",
+                "allowGallery": true,
+                "count": {
+                  "min": 1,
+                  "max": 1
+                },
+                "flash": "OFF",
+                "compression": {
+                  "maxDimension": 2048,
+                  "quality": 90,
+                  "maxBytes": 5242880
+                }
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.captureProof.required",
+                    "en": "Please provide a valid proof"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.reasonForNonPayment",
+              "payloadKey": "nonPaymentReason",
+              "type": "select",
+              "label": {
+                "key": "journey.loanVisit.field.reasonForNonPayment.label",
+                "en": "Reasons for non-payment"
+              },
+              "options": {
+                "source": "nonPaymentReasonData",
+                "searchable": false
+              },
+              "visibleIf": {
+                "all": [
+                  {
+                    "field": "visit.callOutcomeRemarks",
+                    "op": "notEmpty"
+                  },
+                  {
+                    "field": "visit.callOutcomeRemarks",
+                    "op": "ne",
+                    "value": "Payment made"
+                  }
+                ]
+              },
+              "requiredIf": {
+                "all": [
+                  {
+                    "field": "visit.callOutcomeRemarks",
+                    "op": "notEmpty"
+                  },
+                  {
+                    "field": "visit.callOutcomeRemarks",
+                    "op": "ne",
+                    "value": "Payment made"
+                  }
+                ]
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.reasonForNonPayment.required",
+                    "en": "Please Enter a reason"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.shopAddress",
+              "payloadKey": "shopAddress",
+              "type": "multiline",
+              "required": true,
+              "label": {
+                "key": "journey.loanVisit.field.shopAddress.label",
+                "en": "Shop Address"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.shopAddress.required",
+                    "en": "Please provide Shop Address"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Z0-9\\s ()_,./-]*$",
+                  "message": {
+                    "key": "journey.loanVisit.field.shopAddress.pattern",
+                    "en": "Please provide a valid Shop Address"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.addressPincode",
+              "payloadKey": "addressPincode",
+              "type": "pincode",
+              "required": true,
+              "label": {
+                "key": "journey.loanVisit.field.addressPincode.label",
+                "en": "Pin Code"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.addressPincode.required",
+                    "en": "Please provide Pincode"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^\\d{6}$",
+                  "message": {
+                    "key": "journey.loanVisit.field.addressPincode.pattern",
+                    "en": "Invalid Pincode"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.alternateRmn",
+              "payloadKey": "alternateRmn",
+              "type": "mobile",
+              "label": {
+                "key": "journey.loanVisit.field.alternateRmn.label",
+                "en": "Alternate RMN"
+              },
+              "rules": [
+                {
+                  "type": "pattern",
+                  "pattern": "^[6-9]\\d{9}$",
+                  "message": {
+                    "key": "journey.loanVisit.field.alternateRmn.pattern",
+                    "en": "Invalid Mobile Number"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "visit.locationStamp",
+              "payloadKey": "locationStamp",
+              "type": "locationStamp",
+              "required": true,
+              "locationConfig": {
+                "timeoutMs": 15000
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanVisit.field.location.required",
+                    "en": "Unable to fetch location, Please try again!"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "next": "submit_visit"
+    },
+    {
+      "id": "submit_visit",
+      "kind": "submit",
+      "title": {
+        "key": "journey.loanVisit.step.submit.title",
+        "en": "Saving Details"
+      },
+      "targetId": "visit",
+      "next": "result_default"
+    },
+    {
+      "id": "result_default",
+      "kind": "result",
+      "title": {
+        "key": "journey.loanVisit.step.result.title",
+        "en": "Details Saved"
+      },
+      "messageSource": "serverOrDefault",
+      "defaultMessage": {
+        "key": "journey.loanVisit.result.default",
+        "en": "Your details have been saved successfully"
+      },
+      "actions": [
+        {
+          "label": {
+            "key": "journey.loanVisit.action.done",
+            "en": "Done"
+          },
+          "kind": "done"
+        }
+      ]
+    }
+  ]
+}

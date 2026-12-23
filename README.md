@@ -26,7 +26,7 @@ For a real BFF, Postgres and Redis, follow the [BFF development setup](bff/READM
 | `bff/`                  | Agent API, worker and Core simulator                                                                                                 |
 | `admin/`                | Back-office API and standalone web app                                                                                               |
 | `kyc/web`               | KYC review portal for KYC staff (uses the back-office API)                                                                           |
-| `mobile/onboarding-sdk` | Android onboarding SDK (Kotlin and Compose AAR) and demo app                                                                         |
+| `mobile/android`        | Android Field SDK kit (`:ui`, `:core`, `:camera`, `:location`, `:forms`, `:biometric`, `:onboarding`) and agent app (`:agent:*`)    |
 | `contracts/`            | BFF, admin and Core OpenAPI contracts                                                                                                |
 | `deploy/` and `e2e/`    | Deployment, operator runbook and browser acceptance tests                                                                            |
 | `assets/`               | Brand mark used by the v2 sign-in screens                                                                                            |

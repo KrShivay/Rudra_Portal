@@ -90,7 +90,7 @@
     "test:devices:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.devices.config.ts",
     "test:registration:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.registration.config.ts",
     "test:onboarding:local": "E2E_TARGET=local-deploy pnpm --filter @rd/shell exec playwright test --config ../../e2e/playwright.onboarding.config.ts",
-    "test:onboarding:emulator": "bash mobile/onboarding-sdk/scripts/run-emulator-e2e.sh",
+    "test:onboarding:emulator": "bash mobile/android/onboarding/scripts/run-emulator-e2e.sh",
     "i18n:check": "node scripts/check-i18n-keys.mjs",
     "sdkconfig:check": "node scripts/gen-sdk-config-schema.mjs --check",
     "android:kit:test": "cd mobile/android && ./gradlew testDebugUnitTest lint",
