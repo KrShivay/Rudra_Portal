@@ -44,6 +44,7 @@ import dev.rd.kit.core.config.SdkEvaluator
 import dev.rd.kit.core.config.SubmitStep
 import dev.rd.kit.forms.DraftStore
 import dev.rd.kit.forms.FormsStrings
+import dev.rd.kit.forms.attendance.AttendanceRecovery
 import dev.rd.kit.forms.JourneyUiState
 import dev.rd.kit.forms.OptionsRepository
 import dev.rd.kit.ui.components.KitAlertBanner
@@ -575,7 +576,13 @@ internal fun SubmitStepContent(
                 KitErrorState(
                     title = FormsStrings.chrome("sdk.chrome.outcome.failedTitle", "Request failed"),
                     message = state.submitError,
-                    retryLabel = FormsStrings.chrome("sdk.chrome.retry", "Try again"),
+                    retryLabel = when (state.submitRecovery) {
+                        AttendanceRecovery.FRESH_LOCATION ->
+                            FormsStrings.chrome("sdk.attendance.freshLocation", "Get fresh location")
+                        AttendanceRecovery.RETAKE_SELFIE ->
+                            FormsStrings.chrome("sdk.attendance.retakeSelfie", "Retake selfie")
+                        null -> FormsStrings.chrome("sdk.chrome.retry", "Try again")
+                    },
                     onRetry = onRetry,
                     modifier = Modifier.testTag("forms-submit-error"),
                 )

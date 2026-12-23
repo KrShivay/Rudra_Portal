@@ -17,6 +17,7 @@ import {
   boolean,
   check,
   date,
+  doublePrecision,
   bigint,
   customType,
   index,
@@ -671,4 +672,74 @@ export const standaloneTransactions = pgTable("standalone_transactions", {
   integrity: jsonb().$type<Record<string, unknown>>(),
   locationCheck: jsonb("location_check").$type<Record<string, unknown>>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull(),
+});
+
+export const sdkClients = pgTable("sdk_clients", {
+  id: uuid().primaryKey(),
+  tenant: text().notNull(),
+  name: text().notNull(),
+  clientId: text("client_id").notNull(),
+  status: text().notNull(),
+});
+
+export const attendanceGeofenceSettings = pgTable("attendance_geofence_settings", {
+  id: smallint().primaryKey(),
+  enabled: boolean().notNull().default(false),
+  outsideAction: text("outside_action", { enum: ["flag", "reject"] })
+    .notNull()
+    .default("flag"),
+  defaultRadiusM: integer("default_radius_m").notNull().default(200),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const attendanceGeofencePoints = pgTable("attendance_geofence_points", {
+  id: uuid().primaryKey().defaultRandom(),
+  name: text().notNull(),
+  pointType: text("point_type", { enum: ["office", "beat"] })
+    .notNull()
+    .default("office"),
+  scopeType: text("scope_type", { enum: ["global", "team", "user"] })
+    .notNull()
+    .default("global"),
+  scopeValue: text("scope_value"),
+  lat: doublePrecision().notNull(),
+  lon: doublePrecision().notNull(),
+  radiusM: integer("radius_m").notNull(),
+  status: text({ enum: ["active", "inactive"] })
+    .notNull()
+    .default("active"),
+  createdBy: text("created_by"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const attendanceEvents = pgTable("attendance_events", {
+  id: uuid().primaryKey().defaultRandom(),
+  clientId: uuid("client_id").notNull(),
+  subject: text().notNull(),
+  eventType: text("event_type", { enum: ["check_in", "check_out"] }).notNull(),
+  eventDate: text("event_date").notNull(),
+  idempotencyKey: uuid("idempotency_key"),
+  requestHash: text("request_hash"),
+  team: text(),
+  selfieFileId: uuid("selfie_file_id"),
+  livenessPassed: boolean("liveness_passed").notNull().default(false),
+  livenessDetails: jsonb("liveness_details").$type<Record<string, unknown>>(),
+  lat: doublePrecision().notNull(),
+  lon: doublePrecision().notNull(),
+  accuracy: doublePrecision().notNull(),
+  isMock: boolean("is_mock").notNull().default(false),
+  geofenceStatus: text("geofence_status", {
+    enum: ["not_checked", "inside", "outside_flagged", "outside_rejected"],
+  }).notNull(),
+  geofencePointId: uuid("geofence_point_id"),
+  geofenceDistanceM: integer("geofence_distance_m"),
+  status: text({ enum: ["recorded", "corrected", "voided"] }).notNull(),
+  correctedBy: text("corrected_by"),
+  correctionReason: text("correction_reason"),
+  correctedAt: timestamp("corrected_at", { withTimezone: true }),
+  deviceInfo: jsonb("device_info").$type<Record<string, unknown>>(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

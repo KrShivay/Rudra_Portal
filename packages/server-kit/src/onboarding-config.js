@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formStepSchema, portableRegexProblem } from "./sdk-config.js";
 
 const latinScript = /^[\p{Script_Extensions=Latin}\p{Script=Common}\p{Script=Inherited}]*$/u;
 const controlChars = /\p{Cc}/u;
@@ -365,10 +366,53 @@ export const onboardingDocumentsConfigSchema = z.strictObject({
 
 /** @typedef {z.infer<typeof onboardingDocumentsConfigSchema>} OnboardingDocumentsConfig */
 
+export const ONBOARDING_FORM_STEP_IDS = /** @type {const} */ ([
+  "personal",
+  "address",
+  "business",
+  "bank",
+]);
+
+/** @typedef {(typeof ONBOARDING_FORM_STEP_IDS)[number]} OnboardingFormStepId */
+
+const lazyFormStep = z.lazy(() => formStepSchema).optional();
+
+export const onboardingFormStepsSchema = z.strictObject({
+  personal: lazyFormStep,
+  address: lazyFormStep,
+  business: lazyFormStep,
+  bank: lazyFormStep,
+});
+
+/** @typedef {z.infer<typeof onboardingFormStepsSchema>} OnboardingFormSteps */
+
+// Wire shape for formSteps inside onboardingConfigSchema: each step is checked with
+// formStepSchema but declared as a plain object, so OpenAPI does not inline the whole
+// sdk-config form-step schema into every onboarding-config route.
+const embeddedFormStep = z
+  .record(z.string(), z.unknown())
+  .superRefine((value, ctx) => {
+    const result = formStepSchema.safeParse(value);
+    if (result.success) return;
+    for (const issue of result.error.issues) {
+      ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });
+    }
+  })
+  .optional();
+
+const embeddedFormStepsSchema = z.strictObject({
+  personal: embeddedFormStep,
+  address: embeddedFormStep,
+  business: embeddedFormStep,
+  bank: embeddedFormStep,
+});
+
 /**
  * @typedef {{
+ *   schemaVersion?: 1 | 2,
  *   steps: z.infer<typeof onboardingStepConfigSchema>[],
  *   fields: Record<OnboardingFieldKey, OnboardingFieldConfig>,
+ *   formSteps?: OnboardingFormSteps,
  *   documents: OnboardingDocumentsConfig,
  *   deepLinks: Record<string, ConfigStepId>,
  *   meta: { minSdkVersion?: string },
@@ -378,8 +422,10 @@ export const onboardingDocumentsConfigSchema = z.strictObject({
 /** @type {z.ZodType<OnboardingConfig>} */
 export const onboardingConfigSchema = z
   .strictObject({
+    schemaVersion: z.union([z.literal(1), z.literal(2)]).optional(),
     steps: z.array(onboardingStepConfigSchema).min(ENTRY_STEP_IDS.length + TAIL_STEP_IDS.length),
     fields: z.strictObject(fieldsShape),
+    formSteps: embeddedFormStepsSchema.optional(),
     documents: onboardingDocumentsConfigSchema,
     deepLinks: z.record(deepLinkSlugSchema, configStepIdSchema),
     meta: z.strictObject({
@@ -578,4 +624,255 @@ export const onboardingConfigSchema = z
         });
       }
     }
+
+    // 4. Embedded sdk-config formSteps validation.
+    if (config.formSteps) {
+      for (const stepId of ONBOARDING_FORM_STEP_IDS) {
+        const step = config.formSteps[stepId];
+        if (step && step.id !== stepId) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["formSteps", stepId, "id"],
+            message: `formSteps.${stepId}.id must be "${stepId}"`,
+          });
+        }
+      }
+    }
+    if (config.schemaVersion === 2) {
+      for (const stepId of ONBOARDING_FORM_STEP_IDS) {
+        if (!config.formSteps?.[stepId]) {
+          ctx.addIssue({
+            code: "custom",
+            path: ["formSteps", stepId],
+            message: `schemaVersion 2 requires formSteps.${stepId}`,
+          });
+        }
+      }
+    }
   });
+
+const FORM_STEP_META = /** @type {const} */ ({
+  personal: {
+    title: "Personal details",
+    next: "aadhaar",
+    keys: [
+      "personal.name",
+      "personal.dob",
+      "personal.email",
+      "personal.gender",
+      "personal.education",
+      "personal.maritalStatus",
+      "personal.religion",
+      "personal.referralCode",
+      "personal.employeeCode",
+    ],
+  },
+  address: {
+    title: "Address",
+    next: "declarations",
+    keys: [
+      "address.entryMode",
+      "address.pincode",
+      "address.line1",
+      "address.line2",
+      "address.state",
+      "address.district",
+      "address.tehsil",
+      "address.city",
+    ],
+  },
+  business: {
+    title: "Business details",
+    next: "documents",
+    keys: ["business.name", "business.category", "business.areaType", "business.gstin"],
+  },
+  bank: {
+    title: "Bank account",
+    next: "bank_mismatch",
+    keys: ["bank.accountType", "bank.accountNumber", "bank.ifsc", "bank.holderName"],
+  },
+});
+
+/**
+ * Maps an onboarding field key + config into an sdk-config FormField.
+ * @param {OnboardingFieldKey} fullKey
+ * @param {OnboardingFieldConfig} field
+ */
+function toSdkFormField(fullKey, field) {
+  const shortKey = fullKey.slice(fullKey.indexOf(".") + 1);
+  const keyPrefix = `onboarding.field.${fullKey}`;
+  const label = { key: `${keyPrefix}.label`, en: field.label.en };
+  const placeholder = field.placeholder
+    ? { key: `${keyPrefix}.placeholder`, en: field.placeholder.en }
+    : undefined;
+
+  let type = "text";
+  if (fullKey === "personal.dob") type = "date";
+  else if (fullKey === "personal.email") type = "email";
+  else if (fullKey === "address.pincode") type = "pincode";
+  else if (fullKey === "bank.ifsc") type = "ifsc";
+  else if (field.options && field.options.length > 0) {
+    type =
+      fullKey === "address.entryMode" ||
+      fullKey === "business.areaType" ||
+      fullKey === "bank.accountType"
+        ? "radio"
+        : "select";
+  }
+
+  /** @type {Array<Record<string, unknown>>} */
+  const rules = [];
+  if (field.required) {
+    rules.push({
+      type: "required",
+      message: { key: `${keyPrefix}.required`, en: `${field.label.en} is required` },
+    });
+  }
+  if (type === "email") {
+    rules.push({
+      type: "email",
+      message: { key: `${keyPrefix}.email`, en: "Enter a valid email address" },
+    });
+  } else if (type === "pincode") {
+    rules.push({
+      type: "pincode",
+      message: { key: `${keyPrefix}.pincode`, en: "Enter a valid 6-digit pincode" },
+    });
+  } else if (type === "ifsc") {
+    rules.push({
+      type: "ifsc",
+      message: { key: `${keyPrefix}.ifsc`, en: "Enter a valid 11-character IFSC" },
+    });
+  }
+  if (field.minLength !== undefined) {
+    rules.push({
+      type: "minLength",
+      min: field.minLength,
+      message: {
+        key: `${keyPrefix}.minLength`,
+        en: `Must be at least ${field.minLength} characters`,
+      },
+    });
+  }
+  if (field.maxLength !== undefined) {
+    rules.push({
+      type: "maxLength",
+      max: field.maxLength,
+      message: {
+        key: `${keyPrefix}.maxLength`,
+        en: `Must be at most ${field.maxLength} characters`,
+      },
+    });
+  }
+  if (field.pattern !== undefined) {
+    const problem = portableRegexProblem(field.pattern);
+    if (problem) {
+      throw new Error(`Field ${fullKey} pattern is not portable for sdk-config: ${problem}`);
+    }
+    rules.push({
+      type: "pattern",
+      pattern: field.pattern,
+      message: { key: `${keyPrefix}.pattern`, en: `${field.label.en} format is invalid` },
+    });
+  }
+  if (fullKey === "personal.dob") {
+    if (field.minAgeYears !== undefined) {
+      rules.push({
+        type: "dateMax",
+        date: `-${field.minAgeYears}y`,
+        message: {
+          key: `${keyPrefix}.minAge`,
+          en: `Minimum age is ${field.minAgeYears} years`,
+        },
+      });
+    }
+    if (field.maxAgeYears !== undefined) {
+      rules.push({
+        type: "dateMin",
+        date: `-${field.maxAgeYears}y`,
+        message: {
+          key: `${keyPrefix}.maxAge`,
+          en: `Maximum age is ${field.maxAgeYears} years`,
+        },
+      });
+    }
+  }
+  if (
+    type === "text" &&
+    fullKey !== "bank.accountNumber" &&
+    fullKey !== "business.gstin" &&
+    fullKey !== "personal.referralCode" &&
+    fullKey !== "personal.employeeCode"
+  ) {
+    rules.push({
+      type: "latinOnly",
+      message: { key: "sdk.chrome.latinOnly", en: "Type in English" },
+    });
+  }
+
+  const options = field.options?.map((opt, idx) => ({
+    value: opt.code,
+    label: { key: `${keyPrefix}.option.${idx}`, en: opt.label.en },
+  }));
+
+  return {
+    key: shortKey,
+    type,
+    label,
+    ...(placeholder ? { placeholder } : {}),
+    required: field.required,
+    ...(rules.length > 0 ? { rules } : {}),
+    ...(options ? { options } : {}),
+    payloadKey: shortKey,
+    ...(field.masked ? { sensitive: true } : {}),
+  };
+}
+
+/**
+ * Converts an OnboardingConfig's four form-like sections (`personal`, `address`, `business`, `bank`)
+ * into sdk-config `FormStep` objects validated by `formStepSchema`.
+ * @param {OnboardingConfig} config
+ * @returns {OnboardingFormSteps}
+ */
+export function convertOnboardingConfigToFormSteps(config) {
+  /** @type {Record<string, unknown>} */
+  const result = {};
+  for (const stepId of ONBOARDING_FORM_STEP_IDS) {
+    const meta = FORM_STEP_META[stepId];
+    const fields = meta.keys
+      .filter((key) => config.fields[key]?.visible !== false)
+      .map((key) => toSdkFormField(key, config.fields[key]));
+    // Ensure at least one field if all were hidden (fallback to first key).
+    const safeFields =
+      fields.length > 0 ? fields : [toSdkFormField(meta.keys[0], config.fields[meta.keys[0]])];
+    result[stepId] = formStepSchema.parse({
+      id: stepId,
+      kind: "form",
+      title: { key: `onboarding.step.${stepId}.title`, en: meta.title },
+      pages: [
+        {
+          id: `${stepId}_page`,
+          fields: safeFields,
+        },
+      ],
+      next: meta.next,
+    });
+  }
+  return onboardingFormStepsSchema.parse(result);
+}
+
+/**
+ * Non-destructively upgrades an OnboardingConfig to schemaVersion 2 by keeping all legacy
+ * `fields` intact and adding `formSteps` alongside them.
+ * @param {OnboardingConfig} config
+ * @returns {OnboardingConfig}
+ */
+export function migrateOnboardingConfigToV2(config) {
+  const parsed = onboardingConfigSchema.parse(config);
+  const formSteps = convertOnboardingConfigToFormSteps(parsed);
+  return onboardingConfigSchema.parse({
+    ...parsed,
+    schemaVersion: 2,
+    formSteps,
+  });
+}

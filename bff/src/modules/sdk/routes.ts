@@ -11,11 +11,13 @@ import {
 } from "../../platform/errors.js";
 import { normalizeIdempotencyKey, requestHash } from "../../platform/idempotency.js";
 import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
+import { parseGeoHeaderWithMeta } from "../../platform/location.js";
 import { seal } from "../../platform/sealed.js";
 import { inspectSlip } from "../credit/slip-inspect.js";
 import { slipContentTypes } from "../credit/types.js";
 import { callCore, coreContext } from "../onboarding/core.js";
 import { pincodeParams, pincodeResultSchema } from "../onboarding/schemas.js";
+import { evaluateAttendanceGeofence, istDateString } from "./attendance.js";
 import { MAX_SDK_SESSION_TTL_SECONDS, sha256Hex, type createSdkAuth } from "./auth.js";
 import type { SdkConfigStore } from "./config-store.js";
 import { registerSdkI18nRoutes } from "./i18n/routes.js";
@@ -140,6 +142,51 @@ const trailBodySchema = z.strictObject({
 const trailResponseSchema = z.object({
   accepted: z.number().int().nonnegative(),
   duplicates: z.number().int().nonnegative(),
+});
+
+const ATTENDANCE_MAX_GEO_AGE_MS = 120_000;
+
+const attendanceEventBodySchema = z.strictObject({
+  eventType: z.enum(["check_in", "check_out"]),
+  selfieFileRef: z.uuid(),
+  livenessPassed: z.boolean(),
+  livenessDetails: z.record(z.string(), z.unknown()).optional(),
+  team: z.string().trim().min(1).max(64).optional(),
+  deviceInfo: z.record(z.string(), z.unknown()).optional(),
+  requestFrom: z.string().trim().max(32).optional(),
+  deviceType: z.string().trim().max(32).optional(),
+});
+
+const attendanceEventResponseSchema = z.object({
+  ok: z.literal(true),
+  eventId: z.string().uuid(),
+  eventType: z.enum(["check_in", "check_out"]),
+  eventDate: z.string(),
+  geofenceStatus: z.enum(["not_checked", "inside", "outside_flagged", "outside_rejected"]),
+  status: z.enum(["recorded", "corrected", "voided"]),
+  duplicate: z.boolean(),
+  distanceM: z.number().int().nullable(),
+  matchedPointName: z.string().nullable(),
+  recordedAt: z.iso.datetime(),
+  message: z.string(),
+});
+
+const attendanceSummaryItemSchema = z.object({
+  eventId: z.string().uuid(),
+  eventType: z.enum(["check_in", "check_out"]),
+  eventDate: z.string(),
+  geofenceStatus: z.enum(["not_checked", "inside", "outside_flagged", "outside_rejected"]),
+  status: z.enum(["recorded", "corrected", "voided"]),
+  recordedAt: z.iso.datetime(),
+});
+
+const attendanceTodayResponseSchema = z.object({
+  eventDate: z.string(),
+  serverTime: z.iso.datetime(),
+  geofenceEnabled: z.boolean(),
+  checkIn: attendanceSummaryItemSchema.nullable(),
+  checkOut: attendanceSummaryItemSchema.nullable(),
+  nextAction: z.enum(["check_in", "check_out", "completed"]),
 });
 
 function matchesIfNoneMatch(header: string | undefined, etag: string): boolean {
@@ -648,6 +695,310 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         parsedPoints,
       );
       return reply.code(200).send(counts);
+    },
+  );
+
+  // ---- Attendance ----
+  api.get(
+    SDK_PATHS.attendanceToday,
+    {
+      preValidation: authorize,
+      schema: {
+        operationId: "getSdkAttendanceToday",
+        ...sdkSecurity,
+        response: { 200: attendanceTodayResponseSchema, ...sdkErrors },
+      },
+    },
+    async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const session = auth.session(request);
+      if (!session.journeys.includes("attendance")) {
+        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Journey is outside token scope", {
+          reason: "SDK_ATTENDANCE_TODAY_SCOPE_EXCEEDED",
+        });
+      }
+      const nowMs = now();
+      const eventDate = istDateString(nowMs);
+      const [events, geofence] = await Promise.all([
+        repository.listTodayAttendance(session.clientDbId, session.subject, eventDate),
+        repository.getAttendanceGeofenceConfig(session.subject),
+      ]);
+      const checkInRow = events.find((e) => e.eventType === "check_in") ?? null;
+      const checkOutRow = events.find((e) => e.eventType === "check_out") ?? null;
+      const toSummary = (row: NonNullable<typeof checkInRow>) => ({
+        eventId: row.id,
+        eventType: row.eventType,
+        eventDate: row.eventDate,
+        geofenceStatus: row.geofenceStatus,
+        status: row.status,
+        recordedAt: row.createdAt.toISOString(),
+      });
+      const nextAction = !checkInRow ? "check_in" : !checkOutRow ? "check_out" : "completed";
+      return reply.code(200).send({
+        eventDate,
+        serverTime: new Date(nowMs).toISOString(),
+        geofenceEnabled: geofence.settings.enabled,
+        checkIn: checkInRow ? toSummary(checkInRow) : null,
+        checkOut: checkOutRow ? toSummary(checkOutRow) : null,
+        nextAction,
+      });
+    },
+  );
+
+  api.post(
+    SDK_PATHS.attendanceEvents,
+    {
+      preValidation: authorize,
+      schema: {
+        operationId: "postSdkAttendanceEvent",
+        ...sdkSecurity,
+        headers: submissionHeadersSchema,
+        body: attendanceEventBodySchema,
+        response: { 200: attendanceEventResponseSchema, 201: attendanceEventResponseSchema, ...sdkErrors, 428: sdkProblemSchema },
+      },
+    },
+    async (request, reply) => {
+      reply.header("Cache-Control", "no-store");
+      const session = auth.session(request);
+      if (!session.journeys.includes("attendance")) {
+        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Journey is outside token scope", {
+          reason: "SDK_ATTENDANCE_JOURNEY_SCOPE_EXCEEDED",
+        });
+      }
+
+      const lang = selectMessageLanguage(request.headers["accept-language"]);
+      const nowMs = now();
+      const parsedGeo = parseGeoHeaderWithMeta(request.headers["x-geo"], nowMs);
+      const geo = parsedGeo?.geo;
+      if (!geo) {
+        throw new ApplicationError(428, "LOCATION_REQUIRED", "A valid X-Geo location is required", {
+          reason: "SDK_ATTENDANCE_LOCATION_MISSING_OR_INVALID",
+        });
+      }
+      if (nowMs - Date.parse(geo.fixAt) > ATTENDANCE_MAX_GEO_AGE_MS) {
+        throw new ApplicationError(428, "LOCATION_STALE", "A fresh device location is required", {
+          reason: "SDK_ATTENDANCE_LOCATION_FIX_EXPIRED",
+        });
+      }
+      if (geo.mock) {
+        throw new ApplicationError(
+          403,
+          "LOCATION_MOCKED",
+          "Mock location is not allowed for attendance",
+          { reason: "SDK_ATTENDANCE_LOCATION_MOCKED" },
+        );
+      }
+      if (!request.body.livenessPassed) {
+        throw new ApplicationError(
+          422,
+          "SDK_ATTENDANCE_LIVENESS_REQUIRED",
+          userMessage("SDK_ATTENDANCE_LIVENESS_REQUIRED", lang),
+          { reason: "SDK_ATTENDANCE_LIVENESS_NOT_PASSED" },
+        );
+      }
+
+      const idemKey = normalizeIdempotencyKey(request.headers["idempotency-key"]);
+      const reqHash = requestHash({
+        eventType: request.body.eventType,
+        selfieFileRef: request.body.selfieFileRef,
+        livenessPassed: request.body.livenessPassed,
+        team: request.body.team ?? null,
+      });
+
+      const lockKey = `idem:sdk:attendance:${session.clientDbId}:${idemKey}`;
+      const lockToken = randomBytes(16).toString("hex");
+      const acquired = await redis.set(lockKey, lockToken, "PX", 10_000, "NX");
+      if (acquired !== "OK") {
+        throw new ApplicationError(409, "CONFLICT", "Request is already in progress", {
+          reason: "SDK_ATTENDANCE_LOCK_BUSY",
+        });
+      }
+
+      try {
+        const existingByIdem = await repository.findAttendanceByIdempotencyKey(
+          session.clientDbId,
+          idemKey,
+        );
+        if (existingByIdem) {
+          if (existingByIdem.requestHash !== reqHash) {
+            throw new ApplicationError(
+              409,
+              "SDK_IDEMPOTENCY_CONFLICT",
+              "Idempotency-Key reused with different request body",
+              { reason: "SDK_ATTENDANCE_REPLAY_MISMATCH" },
+            );
+          }
+          // A replayed rejected attempt must fail again, never report success.
+          if (existingByIdem.geofenceStatus === "outside_rejected") {
+            throw new ApplicationError(
+              403,
+              "ATTENDANCE_OUTSIDE_GEOFENCE",
+              userMessage("ATTENDANCE_OUTSIDE_GEOFENCE", lang),
+              { reason: "SDK_ATTENDANCE_OUTSIDE_GEOFENCE_REPLAY" },
+            );
+          }
+          const msgCode =
+            existingByIdem.eventType === "check_in"
+              ? "SDK_ATTENDANCE_CHECKIN_RECORDED"
+              : "SDK_ATTENDANCE_CHECKOUT_RECORDED";
+          return await reply.code(200).send({
+            ok: true as const,
+            eventId: existingByIdem.id,
+            eventType: existingByIdem.eventType,
+            eventDate: existingByIdem.eventDate,
+            geofenceStatus: existingByIdem.geofenceStatus,
+            status: existingByIdem.status,
+            duplicate: true,
+            distanceM: existingByIdem.geofenceDistanceM,
+            matchedPointName: null,
+            recordedAt: existingByIdem.createdAt.toISOString(),
+            message: userMessage(msgCode, lang),
+          });
+        }
+
+        const eventDate = istDateString(nowMs);
+        const existingDaily = await repository.findActiveDailyAttendance(
+          session.clientDbId,
+          session.subject,
+          request.body.eventType,
+          eventDate,
+        );
+        if (existingDaily) {
+          return await reply.code(200).send({
+            ok: true as const,
+            eventId: existingDaily.id,
+            eventType: existingDaily.eventType,
+            eventDate: existingDaily.eventDate,
+            geofenceStatus: existingDaily.geofenceStatus,
+            status: existingDaily.status,
+            duplicate: true,
+            distanceM: existingDaily.geofenceDistanceM,
+            matchedPointName: null,
+            recordedAt: existingDaily.createdAt.toISOString(),
+            message: userMessage("SDK_ATTENDANCE_ALREADY_RECORDED", lang),
+          });
+        }
+
+        const loadedFiles = await repository.findFilesByIds([request.body.selfieFileRef]);
+        const selfieFile = loadedFiles[0];
+        if (
+          !selfieFile ||
+          selfieFile.clientId !== session.clientDbId ||
+          selfieFile.subject !== session.subject ||
+          selfieFile.status !== "uploaded"
+        ) {
+          throw new ApplicationError(
+            422,
+            "SDK_FILE_INVALID",
+            "Attached selfie file reference is invalid or already used",
+            { reason: "SDK_ATTENDANCE_SELFIE_FILE_INVALID" },
+          );
+        }
+
+        const { settings, points } = await repository.getAttendanceGeofenceConfig(
+          session.subject,
+          request.body.team,
+        );
+        const geoEval = evaluateAttendanceGeofence({
+          settings,
+          points,
+          lat: geo.latitude,
+          lon: geo.longitude,
+        });
+
+        const deviceInfo =
+          request.body.deviceInfo || request.body.requestFrom || request.body.deviceType
+            ? {
+                ...(request.body.deviceInfo ?? {}),
+                ...(request.body.requestFrom ? { requestFrom: request.body.requestFrom } : {}),
+                ...(request.body.deviceType ? { deviceType: request.body.deviceType } : {}),
+              }
+            : null;
+
+        if (geoEval.geofenceStatus === "outside_rejected") {
+          await repository.createAttendanceEvent({
+            clientId: session.clientDbId,
+            subject: session.subject,
+            eventType: request.body.eventType,
+            eventDate,
+            idempotencyKey: idemKey,
+            requestHash: reqHash,
+            team: request.body.team ?? null,
+            selfieFileId: selfieFile.id,
+            livenessPassed: request.body.livenessPassed,
+            livenessDetails: request.body.livenessDetails ?? null,
+            lat: geo.latitude,
+            lon: geo.longitude,
+            accuracy: geo.accuracyM,
+            isMock: geo.mock,
+            geofenceStatus: "outside_rejected",
+            geofencePointId: geoEval.pointId,
+            geofenceDistanceM: geoEval.distanceM,
+            status: "voided",
+            deviceInfo,
+            attachSelfie: false,
+          });
+          throw new ApplicationError(
+            403,
+            "ATTENDANCE_OUTSIDE_GEOFENCE",
+            userMessage("ATTENDANCE_OUTSIDE_GEOFENCE", lang),
+            { reason: "SDK_ATTENDANCE_OUTSIDE_GEOFENCE" },
+          );
+        }
+
+        const created = await repository.createAttendanceEvent({
+          clientId: session.clientDbId,
+          subject: session.subject,
+          eventType: request.body.eventType,
+          eventDate,
+          idempotencyKey: idemKey,
+          requestHash: reqHash,
+          team: request.body.team ?? null,
+          selfieFileId: selfieFile.id,
+          livenessPassed: request.body.livenessPassed,
+          livenessDetails: request.body.livenessDetails ?? null,
+          lat: geo.latitude,
+          lon: geo.longitude,
+          accuracy: geo.accuracyM,
+          isMock: geo.mock,
+          geofenceStatus: geoEval.geofenceStatus,
+          geofencePointId: geoEval.pointId,
+          geofenceDistanceM: geoEval.distanceM,
+          status: "recorded",
+          deviceInfo,
+          attachSelfie: true,
+        });
+
+        const msgCode =
+          created.eventType === "check_in"
+            ? "SDK_ATTENDANCE_CHECKIN_RECORDED"
+            : "SDK_ATTENDANCE_CHECKOUT_RECORDED";
+
+        return await reply.code(201).send({
+          ok: true as const,
+          eventId: created.id,
+          eventType: created.eventType,
+          eventDate: created.eventDate,
+          geofenceStatus: created.geofenceStatus,
+          status: created.status,
+          duplicate: false,
+          distanceM: created.geofenceDistanceM,
+          matchedPointName: geoEval.pointName,
+          recordedAt: created.createdAt.toISOString(),
+          message: userMessage(msgCode, lang),
+        });
+      } finally {
+        try {
+          await redis.eval(
+            "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+            1,
+            lockKey,
+            lockToken,
+          );
+        } catch {
+          // Lock expires on its own.
+        }
+      }
     },
   );
 

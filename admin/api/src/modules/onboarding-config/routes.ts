@@ -211,6 +211,56 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.post(
+    `${path}/:id/convert`,
+    {
+      preHandler: manage,
+      schema: {
+        params: idParams,
+        body: z.strictObject({ expectedChecksum: checksum.optional() }).optional(),
+        response: {
+          200: detail.extend({
+            changes: z.array(
+              z.object({
+                path: z.string(),
+                before: z.unknown().optional(),
+                after: z.unknown().optional(),
+              }),
+            ),
+          }),
+          ...writeErrors,
+          422: issuesProblem,
+        },
+      },
+    },
+    async (request, reply) => {
+      try {
+        return await repository.convert(
+          actor(request),
+          request.params.id,
+          request.body?.expectedChecksum,
+        );
+      } catch (err) {
+        if (err instanceof Error && !("statusCode" in err)) {
+          return reply
+            .code(422)
+            .type("application/problem+json")
+            .send({
+              type: "about:blank",
+              title: "Unprocessable Content",
+              status: 422,
+              code: "VALIDATION_ERROR",
+              reason: "ONBOARDING_CONFIG_SCHEMA_INVALID",
+              detail: err.message,
+              requestId: request.id,
+              issues: [{ path: ["formSteps"], code: "custom", message: err.message }],
+            });
+        }
+        throw err;
+      }
+    },
+  );
+
+  api.post(
     `${path}/:id/publish`,
     {
       preHandler: publish,

@@ -15,7 +15,8 @@ const source = await generateEndpoints({
     (operation.path.startsWith("/v1/") ||
       operation.path.startsWith("/admin/i18n/v1/") ||
       operation.path.startsWith("/admin/sdk-config/v1/") ||
-      operation.path.startsWith("/admin/roles/v1/")) &&
+      operation.path.startsWith("/admin/roles/v1/") ||
+      operation.path.startsWith("/admin/attendance/v1/")) &&
     ![
       "/v1/credit/slips/view",
       "/v1/kyc/reviews/{reviewId}/documents/{documentId}",

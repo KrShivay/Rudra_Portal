@@ -1970,6 +1970,9 @@ const injectedRtkApi = api.injectEndpoints({
           "x-geo": queryArg["x-geo"],
           "x-geo-address": queryArg["x-geo-address"],
         },
+        params: {
+          schemaVersion: queryArg.schemaVersion,
+        },
       }),
     }),
     startOnboardingSession: build.mutation<
@@ -2852,6 +2855,23 @@ const injectedRtkApi = api.injectEndpoints({
       GetPortalBrandConfigApiArg
     >({
       query: () => ({ url: `/portal/config/v1/brand` }),
+    }),
+    listPortalI18NLocales: build.query<
+      ListPortalI18NLocalesApiResponse,
+      ListPortalI18NLocalesApiArg
+    >({
+      query: () => ({ url: `/portal/i18n/v1/locales` }),
+    }),
+    getPortalI18NPack: build.query<
+      GetPortalI18NPackApiResponse,
+      GetPortalI18NPackApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/portal/i18n/v1/packs/${queryArg.locale}`,
+        params: {
+          ns: queryArg.ns,
+        },
+      }),
     }),
   }),
   overrideExisting: false,
@@ -5538,6 +5558,14 @@ export type GetRegistrationStepApiResponse =
               };
             }
           | {
+              type: "timeNotFutureIfToday";
+              dateField: string;
+              message: {
+                key: string;
+                en: string;
+              };
+            }
+          | {
               type: "mobileIN";
               message: {
                 key: string;
@@ -6092,6 +6120,14 @@ export type GetRegistrationStepApiResponse =
                     };
                   }
                 | {
+                    type: "timeNotFutureIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
                     type: "mobileIN";
                     message: {
                       key: string;
@@ -6545,6 +6581,14 @@ export type GetRegistrationStepApiResponse =
                   }
                 | {
                     type: "timeNotPastIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
+                    type: "timeNotFutureIfToday";
                     dateField: string;
                     message: {
                       key: string;
@@ -7012,6 +7056,14 @@ export type GetRegistrationStepApiResponse =
                     };
                   }
                 | {
+                    type: "timeNotFutureIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
                     type: "mobileIN";
                     message: {
                       key: string;
@@ -7465,6 +7517,14 @@ export type GetRegistrationStepApiResponse =
                   }
                 | {
                     type: "timeNotPastIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
+                    type: "timeNotFutureIfToday";
                     dateField: string;
                     message: {
                       key: string;
@@ -7932,6 +7992,14 @@ export type GetRegistrationStepApiResponse =
                     };
                   }
                 | {
+                    type: "timeNotFutureIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
                     type: "mobileIN";
                     message: {
                       key: string;
@@ -8385,6 +8453,14 @@ export type GetRegistrationStepApiResponse =
                   }
                 | {
                     type: "timeNotPastIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
+                    type: "timeNotFutureIfToday";
                     dateField: string;
                     message: {
                       key: string;
@@ -9535,6 +9611,14 @@ export type SubmitRegistrationStepApiResponse =
               };
             }
           | {
+              type: "timeNotFutureIfToday";
+              dateField: string;
+              message: {
+                key: string;
+                en: string;
+              };
+            }
+          | {
               type: "mobileIN";
               message: {
                 key: string;
@@ -10089,6 +10173,14 @@ export type SubmitRegistrationStepApiResponse =
                     };
                   }
                 | {
+                    type: "timeNotFutureIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
                     type: "mobileIN";
                     message: {
                       key: string;
@@ -10542,6 +10634,14 @@ export type SubmitRegistrationStepApiResponse =
                   }
                 | {
                     type: "timeNotPastIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
+                    type: "timeNotFutureIfToday";
                     dateField: string;
                     message: {
                       key: string;
@@ -11009,6 +11109,14 @@ export type SubmitRegistrationStepApiResponse =
                     };
                   }
                 | {
+                    type: "timeNotFutureIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
                     type: "mobileIN";
                     message: {
                       key: string;
@@ -11462,6 +11570,14 @@ export type SubmitRegistrationStepApiResponse =
                   }
                 | {
                     type: "timeNotPastIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
+                    type: "timeNotFutureIfToday";
                     dateField: string;
                     message: {
                       key: string;
@@ -11929,6 +12045,14 @@ export type SubmitRegistrationStepApiResponse =
                     };
                   }
                 | {
+                    type: "timeNotFutureIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
                     type: "mobileIN";
                     message: {
                       key: string;
@@ -12382,6 +12506,14 @@ export type SubmitRegistrationStepApiResponse =
                   }
                 | {
                     type: "timeNotPastIfToday";
+                    dateField: string;
+                    message: {
+                      key: string;
+                      en: string;
+                    };
+                  }
+                | {
+                    type: "timeNotFutureIfToday";
                     dateField: string;
                     message: {
                       key: string;
@@ -16020,6 +16152,7 @@ export type GetOnboardingConfigApiResponse =
   /** status 200 Default Response */ {
     version: number;
     config: {
+      schemaVersion?: 1 | 2;
       steps: {
         id:
           | "language"
@@ -16805,6 +16938,20 @@ export type GetOnboardingConfigApiResponse =
           revealSeconds?: number;
         };
       };
+      formSteps?: {
+        personal?: {
+          [key: string]: any;
+        };
+        address?: {
+          [key: string]: any;
+        };
+        business?: {
+          [key: string]: any;
+        };
+        bank?: {
+          [key: string]: any;
+        };
+      };
       documents: {
         requiredByAgentType: {
           agent: (
@@ -16870,6 +17017,7 @@ export type GetOnboardingConfigApiResponse =
     };
   };
 export type GetOnboardingConfigApiArg = {
+  schemaVersion?: "1" | "2";
   /** Android ID using ASCII letters, digits, underscores and hyphens */
   "x-device-id"?: string;
   /** Installation UUID */
@@ -29164,6 +29312,29 @@ export type GetPortalBrandConfigApiResponse =
     };
   };
 export type GetPortalBrandConfigApiArg = void;
+export type ListPortalI18NLocalesApiResponse =
+  /** status 200 Default Response */ {
+    tag: string;
+    englishName: string;
+    nativeName: string;
+    script: string;
+    direction: "ltr" | "rtl";
+    fallbackChain: string[];
+    status: "enabled";
+  }[];
+export type ListPortalI18NLocalesApiArg = void;
+export type GetPortalI18NPackApiResponse = /** status 200 Default Response */ {
+  namespace: string;
+  locale: string;
+  version: number;
+  messages: {
+    [key: string]: string;
+  };
+};
+export type GetPortalI18NPackApiArg = {
+  ns?: string;
+  locale: string;
+};
 export const {
   useGetHealthzQuery,
   useGetReadyzQuery,
@@ -29442,4 +29613,6 @@ export const {
   useGetProfileTermsQuery,
   useAcceptProfileTermsMutation,
   useGetPortalBrandConfigQuery,
+  useListPortalI18NLocalesQuery,
+  useGetPortalI18NPackQuery,
 } = injectedRtkApi;

@@ -1,4 +1,4 @@
-import type { Language } from "@rd/ui";
+import { useTranslate, type Language } from "@rd/ui";
 
 export const languageSwitchMessages = {
   label: { en: "Language", hi: "भाषा" },
@@ -58,8 +58,14 @@ const chromeHindi: Readonly<Record<string, string>> = {
   "Help & support": "सहायता और सपोर्ट",
 };
 
-export function chromeText(english: string, language: Language) {
+function chromeText(english: string, language: Language) {
   return language === "hi" && Object.hasOwn(chromeHindi, english) ? chromeHindi[english] : english;
+}
+
+/** Chrome text for the active language; a published pack key `shell.chrome.<English>` wins. */
+export function useChromeText(language: Language) {
+  const t = useTranslate();
+  return (english: string) => t(`shell.chrome.${english}`, chromeText(english, language));
 }
 
 export const shellMessages = {

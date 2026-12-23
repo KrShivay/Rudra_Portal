@@ -11,4 +11,6 @@ export const SDK_PATHS = {
   locationTrail: "/location/v1/trail",
   i18nLocales: "/i18n/v1/locales",
   i18nPackByLocale: "/i18n/v1/packs/:locale",
+  attendanceEvents: "/attendance/v1/events",
+  attendanceToday: "/attendance/v1/today",
 } as const;

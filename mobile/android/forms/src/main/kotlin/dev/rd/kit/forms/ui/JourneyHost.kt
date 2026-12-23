@@ -135,21 +135,23 @@ fun JourneyHost(
                         onResult(configFailure)
                     }
                 } else {
-                    val vm = remember(journey.id, journey.version) {
-                        JourneyViewModel.create(
-                            context = context,
-                            journey = journey,
-                            prefill = prefill,
-                            allowDraftResume = allowDraftResume,
+                    AttendanceGate(journey = journey, prefill = prefill, onResult = onResult) { effectivePrefill ->
+                        val vm = remember(journey.id, journey.version) {
+                            JourneyViewModel.create(
+                                context = context,
+                                journey = journey,
+                                prefill = effectivePrefill,
+                                allowDraftResume = allowDraftResume,
+                            )
+                        }
+                        val optionsRepo = remember(context) { OptionsRepository.fromFieldKit(context.filesDir) }
+                        JourneyScreen(
+                            viewModel = vm,
+                            fieldRegistry = fieldRegistry,
+                            optionsRepository = optionsRepo,
+                            onResult = onResult,
                         )
                     }
-                    val optionsRepo = remember(context) { OptionsRepository.fromFieldKit(context.filesDir) }
-                    JourneyScreen(
-                        viewModel = vm,
-                        fieldRegistry = fieldRegistry,
-                        optionsRepository = optionsRepo,
-                        onResult = onResult,
-                    )
                 }
             }
         }

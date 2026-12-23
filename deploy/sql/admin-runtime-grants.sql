@@ -47,3 +47,7 @@ GRANT SELECT ON public.money_submissions, public.standalone_transactions TO admi
 -- Roles and responsibilities (WP14). Roles, responsibilities and user-role assignments are never deleted.
 GRANT SELECT, INSERT, UPDATE ON admin.backoffice_responsibilities, admin.backoffice_roles, admin.backoffice_user_roles TO admin_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON admin.backoffice_responsibility_permissions, admin.backoffice_role_responsibilities TO admin_app;
+-- Attendance & geofence (WP19). Records are never deleted; corrections update status only.
+GRANT SELECT ON public.attendance_events, public.sdk_clients TO admin_app;
+GRANT UPDATE (status, corrected_by, correction_reason, corrected_at, updated_at) ON public.attendance_events TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.attendance_geofence_settings, public.attendance_geofence_points TO admin_app;

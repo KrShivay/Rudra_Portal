@@ -136,6 +136,7 @@ private fun DemoApp(
     var showCamera by rememberSaveable { mutableStateOf(false) }
     var showForms by rememberSaveable { mutableStateOf(false) }
     var showShopVisit by rememberSaveable { mutableStateOf(false) }
+    var showAttendance by rememberSaveable { mutableStateOf(false) }
     val chrome = KitChrome(surfaces = chromeSurfaces, navigation = chromeNavigation)
 
     val baseDensity = LocalDensity.current
@@ -168,6 +169,16 @@ private fun DemoApp(
                     onUseMockSfrta = onUseMockSfrta,
                     onRestoreEnvironment = { onSwitchEnvironment(environment) },
                     onBack = { showShopVisit = false },
+                )
+                showAttendance -> AttendancePageScreen(
+                    palette = palette,
+                    onSelectPalette = { palette = it },
+                    appearance = appearance,
+                    onSelectAppearance = { appearance = it },
+                    environment = environment,
+                    onUseFakeBackend = onUseMockSfrta,
+                    onRestoreEnvironment = { onSwitchEnvironment(environment) },
+                    onBack = { showAttendance = false },
                 )
                 showCore -> CorePageScreen(
                     environment = environment,
@@ -222,6 +233,7 @@ private fun DemoApp(
                     onOpenCamera = { showCamera = true },
                     onOpenForms = { showForms = true },
                     onOpenShopVisit = { showShopVisit = true },
+                    onOpenAttendance = { showAttendance = true },
                 )
             }
         }
@@ -248,6 +260,7 @@ private fun DemoHomeScreen(
     onOpenCamera: () -> Unit,
     onOpenForms: () -> Unit,
     onOpenShopVisit: () -> Unit,
+    onOpenAttendance: () -> Unit,
 ) {
     val modules = listOf(
         UiKit.MODULE,
@@ -328,6 +341,16 @@ private fun DemoHomeScreen(
                     selected = false,
                     onClick = onOpenShopVisit,
                     modifier = Modifier.testTag("demo-open-shopvisit"),
+                )
+            }
+            item {
+                KitSelectableTile(
+                    title = "Attendance",
+                    subtitle = "Check-in / check-out: location, liveness selfie, today status",
+                    icon = Icons.Filled.Build,
+                    selected = false,
+                    onClick = onOpenAttendance,
+                    modifier = Modifier.testTag("demo-open-attendance"),
                 )
             }
             item {

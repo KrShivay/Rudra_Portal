@@ -1,11 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   ApiErrorToasts,
   ApiStoreProvider,
   ConfigGate,
+  LocaleProvider,
   SessionProvider,
   applyCachedBrand,
+  createPackFetcher,
   refreshBrandConfig,
   type AppConfig,
 } from "@rd/platform";
@@ -15,6 +17,7 @@ import { initializeObservability, installGlobalErrorHandlers } from "./observabi
 function Start({ config }: { config: AppConfig }) {
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
+  const packs = useMemo(() => createPackFetcher(config.apiUrl), [config.apiUrl]);
   useEffect(() => {
     const removeHandlers = installGlobalErrorHandlers();
     void initializeObservability(config);
@@ -37,14 +40,16 @@ function Start({ config }: { config: AppConfig }) {
   }, [config]);
   if (failed) return <p role="alert">Development mocks could not start. Reload the portal.</p>;
   return ready ? (
-    <ApiStoreProvider>
-      <ToastProvider>
-        <SessionProvider waitForLocation>
-          <ApiErrorToasts />
-          <Shell />
-        </SessionProvider>
-      </ToastProvider>
-    </ApiStoreProvider>
+    <LocaleProvider fetcher={packs}>
+      <ApiStoreProvider>
+        <ToastProvider>
+          <SessionProvider waitForLocation>
+            <ApiErrorToasts />
+            <Shell />
+          </SessionProvider>
+        </ToastProvider>
+      </ApiStoreProvider>
+    </LocaleProvider>
   ) : (
     <p role="status">Starting portal…</p>
   );

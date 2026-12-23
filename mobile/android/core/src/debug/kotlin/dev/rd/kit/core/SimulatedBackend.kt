@@ -215,6 +215,20 @@ object SimulatedBackend : SimulatedBackendHandle {
             "sdk.camera.scan.hint" to "QR या बारकोड को बॉक्स के अंदर रखें",
             "sdk.camera.ocr.hint" to "दस्तावेज़ का टेक्स्ट फ़्रेम के अंदर रखें",
             "sdk.camera.ocr.confirmLabel" to "निकाला गया टेक्स्ट",
+            "sdk.attendance.error.mocked" to "नकली लोकेशन मिली। फ़ेक-GPS ऐप बंद करें और फिर कोशिश करें।",
+            "sdk.attendance.error.outsideGeofence" to "आप उपस्थिति के लिए तय क्षेत्र के बाहर हैं।",
+            "sdk.attendance.error.locationStale" to "आपकी लोकेशन नहीं मिली या पुरानी है। नई लोकेशन लेकर फिर कोशिश करें।",
+            "sdk.attendance.error.retakeSelfie" to "सेल्फ़ी की जाँच नहीं हो सकी। कृपया दोबारा सेल्फ़ी लें।",
+            "sdk.attendance.freshLocation" to "नई लोकेशन लें",
+            "sdk.attendance.retakeSelfie" to "सेल्फ़ी दोबारा लें",
+            "sdk.attendance.recorded" to "आपकी उपस्थिति दर्ज हो गई है।",
+            "sdk.attendance.alreadyRecorded" to "उपस्थिति पहले ही दर्ज है।",
+            "sdk.attendance.atTime" to "{time} पर",
+            "sdk.attendance.doneTitle" to "उपस्थिति पहले ही दर्ज है",
+            "sdk.attendance.doneToday" to "आज आप चेक-इन और चेक-आउट कर चुके हैं।",
+            "sdk.attendance.checkInTime" to "चेक-इन",
+            "sdk.attendance.checkOutTime" to "चेक-आउट",
+            "sdk.attendance.done" to "हो गया",
         ),
     )
 
@@ -258,6 +272,9 @@ object SimulatedBackend : SimulatedBackendHandle {
             startStep = "confirm",
         ),
     )
+
+    /** In-memory attendance routes (today, file upload, events) that the demo serves over loopback HTTP. */
+    val attendance: SimulatedAttendance = SimulatedAttendance()
 
     override fun seedInto(strings: KitStrings) {
         strings.registerLocales(locales)

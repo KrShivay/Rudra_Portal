@@ -74,7 +74,7 @@ GRANT UPDATE (status, status_changed_at) ON public.onboarding_request_context TO
 -- Server-driven onboarding config: BFF reads published/pinned versions and seeds v1 if empty.
 GRANT SELECT, INSERT ON public.onboarding_configs TO app;
 -- Field SDKs: no DELETE on any SDK table (status changes only).
-GRANT SELECT ON public.sdk_clients, public.sdk_configs, public.sdk_option_lists, public.sdk_option_items, public.i18n_locales, public.i18n_packs TO app;
+GRANT SELECT ON public.sdk_clients, public.sdk_configs, public.sdk_option_lists, public.sdk_option_items, public.i18n_locales, public.i18n_packs, public.attendance_geofence_settings, public.attendance_geofence_points TO app;
 GRANT SELECT, INSERT ON public.sdk_files, public.sdk_submissions, public.sdk_location_points, public.attendance_events TO app;
 GRANT UPDATE (status, updated_at) ON public.sdk_files TO app;
 -- Agent app authentication retains device, PIN and token records through status changes.

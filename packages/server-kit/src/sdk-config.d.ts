@@ -454,6 +454,7 @@ export const fieldSchema: z.ZodType<FormField>;
 export const transformSchema: z.ZodType<FieldTransform>;
 export const submitTargetSchema: z.ZodType<SubmitTarget>;
 export const nextSchema: z.ZodType<NextTarget>;
+export const formStepSchema: z.ZodType<Extract<JourneyStep, { kind: "form" }>>;
 export const stepSchema: z.ZodType<JourneyStep>;
 export const journeySchema: z.ZodType<JourneyConfig>;
 export const brandColorRolesSchema: z.ZodType<BrandColorRoles>;

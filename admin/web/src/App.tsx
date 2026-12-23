@@ -22,6 +22,7 @@ import { signedIn, useAdminDispatch, useProfile } from "./store";
 import { onboardingConfigPath } from "./onboarding-config/access";
 import { languagesPath } from "./i18n/access";
 import { sdkConfigPath } from "./sdk-config/access";
+import { attendancePath } from "./attendance/access";
 import { can, firstPermittedPath, rolesPath } from "./roles/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
@@ -30,6 +31,7 @@ const SecuritySettingsPage = lazy(() => import("./security-settings"));
 const LanguagesPage = lazy(() => import("./i18n/page"));
 const SdkConfigPage = lazy(() => import("./sdk-config/page"));
 const RolesPage = lazy(() => import("./roles/page"));
+const AttendancePage = lazy(() => import("./attendance/page"));
 
 export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
   const dispatch = useAdminDispatch();
@@ -211,6 +213,22 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
                       }
                     >
                       <RolesPage />
+                    </Suspense>
+                  }
+                />
+              )}
+              {can(profile, "admin.attendance.read") && (
+                <Route
+                  path={attendancePath}
+                  element={
+                    <Suspense
+                      fallback={
+                        <Typography role="status" data-testid="admin-attendance-loading">
+                          {m.loading}
+                        </Typography>
+                      }
+                    >
+                      <AttendancePage />
                     </Suspense>
                   }
                 />

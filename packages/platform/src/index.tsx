@@ -102,6 +102,13 @@ export * from "./notice-read";
 export * from "./service-favourites";
 export { serviceIcons, serviceLabel, serviceLabels, serviceLabelsFor } from "./service-catalogue";
 export { useLanguage } from "./i18n";
+export {
+  LocaleProvider,
+  bundledLocales,
+  createPackFetcher,
+  useLocale,
+  type PackFetcher,
+} from "./locale";
 export async function loadAppConfig(fetcher: typeof fetch = fetch): Promise<AppConfig> {
   const response = await fetcher("/config.json", { cache: "no-store", credentials: "same-origin" });
   if (!response.ok) throw new Error("Cannot load /config.json. Check the server configuration.");

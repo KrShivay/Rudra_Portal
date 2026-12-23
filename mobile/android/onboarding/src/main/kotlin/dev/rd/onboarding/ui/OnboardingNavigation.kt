@@ -406,6 +406,7 @@ private fun StepPage(
 ) {
     val onBack = onRequestBack
     val submit: (StepInput) -> Unit = { viewModel.continueStep(step.currentStep, it) }
+    val formStep = step.config?.formStepFor(step.currentStep)
     val bar = remember(step.currentStep) { PrimaryBarState() }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -494,7 +495,7 @@ private fun StepPage(
                 }
             },
             bottomBar = {
-                if (bar.visible) {
+                if (bar.visible && formStep == null) {
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
@@ -526,51 +527,60 @@ private fun StepPage(
                 }
             },
         ) { innerPadding ->
-            Column(
-                modifier = Modifier.fillMaxSize()
-                    .padding(innerPadding)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Reference(step.applicationRef, step.mobileMasked, step.panMasked)
-                if (step.currentStep == MOBILE_PAN) {
-                    otpDeliveryError(state.smsDelivery)?.let { StepErrorText(it) }
-                }
-                when (step.currentStep) {
-                    GET_STARTED -> WelcomeScreen(
-                        locale = state.locale,
-                        config = step.config,
-                        agentType = step.agentType,
-                        busy = state.busy,
-                        onSelect = viewModel::selectLocale,
-                        onContinue = { submit(StepInput.Language(state.locale)) },
-                    )
-                    UNDER_REVIEW, ALREADY_REGISTERED -> EntryStatusScreen(step, state.busy, onBack)
-                    MOBILE_PAN -> MobilePanScreen(
-                        viewModel.mobile, viewModel.pan, state.busy,
-                        onContinue = { mobile, pan -> submit(StepInput.Identity(mobile, pan)) },
-                        onBack = onBack,
-                        bffErrors = state.fieldErrors,
-                    )
-                    MOBILE_OTP, EMAIL_OTP -> {
-                        step.otp?.let { ApplicationOtp(it, state.busy, step.currentStep, viewModel, state.smsDelivery) }
+            if (formStep != null) {
+                OnboardingFormStepHost(
+                    step = step,
+                    formStep = formStep,
+                    model = viewModel,
+                    modifier = Modifier.fillMaxSize().padding(innerPadding),
+                )
+            } else {
+                Column(
+                    modifier = Modifier.fillMaxSize()
+                        .padding(innerPadding)
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    Reference(step.applicationRef, step.mobileMasked, step.panMasked)
+                    if (step.currentStep == MOBILE_PAN) {
+                        otpDeliveryError(state.smsDelivery)?.let { StepErrorText(it) }
                     }
-                    EMAIL -> EmailScreen(
-                        viewModel.draft(EMAIL, DraftField.EMAIL, step.details.personal.email.ifBlank { viewModel.email }),
-                        state.busy, { submit(StepInput.Email(it)) }, onBack,
-                        onEdit = { viewModel.saveDraft(EMAIL, DraftField.EMAIL, it) },
-                        bffErrors = state.fieldErrors,
-                    )
-                    AGENT_TYPE -> AgentTypeScreen(step.agentType, state.busy, submit, onBack)
-                    else -> ApplicationStep(
-                        step = step,
-                        busy = state.busy,
-                        model = viewModel,
-                        onOpenCamera = onOpenCamera,
-                        isWebViewOpen = isWebViewOpen,
-                        onOpenWebView = { onOpenWebView(step.currentStep) },
-                    )
+                    when (step.currentStep) {
+                        GET_STARTED -> WelcomeScreen(
+                            locale = state.locale,
+                            config = step.config,
+                            agentType = step.agentType,
+                            busy = state.busy,
+                            onSelect = viewModel::selectLocale,
+                            onContinue = { submit(StepInput.Language(state.locale)) },
+                        )
+                        UNDER_REVIEW, ALREADY_REGISTERED -> EntryStatusScreen(step, state.busy, onBack)
+                        MOBILE_PAN -> MobilePanScreen(
+                            viewModel.mobile, viewModel.pan, state.busy,
+                            onContinue = { mobile, pan -> submit(StepInput.Identity(mobile, pan)) },
+                            onBack = onBack,
+                            bffErrors = state.fieldErrors,
+                        )
+                        MOBILE_OTP, EMAIL_OTP -> {
+                            step.otp?.let { ApplicationOtp(it, state.busy, step.currentStep, viewModel, state.smsDelivery) }
+                        }
+                        EMAIL -> EmailScreen(
+                            viewModel.draft(EMAIL, DraftField.EMAIL, step.details.personal.email.ifBlank { viewModel.email }),
+                            state.busy, { submit(StepInput.Email(it)) }, onBack,
+                            onEdit = { viewModel.saveDraft(EMAIL, DraftField.EMAIL, it) },
+                            bffErrors = state.fieldErrors,
+                        )
+                        AGENT_TYPE -> AgentTypeScreen(step.agentType, state.busy, submit, onBack)
+                        else -> ApplicationStep(
+                            step = step,
+                            busy = state.busy,
+                            model = viewModel,
+                            onOpenCamera = onOpenCamera,
+                            isWebViewOpen = isWebViewOpen,
+                            onOpenWebView = { onOpenWebView(step.currentStep) },
+                        )
+                    }
                 }
             }
         }

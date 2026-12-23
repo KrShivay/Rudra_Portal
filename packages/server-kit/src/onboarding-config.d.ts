@@ -305,9 +305,24 @@ export const onboardingConfigSchema: z.ZodType<OnboardingConfig>;
 export type ConfigStepId = z.infer<typeof configStepIdSchema>;
 export type OnboardingFieldKey = (typeof ONBOARDING_FIELD_KEYS)[number];
 export type OnboardingFieldConfig = z.infer<typeof onboardingFieldConfigSchema>;
+export const ONBOARDING_FORM_STEP_IDS: readonly ["personal", "address", "business", "bank"];
+export type OnboardingFormStepId = (typeof ONBOARDING_FORM_STEP_IDS)[number];
+export type OnboardingFormStep = Extract<import("./sdk-config.js").JourneyStep, { kind: "form" }>;
+export type OnboardingFormSteps = {
+  personal?: OnboardingFormStep;
+  address?: OnboardingFormStep;
+  business?: OnboardingFormStep;
+  bank?: OnboardingFormStep;
+};
+export const onboardingFormStepsSchema: z.ZodType<OnboardingFormSteps>;
+export function convertOnboardingConfigToFormSteps(config: OnboardingConfig): OnboardingFormSteps;
+export function migrateOnboardingConfigToV2(config: OnboardingConfig): OnboardingConfig;
+
 export type OnboardingConfig = {
+  schemaVersion?: 1 | 2;
   steps: z.infer<typeof onboardingStepConfigSchema>[];
   fields: Record<OnboardingFieldKey, OnboardingFieldConfig>;
+  formSteps?: OnboardingFormSteps;
   documents: OnboardingDocumentsConfig;
   deepLinks: Record<string, ConfigStepId>;
   meta: {

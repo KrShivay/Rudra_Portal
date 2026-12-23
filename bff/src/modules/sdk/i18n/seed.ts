@@ -7,6 +7,7 @@ import { createDatabase } from "../../../platform/db.js";
 import { messages as catalogueMessages } from "../../../platform/messages/catalogue.js";
 import { sha256Hex } from "../auth.js";
 import { i18nLocales, i18nPacks } from "../schema.js";
+import { PORTAL_SEED_EN, PORTAL_SEED_HI } from "./portal-seed.js";
 
 interface SeedLocale {
   tag: string;
@@ -63,10 +64,25 @@ export const SEED_CHROME_EN: Record<string, string> = {
   "sdk.chrome.outcome.pendingTitle": "Pending",
   "sdk.chrome.outcome.failedTitle": "Request failed",
   "sdk.chrome.outcome.reversedTitle": "Reversed",
+  "sdk.attendance.error.mocked": "Mock location detected. Turn off any fake-GPS app and try again.",
+  "sdk.attendance.error.outsideGeofence": "You are outside the allowed attendance area.",
+  "sdk.attendance.error.locationStale":
+    "Your location is missing or out of date. Get a fresh location and try again.",
+  "sdk.attendance.error.retakeSelfie": "The selfie could not be verified. Please retake it.",
+  "sdk.attendance.freshLocation": "Get fresh location",
+  "sdk.attendance.retakeSelfie": "Retake selfie",
+  "sdk.attendance.recorded": "Your attendance has been recorded.",
+  "sdk.attendance.alreadyRecorded": "Attendance is already recorded.",
+  "sdk.attendance.atTime": "at {time}",
+  "sdk.attendance.doneTitle": "Attendance already marked",
+  "sdk.attendance.doneToday": "You have already checked in and checked out today.",
+  "sdk.attendance.checkInTime": "Check-in",
+  "sdk.attendance.checkOutTime": "Check-out",
+  "sdk.attendance.done": "Done",
 };
 
 // Reuses onboarding-sdk Hindi wording where available (rd_onboarding_strings.xml).
-const SEED_CHROME_HI: Record<string, string> = {
+export const SEED_CHROME_HI: Record<string, string> = {
   "sdk.chrome.continue": "आगे बढ़ें",
   "sdk.chrome.back": "पीछे जाएँ",
   "sdk.chrome.cancel": "रद्द करें",
@@ -86,6 +102,21 @@ const SEED_CHROME_HI: Record<string, string> = {
   "sdk.chrome.outcome.pendingTitle": "प्रक्रिया में",
   "sdk.chrome.outcome.failedTitle": "अनुरोध विफल रहा",
   "sdk.chrome.outcome.reversedTitle": "रिवर्स किया गया",
+  "sdk.attendance.error.mocked": "नकली लोकेशन मिली। फ़ेक-GPS ऐप बंद करें और फिर कोशिश करें।",
+  "sdk.attendance.error.outsideGeofence": "आप उपस्थिति के लिए तय क्षेत्र के बाहर हैं।",
+  "sdk.attendance.error.locationStale":
+    "आपकी लोकेशन नहीं मिली या पुरानी है। नई लोकेशन लेकर फिर कोशिश करें।",
+  "sdk.attendance.error.retakeSelfie": "सेल्फ़ी की जाँच नहीं हो सकी। कृपया दोबारा सेल्फ़ी लें।",
+  "sdk.attendance.freshLocation": "नई लोकेशन लें",
+  "sdk.attendance.retakeSelfie": "सेल्फ़ी दोबारा लें",
+  "sdk.attendance.recorded": "आपकी उपस्थिति दर्ज हो गई है।",
+  "sdk.attendance.alreadyRecorded": "उपस्थिति पहले ही दर्ज है।",
+  "sdk.attendance.atTime": "{time} पर",
+  "sdk.attendance.doneTitle": "उपस्थिति पहले ही दर्ज है",
+  "sdk.attendance.doneToday": "आज आप चेक-इन और चेक-आउट कर चुके हैं।",
+  "sdk.attendance.checkInTime": "चेक-इन",
+  "sdk.attendance.checkOutTime": "चेक-आउट",
+  "sdk.attendance.done": "हो गया",
 };
 
 function sdkCodeToMessageKey(code: string): string {
@@ -165,6 +196,8 @@ export function buildAllSeedPacks() {
     { namespace: "sdk.messages", locale: "hi", body: messages.hi },
     { namespace: "sdk.journeys", locale: "en", body: journeysEn },
     { namespace: "sdk.journeys", locale: "hi", body: journeysHi },
+    { namespace: "portal", locale: "en", body: PORTAL_SEED_EN },
+    { namespace: "portal", locale: "hi", body: PORTAL_SEED_HI },
   ];
 }
 

@@ -24,7 +24,7 @@ import {
   Typography,
 } from "@rd/ui";
 import { useLanguage } from "@rd/ui";
-import { chromeText } from "./messages";
+import { useChromeText } from "./messages";
 import {
   activeTint,
   downloadsPage,
@@ -129,7 +129,7 @@ export function MobileDrawerNavigation({
   onClose: () => void;
 }) {
   const { language } = useLanguage();
-  const text = (label: string) => chromeText(label, language);
+  const text = useChromeText(language);
   return (
     <Stack sx={{ height: "100%", minHeight: 0, p: 1.5 }}>
       <Stack

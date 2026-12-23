@@ -13,9 +13,13 @@ export type HistoryMessages = HistoryCopy & { language?: Language };
 
 export const englishMessages: HistoryMessages = { ...english, ...pagination, language: "en" };
 
-export const historyMessages = lazyMessages<HistoryMessages>(englishMessages, async () => {
-  const { historyHindi } = await import("./messages.hi");
-  return { ...historyHindi, language: "hi" };
-});
+export const historyMessages = lazyMessages<HistoryMessages>(
+  englishMessages,
+  async () => {
+    const { historyHindi } = await import("./messages.hi");
+    return { ...historyHindi, language: "hi" };
+  },
+  "history",
+);
 
 export const useHistoryMessages = () => historyMessages.use(useLanguage().language);

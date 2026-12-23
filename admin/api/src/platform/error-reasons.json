@@ -725,6 +725,16 @@
     "meaning": "Staff login session issue failed."
   },
   {
+    "reason": "STAFF_ONBOARDING_CONFIG_CONVERT_DRAFT_CHECKSUM_CHANGED",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config convert draft checksum changed."
+  },
+  {
+    "reason": "STAFF_ONBOARDING_CONFIG_CONVERT_TARGET_NOT_DRAFT",
+    "code": "CONFIG_CONFLICT",
+    "meaning": "Onboarding config convert target not draft."
+  },
+  {
     "reason": "STAFF_ONBOARDING_CONFIG_EDIT_DRAFT_CHECKSUM_CHANGED",
     "code": "CONFIG_CONFLICT",
     "meaning": "Onboarding config edit draft checksum changed."
@@ -878,5 +888,25 @@
     "reason": "EXEMPTION_EXPIRY_IN_PAST",
     "code": "VALIDATION_ERROR",
     "meaning": "Play Integrity exemption expiry timestamp is in the past."
+  },
+  {
+    "reason": "ATTENDANCE_EVENT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No attendance event matches the supplied ID."
+  },
+  {
+    "reason": "ATTENDANCE_CORRECT_EVENT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No attendance event matches the supplied ID during status correction."
+  },
+  {
+    "reason": "ATTENDANCE_GEOFENCE_POINT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No attendance geofence point matches the supplied ID."
+  },
+  {
+    "reason": "ATTENDANCE_GEOFENCE_SCOPE_VALUE_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "A team or user scoped geofence point requires a non-empty scopeValue."
   }
 ]

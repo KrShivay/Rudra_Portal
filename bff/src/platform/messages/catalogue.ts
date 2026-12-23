@@ -1540,6 +1540,26 @@ export const messages = {
     en: "One or more location points are invalid.",
     hi: "एक या अधिक लोकेशन बिंदु अमान्य हैं।",
   },
+  SDK_ATTENDANCE_CHECKIN_RECORDED: {
+    en: "Check-in recorded successfully.",
+    hi: "चेक-इन सफलतापूर्वक दर्ज हो गया है।",
+  },
+  SDK_ATTENDANCE_CHECKOUT_RECORDED: {
+    en: "Check-out recorded successfully.",
+    hi: "चेक-आउट सफलतापूर्वक दर्ज हो गया है।",
+  },
+  SDK_ATTENDANCE_ALREADY_RECORDED: {
+    en: "Attendance is already recorded for today.",
+    hi: "आज की उपस्थिति पहले ही दर्ज की जा चुकी है।",
+  },
+  SDK_ATTENDANCE_LIVENESS_REQUIRED: {
+    en: "Live selfie verification is required to mark attendance.",
+    hi: "उपस्थिति दर्ज करने के लिए लाइव सेल्फी सत्यापन आवश्यक है।",
+  },
+  ATTENDANCE_OUTSIDE_GEOFENCE: {
+    en: "You are outside the allowed attendance location.",
+    hi: "आप अनुमत उपस्थिति स्थान से बाहर हैं।",
+  },
   SDK_TOKEN_WRONG_SURFACE: {
     en: "SDK tokens cannot be used on this endpoint.",
     hi: "इस एंडपॉइंट पर SDK टोकन का उपयोग नहीं किया जा सकता।",

@@ -29,8 +29,8 @@
     "maxAgeHours": 1
   },
   "prefill": {
-    "serviceType": "host.attendanceServiceType",
-    "deviceCommId": "host.deviceCommId"
+    "eventType": "host.eventType",
+    "team": "host.team"
   },
   "submitTargets": {
     "attendanceSubmit": {

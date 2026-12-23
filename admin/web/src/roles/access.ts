@@ -27,6 +27,7 @@ const ORDERED_PERMITTED_ROUTES: ReadonlyArray<{ path: string; permission: string
   { path: "/users", permission: "admin.users.read" },
   { path: "/credit/requests", permission: "admin.credit-requests.read" },
   { path: "/agents", permission: "admin.agents.read" },
+  { path: "/attendance", permission: "admin.attendance.read" },
   { path: "/support", permission: "support.tickets.read" },
   { path: "/iibf", permission: "admin.iibf.read" },
   { path: "/credit/accounts", permission: "admin.credit-accounts.manage" },

@@ -401,6 +401,24 @@ async function setupFixture(opts?: { corruptBrand?: boolean }) {
       }
       return { accepted, duplicates };
     },
+    async findAttendanceByIdempotencyKey() {
+      return null;
+    },
+    async findActiveDailyAttendance() {
+      return null;
+    },
+    async listTodayAttendance() {
+      return [];
+    },
+    async getAttendanceGeofenceConfig() {
+      return {
+        settings: { enabled: false, outsideAction: "flag", defaultRadiusM: 200 },
+        points: [],
+      };
+    },
+    async createAttendanceEvent() {
+      throw new Error("not implemented in unit mock");
+    },
   };
 
   const core = {

@@ -626,6 +626,33 @@ export const nextSchema = z.union([
     }),
 ]);
 
+export const formStepSchema = z.strictObject({
+  id: idSchema,
+  kind: z.literal("form"),
+  title: textRefSchema,
+  group: textRefSchema.optional(),
+  pages: z
+    .array(
+      z.strictObject({
+        id: idSchema,
+        title: textRefSchema.optional(),
+        fields: z.array(fieldSchema).min(1).max(80),
+      }),
+    )
+    .min(1)
+    .max(20)
+    .superRefine((pages, ctx) => {
+      const total = pages.reduce((sum, p) => sum + p.fields.length, 0);
+      if (total > 80) {
+        ctx.addIssue({
+          code: "custom",
+          message: `Form step has ${total} fields; maximum is 80 per step`,
+        });
+      }
+    }),
+  next: nextSchema,
+});
+
 export const stepSchema = z.discriminatedUnion("kind", [
   z.strictObject({
     id: idSchema,
@@ -670,32 +697,7 @@ export const stepSchema = z.discriminatedUnion("kind", [
       .min(1)
       .max(50),
   }),
-  z.strictObject({
-    id: idSchema,
-    kind: z.literal("form"),
-    title: textRefSchema,
-    group: textRefSchema.optional(),
-    pages: z
-      .array(
-        z.strictObject({
-          id: idSchema,
-          title: textRefSchema.optional(),
-          fields: z.array(fieldSchema).min(1).max(80),
-        }),
-      )
-      .min(1)
-      .max(20)
-      .superRefine((pages, ctx) => {
-        const total = pages.reduce((sum, p) => sum + p.fields.length, 0);
-        if (total > 80) {
-          ctx.addIssue({
-            code: "custom",
-            message: `Form step has ${total} fields; maximum is 80 per step`,
-          });
-        }
-      }),
-    next: nextSchema,
-  }),
+  formStepSchema,
   z.strictObject({
     id: idSchema,
     kind: z.literal("schedule"),

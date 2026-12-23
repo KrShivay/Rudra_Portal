@@ -36,7 +36,7 @@ it("reads the active document language for each request and only sends supported
     }),
   );
   const store = createApiStore({ apiUrl, onUnauthorized: vi.fn() });
-  const documentElement = { lang: "fr" };
+  const documentElement: { lang: string; dataset?: { rdBaseLanguage?: string } } = { lang: "fr" };
   vi.stubGlobal("document", { documentElement });
   try {
     await store.dispatch(api.endpoints.getHealthz.initiate(undefined, { subscribe: false }));
@@ -47,7 +47,23 @@ it("reads the active document language for each request and only sends supported
         forceRefetch: true,
       }),
     );
-    expect(languages).toEqual(["en", "hi"]);
+    documentElement.lang = "mr";
+    documentElement.dataset = { rdBaseLanguage: "hi" };
+    await store.dispatch(
+      api.endpoints.getHealthz.initiate(undefined, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
+    );
+    documentElement.lang = "ta";
+    documentElement.dataset = { rdBaseLanguage: "en" };
+    await store.dispatch(
+      api.endpoints.getHealthz.initiate(undefined, {
+        subscribe: false,
+        forceRefetch: true,
+      }),
+    );
+    expect(languages).toEqual(["en", "hi", "hi", "en"]);
   } finally {
     vi.unstubAllGlobals();
     store.dispatch(api.util.resetApiState());

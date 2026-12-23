@@ -2276,6 +2276,11 @@
     "meaning": "No published pack matched the requested language and namespaces."
   },
   {
+    "reason": "PORTAL_I18N_NAMESPACE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested portal i18n namespace is not publicly available."
+  },
+  {
     "reason": "SDK_JOURNEYS_LIST_DATABASE_MISSING",
     "code": "NOT_READY",
     "meaning": "SDK journeys list database missing."
@@ -4892,5 +4897,70 @@
     "reason": "REQUEST_LOCATION_IMPOSSIBLE_TRAVEL",
     "code": "LOCATION_UNTRUSTED",
     "meaning": "A money write location fix implied impossible travel speed from the previous saved fix."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_TODAY_SCOPE_EXCEEDED",
+    "code": "SDK_JOURNEY_FORBIDDEN",
+    "meaning": "SDK token does not include the attendance journey when reading today's status."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_JOURNEY_SCOPE_EXCEEDED",
+    "code": "SDK_JOURNEY_FORBIDDEN",
+    "meaning": "SDK token does not include the attendance journey when posting an attendance event."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_LOCATION_MISSING_OR_INVALID",
+    "code": "LOCATION_REQUIRED",
+    "meaning": "Attendance event request is missing a valid X-Geo header."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_LOCATION_FIX_EXPIRED",
+    "code": "LOCATION_STALE",
+    "meaning": "Attendance event X-Geo fix is older than the allowed maximum age."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_LOCATION_MOCKED",
+    "code": "LOCATION_MOCKED",
+    "meaning": "Attendance event X-Geo indicated a mocked location."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_LIVENESS_NOT_PASSED",
+    "code": "SDK_ATTENDANCE_LIVENESS_REQUIRED",
+    "meaning": "Attendance event did not pass active liveness verification."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_LOCK_BUSY",
+    "code": "CONFLICT",
+    "meaning": "Concurrent attendance submission with the same Idempotency-Key is in progress."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_REPLAY_MISMATCH",
+    "code": "SDK_IDEMPOTENCY_CONFLICT",
+    "meaning": "Attendance Idempotency-Key was reused with a different request payload."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_SELFIE_FILE_INVALID",
+    "code": "SDK_FILE_INVALID",
+    "meaning": "Attendance selfie fileRef is missing, belongs to another caller, or was already used."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_SELFIE_CLAIM_FAILED",
+    "code": "SDK_FILE_INVALID",
+    "meaning": "Attendance selfie fileRef could not be claimed atomically during event creation."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_OUTSIDE_GEOFENCE",
+    "code": "ATTENDANCE_OUTSIDE_GEOFENCE",
+    "meaning": "Attendance location fell outside all configured geofence points while reject mode is enabled."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_OUTSIDE_GEOFENCE_REPLAY",
+    "code": "ATTENDANCE_OUTSIDE_GEOFENCE",
+    "meaning": "An Idempotency-Key replay of an attendance attempt that was rejected outside the geofence."
+  },
+  {
+    "reason": "SDK_ATTENDANCE_INSERT_MISSING",
+    "code": "INTERNAL_ERROR",
+    "meaning": "Attendance event insert returned no row."
   }
 ]

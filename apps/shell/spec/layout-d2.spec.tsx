@@ -2,6 +2,7 @@ import { cleanup, render, screen, fireEvent, within } from "@testing-library/rea
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, expect, it, vi } from "vitest";
 import { ThemeModeProvider } from "@rd/ui";
+import { LocaleProvider, type PackFetcher } from "@rd/platform";
 import { Layout } from "../src/Layout";
 
 vi.mock("@rd/api-client", async (importOriginal) => ({
@@ -33,7 +34,10 @@ vi.mock("../src/Notifications", () => ({ Notifications: () => null }));
 
 afterEach(() => vi.unstubAllGlobals());
 
-function show(mobile: boolean, path = "/") {
+const withPacks = (node: React.ReactElement, packs?: PackFetcher) =>
+  packs ? <LocaleProvider fetcher={packs}>{node}</LocaleProvider> : node;
+
+function show(mobile: boolean, path = "/", packs?: PackFetcher) {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
@@ -50,10 +54,13 @@ function show(mobile: boolean, path = "/") {
       future={{ v7_startTransition: true, v7_relativeSplatPath: true }}
     >
       <ThemeModeProvider>
-        <Layout remotes={[]}>
-          <p>Service content</p>
-          <button>Last action</button>
-        </Layout>
+        {withPacks(
+          <Layout remotes={[]}>
+            <p>Service content</p>
+            <button>Last action</button>
+          </Layout>,
+          packs,
+        )}
       </ThemeModeProvider>
     </MemoryRouter>,
   );
@@ -155,4 +162,29 @@ it("reserves measured mobile navigation clearance and restores it on unmount", (
   unmount();
   expect(disconnect).toHaveBeenCalled();
   expect(document.documentElement.style.getPropertyValue("--rd-mobile-navigation-height")).toBe("");
+});
+
+it("lists a server locale in the switcher and renders its pack with no rebuild", async () => {
+  const packs: PackFetcher = {
+    locales: async () => [
+      { tag: "mr", nativeName: "मराठी", direction: "ltr", fallbackChain: ["hi", "en"] },
+    ],
+    pack: async (tag): Promise<Record<string, string>> =>
+      tag === "mr" ? { "shell.chrome.Reports": "अहवाल" } : {},
+  };
+  show(false, "/", packs);
+  fireEvent.click(screen.getByTestId("shell-language-select"));
+  const item = await screen.findByTestId("shell-language-select-mr");
+  expect(item).toHaveTextContent("मराठी");
+  try {
+    fireEvent.click(item);
+    // Pack text wins; keys the pack lacks fall back through Hindi, as for `hi`.
+    expect(await screen.findByRole("link", { name: "अहवाल" })).toBeVisible();
+    expect(screen.getByRole("navigation", { name: "मुख्य नेविगेशन" })).toBeVisible();
+    expect(document.documentElement.lang).toBe("mr");
+    expect(screen.getByTestId("shell-language-select")).toHaveTextContent("MR");
+  } finally {
+    fireEvent.click(screen.getByTestId("shell-language-select"));
+    fireEvent.click(screen.getByTestId("shell-language-select-en"));
+  }
 });

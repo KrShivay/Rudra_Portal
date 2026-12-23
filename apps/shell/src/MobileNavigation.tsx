@@ -20,8 +20,8 @@ import {
   useLanguage,
   Typography,
 } from "@rd/ui";
-import { languageMenuItems } from "./LanguageSwitch";
-import { chromeText, languageSwitchMessages } from "./messages";
+import { languageMenuItems, useLanguageChoices } from "./LanguageSwitch";
+import { languageSwitchMessages, useChromeText } from "./messages";
 import {
   activeTint,
   downloadsPage,
@@ -83,7 +83,8 @@ export function MobileNavigation({
   onLogout: () => void;
 }) {
   const { language } = useLanguage();
-  const text = (label: string) => chromeText(label, language);
+  const text = useChromeText(language);
+  const choices = useLanguageChoices();
   const navigation = useRef<HTMLElement>(null);
   const servicesMenuRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -411,7 +412,7 @@ export function MobileNavigation({
               </MenuItem>
             ))}
             <ListSubheader component="li">{languageSwitchMessages.label[language]}</ListSubheader>
-            {languageMenuItems("shell-language", language, close)}
+            {languageMenuItems("shell-language", choices, close)}
             <MenuItem
               data-testid="mobile-account-sign-out"
               onClick={() => {

@@ -3,7 +3,7 @@ import { MenuItem, Popover } from "@mui/material";
 import ExpandMoreOutlined from "@mui/icons-material/ExpandMoreOutlined";
 import { NavLink, useLocation } from "react-router-dom";
 import { Box, Button, ServiceIcon, Stack, Typography, useLanguage } from "@rd/ui";
-import { chromeText } from "./messages";
+import { useChromeText } from "./messages";
 import {
   activeTint,
   groupServices,
@@ -39,7 +39,7 @@ export function DesktopNavigation({
   isHome: boolean;
 }) {
   const { language } = useLanguage();
-  const text = (label: string) => chromeText(label, language);
+  const text = useChromeText(language);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const { key } = useLocation();
   const menuId = useId();

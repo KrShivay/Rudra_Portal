@@ -21,6 +21,7 @@ object ApiPaths {
     const val FORM_SUBMIT = "/sdk/forms/v1/submissions/:journeyId"
     const val LOCATION_TRAIL = "/sdk/location/v1/trail"
     const val ATTENDANCE_EVENTS = "/sdk/attendance/v1/events"
+    const val ATTENDANCE_TODAY = "/sdk/attendance/v1/today"
 
     // WP13a routes (§4.6)
     const val I18N_LOCALES = "/sdk/i18n/v1/locales"

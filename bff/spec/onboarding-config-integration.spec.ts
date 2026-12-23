@@ -21,6 +21,7 @@ import { simulatorConfigSchema } from "../src/core/simulator/config.js";
 import { migrateSimulator } from "../src/core/simulator/migrate.js";
 import { createSimulatorStore, type SimulatorStore } from "../src/core/simulator/store.js";
 import { createOnboardingConfigStore } from "../src/modules/onboarding/config-store.js";
+import { migrateOnboardingConfigToV2 } from "../src/modules/onboarding/config-schema.js";
 import { defaultOnboardingConfig } from "../src/modules/onboarding/default-config.js";
 import { createDatabase } from "../src/platform/db.js";
 import { auditLog, onboardingBindings, onboardingConfigs } from "../src/platform/db-schema.js";
@@ -379,6 +380,39 @@ describe.skipIf(!available)(
       } finally {
         await setup.end();
       }
+    });
+
+    it("serves old and new shapes via schemaVersion and keeps legacy fields alongside formSteps", async () => {
+      const store = createOnboardingConfigStore({
+        db: database.db,
+        redis,
+        deployEnv: config.DEPLOY_ENV,
+      });
+      const v2Config = migrateOnboardingConfigToV2(defaultOnboardingConfig);
+      const published = await store.publish(v2Config, "admin:wp11b");
+      // Allow Redis pub/sub invalidation to reach app's configStore subscriber.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      const resDefault = await app.inject({ method: "GET", url: "/v1/onboarding/config" });
+      expect(resDefault.statusCode).toBe(200);
+      expect(resDefault.json().version).toBe(published.version);
+      expect(resDefault.json().config.schemaVersion).toBe(2);
+      expect(Object.keys(resDefault.json().config.formSteps).sort()).toEqual([
+        "address",
+        "bank",
+        "business",
+        "personal",
+      ]);
+      expect(resDefault.json().config.fields).toEqual(defaultOnboardingConfig.fields);
+
+      const resV1 = await app.inject({
+        method: "GET",
+        url: "/v1/onboarding/config?schemaVersion=1",
+      });
+      expect(resV1.statusCode).toBe(200);
+      expect(resV1.json().config.schemaVersion).toBeUndefined();
+      expect(resV1.json().config.formSteps).toBeUndefined();
+      expect(resV1.json().config.fields).toEqual(defaultOnboardingConfig.fields);
     });
   },
 );

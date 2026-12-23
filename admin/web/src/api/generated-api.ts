@@ -2,6 +2,84 @@
 import { emptyApi as api } from "./base-api";
 const injectedRtkApi = api.injectEndpoints({
   endpoints: (build) => ({
+    listAdminAttendanceEvents: build.query<
+      ListAdminAttendanceEventsApiResponse,
+      ListAdminAttendanceEventsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/events`,
+        params: {
+          from: queryArg["from"],
+          to: queryArg.to,
+          subject: queryArg.subject,
+          status: queryArg.status,
+          flagged: queryArg.flagged,
+          eventType: queryArg.eventType,
+          limit: queryArg.limit,
+          offset: queryArg.offset,
+        },
+      }),
+    }),
+    getAdminAttendanceEvent: build.query<
+      GetAdminAttendanceEventApiResponse,
+      GetAdminAttendanceEventApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/events/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    correctAdminAttendanceEvent: build.mutation<
+      CorrectAdminAttendanceEventApiResponse,
+      CorrectAdminAttendanceEventApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/events/${encodeURIComponent(String(queryArg.id))}/correct`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listAdminAttendanceGeofencePoints: build.query<
+      ListAdminAttendanceGeofencePointsApiResponse,
+      ListAdminAttendanceGeofencePointsApiArg
+    >({
+      query: () => ({ url: `/admin/attendance/v1/geofence/points` }),
+    }),
+    createAdminAttendanceGeofencePoint: build.mutation<
+      CreateAdminAttendanceGeofencePointApiResponse,
+      CreateAdminAttendanceGeofencePointApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/geofence/points`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    updateAdminAttendanceGeofencePoint: build.mutation<
+      UpdateAdminAttendanceGeofencePointApiResponse,
+      UpdateAdminAttendanceGeofencePointApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/geofence/points/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminAttendanceGeofenceSettings: build.query<
+      GetAdminAttendanceGeofenceSettingsApiResponse,
+      GetAdminAttendanceGeofenceSettingsApiArg
+    >({
+      query: () => ({ url: `/admin/attendance/v1/geofence/settings` }),
+    }),
+    updateAdminAttendanceGeofenceSettings: build.mutation<
+      UpdateAdminAttendanceGeofenceSettingsApiResponse,
+      UpdateAdminAttendanceGeofenceSettingsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/geofence/settings`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
     listAdminI18NLocales: build.query<ListAdminI18NLocalesApiResponse, ListAdminI18NLocalesApiArg>({
       query: () => ({ url: `/admin/i18n/v1/locales` }),
     }),
@@ -838,6 +916,16 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    postV1OnboardingConfigByIdConvert: build.mutation<
+      PostV1OnboardingConfigByIdConvertApiResponse,
+      PostV1OnboardingConfigByIdConvertApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/onboarding-config/${encodeURIComponent(String(queryArg.id))}/convert`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     postV1OnboardingConfigByIdPublish: build.mutation<
       PostV1OnboardingConfigByIdPublishApiResponse,
       PostV1OnboardingConfigByIdPublishApiArg
@@ -963,6 +1051,211 @@ const injectedRtkApi = api.injectEndpoints({
   overrideExisting: false,
 });
 export { injectedRtkApi as api };
+export type ListAdminAttendanceEventsApiResponse = /** status 200 Default Response */ {
+  items: {
+    accuracy: number;
+    clientId: string;
+    clientName: string | null;
+    correctedAt: string | null;
+    correctedBy: string | null;
+    correctionReason: string | null;
+    createdAt: string;
+    eventDate: string;
+    eventType: "check_in" | "check_out";
+    geofenceDistanceM: number | null;
+    geofencePointId: string | null;
+    geofencePointName: string | null;
+    geofenceStatus: "not_checked" | "inside" | "outside_flagged" | "outside_rejected";
+    id: string;
+    isMock: boolean;
+    lat: number;
+    livenessPassed: boolean;
+    lon: number;
+    status: "recorded" | "corrected" | "voided";
+    subject: string;
+    team: string | null;
+    tenant: string | null;
+    updatedAt: string;
+  }[];
+  total: number;
+};
+export type ListAdminAttendanceEventsApiArg = {
+  from?: string;
+  to?: string;
+  subject?: string;
+  status?: "recorded" | "corrected" | "voided";
+  flagged?: "true" | "false";
+  eventType?: "check_in" | "check_out";
+  limit?: number;
+  offset?: number;
+};
+export type GetAdminAttendanceEventApiResponse = /** status 200 Default Response */ {
+  accuracy: number;
+  clientId: string;
+  clientName: string | null;
+  correctedAt: string | null;
+  correctedBy: string | null;
+  correctionReason: string | null;
+  createdAt: string;
+  deviceInfo: {
+    [key: string]: any;
+  } | null;
+  eventDate: string;
+  eventType: "check_in" | "check_out";
+  geofenceDistanceM: number | null;
+  geofencePointId: string | null;
+  geofencePointName: string | null;
+  geofenceStatus: "not_checked" | "inside" | "outside_flagged" | "outside_rejected";
+  id: string;
+  isMock: boolean;
+  lat: number;
+  livenessDetails: {
+    [key: string]: any;
+  } | null;
+  livenessPassed: boolean;
+  lon: number;
+  selfieFileId: string | null;
+  status: "recorded" | "corrected" | "voided";
+  subject: string;
+  team: string | null;
+  tenant: string | null;
+  updatedAt: string;
+};
+export type GetAdminAttendanceEventApiArg = {
+  id: string;
+};
+export type CorrectAdminAttendanceEventApiResponse = /** status 200 Default Response */ {
+  accuracy: number;
+  clientId: string;
+  clientName: string | null;
+  correctedAt: string | null;
+  correctedBy: string | null;
+  correctionReason: string | null;
+  createdAt: string;
+  deviceInfo: {
+    [key: string]: any;
+  } | null;
+  eventDate: string;
+  eventType: "check_in" | "check_out";
+  geofenceDistanceM: number | null;
+  geofencePointId: string | null;
+  geofencePointName: string | null;
+  geofenceStatus: "not_checked" | "inside" | "outside_flagged" | "outside_rejected";
+  id: string;
+  isMock: boolean;
+  lat: number;
+  livenessDetails: {
+    [key: string]: any;
+  } | null;
+  livenessPassed: boolean;
+  lon: number;
+  selfieFileId: string | null;
+  status: "recorded" | "corrected" | "voided";
+  subject: string;
+  team: string | null;
+  tenant: string | null;
+  updatedAt: string;
+};
+export type CorrectAdminAttendanceEventApiArg = {
+  id: string;
+  body: {
+    reason: string;
+    status: "recorded" | "corrected" | "voided";
+  };
+};
+export type ListAdminAttendanceGeofencePointsApiResponse = /** status 200 Default Response */ {
+  items: {
+    createdAt: string;
+    createdBy: string | null;
+    id: string;
+    lat: number;
+    lon: number;
+    name: string;
+    pointType: "office" | "beat";
+    radiusM: number;
+    scopeType: "global" | "team" | "user";
+    scopeValue: string | null;
+    status: "active" | "inactive";
+    updatedAt: string;
+  }[];
+};
+export type ListAdminAttendanceGeofencePointsApiArg = void;
+export type CreateAdminAttendanceGeofencePointApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  createdBy: string | null;
+  id: string;
+  lat: number;
+  lon: number;
+  name: string;
+  pointType: "office" | "beat";
+  radiusM: number;
+  scopeType: "global" | "team" | "user";
+  scopeValue: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+};
+export type CreateAdminAttendanceGeofencePointApiArg = {
+  body: {
+    lat: number;
+    lon: number;
+    name: string;
+    pointType?: "office" | "beat";
+    radiusM: number;
+    scopeType?: "global" | "team" | "user";
+    scopeValue?: string | null;
+  };
+};
+export type UpdateAdminAttendanceGeofencePointApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  createdBy: string | null;
+  id: string;
+  lat: number;
+  lon: number;
+  name: string;
+  pointType: "office" | "beat";
+  radiusM: number;
+  scopeType: "global" | "team" | "user";
+  scopeValue: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+};
+export type UpdateAdminAttendanceGeofencePointApiArg = {
+  id: string;
+  body: {
+    lat?: number;
+    lon?: number;
+    name?: string;
+    pointType?: "office" | "beat";
+    radiusM?: number;
+    reason?: string;
+    scopeType?: "global" | "team" | "user";
+    scopeValue?: string | null;
+    status?: "active" | "inactive";
+  };
+};
+export type GetAdminAttendanceGeofenceSettingsApiResponse = /** status 200 Default Response */ {
+  defaultRadiusM: number;
+  enabled: boolean;
+  outsideAction: "flag" | "reject";
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+export type GetAdminAttendanceGeofenceSettingsApiArg = void;
+export type UpdateAdminAttendanceGeofenceSettingsApiResponse = /** status 200 Default Response */ {
+  defaultRadiusM: number;
+  enabled: boolean;
+  outsideAction: "flag" | "reject";
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+export type UpdateAdminAttendanceGeofenceSettingsApiArg = {
+  body: {
+    defaultRadiusM: number;
+    enabled: boolean;
+    outsideAction: "flag" | "reject";
+    reason: string;
+  };
+};
 export type ListAdminI18NLocalesApiResponse = /** status 200 Default Response */ {
   completenessPercent?: number;
   createdAt: string;
@@ -1292,7 +1585,9 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "admin.i18n.read"
         | "admin.i18n.translate"
         | "admin.i18n.publish"
+        | "admin.attendance.read"
         | "admin.attendance.correct"
+        | "admin.attendance.settings"
         | "admin.roles.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
@@ -1348,7 +1643,9 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "admin.i18n.read"
       | "admin.i18n.translate"
       | "admin.i18n.publish"
+      | "admin.attendance.read"
       | "admin.attendance.correct"
+      | "admin.attendance.settings"
       | "admin.roles.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
@@ -1400,7 +1697,9 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "admin.i18n.read"
         | "admin.i18n.translate"
         | "admin.i18n.publish"
+        | "admin.attendance.read"
         | "admin.attendance.correct"
+        | "admin.attendance.settings"
         | "admin.roles.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
@@ -1453,7 +1752,9 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "admin.i18n.read"
       | "admin.i18n.translate"
       | "admin.i18n.publish"
+      | "admin.attendance.read"
       | "admin.attendance.correct"
+      | "admin.attendance.settings"
       | "admin.roles.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
@@ -1506,7 +1807,9 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "admin.i18n.read"
         | "admin.i18n.translate"
         | "admin.i18n.publish"
+        | "admin.attendance.read"
         | "admin.attendance.correct"
+        | "admin.attendance.settings"
         | "admin.roles.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
@@ -1687,7 +1990,9 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "admin.i18n.read"
     | "admin.i18n.translate"
     | "admin.i18n.publish"
+    | "admin.attendance.read"
     | "admin.attendance.correct"
+    | "admin.attendance.settings"
     | "admin.roles.manage"
     | "kyc.cases.read"
     | "kyc.cases.mine"
@@ -10751,9 +11056,24 @@ export type GetV1OnboardingConfigByIdApiResponse = /** status 200 Default Respon
         visible: boolean;
       };
     };
+    formSteps?: {
+      address?: {
+        [key: string]: any;
+      };
+      bank?: {
+        [key: string]: any;
+      };
+      business?: {
+        [key: string]: any;
+      };
+      personal?: {
+        [key: string]: any;
+      };
+    };
     meta: {
       minSdkVersion?: string;
     };
+    schemaVersion?: 1 | 2;
     steps: {
       enabled: boolean;
       id:
@@ -10809,6 +11129,891 @@ export type PatchV1OnboardingConfigByIdApiArg = {
   body: {
     /** Conforms to the body returned by GET /v1/onboarding-config/{id}. */
     body: any;
+    expectedChecksum?: string;
+  };
+};
+export type PostV1OnboardingConfigByIdConvertApiResponse = /** status 200 Default Response */ {
+  body: {
+    deepLinks: {
+      [key: string]:
+        | "language"
+        | "mobile_pan"
+        | "mobile_otp"
+        | "agent_type"
+        | "email"
+        | "pan"
+        | "pan_declaration"
+        | "personal"
+        | "aadhaar"
+        | "address"
+        | "declarations"
+        | "business"
+        | "documents"
+        | "bank"
+        | "bank_mismatch"
+        | "corrections"
+        | "review"
+        | "esign"
+        | "submit"
+        | "submitted";
+    };
+    documents: {
+      businessProofSubtypes: {
+        code: string;
+        exampleImage?: string;
+        label: {
+          en: string;
+          hi: string;
+        };
+      }[];
+      requiredByAgentType: {
+        agent: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        distributor: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+      };
+    };
+    fields: {
+      "address.city": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.district": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.entryMode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.line1": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.line2": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.pincode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.state": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.tehsil": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.accountNumber": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.accountType": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.holderName": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.ifsc": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.areaType": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.category": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.gstin": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.name": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "declarations.politicallyExposed": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "declarations.selfDeclared": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.dob": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.education": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.email": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.employeeCode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.gender": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.maritalStatus": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.name": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.referralCode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.religion": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+    };
+    formSteps?: {
+      address?: {
+        [key: string]: any;
+      };
+      bank?: {
+        [key: string]: any;
+      };
+      business?: {
+        [key: string]: any;
+      };
+      personal?: {
+        [key: string]: any;
+      };
+    };
+    meta: {
+      minSdkVersion?: string;
+    };
+    schemaVersion?: 1 | 2;
+    steps: {
+      enabled: boolean;
+      id:
+        | "language"
+        | "mobile_pan"
+        | "mobile_otp"
+        | "agent_type"
+        | "email"
+        | "pan"
+        | "pan_declaration"
+        | "personal"
+        | "aadhaar"
+        | "address"
+        | "declarations"
+        | "business"
+        | "documents"
+        | "bank"
+        | "bank_mismatch"
+        | "corrections"
+        | "review"
+        | "esign"
+        | "submit"
+        | "submitted";
+      when?: {
+        agentType: ("agent" | "distributor")[];
+      };
+    }[];
+  };
+  changes: {
+    after?: any;
+    before?: any;
+    path: string;
+  }[];
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+};
+export type PostV1OnboardingConfigByIdConvertApiArg = {
+  id: string;
+  body: {
     expectedChecksum?: string;
   };
 };
@@ -11144,6 +12349,14 @@ export type AdminProblem = {
   type: string;
 };
 export const {
+  useListAdminAttendanceEventsQuery,
+  useGetAdminAttendanceEventQuery,
+  useCorrectAdminAttendanceEventMutation,
+  useListAdminAttendanceGeofencePointsQuery,
+  useCreateAdminAttendanceGeofencePointMutation,
+  useUpdateAdminAttendanceGeofencePointMutation,
+  useGetAdminAttendanceGeofenceSettingsQuery,
+  useUpdateAdminAttendanceGeofenceSettingsMutation,
   useListAdminI18NLocalesQuery,
   useCreateAdminI18NLocaleMutation,
   useGetAdminI18NLocaleQuery,
@@ -11247,6 +12460,7 @@ export const {
   useGetV1OnboardingConfigDiffQuery,
   useGetV1OnboardingConfigByIdQuery,
   usePatchV1OnboardingConfigByIdMutation,
+  usePostV1OnboardingConfigByIdConvertMutation,
   usePostV1OnboardingConfigByIdPublishMutation,
   usePostV1OnboardingConfigByIdRollbackMutation,
   usePostV1PasswordChangeMutation,

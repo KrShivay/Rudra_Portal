@@ -46,6 +46,7 @@ dependencies {
     api(project(":core"))
     implementation(project(":camera"))
     implementation(project(":location"))
+    implementation(project(":forms"))
     api(libs.activity.ktx)
     implementation(libs.activity.compose)
     implementation(libs.core.splashscreen)

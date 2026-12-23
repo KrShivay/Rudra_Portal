@@ -37,6 +37,10 @@ sealed interface FormResult {
         val journeyId: String,
         val submissionRef: String? = null,
         val message: String = "",
+        /** Attendance: the server already had this event (HTTP 200, `duplicate: true`). */
+        val duplicate: Boolean = false,
+        /** Attendance: ISO instant the event was recorded. */
+        val recordedAt: String? = null,
     ) : FormResult
 
     @Serializable

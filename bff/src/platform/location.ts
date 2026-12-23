@@ -51,6 +51,7 @@ const openNamespaces = ["/v1/onboarding/", "/v1/legal/", "/app/legal/"];
 
 export function requiresLocation(method: string, route: string | undefined) {
   if (!route || method === "OPTIONS" || openRoutes.has(route)) return false;
+  if (method === "POST" && route === "/sdk/attendance/v1/events") return true;
   return (
     (route.startsWith("/v1/") || route.startsWith("/app/")) &&
     !openNamespaces.some((prefix) => route.startsWith(prefix))

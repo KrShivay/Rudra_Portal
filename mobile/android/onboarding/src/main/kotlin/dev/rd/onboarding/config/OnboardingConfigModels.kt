@@ -1,5 +1,6 @@
 package dev.rd.onboarding.config
 
+import dev.rd.kit.core.config.FormStep
 import dev.rd.onboarding.OnboardingLocale
 import dev.rd.onboarding.flow.AgentType
 import dev.rd.onboarding.flow.DocumentKind
@@ -107,13 +108,30 @@ internal data class OnboardingConfigMetaDto(
 )
 
 @Serializable
+internal data class OnboardingFormStepsDto(
+    val personal: FormStep? = null,
+    val address: FormStep? = null,
+    val business: FormStep? = null,
+    val bank: FormStep? = null,
+)
+
+@Serializable
 internal data class OnboardingConfigDto(
+    val schemaVersion: Int? = null,
     val steps: List<OnboardingStepWireDto>,
     val fields: Map<String, OnboardingFieldConfigDto>,
+    val formSteps: OnboardingFormStepsDto? = null,
     val documents: OnboardingDocumentsConfigDto? = null,
     val deepLinks: Map<String, ConfigStepId> = emptyMap(),
     val meta: OnboardingConfigMetaDto = OnboardingConfigMetaDto(),
 ) {
+    fun formStepFor(step: OnboardingStep): FormStep? = when (step) {
+        PERSONAL_DETAILS -> formSteps?.personal
+        ADDRESS -> formSteps?.address
+        BUSINESS_DETAILS -> formSteps?.business
+        BANK_MANUAL -> formSteps?.bank
+        else -> null
+    }
     fun field(key: String): OnboardingFieldConfigDto? = fields[key]
 
     fun requiredDocumentsFor(agentType: AgentType): List<DocumentKind> =

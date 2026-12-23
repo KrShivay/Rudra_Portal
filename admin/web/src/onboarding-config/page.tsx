@@ -19,6 +19,7 @@ import {
   useGetV1UsersQuery,
   usePatchV1OnboardingConfigByIdMutation,
   usePostV1OnboardingConfigMutation,
+  usePostV1OnboardingConfigByIdConvertMutation,
   usePostV1OnboardingConfigByIdPublishMutation,
   usePostV1OnboardingConfigByIdRollbackMutation,
   type GetV1OnboardingConfigApiResponse,
@@ -28,6 +29,7 @@ import { describeError } from "../messages";
 import { showOutcome } from "../outcome";
 import { useAdminDispatch } from "../store";
 import { useLocalTable } from "../table-helpers";
+import type { OnboardingConfig } from "@rd/server-kit/onboarding-config";
 import { OnboardingEditor } from "./editor";
 import { PublishDialog } from "./publish-dialog";
 
@@ -122,6 +124,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
   );
   const [create] = usePostV1OnboardingConfigMutation();
   const [update] = usePatchV1OnboardingConfigByIdMutation();
+  const [convertDraft] = usePostV1OnboardingConfigByIdConvertMutation();
   const [publish] = usePostV1OnboardingConfigByIdPublishMutation();
   const [rollback] = usePostV1OnboardingConfigByIdRollbackMutation();
   const dispatch = useAdminDispatch();
@@ -199,7 +202,8 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
         ) : (
           <OnboardingEditor
             key={opened.id}
-            initial={opened.body}
+            // formSteps is a plain object on the wire; the server validated it as a form step.
+            initial={opened.body as OnboardingConfig}
             close={() => setSelected(undefined)}
             save={
               canManage && opened.status === "draft"
@@ -219,6 +223,28 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                       ),
                     );
                     void versions.refetch();
+                  }
+                : undefined
+            }
+            convert={
+              canManage && opened.status === "draft"
+                ? async () => {
+                    const result = await convertDraft({
+                      id: opened.id,
+                      body: { expectedChecksum: opened.checksum },
+                    }).unwrap();
+                    dispatch(
+                      api.util.updateQueryData(
+                        "getV1OnboardingConfigById",
+                        { id: opened.id },
+                        (cached) => {
+                          cached.body = result.body;
+                          cached.checksum = result.checksum;
+                        },
+                      ),
+                    );
+                    void versions.refetch();
+                    return { ...result, body: result.body as OnboardingConfig };
                   }
                 : undefined
             }

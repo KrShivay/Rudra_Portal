@@ -315,6 +315,7 @@ const roleCases = [
     "admin",
     [
       "Agents",
+      "Attendance",
       "Users",
       "Bank accounts",
       "Downloads",
@@ -332,6 +333,7 @@ const roleCases = [
     [
       "Credit requests",
       "Agents",
+      "Attendance",
       "Complaints",
       "IIBF certificates",
       "Banners",

@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dev.rd.kit.core.FieldKit
 import dev.rd.kit.core.config.CaptureStep
+import dev.rd.kit.core.config.FieldType
 import dev.rd.kit.core.config.ChoiceOption
 import dev.rd.kit.core.config.ChoiceStep
 import dev.rd.kit.core.config.FormField
@@ -23,6 +24,8 @@ import dev.rd.kit.core.config.SdkConfigJson
 import dev.rd.kit.core.config.SdkEvalContext
 import dev.rd.kit.core.config.SdkEvaluator
 import dev.rd.kit.core.config.SubmitStep
+import dev.rd.kit.forms.attendance.AttendanceRecovery
+import dev.rd.kit.forms.attendance.AttendanceRules
 import dev.rd.kit.forms.submit.FormSubmitter
 import dev.rd.kit.forms.submit.SubmissionQueue
 import dev.rd.kit.forms.submit.SubmitOutcome
@@ -51,6 +54,11 @@ data class JourneyUiState(
     val serverMessage: String? = null,
     val pendingDraft: JourneyDraft? = null,
     val terminalResult: FormResult? = null,
+    /** Attendance: the server answered an already-recorded event; with [submissionRecordedAt] for the result. */
+    val submissionDuplicate: Boolean = false,
+    val submissionRecordedAt: String? = null,
+    /** Attendance: how the user recovers from the last rejection (fresh location or retake selfie). */
+    val submitRecovery: AttendanceRecovery? = null,
 ) {
     override fun toString(): String =
         "JourneyUiState(step=${currentStep.id}, page=$currentPageIndex, values=<redacted ${values.size}>)"
@@ -346,8 +354,66 @@ class JourneyViewModel(
     }
 
     fun retrySubmit() {
-        val step = mutableState.value.currentStep as? SubmitStep ?: return
+        val s = mutableState.value
+        val step = s.currentStep as? SubmitStep ?: return
+        when (s.submitRecovery) {
+            AttendanceRecovery.FRESH_LOCATION -> {
+                val gate = journey.steps.filterIsInstance<FormStep>().firstOrNull { st ->
+                    st.pages.any { p -> p.fields.any { it.type == FieldType.LOCATION_STAMP } }
+                }
+                val key = gate?.pages?.flatMap { it.fields }?.firstOrNull { it.type == FieldType.LOCATION_STAMP }?.key
+                if (gate != null && key != null) return jumpBackTo(gate.id, key)
+            }
+            AttendanceRecovery.RETAKE_SELFIE -> {
+                val capture = journey.steps.filterIsInstance<CaptureStep>().firstOrNull()
+                if (capture != null) return jumpBackTo(capture.id, capture.outputKey ?: capture.id)
+            }
+            null -> Unit
+        }
         executeSubmit(step)
+    }
+
+    /** Goes back to [stepId] and drops [clearKey], so the step asks for a new value. */
+    private fun jumpBackTo(stepId: String, clearKey: String) {
+        val target = journey.steps.firstOrNull { it.id == stepId } ?: return
+        mutableState.update { cur ->
+            val idx = cur.stepHistory.lastIndexOf(stepId)
+            cur.copy(
+                currentStep = target,
+                currentPageIndex = 0,
+                stepHistory = if (idx >= 0) cur.stepHistory.take(idx) else cur.stepHistory,
+                values = cur.values - clearKey,
+                fieldErrors = emptyMap(),
+                submitError = null,
+                submitRecovery = null,
+            )
+        }
+        checkpointToSavedState()
+    }
+
+    private fun isAttendance(step: SubmitStep): Boolean {
+        val endpoint = journey.submitTargets[step.targetId]?.endpoint ?: return false
+        return AttendanceRules.isAttendanceEndpoint(endpoint.removePrefix("bff:"))
+    }
+
+    /** The server message (already in the request language) wins; local text covers a blank one. */
+    private fun attendanceErrorMessage(code: String, serverMessage: String): String {
+        if (serverMessage.isNotBlank() && !serverMessage.startsWith("Request failed (")) return serverMessage
+        val (key, en) = AttendanceRules.defaultMessage(code) ?: return serverMessage
+        return FormsStrings.chrome(key, en)
+    }
+
+    private fun attendanceMessage(outcome: SubmitOutcome.Success): String {
+        if (!outcome.duplicate) {
+            return outcome.message.ifBlank {
+                FormsStrings.chrome("sdk.attendance.recorded", "Your attendance has been recorded.")
+            }
+        }
+        val base = outcome.message.ifBlank {
+            FormsStrings.chrome("sdk.attendance.alreadyRecorded", "Attendance is already recorded.")
+        }
+        val time = AttendanceRules.formatTime(outcome.recordedAt) ?: return base
+        return "$base (${FormsStrings.chrome("sdk.attendance.atTime", "at {time}", mapOf("time" to time))})"
     }
 
     fun onResultAction(action: ResultAction) {
@@ -361,6 +427,8 @@ class JourneyViewModel(
                             journeyId = journey.id,
                             submissionRef = s.submissionRef,
                             message = msg,
+                            duplicate = s.submissionDuplicate,
+                            recordedAt = s.submissionRecordedAt,
                         ),
                     )
                 }
@@ -459,6 +527,7 @@ class JourneyViewModel(
             when (outcome) {
                 is SubmitOutcome.Success -> {
                     draftStore?.clearDraft(journey.id)
+                    val message = if (isAttendance(step)) attendanceMessage(outcome) else outcome.message
                     val nextId = outcome.nextStep ?: SdkEvaluator.resolveNext(step, s.values)
                     val nextStep = nextId?.let { id -> journey.steps.firstOrNull { it.id == id } }
                     if (nextStep != null) {
@@ -466,7 +535,9 @@ class JourneyViewModel(
                             it.copy(
                                 isSubmitting = false,
                                 submissionRef = outcome.reference,
-                                serverMessage = outcome.message,
+                                serverMessage = message,
+                                submissionDuplicate = outcome.duplicate,
+                                submissionRecordedAt = outcome.recordedAt,
                                 stepHistory = it.stepHistory + step.id,
                                 currentStep = nextStep,
                                 currentPageIndex = 0,
@@ -477,11 +548,13 @@ class JourneyViewModel(
                             it.copy(
                                 isSubmitting = false,
                                 submissionRef = outcome.reference,
-                                serverMessage = outcome.message,
+                                serverMessage = message,
                                 terminalResult = FormResult.Completed(
                                     journeyId = journey.id,
                                     submissionRef = outcome.reference,
-                                    message = outcome.message,
+                                    message = message,
+                                    duplicate = outcome.duplicate,
+                                    recordedAt = outcome.recordedAt,
                                 ),
                             )
                         }
@@ -501,11 +574,18 @@ class JourneyViewModel(
                     }
                 }
                 is SubmitOutcome.Rejected -> {
+                    val code = outcome.serverCode ?: outcome.code
+                    val recovery = if (isAttendance(step)) AttendanceRules.recoveryFor(code) else null
+                    if (recovery != null) {
+                        // The attempt is over; the retry starts a new one with a new key and a new fix or selfie.
+                        savedStateHandle.remove<String>(submitKeyFor(step.id))
+                    }
                     mutableState.update {
                         it.copy(
                             isSubmitting = false,
-                            submitError = outcome.message,
+                            submitError = if (recovery != null) attendanceErrorMessage(code, outcome.message) else outcome.message,
                             fieldErrors = serverFieldErrors(outcome.fieldErrors),
+                            submitRecovery = recovery,
                         )
                     }
                 }
@@ -643,6 +723,13 @@ class JourneyViewModel(
         private const val KEY_VALUES_JSON = "forms_values_json"
         private const val KEY_SUBMIT_PREFIX = "forms_submit_key_"
 
+        /** New fix for an attendance submit whose gate fix is too old; null when none can be had. */
+        private fun freshFixProvider(context: Context): suspend () -> dev.rd.kit.core.http.GeoFix? = {
+            (dev.rd.kit.location.LocationKit.current(context) as? dev.rd.kit.location.LocationResult.Fix)
+                ?.takeIf { !it.isStale && !it.isMock }
+                ?.toGeoFix()
+        }
+
         fun create(
             context: Context,
             journey: JourneyConfig,
@@ -661,7 +748,7 @@ class JourneyViewModel(
                 prefill = prefill,
                 allowDraftResume = allowDraftResume,
                 draftStore = DraftStore(store),
-                submitter = FormSubmitter.fromFieldKit(),
+                submitter = FormSubmitter.fromFieldKit(freshFix = freshFixProvider(appContext)),
                 submissionQueue = SubmissionQueue.shared(appContext),
                 savedStateHandle = savedStateHandle,
             )

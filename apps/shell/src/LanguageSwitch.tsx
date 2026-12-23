@@ -1,41 +1,57 @@
 import { useId, useState } from "react";
 import { Button, Menu, MenuItem } from "@mui/material";
 import TranslateOutlined from "@mui/icons-material/TranslateOutlined";
-import { setLanguage, useLanguage, type Language } from "@rd/ui";
+import { useLanguage } from "@rd/ui";
+import { useLocale } from "@rd/platform";
 import { languageSwitchMessages } from "./messages";
 
-const languages: readonly Language[] = ["en", "hi"];
+type Choices = ReturnType<typeof useLanguageChoices>;
+
+/** The chosen locale plus the locales on offer (server list, else EN/HI). */
+export function useLanguageChoices() {
+  const { locale, locales, setLocale } = useLocale();
+  return { locale, locales, setLocale };
+}
+
+function nameOf(tag: string, nativeName: string) {
+  return tag === "en" || tag === "hi" ? languageSwitchMessages[tag] : nativeName;
+}
 
 /** Language choices as radio menu items, for placing inside another menu. */
-export function languageMenuItems(testId: string, language: Language, onSelect?: () => void) {
-  return languages.map((code) => (
+export function languageMenuItems(testId: string, choices: Choices, onSelect?: () => void) {
+  return choices.locales.map(({ tag, nativeName }) => (
     <MenuItem
-      key={code}
+      key={tag}
       role="menuitemradio"
-      aria-checked={language === code}
-      selected={language === code}
-      lang={code}
-      data-testid={`${testId}-${code}`}
+      aria-checked={choices.locale === tag}
+      selected={choices.locale === tag}
+      lang={tag}
+      data-testid={`${testId}-${tag}`}
       onClick={() => {
-        setLanguage(code);
+        choices.setLocale(tag);
         onSelect?.();
       }}
     >
-      {languageSwitchMessages[code]}
+      {nameOf(tag, nativeName)}
     </MenuItem>
   ));
 }
 
 export function LanguageSwitch({ testId }: { testId: string }) {
   const { language } = useLanguage();
+  const choices = useLanguageChoices();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const id = useId();
   const label = languageSwitchMessages.label[language];
+  const shortName =
+    choices.locale === "en" || choices.locale === "hi"
+      ? languageSwitchMessages.short[choices.locale]
+      : choices.locale.toUpperCase();
   return (
     <>
       <Button
         color="inherit"
-        aria-label={`${label}, ${languageSwitchMessages.short[language]}`}
+        aria-label={`${label}, ${shortName}`}
         aria-haspopup="menu"
         aria-expanded={Boolean(anchor)}
         aria-controls={anchor ? id : undefined}
@@ -51,7 +67,7 @@ export function LanguageSwitch({ testId }: { testId: string }) {
           "& .MuiButton-startIcon": { mr: 0.5 },
         }}
       >
-        {languageSwitchMessages.short[language]}
+        {shortName}
       </Button>
       <Menu
         anchorEl={anchor}
@@ -61,7 +77,7 @@ export function LanguageSwitch({ testId }: { testId: string }) {
         MenuListProps={{ id, "aria-label": label }}
         PaperProps={{ sx: { bgcolor: "var(--rd-fx-surface)" } }}
       >
-        {languageMenuItems(testId, language, () => setAnchor(null))}
+        {languageMenuItems(testId, choices, () => setAnchor(null))}
       </Menu>
     </>
   );

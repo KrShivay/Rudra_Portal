@@ -6,12 +6,17 @@ import {
   SEED_ONBOARDING_CONFIG_VERSION,
   withDefaultFields,
 } from "@rd/server-kit/onboarding-config-server";
-import { onboardingConfigSchema, type OnboardingConfig } from "@rd/server-kit/onboarding-config";
+import {
+  migrateOnboardingConfigToV2,
+  onboardingConfigSchema,
+  type OnboardingConfig,
+} from "@rd/server-kit/onboarding-config";
 import { desc, eq, inArray, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { auditLog, onboardingConfigs as configs } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { diffConfig } from "./diff.js";
 
 type DB = Database["db"];
 type Tx = Parameters<Parameters<DB["transaction"]>[0]>[0];
@@ -192,6 +197,37 @@ export function createOnboardingConfigRepository(db: DB) {
           .returning();
         await appendAudit(tx, context, "onboarding_config.update", id, `Version ${draft.version}`);
         return serialize({ ...updated!, publishedBy: null });
+      });
+    },
+    convert(context: ActorContext, id: string, expectedChecksum?: string) {
+      return write(async (tx) => {
+        const draft = await get(tx, id);
+        if (draft.status !== "draft")
+          conflict("STAFF_ONBOARDING_CONFIG_CONVERT_TARGET_NOT_DRAFT", "Only drafts can be edited.");
+        if (expectedChecksum && draft.checksum !== expectedChecksum) {
+          conflict(
+            "STAFF_ONBOARDING_CONFIG_CONVERT_DRAFT_CHECKSUM_CHANGED",
+            "The draft changed. Reopen it before editing.",
+          );
+        }
+        const converted = migrateOnboardingConfigToV2(draft.body);
+        const [updated] = await tx
+          .update(configs)
+          .set({ body: converted, checksum: onboardingConfigChecksum(converted) })
+          .where(eq(configs.id, id))
+          .returning();
+        await appendAudit(
+          tx,
+          context,
+          "onboarding_config.convert",
+          id,
+          `Version ${draft.version} converted to schemaVersion 2`,
+        );
+        return {
+          ...serialize({ ...updated!, publishedBy: null }),
+          body: converted,
+          changes: diffConfig(draft.body, converted),
+        };
       });
     },
     publish(context: ActorContext, id: string, current: number | null, checksum: string) {

@@ -2443,6 +2443,7 @@ export const createHandlers = (baseUrl: string) => [
       {
         version: 0,
         config: {
+          schemaVersion: "",
           steps: [],
           fields: {
             "personal.name": {
@@ -2878,6 +2879,7 @@ export const createHandlers = (baseUrl: string) => [
               revealSeconds: 0,
             },
           },
+          formSteps: { personal: {}, address: {}, business: {}, bank: {} },
           documents: {
             requiredByAgentType: { agent: [], distributor: [] },
             businessProofSubtypes: [],
@@ -5062,6 +5064,15 @@ export const createHandlers = (baseUrl: string) => [
           },
         },
       },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/i18n/v1/locales", () =>
+    HttpResponse.json([], { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/i18n/v1/packs/{locale}", () =>
+    HttpResponse.json(
+      { namespace: "", locale: "", version: 0, messages: {} },
       { status: 200 },
     ),
   ),

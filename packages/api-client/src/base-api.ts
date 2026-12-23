@@ -92,8 +92,14 @@ export const portalBaseQuery: BaseQueryFn<
       headers.set("X-Request-ID", crypto.randomUUID());
       headers.set("X-Requested-With", "portal");
       headers.set("X-Client", clientHeader);
+      const baseLanguage =
+        typeof document !== "undefined" ? document.documentElement.dataset?.rdBaseLanguage : undefined;
       const language =
-        typeof document !== "undefined" && document.documentElement.lang === "hi" ? "hi" : "en";
+        baseLanguage === "hi" || baseLanguage === "en"
+          ? baseLanguage
+          : typeof document !== "undefined" && document.documentElement.lang === "hi"
+            ? "hi"
+            : "en";
       headers.set("Accept-Language", language);
       const geo = getGeoFix();
       if (geo) headers.set("X-Geo", formatGeoHeader(geo));

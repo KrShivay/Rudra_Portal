@@ -17,8 +17,11 @@ import dev.rd.kit.core.config.SubmitMethod
 import dev.rd.kit.core.config.SubmitTarget
 import dev.rd.kit.core.config.SubmitWire
 import dev.rd.kit.core.http.ApiPaths
+import dev.rd.kit.core.http.GeoFix
+import dev.rd.kit.core.http.formatGeoHeader
 import dev.rd.kit.core.http.KitHttpClient
 import dev.rd.kit.forms.JsonHelpers
+import dev.rd.kit.forms.attendance.AttendanceRules
 import java.io.File
 import java.net.URI
 import java.time.Instant
@@ -31,6 +34,10 @@ sealed interface SubmitOutcome {
         val reference: String?,
         val message: String,
         val nextStep: String?,
+        /** Attendance: the server answered an already-recorded event (HTTP 200, `duplicate: true`). */
+        val duplicate: Boolean = false,
+        /** Attendance: ISO instant the event was recorded. */
+        val recordedAt: String? = null,
     ) : SubmitOutcome
 
     data class Queued(
@@ -42,6 +49,8 @@ sealed interface SubmitOutcome {
         val code: String,
         val message: String,
         val fieldErrors: Map<String, List<String>> = emptyMap(),
+        /** The server problem `code`, when it differs from [code] (e.g. 422 is mapped to VALIDATION_ERROR). */
+        val serverCode: String? = null,
     ) : SubmitOutcome
 
     data class SessionExpired(
@@ -76,6 +85,8 @@ class FormSubmitter(
     private val simulated: Boolean = false,
     private val clock: () -> Instant = Instant::now,
     private val newId: () -> String = { UUID.randomUUID().toString() },
+    /** Attendance: takes a new location fix when the one from the gate is too old to send. */
+    private val freshFix: (suspend () -> GeoFix?)? = null,
 ) {
     suspend fun submit(
         journey: JourneyConfig,
@@ -127,12 +138,12 @@ class FormSubmitter(
         } catch (e: KitError.SessionExpired) {
             SubmitOutcome.SessionExpired(e.message, waitingForAuth = e.waitingForAuth)
         } catch (e: KitError.Validation) {
-            SubmitOutcome.Rejected(e.code, e.message, e.fields)
+            SubmitOutcome.Rejected(e.code, e.message, e.fields, AttendanceRules.problemCode(e.problemBody))
         } catch (e: KitError.Server) {
             if (expiredByStatus(target, e.status, e.problemBody)) {
                 SubmitOutcome.SessionExpired(e.message)
             } else {
-                SubmitOutcome.Rejected(e.code, e.message)
+                SubmitOutcome.Rejected(e.code, e.message, serverCode = AttendanceRules.problemCode(e.problemBody))
             }
         } catch (e: KitError.RateLimited) {
             SubmitOutcome.Rejected(e.code, e.message)
@@ -175,6 +186,9 @@ class FormSubmitter(
     ): SubmitOutcome {
         if (target.wire == SubmitWire.BFF) {
             return executeBffSubmit(client, journey, target, values, attachments, idempotencyKey)
+        }
+        if (AttendanceRules.isAttendanceEndpoint(resolveEndpoint(target.endpoint))) {
+            return executeAttendanceSubmit(client, journey, target, values, attachments, idempotencyKey)
         }
         val ctx = SdkEvalContext(now = clock(), values = values)
         val mutableValues = values.toMutableMap()
@@ -374,6 +388,96 @@ class FormSubmitter(
         return SubmitOutcome.Success(eval.reference, eval.message ?: "Submitted successfully", eval.nextStep)
     }
 
+    /**
+     * `POST /sdk/attendance/v1/events`: the selfie goes as raw bytes to `/sdk/files/v1` (the route takes no
+     * multipart), then one strict JSON body `{eventType, selfieFileRef, livenessPassed, [team], ...staticFields}`
+     * is posted with the `Idempotency-Key` and an `X-Geo` header from the location gate's fix. A fix older than
+     * [AttendanceRules.MAX_FIX_AGE_MS] is replaced through [freshFix] first; without one the submit stops here.
+     */
+    private suspend fun executeAttendanceSubmit(
+        client: KitHttpClient,
+        journey: JourneyConfig,
+        target: SubmitTarget,
+        values: Map<String, Any?>,
+        attachments: List<FileAttachmentRef>,
+        idempotencyKey: String,
+    ): SubmitOutcome {
+        val eventType = (plain(values["eventType"]) as? String)?.takeIf { it == "check_in" || it == "check_out" }
+            ?: return SubmitOutcome.Rejected("EVENT_TYPE_MISSING", "Attendance event type is missing")
+        val captureKey = journey.steps.filterIsInstance<CaptureStep>().firstOrNull()?.let { it.outputKey ?: it.id }
+        val selfie = attachments.firstOrNull { it.fieldKey == captureKey } ?: attachments.firstOrNull()
+        val file = selfie?.let { File(it.path) }?.takeIf { it.isFile }
+            ?: return SubmitOutcome.Rejected("SELFIE_MISSING", "Selfie is missing")
+
+        val stampKey = journey.steps.filterIsInstance<FormStep>()
+            .flatMap { st -> st.pages.flatMap { it.fields } }
+            .firstOrNull { it.type == FieldType.LOCATION_STAMP }?.key
+        var fix = AttendanceRules.geoFixFromStamp(plain(stampKey?.let { values[it] }) as? Map<*, *>)
+
+        val uploadPath = resolveEndpoint(target.files?.uploadEndpoint ?: ApiPaths.FILES_UPLOAD)
+        val originCheck = checkJourneyAllowedOrigin(journey, uploadPath)
+        if (originCheck != null) return originCheck
+        val upload = client.postBytes(
+            pathOrUrl = uploadPath,
+            bytes = file.readBytes(),
+            contentType = selfie.mimeType,
+            idempotencyKey = "$idempotencyKey-file-0",
+        )
+        val uploaded = runCatching {
+            JsonHelpers.jsonElementToAny(SdkConfigJson.parseToJsonElement(upload.bodyText))
+        }.getOrNull()
+        val fileRef = SdkEvaluator.readPath(uploaded, target.files?.resultPath ?: "fileRef")?.toString()
+        if (fileRef.isNullOrBlank()) {
+            return SubmitOutcome.Rejected("UPLOAD_FAILED", "Could not complete request! Please try again.")
+        }
+
+        if (fix == null || !AttendanceRules.isFresh(fix, clock().toEpochMilli())) {
+            fix = freshFix?.invoke()
+        }
+        if (fix == null || !AttendanceRules.isFresh(fix, clock().toEpochMilli())) {
+            val missing = stampKey == null || values[stampKey] == null
+            return SubmitOutcome.Rejected(
+                code = if (missing) "LOCATION_REQUIRED" else "LOCATION_STALE",
+                message = "Your location is missing or out of date.",
+                serverCode = if (missing) "LOCATION_REQUIRED" else "LOCATION_STALE",
+            )
+        }
+
+        val livenessPassed = (plain(values[captureKey]) as? List<*>)
+            ?.mapNotNull { (it as? Map<*, *>)?.get("livenessPassed") as? Boolean }
+            ?.let { it.isNotEmpty() && it.all { ok -> ok } } ?: false
+        val body = linkedMapOf<String, Any?>()
+        for ((k, v) in target.staticFields.orEmpty()) body[k] = plain(v)
+        body["eventType"] = eventType
+        body["selfieFileRef"] = fileRef
+        body["livenessPassed"] = livenessPassed
+        (plain(values["team"]) as? String)?.takeIf { it.isNotBlank() }?.let { body["team"] = it }
+
+        val raw = client.postJson(
+            resolveEndpoint(target.endpoint),
+            SdkConfigJson.encodeToString(JsonElement.serializer(), JsonHelpers.mapToJsonObject(body)),
+            idempotencyKey = idempotencyKey,
+            headers = mapOf("X-Geo" to formatGeoHeader(fix)),
+        )
+        val parsedBody: Any? = runCatching {
+            JsonHelpers.jsonElementToAny(SdkConfigJson.parseToJsonElement(raw.bodyText))
+        }.getOrElse { raw.bodyText }
+        val eval = SdkEvaluator.evaluateSuccess(target, raw.status, parsedBody)
+        if (eval.sessionExpired) return SubmitOutcome.SessionExpired(eval.message ?: "Session expired")
+        if (!eval.ok) {
+            return SubmitOutcome.Rejected("SUBMIT_REJECTED", eval.message ?: "Submission rejected by server")
+        }
+        cleanupLocalFiles(attachments)
+        val map = parsedBody as? Map<*, *>
+        return SubmitOutcome.Success(
+            reference = eval.reference,
+            message = eval.message.orEmpty(),
+            nextStep = eval.nextStep,
+            duplicate = map?.get("duplicate") == true,
+            recordedAt = map?.get("recordedAt") as? String,
+        )
+    }
+
     private suspend fun enqueueOrFail(
         journey: JourneyConfig,
         targetId: String,
@@ -428,10 +532,10 @@ class FormSubmitter(
     }
 
     companion object {
-        fun fromFieldKit(): FormSubmitter {
+        fun fromFieldKit(freshFix: (suspend () -> GeoFix?)? = null): FormSubmitter {
             val isSim = FieldKit.isInitialized && FieldKit.config.environment == KitEnvironment.SIMULATED
             val client = if (FieldKit.isInitialized) FieldKit.httpClient else null
-            return FormSubmitter(httpClient = client, simulated = isSim)
+            return FormSubmitter(httpClient = client, simulated = isSim, freshFix = freshFix)
         }
 
         private fun plain(v: Any?): Any? = if (v is JsonElement) JsonHelpers.jsonElementToAny(v) else v

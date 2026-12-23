@@ -291,3 +291,32 @@ it("resolves staff names, truncates unknown actor UUIDs, and filters by status",
   expect(screen.getByRole("button", { name: "Open version 2" })).toBeVisible();
   expect(screen.queryByRole("button", { name: "Open version 1" })).toBeNull();
 });
+
+it("converts a draft to schemaVersion 2 and displays the diff", async () => {
+  const convertedBody = { ...defaultOnboardingConfig, schemaVersion: 2 as const, formSteps: {} };
+  const convert = vi.fn(async () => ({
+    body: convertedBody,
+    changes: [
+      { path: "/schemaVersion", before: undefined, after: 2 },
+      { path: "/formSteps/personal", before: undefined, after: {} },
+    ],
+  }));
+  render(
+    <ThemeModeProvider>
+      <ToastProvider>
+        <OnboardingEditor
+          initial={defaultOnboardingConfig}
+          close={vi.fn()}
+          save={vi.fn(async () => {})}
+          convert={convert}
+        />
+      </ToastProvider>
+    </ThemeModeProvider>,
+  );
+
+  fireEvent.click(screen.getByTestId("admin-onboarding-convert"));
+  await waitFor(() => expect(convert).toHaveBeenCalledTimes(1));
+  expect(await screen.findByTestId("admin-onboarding-convert-diff")).toBeVisible();
+  expect(screen.getByText("/formSteps/personal")).toBeVisible();
+  expect(screen.queryByTestId("admin-onboarding-convert")).toBeNull();
+});

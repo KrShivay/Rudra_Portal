@@ -4,6 +4,7 @@ import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOu
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
+import EventAvailableOutlined from "@mui/icons-material/EventAvailableOutlined";
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import ManageAccountsOutlined from "@mui/icons-material/ManageAccountsOutlined";
 import NotificationsOutlined from "@mui/icons-material/NotificationsOutlined";
@@ -50,6 +51,7 @@ import { onboardingConfigPath } from "./onboarding-config/access";
 import { can, rolesPath } from "./roles/access";
 import { rolesMessages } from "./roles/messages";
 import { sdkConfigPath } from "./sdk-config/access";
+import { attendancePath } from "./attendance/access";
 
 const creditPath = "/credit/requests";
 const operations = "Operations";
@@ -70,6 +72,13 @@ const links = [
     icon: GroupsOutlined,
     group: operations,
     permission: "admin.agents.read",
+  },
+  {
+    path: attendancePath,
+    label: "Attendance",
+    icon: EventAvailableOutlined,
+    group: operations,
+    permission: "admin.attendance.read",
   },
   {
     path: "/support",

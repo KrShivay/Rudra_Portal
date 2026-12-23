@@ -417,6 +417,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     {
       schema: {
         operationId: "getOnboardingConfig",
+        querystring: z.object({ schemaVersion: z.enum(["1", "2"]).optional() }).optional(),
         response: {
           200: onboardingConfigResponseSchema,
           304: z.undefined(),
@@ -443,7 +444,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       } else {
         snapshot = await configStore.getPublished();
       }
-      const etag = `"${snapshot.checksum}"`;
+      const requestedV1 = request.query?.schemaVersion === "1";
+      const etag = requestedV1 ? `"${snapshot.checksum}:v1"` : `"${snapshot.checksum}"`;
       reply.header("ETag", etag);
       reply.header("Cache-Control", "no-cache");
       const ifNoneMatch = request.headers["if-none-match"];
@@ -452,6 +454,12 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         if (tags.includes("*") || tags.includes(etag)) {
           return reply.code(304).send();
         }
+      }
+      if (requestedV1) {
+        const legacyConfig = { ...snapshot.config };
+        delete legacyConfig.formSteps;
+        delete legacyConfig.schemaVersion;
+        return { version: snapshot.version, config: legacyConfig };
       }
       return { version: snapshot.version, config: snapshot.config };
     },

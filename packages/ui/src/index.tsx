@@ -177,4 +177,15 @@ export {
   type ApplyServerErrorsOptions,
   type FieldErrors,
 } from "./field-errors";
-export { lazyMessages, setLanguage, useLanguage, type Language } from "./language";
+export {
+  lazyMessages,
+  registerLocales,
+  setLanguage,
+  setMessagePack,
+  translate,
+  useLanguage,
+  useTranslate,
+  type Language,
+  type Locale,
+  type LocaleDescriptor,
+} from "./language";

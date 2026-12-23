@@ -55,13 +55,17 @@ function validate(text: string) {
   }
 }
 
+type DiffChange = { path: string; before?: unknown; after?: unknown };
+
 export function OnboardingEditor({
   initial,
   save,
+  convert,
   close,
 }: {
   initial: OnboardingConfig;
   save?: (body: OnboardingConfig) => Promise<void>;
+  convert?: () => Promise<{ body: OnboardingConfig; changes: DiffChange[] }>;
   close: () => void;
 }) {
   const [tab, setTab] = useState(save ? "structured" : "json");
@@ -69,6 +73,7 @@ export function OnboardingEditor({
   const [model, setModel] = useState(initial);
   const [raw, setRaw] = useState(baseline);
   const [rawEdited, setRawEdited] = useState(false);
+  const [convertDiff, setConvertDiff] = useState<DiffChange[] | null>(null);
   const validation = useMemo(() => validate(raw), [raw]);
   const submission = useSubmission();
   const toast = useToast();
@@ -97,6 +102,18 @@ export function OnboardingEditor({
       setRawEdited(false);
       setBaseline(format(body));
       toast.notify({ severity: "success", message: "Draft saved." });
+    });
+  }
+
+  function handleConvert() {
+    if (!convert) return;
+    void submission.run(async () => {
+      const result = await convert();
+      edit(result.body);
+      setRawEdited(false);
+      setBaseline(format(result.body));
+      setConvertDiff(result.changes);
+      toast.notify({ severity: "success", message: "Converted to new format (schemaVersion 2)." });
     });
   }
 
@@ -192,6 +209,20 @@ export function OnboardingEditor({
           {submission.error.text}
         </Alert>
       )}
+      {convertDiff && (
+        <Alert severity="info" data-testid="admin-onboarding-convert-diff">
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+            Converted to schemaVersion 2 ({convertDiff.length} changes)
+          </Typography>
+          <ul style={{ margin: 0, paddingInlineStart: 20 }}>
+            {convertDiff.slice(0, 20).map((change) => (
+              <li key={change.path}>
+                <code>{change.path}</code>
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
       <Stack
         direction="row"
         spacing={1}
@@ -216,6 +247,16 @@ export function OnboardingEditor({
             onClick={submit}
           >
             Save draft
+          </Button>
+        )}
+        {convert && model.schemaVersion !== 2 && (
+          <Button
+            testId="admin-onboarding-convert"
+            variant="outlined"
+            disabled={submission.busy || dirty}
+            onClick={handleConvert}
+          >
+            Convert to new format
           </Button>
         )}
       </Stack>

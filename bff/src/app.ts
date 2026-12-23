@@ -156,9 +156,10 @@ import {
   type SdkClientRepository,
 } from "./modules/sdk/auth.js";
 import { createSdkConfigStore, type SdkConfigStore } from "./modules/sdk/config-store.js";
-import { createSdkI18nStore } from "./modules/sdk/i18n/store.js";
+import { createSdkI18nStore, type SdkI18nStore } from "./modules/sdk/i18n/store.js";
 import { startSdkInvalidationSubscriber } from "./modules/sdk/invalidation.js";
 import { registerPortalBrandRoute } from "./modules/sdk/portal-brand.js";
+import { registerPortalI18nRoutes } from "./modules/sdk/portal-i18n.js";
 import { createDbOptionSource, type SdkOptionSource } from "./modules/sdk/options.js";
 import { createSdkRepository, type SdkRepository } from "./modules/sdk/repository.js";
 import { createAppAuthGuard, rejectAppTokensOutsideApp } from "./modules/app-auth/auth.js";
@@ -188,6 +189,7 @@ export interface Dependencies {
   logDestination?: Parameters<typeof createLogger>[1];
   sdkClients?: SdkClientRepository;
   sdkConfigStore?: SdkConfigStore;
+  sdkI18nStore?: SdkI18nStore;
   sdkOptionSource?: SdkOptionSource;
   appAuthRepository?: AppRepository;
   sdkRepository?: SdkRepository;
@@ -1262,11 +1264,13 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       redis: dependencies.redis,
       logger: app.log,
     });
-  const sdkI18nStore = createSdkI18nStore({
-    db: dependencies.database.db,
-    redis: dependencies.redis,
-    logger: app.log,
-  });
+  const sdkI18nStore =
+    dependencies.sdkI18nStore ??
+    createSdkI18nStore({
+      db: dependencies.database.db,
+      redis: dependencies.redis,
+      logger: app.log,
+    });
   const sdkInvalidation = await startSdkInvalidationSubscriber({
     redis: dependencies.redis,
     deployEnv: config.DEPLOY_ENV,
@@ -1282,6 +1286,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     prefix: "/partner/sdk/v1",
   });
   registerPortalBrandRoute(app, { configStore: sdkConfigStore, tenant: "rudrapay-default" });
+  registerPortalI18nRoutes(app, {
+    configStore: sdkConfigStore,
+    i18nStore: sdkI18nStore,
+    tenant: "rudrapay-default",
+  });
   await app.register(
     async (api) =>
       registerSdkRoutes(api, {

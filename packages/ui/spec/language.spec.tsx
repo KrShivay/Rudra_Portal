@@ -71,3 +71,69 @@ it("shares the live language with a second federated copy in the same document",
   act(() => remote.setLanguage("en"));
   expect(host.result.current.language).toBe("en");
 });
+
+function resetShared() {
+  const host = globalThis as unknown as Record<string, unknown>;
+  delete host.__rdLocaleRegistry;
+  delete host.__rdMessagePacks;
+}
+
+const marathi = {
+  tag: "mr",
+  nativeName: "मराठी",
+  direction: "ltr",
+  fallbackChain: ["hi", "en"],
+} as const;
+const urdu = { tag: "ur", nativeName: "اردو", direction: "rtl", fallbackChain: ["en"] } as const;
+
+it("accepts a server locale with no rebuild, sets lang/dir and keeps the bundled base", async () => {
+  resetShared();
+  const { registerLocales, setLanguage, useLanguage } = await loadStore();
+  const { result } = renderHook(useLanguage);
+  act(() => setLanguage("mr"));
+  expect(result.current.locale).toBe("en"); // unknown until the server list arrives
+  act(() => registerLocales([marathi, urdu]));
+  act(() => setLanguage("mr"));
+  expect(result.current).toEqual({ language: "hi", locale: "mr" });
+  expect(document.documentElement.lang).toBe("mr");
+  act(() => setLanguage("ur"));
+  expect(document.documentElement.dir).toBe("rtl");
+  expect(result.current).toEqual({ language: "en", locale: "ur" });
+  act(() => setLanguage("en"));
+  expect(document.documentElement.dir).toBe("ltr");
+  resetShared();
+});
+
+it("applies a saved server locale once the list arrives", async () => {
+  resetShared();
+  const { registerLocales, useLanguage } = await loadStore("mr");
+  const { result } = renderHook(useLanguage);
+  expect(result.current.locale).toBe("en");
+  act(() => registerLocales([marathi]));
+  expect(result.current.locale).toBe("mr");
+  resetShared();
+});
+
+it("overlays pack strings on a catalogue, falling back along the chain to bundled text", async () => {
+  resetShared();
+  const { lazyMessages, registerLocales, setLanguage, setMessagePack, translate } =
+    await loadStore();
+  const catalogue = lazyMessages(
+    { greet: "Hello", bye: "Bye", count: (n: number) => `${n}` },
+    async () => ({ greet: "नमस्ते", bye: "अलविदा", count: (n: number) => `${n}` }),
+    "demo",
+  );
+  await catalogue.load();
+  registerLocales([marathi]);
+  setLanguage("mr");
+  const { result } = renderHook(() => catalogue.use("hi"));
+  expect(result.current.greet).toBe("नमस्ते");
+  act(() => setMessagePack("mr", { "demo.greet": "नमस्कार", "demo.count": "ignored" }));
+  expect(result.current.greet).toBe("नमस्कार");
+  expect(result.current.bye).toBe("अलविदा");
+  expect(result.current.count(2)).toBe("2");
+  expect(translate("mr", "x.y", "dflt")).toBe("dflt");
+  act(() => setMessagePack("hi", { "x.y": "हिंदी" }));
+  expect(translate("mr", "x.y", "dflt")).toBe("हिंदी");
+  resetShared();
+});

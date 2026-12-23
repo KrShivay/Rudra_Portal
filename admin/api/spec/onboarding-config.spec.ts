@@ -25,6 +25,7 @@ const staff = {
   generation: 1,
 };
 const update = vi.fn();
+const convert = vi.fn();
 const list = vi.fn(async () => []);
 const publish = vi.fn();
 const notify = vi.fn();
@@ -33,7 +34,7 @@ vi.mock("../src/modules/auth/repository.js", () => ({
   createAuthRepository: () => ({ findUser: async () => staff }),
 }));
 vi.mock("../src/modules/onboarding-config/repository.js", () => ({
-  createOnboardingConfigRepository: () => ({ list, update, publish }),
+  createOnboardingConfigRepository: () => ({ list, update, convert, publish }),
 }));
 
 beforeAll(async () => {
@@ -171,4 +172,35 @@ it("reports added, removed and changed JSON paths without comparing object key o
     { path: "/added/0", before: undefined, after: "a" },
     { path: "/removed", before: [], after: undefined },
   ]);
+});
+
+it("guards convert endpoint by permission and returns diff or 422 on invalid config", async () => {
+  staff.role = "manager";
+  expect((await inject("POST", `/${id}/convert`, {})).statusCode).toBe(403);
+  expect(convert).not.toHaveBeenCalled();
+
+  staff.role = "admin";
+  convert.mockResolvedValueOnce({
+    id,
+    version: 2,
+    checksum: "b".repeat(64),
+    status: "draft",
+    createdBy: staff.id,
+    publishedBy: null,
+    createdAt: "2026-12-23T00:00:00Z",
+    publishedAt: null,
+    body: defaultOnboardingConfig,
+    changes: [{ path: "/schemaVersion", before: undefined, after: 2 }],
+  });
+  const okRes = await inject("POST", `/${id}/convert`, { expectedChecksum: "a".repeat(64) });
+  expect(okRes.statusCode).toBe(200);
+  expect(okRes.json().changes).toEqual([{ path: "/schemaVersion", before: undefined, after: 2 }]);
+
+  convert.mockRejectedValueOnce(new Error("Field personal.name pattern is not portable"));
+  const badRes = await inject("POST", `/${id}/convert`, {});
+  expect(badRes.statusCode).toBe(422);
+  expect(badRes.json()).toMatchObject({
+    code: "VALIDATION_ERROR",
+    reason: "ONBOARDING_CONFIG_SCHEMA_INVALID",
+  });
 });

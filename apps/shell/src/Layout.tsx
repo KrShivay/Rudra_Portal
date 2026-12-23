@@ -50,8 +50,8 @@ import {
   useSettledServiceMix,
   useTransactionEvents,
 } from "@rd/platform";
-import { LanguageSwitch, languageMenuItems } from "./LanguageSwitch";
-import { chromeText, languageSwitchMessages } from "./messages";
+import { LanguageSwitch, languageMenuItems, useLanguageChoices } from "./LanguageSwitch";
+import { languageSwitchMessages, useChromeText } from "./messages";
 import { MobileNavigation, mobileNavigationHeight } from "./MobileNavigation";
 import { MobileDrawerNavigation } from "./MobileDrawerNavigation";
 import { DesktopNavigation } from "./DesktopNavigation";
@@ -94,7 +94,8 @@ function AccountMenu({
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const { mode, setMode } = useThemeMode();
   const { language } = useLanguage();
-  const text = (label: string) => chromeText(label, language);
+  const text = useChromeText(language);
+  const choices = useLanguageChoices();
   const id = useId();
   const close = () => setAnchor(null);
   const subheaderSx = { lineHeight: "2rem", bgcolor: "var(--rd-fx-surface)" };
@@ -212,7 +213,7 @@ function AccountMenu({
             {languageSwitchMessages.label[language]}
           </ListSubheader>
         )}
-        {mobile && languageMenuItems("shell-language", language, close)}
+        {mobile && languageMenuItems("shell-language", choices, close)}
         {!mobile && <Divider component="li" />}
         {!mobile && (
           <ListSubheader component="li" sx={subheaderSx}>
@@ -255,7 +256,7 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   const { pathname } = useLocation();
   const devTools = useOptionalAppConfig()?.devTools === true;
   const { language } = useLanguage();
-  const text = (label: string) => chromeText(label, language);
+  const text = useChromeText(language);
   const mobile = useMediaQuery("(max-width: 1023.95px)");
   const reducedMotion = useMediaQuery("(prefers-reduced-motion: reduce)");
   const [drawer, setDrawer] = useState(false);

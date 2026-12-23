@@ -10,10 +10,14 @@ export type PlatformMessages = {
 
 const englishMessages: PlatformMessages = { ...english };
 
-export const platformMessages = lazyMessages<PlatformMessages>(englishMessages, async () => {
-  const { platformHindi } = await import("./messages.hi");
-  return platformHindi;
-});
+export const platformMessages = lazyMessages<PlatformMessages>(
+  englishMessages,
+  async () => {
+    const { platformHindi } = await import("./messages.hi");
+    return platformHindi;
+  },
+  "platform",
+);
 
 export const usePlatformMessages = () => platformMessages.use(useUiLanguage().language);
 

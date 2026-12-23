@@ -46,6 +46,8 @@ import { createRolesRepository } from "./modules/roles/repository.js";
 import { registerRolesRoutes } from "./modules/roles/routes.js";
 import { createSdkConfigRepository } from "./modules/sdk-config/repository.js";
 import { registerSdkConfigRoutes } from "./modules/sdk-config/routes.js";
+import { createAttendanceRepository } from "./modules/attendance/repository.js";
+import { registerAttendanceRoutes } from "./modules/attendance/routes.js";
 import { createSupportRepository } from "./modules/support/repository.js";
 import { registerSupportRoutes } from "./modules/support/routes.js";
 import { createUserRepository } from "./modules/users/repository.js";
@@ -313,6 +315,15 @@ export async function buildApp(
       registerRolesRoutes(api, createRolesRepository(db), auth);
     },
     { prefix: "/admin/roles/v1" },
+  );
+  await app.register(
+    async (api) => {
+      api.addHook("onRoute", (route) => {
+        if (route.preHandler) route.attachValidation = true;
+      });
+      registerAttendanceRoutes(api, createAttendanceRepository(db), auth);
+    },
+    { prefix: "/admin/attendance/v1" },
   );
   return app;
 }

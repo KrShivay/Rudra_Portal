@@ -25,7 +25,7 @@ export const english = {
   hideField: (label: string) => `Hide ${label}`,
 };
 
-const messages = lazyMessages(english, async () => (await import("./messages.hi")).hindi);
+const messages = lazyMessages(english, async () => (await import("./messages.hi")).hindi, "ui");
 
 export function useUiMessages() {
   return messages.use(useLanguage().language);

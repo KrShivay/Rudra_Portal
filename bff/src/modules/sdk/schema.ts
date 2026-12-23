@@ -8,6 +8,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   timestamp,
   uniqueIndex,
@@ -177,6 +178,60 @@ export const sdkLocationPoints = pgTable(
   ],
 );
 
+export const attendanceGeofenceSettings = pgTable(
+  "attendance_geofence_settings",
+  {
+    id: smallint().primaryKey(),
+    enabled: boolean().notNull().default(false),
+    outsideAction: text("outside_action", { enum: ["flag", "reject"] })
+      .notNull()
+      .default("flag"),
+    defaultRadiusM: integer("default_radius_m").notNull().default(200),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("attendance_geofence_settings_single_row_check", sql`${t.id} = 1`),
+    check(
+      "attendance_geofence_settings_action_check",
+      sql`${t.outsideAction} in ('flag','reject')`,
+    ),
+  ],
+);
+
+export const attendanceGeofencePoints = pgTable(
+  "attendance_geofence_points",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    name: text().notNull(),
+    pointType: text("point_type", { enum: ["office", "beat"] })
+      .notNull()
+      .default("office"),
+    scopeType: text("scope_type", { enum: ["global", "team", "user"] })
+      .notNull()
+      .default("global"),
+    scopeValue: text("scope_value"),
+    lat: doublePrecision().notNull(),
+    lon: doublePrecision().notNull(),
+    radiusM: integer("radius_m").notNull(),
+    status: text({ enum: ["active", "inactive"] })
+      .notNull()
+      .default("active"),
+    createdBy: text("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check("attendance_geofence_points_type_check", sql`${t.pointType} in ('office','beat')`),
+    check(
+      "attendance_geofence_points_scope_check",
+      sql`${t.scopeType} in ('global','team','user')`,
+    ),
+    check("attendance_geofence_points_status_check", sql`${t.status} in ('active','inactive')`),
+    index("attendance_geofence_points_lookup_idx").on(t.status, t.scopeType, t.scopeValue),
+  ],
+);
+
 export const attendanceEvents = pgTable(
   "attendance_events",
   {
@@ -187,8 +242,12 @@ export const attendanceEvents = pgTable(
     subject: text().notNull(),
     eventType: text("event_type", { enum: ["check_in", "check_out"] }).notNull(),
     eventDate: text("event_date").notNull(),
+    idempotencyKey: uuid("idempotency_key"),
+    requestHash: text("request_hash"),
+    team: text(),
     selfieFileId: uuid("selfie_file_id").references(() => sdkFiles.id),
     livenessPassed: boolean("liveness_passed").notNull().default(false),
+    livenessDetails: jsonb("liveness_details").$type<Record<string, unknown>>(),
     lat: doublePrecision().notNull(),
     lon: doublePrecision().notNull(),
     accuracy: doublePrecision().notNull(),
@@ -198,11 +257,15 @@ export const attendanceEvents = pgTable(
     })
       .notNull()
       .default("not_checked"),
+    geofencePointId: uuid("geofence_point_id").references(() => attendanceGeofencePoints.id),
+    geofenceDistanceM: integer("geofence_distance_m"),
     status: text({ enum: ["recorded", "corrected", "voided"] })
       .notNull()
       .default("recorded"),
     correctedBy: text("corrected_by"),
     correctionReason: text("correction_reason"),
+    correctedAt: timestamp("corrected_at", { withTimezone: true }),
+    deviceInfo: jsonb("device_info").$type<Record<string, unknown>>(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -216,6 +279,10 @@ export const attendanceEvents = pgTable(
     uniqueIndex("attendance_events_daily_idx")
       .on(t.clientId, t.subject, t.eventType, t.eventDate)
       .where(sql`${t.status} = 'recorded'`),
+    uniqueIndex("attendance_events_client_idem_idx")
+      .on(t.clientId, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+    index("attendance_events_date_subject_idx").on(t.eventDate, t.subject, t.status),
   ],
 );
 
