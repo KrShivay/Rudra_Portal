@@ -118,9 +118,9 @@ it("guards the deposit directory and validates and serializes branch lookups", a
   } as unknown as Parameters<typeof registerCreditRoutes>[1];
   try {
     await app.register(async (credit) => registerCreditRoutes(credit, deps), {
-      prefix: "/v1/credit",
+      prefix: "/portal/credit/v1",
     });
-    const banks = "/v1/credit/deposit-banks";
+    const banks = "/portal/credit/v1/deposit-banks";
     const path = `${banks}/${accountId}/branches`;
     const get = (url: string) => app.inject({ url, headers: { cookie: "__Host-sid=fictional" } });
     expect((await app.inject({ url: banks })).statusCode).toBe(401);

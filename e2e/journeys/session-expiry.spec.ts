@@ -145,7 +145,8 @@ test.describe("Live acceptance: session expiration and navigation", () => {
     const [txResponse] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpinDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);

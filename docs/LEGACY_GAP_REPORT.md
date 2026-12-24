@@ -97,7 +97,7 @@ Legacy: the old host app. Login page, OTP/PIN second step, password and PIN reco
 - Device identity: browser canvas/WebGL fingerprint → optional device ID + browser summary.
 - Password sent over HTTPS and hashed on the server (argon2id) instead of hashed six times in the browser.
 - SMS OTP: six boxes, resend timer, 3 sends, 3 tries per OTP, 6 wrong per flow; the half-signed-in session ends at the limit.
-- After sign-in, `/v1/me` and `/v1/home` replace `nodeHeader` and `getMerchantStatus`.
+- After sign-in, `/portal/auth/v1/me` and `/portal/dashboard/v1/home` replace `nodeHeader` and `getMerchantStatus`.
 - Forgot password and forgot PIN: three-step forms that ask for more proof (see "Changes every agent will notice").
 - Session expired: back to `/login` with a notice (expired, logged out, OTP limit, timeout) instead of a separate page.
 - Theme tray (colours, brand, layout, accessibility, import/export) → Light/Dark/System switch.
@@ -123,7 +123,7 @@ Legacy: the old host app. Login page, OTP/PIN second step, password and PIN reco
 
 **Same:** amount in Indian words (`@rd/ui`).
 
-**Changed:** HTTP client (cookies, CSRF, request ID, retry-after instead of tokens in local storage); session check by `/v1/me`; device fingerprint replaced; double-submit guard replaced by idempotency keys; input masks replaced by dedicated fields and zod rules; SweetAlert replaced by the result dialog with the support strip; tokens and theme in `packages/tokens` (Bootstrap/Tailwind shims gone); error text from the BFF message catalogue.
+**Changed:** HTTP client (cookies, CSRF, request ID, retry-after instead of tokens in local storage); session check by `/portal/auth/v1/me`; device fingerprint replaced; double-submit guard replaced by idempotency keys; input masks replaced by dedicated fields and zod rules; SweetAlert replaced by the result dialog with the support strip; tokens and theme in `packages/tokens` (Bootstrap/Tailwind shims gone); error text from the BFF message catalogue.
 
 **Moved:** RD device port scan (11100–11120) into `@rd/platform` biometric; browser location helper only used by onboarding.
 

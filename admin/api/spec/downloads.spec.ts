@@ -43,7 +43,7 @@ vi.mock("../src/modules/downloads/repository.js", () => ({
 const database = createDatabase(config);
 const redis = createRedis(config);
 let app: Awaited<ReturnType<typeof buildApp>>;
-const url = "/v1/downloads";
+const url = "/admin/downloads/v1";
 const headers = {
   origin: config.ADMIN_WEB_ORIGIN,
   "x-requested-with": "admin",

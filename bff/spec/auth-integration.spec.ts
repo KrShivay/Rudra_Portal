@@ -84,15 +84,19 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     apps.push(app);
     const challenge = async () => {
       let answer = "";
-      const captcha = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
-        answer = code;
-      }).issue();
+      const captcha = await createCaptchaProvider(
+        redis,
+        config.CAPTCHA_TTL_SECONDS,
+        async (_id, code) => {
+          answer = code;
+        },
+      ).issue();
       return { id: captcha.id, answer };
     };
     const login = async (password = "fictional-password", targetMobile = mobile, cookie?: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/login",
+        url: "/portal/auth/v1/login",
         headers: { ...headers, ...(cookie ? { cookie } : {}) },
         payload: { mobile: targetMobile, password, captcha: await challenge() },
       });
@@ -109,7 +113,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       [lat, 72.8777, 10, fixAt.getTime(), "precise", ...(mock ? ["mock"] : [])].join(",");
     const response = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/portal/auth/v1/login",
       headers: { ...headers, "x-geo": requestGeo(19.076) },
       payload: { mobile, password: "fictional-password", captcha: await challenge() },
     });
@@ -128,8 +132,9 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       .set({ pinHash: passwordHash, tpinHash: passwordHash })
       .where(eq(agentCredentials.agentId, id));
     const cookie = await active();
-    const read = (geo: string) => app.inject({ url: "/v1/me", headers: { cookie, "x-geo": geo } });
-    expect((await app.inject({ url: "/v1/me", headers: { cookie } })).json().code).toBe(
+    const read = (geo: string) =>
+      app.inject({ url: "/portal/auth/v1/me", headers: { cookie, "x-geo": geo } });
+    expect((await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } })).json().code).toBe(
       "LOCATION_REQUIRED",
     );
     expect((await read(requestGeo(20).replace(String(fixAt.getTime()), "1000"))).json().code).toBe(
@@ -152,7 +157,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     ).toBe(21);
     const mockedWrite = await app.inject({
       method: "POST",
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       headers: {
         ...headers,
         cookie,
@@ -216,7 +221,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const post = (path: string, payload: object) =>
       app.inject({
         method: "POST",
-        url: `/v1/network/consent${path}`,
+        url: `/portal/network/v1/consent${path}`,
         headers: { ...headers, cookie },
         payload,
       });
@@ -232,7 +237,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     expect(
       (
         await app.inject({
-          url: `/v1/network/consent/otp/${challengeId}/delivery`,
+          url: `/portal/network/v1/consent/otp/${challengeId}/delivery`,
           headers: { cookie },
         })
       ).json(),
@@ -264,7 +269,10 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const codes: string[] = [];
     for (let index = 0; index < 2; index++) {
       const { app, active } = await fixture();
-      const response = await app.inject({ url: "/v1/me", headers: { cookie: await active() } });
+      const response = await app.inject({
+        url: "/portal/auth/v1/me",
+        headers: { cookie: await active() },
+      });
       expect(response.statusCode).toBe(200);
       const { agentCode } = response.json<{ agentCode: string }>();
       expect(agentCode).toMatch(/^\d{8,}$/);
@@ -279,7 +287,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     expect(result.json().code).toBe("TWO_FACTOR_REQUIRED");
     const pendingCookie = String(result.headers["set-cookie"]).split(";")[0]!;
     const cookie = await active();
-    const me = await app.inject({ url: "/v1/me", headers: { cookie } });
+    const me = await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } });
     expect(me.statusCode).toBe(200);
     expect(me.json().entitlements).toEqual([{ serviceCode: "recharge", enabled: true }]);
     const rawId = pendingCookie.split("=")[1]!;
@@ -293,18 +301,19 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const next = await login("fictional-password", undefined, pendingCookie);
     expect(next.statusCode).toBe(403);
     expect(
-      (await app.inject({ url: "/v1/me", headers: { cookie: pendingCookie } })).json().code,
+      (await app.inject({ url: "/portal/auth/v1/me", headers: { cookie: pendingCookie } })).json()
+        .code,
     ).toBe("SESSION_EXPIRED");
     expect(
       (
         await app.inject({
           method: "POST",
-          url: "/v1/logout",
+          url: "/portal/auth/v1/logout",
           headers: { ...headers, cookie },
         })
       ).statusCode,
     ).toBe(200);
-    expect((await app.inject({ url: "/v1/me", headers: { cookie } })).json().code).toBe(
+    expect((await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } })).json().code).toBe(
       "SESSION_EXPIRED",
     );
     const rows = await database.db.select().from(auditLog).where(eq(auditLog.actorId, id));
@@ -348,7 +357,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const newPassword = "Monsoon-Lantern-82-Ridge";
     const changed = await app.inject({
       method: "POST",
-      url: "/v1/password/change",
+      url: "/portal/auth/v1/password/change",
       headers: { ...headers, cookie: await active() },
       payload: { currentPassword: "fictional-password", newPassword },
     });
@@ -368,18 +377,18 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       .update(agentCredentials)
       .set({ pinHash, tpinHash })
       .where(eq(agentCredentials.agentId, id));
-    const anonymous = await app.inject({ url: "/v1/me/sessions" });
+    const anonymous = await app.inject({ url: "/portal/auth/v1/me/sessions" });
     expect(anonymous.statusCode).toBe(401);
     expect((await login("wrong-password")).statusCode).toBe(401);
 
     const pending = String((await login()).headers["set-cookie"]).split(";")[0]!;
     const get = (path: string, cookie: string) =>
-      app.inject({ url: `/v1/me/${path}`, headers: { cookie } });
+      app.inject({ url: `/portal/auth/v1/me/${path}`, headers: { cookie } });
     expect((await get("login-history", pending)).json().code).toBe("TWO_FACTOR_REQUIRED");
     const verify = (code: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/2fa/pin/verify",
+        url: "/portal/auth/v1/2fa/pin/verify",
         headers: {
           ...headers,
           cookie: pending,
@@ -421,7 +430,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const revoke = (scope: "all" | "others", tpin: string, cookie = current) =>
       app.inject({
         method: "POST",
-        url: "/v1/me/sessions/revoke",
+        url: "/portal/auth/v1/me/sessions/revoke",
         headers: { ...headers, cookie },
         payload: { scope, tpin },
       });
@@ -477,7 +486,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     }) as never);
     const verification = app.inject({
       method: "POST",
-      url: "/v1/2fa/pin/verify",
+      url: "/portal/auth/v1/2fa/pin/verify",
       headers: { ...headers, cookie: pending },
       payload: { code: "246810" },
     });
@@ -491,7 +500,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       ]);
       const revoked = await app.inject({
         method: "POST",
-        url: "/v1/me/sessions/revoke",
+        url: "/portal/auth/v1/me/sessions/revoke",
         headers: { ...headers, cookie: current },
         payload: { scope: "others", tpin: "135790" },
       });
@@ -543,7 +552,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const result = await login();
     expect(result.json().code).toBe("TWO_FACTOR_REQUIRED");
     const cookie = String(result.headers["set-cookie"]).split(";")[0]!;
-    for (const url of ["/v1/me", "/v1/wallet"]) {
+    for (const url of ["/portal/auth/v1/me", "/portal/wallet/v1/wallet"]) {
       const response = await app.inject({ url, headers: { cookie } });
       expect(response.statusCode).toBe(403);
       expect(response.json()).toMatchObject({ code: "TWO_FACTOR_REQUIRED" });
@@ -555,7 +564,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       const { app, id } = await fixture();
       const store = createSessionStore(redis, config);
       const sessions = await Promise.all(
-        ["/v1/me", "/v1/wallet"].flatMap((url) =>
+        ["/portal/auth/v1/me", "/portal/wallet/v1/wallet"].flatMap((url) =>
           (["active", "pending_2fa"] as const).map(async (state) => ({
             url,
             id: (await store.create(id, state)).id,
@@ -585,10 +594,10 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
   it("reports required setup on /me while wallet reads require completed setup", async () => {
     const { app, active } = await fixture();
     const cookie = await active();
-    const me = await app.inject({ url: "/v1/me", headers: { cookie } });
+    const me = await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } });
     expect(me.statusCode).toBe(200);
     expect(me.json().required).toEqual(["pin_setup", "tpin_setup"]);
-    const wallet = await app.inject({ url: "/v1/wallet", headers: { cookie } });
+    const wallet = await app.inject({ url: "/portal/wallet/v1/wallet", headers: { cookie } });
     expect(wallet.statusCode).toBe(403);
     expect(wallet.json()).toMatchObject({
       code: "SETUP_REQUIRED",
@@ -602,7 +611,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
         (
           await app.inject({
             method: "POST",
-            url: "/v1/login",
+            url: "/portal/auth/v1/login",
             headers,
             payload: { mobile, password: "wrong", captcha: { id: randomUUID(), answer: "wrong" } },
           })
@@ -661,7 +670,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       responses.push(
         await app.inject({
           method: "POST",
-          url: "/v1/logout",
+          url: "/portal/auth/v1/logout",
           remoteAddress: i < 3 ? "203.0.113.1" : "203.0.113.2",
         }),
       );
@@ -685,7 +694,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const loginId = randomUUID();
     const login = await app.inject({
       method: "POST",
-      url: "/%761/login",
+      url: "/%70ortal/auth/v1/login",
       headers: { ...headers, "x-request-id": loginId },
       payload: { mobile, password: "wrong", captcha: await challenge() },
     });
@@ -695,7 +704,8 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     ]);
     const meId = randomUUID();
     expect(
-      (await app.inject({ url: "/%761/me", headers: { "x-request-id": meId } })).statusCode,
+      (await app.inject({ url: "/%70ortal/auth/v1/me", headers: { "x-request-id": meId } }))
+        .statusCode,
     ).toBe(401);
     expect(await rowsFor(meId)).toHaveLength(0);
     const logoutId = randomUUID();
@@ -713,8 +723,12 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     ]);
     const captchaId = randomUUID();
     expect(
-      (await app.inject({ url: "/%761/captcha", headers: { "x-request-id": captchaId } }))
-        .statusCode,
+      (
+        await app.inject({
+          url: "/%70ortal/auth/v1/captcha",
+          headers: { "x-request-id": captchaId },
+        })
+      ).statusCode,
     ).toBe(200);
     expect(await rowsFor(captchaId)).toEqual([
       expect.objectContaining({ action: "auth.captcha.issued" }),

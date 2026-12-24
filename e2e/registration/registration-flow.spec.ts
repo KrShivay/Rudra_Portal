@@ -1,7 +1,7 @@
 import { expect, test as base } from "@playwright/test";
-import { resetFixtures } from "../support/helpers";
+import { fixtures, resetFixtures } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
-import { credential, signInAgent, type Credentials } from "../support/session";
+import { signInAgent, type Credentials } from "../support/session";
 
 const test = base.extend<{}, { credentials: Credentials }>({
   credentials: [
@@ -18,7 +18,7 @@ test("lists registration options and resumes business_details across reload", as
   page,
   credentials,
 }) => {
-  await signInAgent(page, credential(credentials, "agent1"));
+  await signInAgent(page, credentials, fixtures.ready);
   await page.goto("/registration");
 
   await expect(page.getByTestId("registration-list")).toBeVisible();

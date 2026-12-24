@@ -77,7 +77,8 @@ async function enterTpin(
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
-        res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
     ),
     tpin.getByTestId(`${dialogId}-confirm`).click(),
   ]);
@@ -243,7 +244,7 @@ test("verifies before add, shows the name mismatch and upgrades the existing acc
   const addResponse = page.waitForResponse(
     (res) =>
       res.request().method() === "POST" &&
-      new URL(res.url()).pathname === "/v1/dmt/senders/beneficiaries",
+      new URL(res.url()).pathname === "/portal/dmt/v1/senders/beneficiaries",
   );
   await form.getByTestId("dmt-beneficiary-add-submit").click();
   const initial = await addResponse;
@@ -271,7 +272,7 @@ test("verifies before add, shows the name mismatch and upgrades the existing acc
   const upgradeResponse = page.waitForResponse(
     (res) =>
       res.request().method() === "POST" &&
-      new URL(res.url()).pathname === "/v1/dmt/senders/beneficiaries",
+      new URL(res.url()).pathname === "/portal/dmt/v1/senders/beneficiaries",
   );
   await result.getByTestId("dmt-verify-result-add").click();
   const upgraded = await upgradeResponse;

@@ -254,7 +254,9 @@ test("expired, declined, cancelled and late-paid QR", async ({ page, credentials
       timeout: 1000,
     });
   }).toPass(outcomeTimeout);
-  const refused = await page.request.get(`${apiUrl()}/v1/upi/limits`, { headers: geoHeaders() });
+  const refused = await page.request.get(`${apiUrl()}/portal/upi/v1/limits`, {
+    headers: geoHeaders(),
+  });
   expect(refused.status()).toBe(403);
   expect((await refused.json()).code ?? JSON.stringify(await refused.json())).toContain(
     "UPI_SERVICE_DISABLED",

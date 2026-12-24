@@ -36,11 +36,11 @@ function post<T>(url: string, endpoint: string, body: unknown) {
 }
 
 export const startKycOtp = ({ body }: StartDmtKycOtpApiArg) =>
-  post<StartDmtKycOtpApiResponse>("/v1/dmt/senders/kyc/otp", "startDmtKycOtp", body);
+  post<StartDmtKycOtpApiResponse>("/portal/dmt/v1/senders/kyc/otp", "startDmtKycOtp", body);
 
 export const submitKycBiometric = ({ body }: SubmitDmtKycBiometricApiArg) =>
   post<SubmitDmtKycBiometricApiResponse>(
-    "/v1/dmt/senders/kyc/biometric",
+    "/portal/dmt/v1/senders/kyc/biometric",
     "submitDmtKycBiometric",
     body,
   );

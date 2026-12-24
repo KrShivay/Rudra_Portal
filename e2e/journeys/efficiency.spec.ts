@@ -63,7 +63,10 @@ function createTracker(page: Page) {
 
   const requestHandler = (request: { url(): string }) => {
     const url = new URL(request.url());
-    if (url.origin === apiOrigin && url.pathname !== "/v1/transactions/events") {
+    if (
+      url.origin === apiOrigin &&
+      url.pathname !== "/portal/transactions/v1/transactions/events"
+    ) {
       apiCalls++;
     }
   };
@@ -327,7 +330,9 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
     await tracker.fill(tpinDialog.getByTestId("recharge-tpin-input"), tpin);
     const [res] = await Promise.all([
       page.waitForResponse(
-        (r) => r.request().method() === "POST" && new URL(r.url()).pathname === "/v1/transactions",
+        (r) =>
+          r.request().method() === "POST" &&
+          new URL(r.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tracker.click(tpinDialog.getByTestId("recharge-tpin-confirm")),
     ]);

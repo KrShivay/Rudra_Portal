@@ -22,8 +22,8 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
 
 const apiUrl = "http://localhost:3001";
 const server = setupServer(
-  http.get(`${apiUrl}/v1/me`, () => new HttpResponse(null, { status: 401 })),
-  http.get(`${apiUrl}/v1/captcha`, () =>
+  http.get(`${apiUrl}/portal/auth/v1/me`, () => new HttpResponse(null, { status: 401 })),
+  http.get(`${apiUrl}/portal/auth/v1/captcha`, () =>
     HttpResponse.json({
       id: "cap-1",
       image:
@@ -126,7 +126,7 @@ it("renders /login and sends X-Geo when geolocation is granted", async () => {
 
   let seenGeo: string | null = null;
   server.use(
-    http.get(`${apiUrl}/v1/captcha`, ({ request }) => {
+    http.get(`${apiUrl}/portal/auth/v1/captcha`, ({ request }) => {
       seenGeo = request.headers.get("X-Geo");
       return HttpResponse.json({
         id: "cap-1",

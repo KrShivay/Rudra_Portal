@@ -94,9 +94,9 @@ async function open({
   path?: string;
 } = {}) {
   server.use(...createHandlers(apiUrl, scenario));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   if (authenticated) {
-    const response = await fetch(apiUrl + "/v1/aeps/authenticate", {
+    const response = await fetch(apiUrl + "/portal/aeps/v1/authenticate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ pidData: pid, deviceInfo }),
@@ -104,7 +104,7 @@ async function open({
     expect(response.ok).toBe(true);
   }
   if (recentBank) {
-    const response = await fetch(apiUrl + "/v1/transactions", {
+    const response = await fetch(apiUrl + "/portal/transactions/v1/transactions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": crypto.randomUUID() },
       body: JSON.stringify({
@@ -207,7 +207,7 @@ it("authenticates the agent in a modal over the workspace after consent and a fi
   await open({
     authenticated: false,
     overrides: [
-      http.post(`${apiUrl}/v1/aeps/authenticate`, async ({ request }) => {
+      http.post(`${apiUrl}/portal/aeps/v1/authenticate`, async ({ request }) => {
         sent = await request.clone().json();
       }),
     ],
@@ -273,7 +273,7 @@ it("requires a fresh capture when agent authentication fails", async () => {
   await open({
     authenticated: false,
     overrides: [
-      http.post(`${apiUrl}/v1/aeps/authenticate`, () =>
+      http.post(`${apiUrl}/portal/aeps/v1/authenticate`, () =>
         HttpResponse.json(
           { code: "AGENT_AUTH_FAILED", detail: "Fingerprint verification failed." },
           { status: 422 },
@@ -296,7 +296,7 @@ it("requires a fresh capture when agent authentication fails", async () => {
 it("uses the auth gate when the server's daily authorization has expired", async () => {
   await open({
     overrides: [
-      http.get(`${apiUrl}/v1/aeps/authentication`, () =>
+      http.get(`${apiUrl}/portal/aeps/v1/authentication`, () =>
         HttpResponse.json({ authenticated: true, validUntil: "2026-01-01T18:30:00.000Z" }),
       ),
     ],
@@ -357,7 +357,7 @@ it.each([
   let sent: unknown;
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, async ({ request }) => {
         expect(request.headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/);
         sent = await request.clone().json();
       }),
@@ -414,7 +414,7 @@ it("retries an incorrect TPIN with the same transaction key after clearing the A
   const keys: (string | null)[] = [];
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, ({ request }) => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key"));
       }),
     ],
@@ -436,7 +436,7 @@ it("opens a re-authentication dialog when AGENT_AUTH_REQUIRED occurs, keeps perm
   let expired = true;
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, () =>
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
         expired ? HttpResponse.json({ code: "AGENT_AUTH_REQUIRED" }, { status: 409 }) : undefined,
       ),
     ],
@@ -488,7 +488,7 @@ it("opens re-authentication in a dialog when daily authorization expires mid-flo
     const validUntil = new Date(Date.now() + 5000).toISOString();
     await open({
       overrides: [
-        http.get(`${apiUrl}/v1/aeps/authentication`, () =>
+        http.get(`${apiUrl}/portal/aeps/v1/authentication`, () =>
           HttpResponse.json({ authenticated: true, validUntil }),
         ),
       ],
@@ -578,8 +578,10 @@ it("checks the exact pending withdrawal after close and updates the cash instruc
   let resolved = false;
   const router = await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, () => HttpResponse.json(initial, { status: 201 })),
-      http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
+        HttpResponse.json(initial, { status: 201 }),
+      ),
+      http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, ({ params }) => {
         checked.push(String(params.id));
         return HttpResponse.json(
           resolved
@@ -608,7 +610,7 @@ it("checks the exact pending withdrawal after close and updates the cash instruc
   const success = await screen.findByRole("dialog", { name: "Cash withdrawal successful" });
   expect(success).toHaveTextContent("Pay ₹100.00 cash to the customer.");
   server.use(
-    http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) => {
+    http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, ({ params }) => {
       checked.push(String(params.id));
       return HttpResponse.json({ ...initial, state: "reversed", reversedAt: now });
     }),
@@ -646,7 +648,7 @@ it("updates a pending result in place from the transaction event stream", async 
   let initial: TransactionView;
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, () => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, () => {
         const now = new Date().toISOString();
         initial = {
           id: "00000000-0000-4000-8000-000000000101",
@@ -662,7 +664,9 @@ it("updates a pending result in place from the transaction event stream", async 
         };
         return HttpResponse.json(initial, { status: 201 });
       }),
-      http.get(`${apiUrl}/v1/transactions/:id`, () => HttpResponse.json(initial)),
+      http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, () =>
+        HttpResponse.json(initial),
+      ),
     ],
   });
   await fillCustomer("100");
@@ -691,7 +695,7 @@ it("shows a final submission error in the result dialog", async () => {
   const message = "The customer could not be verified.";
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, () =>
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
         HttpResponse.json({ code: "CUSTOMER_REJECTED", detail: message }, { status: 422 }),
       ),
     ],
@@ -709,7 +713,7 @@ it("toasts a retryable submission error and reuses the transaction key", async (
   const message = "The service is unavailable.";
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, ({ request }) => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key"));
         if (keys.length === 1) {
           return HttpResponse.json({ detail: message }, { status: 429 });
@@ -732,7 +736,7 @@ it("keeps a timed-out submission in a pending result after the shared retries", 
   let submissions = 0;
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, () => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, () => {
         submissions++;
         return HttpResponse.json(
           { code: "REQUEST_IN_PROGRESS" },
@@ -763,7 +767,7 @@ it("keeps a timed-out submission in a pending result after the shared retries", 
 it("returns to the customer step for a field-bound API error", async () => {
   await open({
     overrides: [
-      http.post(`${apiUrl}/v1/transactions`, () =>
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
         HttpResponse.json(
           {
             code: "VALIDATION_ERROR",
@@ -790,7 +794,7 @@ it("shows a retry state for bank API failure and sends the error through the sto
   try {
     await open({
       overrides: [
-        http.get(`${apiUrl}/v1/aeps/banks`, () =>
+        http.get(`${apiUrl}/portal/aeps/v1/banks`, () =>
           HttpResponse.json({ detail: message }, { status: 500 }),
         ),
       ],
@@ -809,7 +813,7 @@ it("redirects old history, requests today's IST report and opens an invoice", as
   const router = await open({
     path: "/aeps/history",
     overrides: [
-      http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+      http.get(`${apiUrl}/portal/reports/v1/reports`, ({ request }) => {
         queries.push(new URL(request.url).searchParams);
       }),
     ],
@@ -847,7 +851,7 @@ it("shows the real server expiry timestamp in the Authenticated until badge", as
   await open({
     authenticated: true,
     overrides: [
-      http.get(`${apiUrl}/v1/aeps/authentication`, () =>
+      http.get(`${apiUrl}/portal/aeps/v1/authentication`, () =>
         HttpResponse.json({ authenticated: true, validUntil: customExpiry }),
       ),
     ],
@@ -876,7 +880,7 @@ it(
     await open({
       useDistinctCaptures: true,
       overrides: [
-        http.post(`${apiUrl}/v1/aeps/intents`, async ({ request }) => {
+        http.post(`${apiUrl}/portal/aeps/v1/intents`, async ({ request }) => {
           const body = await request.clone().json();
           expect(body).toEqual({
             kind: "withdrawal",
@@ -886,12 +890,12 @@ it(
           });
           order.push("intent");
         }),
-        http.post(`${apiUrl}/v1/aeps/intents/:id/proofs`, async ({ request }) => {
+        http.post(`${apiUrl}/portal/aeps/v1/intents/:id/proofs`, async ({ request }) => {
           const body = (await request.clone().json()) as ProveAepsIntentApiArg["body"];
           order.push(body.action);
           if (body.action === "ekyc") expect(body.pidData).toContain("capture-1");
         }),
-        http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+        http.post(`${apiUrl}/portal/transactions/v1/transactions`, async ({ request }) => {
           const body = (await request.clone().json()) as {
             details: { agentCapture: { pidData: string }; pidData: string; intentId: string };
           };

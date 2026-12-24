@@ -71,7 +71,7 @@ describe("Registration list", () => {
     await open(RegistrationPage, {
       url: "/registration",
       handlers: [
-        http.get(`${apiUrl}/v1/registration`, () =>
+        http.get(`${apiUrl}/portal/registration/v1`, () =>
           HttpResponse.json({
             items: [
               {
@@ -140,8 +140,10 @@ describe("Form step validation and server fieldErrors", () => {
     await open(RegistrationPage, {
       url: "/registration/example_bank",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(formStep)),
-        http.post(`${apiUrl}/v1/registration/example_bank`, () =>
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
+          HttpResponse.json(formStep),
+        ),
+        http.post(`${apiUrl}/portal/registration/v1/example_bank`, () =>
           HttpResponse.json(
             {
               code: "REGISTRATION_FORM_INVALID",
@@ -181,7 +183,7 @@ describe("Stale 409 refetch and Idempotency-Key reuse", () => {
     await open(RegistrationPage, {
       url: "/registration/business_details",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/business_details`, () => {
+        http.get(`${apiUrl}/portal/registration/v1/business_details`, () => {
           getCount += 1;
           if (getCount === 1) {
             return HttpResponse.json({
@@ -197,7 +199,7 @@ describe("Stale 409 refetch and Idempotency-Key reuse", () => {
             status: "pending_review",
           });
         }),
-        http.post(`${apiUrl}/v1/registration/business_details`, () =>
+        http.post(`${apiUrl}/portal/registration/v1/business_details`, () =>
           HttpResponse.json({ code: "REGISTRATION_STEP_STALE" }, { status: 409 }),
         ),
       ],
@@ -213,7 +215,7 @@ describe("Stale 409 refetch and Idempotency-Key reuse", () => {
     await open(RegistrationPage, {
       url: "/registration/business_details",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/business_details`, () =>
+        http.get(`${apiUrl}/portal/registration/v1/business_details`, () =>
           HttpResponse.json({
             stepId: "step-0",
             kind: "info",
@@ -221,7 +223,7 @@ describe("Stale 409 refetch and Idempotency-Key reuse", () => {
             action: "continue",
           }),
         ),
-        http.post(`${apiUrl}/v1/registration/business_details`, ({ request }) => {
+        http.post(`${apiUrl}/portal/registration/v1/business_details`, ({ request }) => {
           seenKeys.push(request.headers.get("idempotency-key") ?? "");
           if (seenKeys.length === 1) {
             return HttpResponse.json({ code: "INTERNAL_ERROR" }, { status: 500 });
@@ -253,7 +255,7 @@ describe("OTP resend and Biometric retry", () => {
     await open(RegistrationPage, {
       url: "/registration/example_bank",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/example_bank`, () =>
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
           HttpResponse.json({
             stepId: "step-1",
             kind: "otp",
@@ -262,7 +264,7 @@ describe("OTP resend and Biometric retry", () => {
             expiresAt: new Date(now + 300_000).toISOString(),
           }),
         ),
-        http.post(`${apiUrl}/v1/registration/example_bank`, async ({ request }) => {
+        http.post(`${apiUrl}/portal/registration/v1/example_bank`, async ({ request }) => {
           const body = (await request.json()) as { payload: { action: string } };
           if (body.payload.action === "resend") {
             resent = true;
@@ -296,7 +298,7 @@ describe("OTP resend and Biometric retry", () => {
     await open(RegistrationPage, {
       url: "/registration/example_bank",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/example_bank`, () =>
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
           HttpResponse.json({
             stepId: "step-2",
             kind: "biometric",
@@ -307,7 +309,7 @@ describe("OTP resend and Biometric retry", () => {
             },
           }),
         ),
-        http.post(`${apiUrl}/v1/registration/example_bank`, async ({ request }) => {
+        http.post(`${apiUrl}/portal/registration/v1/example_bank`, async ({ request }) => {
           const body = (await request.json()) as { payload: { outcome?: string; action?: string } };
           payloads.push(body.payload);
           if (body.payload.outcome === "rd_missing") {
@@ -354,8 +356,10 @@ describe("Idempotency-Key per action", () => {
     await open(RegistrationPage, {
       url: "/registration/example_bank",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(otpStep(1))),
-        http.post(`${apiUrl}/v1/registration/example_bank`, async ({ request }) => {
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
+          HttpResponse.json(otpStep(1)),
+        ),
+        http.post(`${apiUrl}/portal/registration/v1/example_bank`, async ({ request }) => {
           const body = (await request.json()) as { payload: { action: string } };
           seen.push({
             action: body.payload.action,
@@ -391,8 +395,10 @@ describe("Sensitive values stay out of Redux", () => {
     await open(Probe, {
       url: "/registration/example_bank",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(otpStep(1))),
-        http.post(`${apiUrl}/v1/registration/example_bank`, () =>
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
+          HttpResponse.json(otpStep(1)),
+        ),
+        http.post(`${apiUrl}/portal/registration/v1/example_bank`, () =>
           HttpResponse.json({ stepId: "step-2", kind: "done", status: "active" }),
         ),
       ],
@@ -418,13 +424,15 @@ describe("Server instructions", () => {
     const { router } = await open(RegistrationPage, {
       url: "/registration",
       handlers: [
-        http.get(`${apiUrl}/v1/registration`, () =>
+        http.get(`${apiUrl}/portal/registration/v1`, () =>
           HttpResponse.json({
             items: [],
             redirect: { target: "/registration/example_bank", reason: "continue" },
           }),
         ),
-        http.get(`${apiUrl}/v1/registration/example_bank`, () => HttpResponse.json(otpStep(1))),
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
+          HttpResponse.json(otpStep(1)),
+        ),
       ],
     });
     await waitFor(() => expect(router.state.location.pathname).toBe("/registration/example_bank"));
@@ -434,7 +442,7 @@ describe("Server instructions", () => {
     const { router } = await open(RegistrationPage, {
       url: "/registration",
       handlers: [
-        http.get(`${apiUrl}/v1/registration`, () =>
+        http.get(`${apiUrl}/portal/registration/v1`, () =>
           HttpResponse.json({ items: [], redirect: { target: "/dmt", reason: "x" } }),
         ),
       ],
@@ -457,7 +465,7 @@ describe("Server instructions", () => {
     await open(RegistrationPage, {
       url: "/registration/example_bank",
       handlers: [
-        http.get(`${apiUrl}/v1/registration/example_bank`, () =>
+        http.get(`${apiUrl}/portal/registration/v1/example_bank`, () =>
           HttpResponse.json({
             stepId: "step-2",
             kind: "biometric",
@@ -469,7 +477,7 @@ describe("Server instructions", () => {
             },
           }),
         ),
-        http.post(`${apiUrl}/v1/registration/example_bank`, () =>
+        http.post(`${apiUrl}/portal/registration/v1/example_bank`, () =>
           HttpResponse.json({ stepId: "step-3", kind: "done", status: "active" }),
         ),
       ],

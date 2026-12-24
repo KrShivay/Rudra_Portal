@@ -34,7 +34,7 @@ afterAll(() => server.close());
 
 async function open(overrides: Parameters<typeof server.use> = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: ["/dmt"],
     future: { v7_relativeSplatPath: true },
@@ -86,7 +86,7 @@ it("shows step-0 guidance before RMN entry and stretches the sender card (issues
 
 it("shows empty-state Add beneficiary action and flex:1 search, and guards Add/Delete dialogs (issues 4, 5, R36)", async () => {
   await open([
-    http.post(`${apiUrl}/v1/dmt/senders/beneficiaries/lookup`, () =>
+    http.post(`${apiUrl}/portal/dmt/v1/senders/beneficiaries/lookup`, () =>
       HttpResponse.json({ items: [] }),
     ),
   ]);
@@ -210,7 +210,7 @@ it("offers New transfer after closing a final result, and keeps Check status for
 
 it("does not offer New transfer on locked Review after closing a pending result (issue 10)", async () => {
   await open([
-    http.post(`${apiUrl}/v1/transactions`, () =>
+    http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
       HttpResponse.json(
         {
           id: "00000000-0000-4000-8000-000000000901",

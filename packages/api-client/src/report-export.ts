@@ -14,7 +14,7 @@ export function downloadReportFile(
   ): Promise<Blob> => {
     const result = await portalBaseQuery(
       {
-        url: "/v1/reports/export",
+        url: "/portal/reports/v1/reports/export",
         params,
         redirect: "error",
         responseHandler: (response) => (response.ok ? response.blob() : response.json()),

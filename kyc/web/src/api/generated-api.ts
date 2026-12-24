@@ -2,16 +2,51 @@
 import { emptyApi as api } from "./base-api";
 const injectedRtkApi = api.injectEndpoints({
   endpoints: (build) => ({
-    postV1KycCrmAgents: build.mutation<PostV1KycCrmAgentsApiResponse, PostV1KycCrmAgentsApiArg>({
+    postAdminAuthV1Login: build.mutation<
+      PostAdminAuthV1LoginApiResponse,
+      PostAdminAuthV1LoginApiArg
+    >({
       query: (queryArg) => ({
-        url: `/v1/kyc/crm/agents`,
+        url: `/admin/auth/v1/login`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycDashboard: build.query<GetV1KycDashboardApiResponse, GetV1KycDashboardApiArg>({
+    postAdminAuthV1Logout: build.mutation<
+      PostAdminAuthV1LogoutApiResponse,
+      PostAdminAuthV1LogoutApiArg
+    >({
+      query: () => ({ url: `/admin/auth/v1/logout`, method: "POST" }),
+    }),
+    getAdminAuthV1Me: build.query<GetAdminAuthV1MeApiResponse, GetAdminAuthV1MeApiArg>({
+      query: () => ({ url: `/admin/auth/v1/me` }),
+    }),
+    postAdminAuthV1PasswordChange: build.mutation<
+      PostAdminAuthV1PasswordChangeApiResponse,
+      PostAdminAuthV1PasswordChangeApiArg
+    >({
       query: (queryArg) => ({
-        url: `/v1/kyc/dashboard`,
+        url: `/admin/auth/v1/password/change`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postKycCasesV1CrmAgents: build.mutation<
+      PostKycCasesV1CrmAgentsApiResponse,
+      PostKycCasesV1CrmAgentsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/crm/agents`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getKycCasesV1Dashboard: build.query<
+      GetKycCasesV1DashboardApiResponse,
+      GetKycCasesV1DashboardApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/dashboard`,
         params: {
           submittedFrom: queryArg.submittedFrom,
           submittedTo: queryArg.submittedTo,
@@ -19,12 +54,15 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
-    getV1KycOfficers: build.query<GetV1KycOfficersApiResponse, GetV1KycOfficersApiArg>({
-      query: () => ({ url: `/v1/kyc/officers` }),
+    getKycCasesV1Officers: build.query<
+      GetKycCasesV1OfficersApiResponse,
+      GetKycCasesV1OfficersApiArg
+    >({
+      query: () => ({ url: `/kyc/cases/v1/officers` }),
     }),
-    getV1KycOpen: build.query<GetV1KycOpenApiResponse, GetV1KycOpenApiArg>({
+    getKycCasesV1Open: build.query<GetKycCasesV1OpenApiResponse, GetKycCasesV1OpenApiArg>({
       query: (queryArg) => ({
-        url: `/v1/kyc/open`,
+        url: `/kyc/cases/v1/open`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -34,44 +72,47 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
-    patchV1KycProfile: build.mutation<PatchV1KycProfileApiResponse, PatchV1KycProfileApiArg>({
+    patchKycCasesV1Profile: build.mutation<
+      PatchKycCasesV1ProfileApiResponse,
+      PatchKycCasesV1ProfileApiArg
+    >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile`,
+        url: `/kyc/cases/v1/profile`,
         method: "PATCH",
         body: queryArg.body,
       }),
     }),
-    postV1KycProfileLookup: build.mutation<
-      PostV1KycProfileLookupApiResponse,
-      PostV1KycProfileLookupApiArg
+    postKycCasesV1ProfileLookup: build.mutation<
+      PostKycCasesV1ProfileLookupApiResponse,
+      PostKycCasesV1ProfileLookupApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile/lookup`,
+        url: `/kyc/cases/v1/profile/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    postV1KycProfileQuickUpload: build.mutation<
-      PostV1KycProfileQuickUploadApiResponse,
-      PostV1KycProfileQuickUploadApiArg
+    postKycCasesV1ProfileQuickUpload: build.mutation<
+      PostKycCasesV1ProfileQuickUploadApiResponse,
+      PostKycCasesV1ProfileQuickUploadApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile/quick-upload`,
+        url: `/kyc/cases/v1/profile/quick-upload`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId: build.query<
-      GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
-      GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg
+    getKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentId: build.query<
+      GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
+      GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}`,
+        url: `/kyc/cases/v1/profile/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}`,
       }),
     }),
-    getV1KycQueue: build.query<GetV1KycQueueApiResponse, GetV1KycQueueApiArg>({
+    getKycCasesV1Queue: build.query<GetKycCasesV1QueueApiResponse, GetKycCasesV1QueueApiArg>({
       query: (queryArg) => ({
-        url: `/v1/kyc/queue`,
+        url: `/kyc/cases/v1/queue`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -84,94 +125,77 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
-    getV1KycQueueCounts: build.query<GetV1KycQueueCountsApiResponse, GetV1KycQueueCountsApiArg>({
-      query: () => ({ url: `/v1/kyc/queue/counts` }),
+    getKycCasesV1QueueCounts: build.query<
+      GetKycCasesV1QueueCountsApiResponse,
+      GetKycCasesV1QueueCountsApiArg
+    >({
+      query: () => ({ url: `/kyc/cases/v1/queue/counts` }),
     }),
-    getV1KycReasons: build.query<GetV1KycReasonsApiResponse, GetV1KycReasonsApiArg>({
-      query: () => ({ url: `/v1/kyc/reasons` }),
+    getKycCasesV1Reasons: build.query<GetKycCasesV1ReasonsApiResponse, GetKycCasesV1ReasonsApiArg>({
+      query: () => ({ url: `/kyc/cases/v1/reasons` }),
     }),
-    postV1KycReports: build.mutation<PostV1KycReportsApiResponse, PostV1KycReportsApiArg>({
+    postKycCasesV1Reports: build.mutation<
+      PostKycCasesV1ReportsApiResponse,
+      PostKycCasesV1ReportsApiArg
+    >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reports`,
+        url: `/kyc/cases/v1/reports`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    postV1KycReportsExport: build.mutation<
-      PostV1KycReportsExportApiResponse,
-      PostV1KycReportsExportApiArg
+    postKycCasesV1ReportsExport: build.mutation<
+      PostKycCasesV1ReportsExportApiResponse,
+      PostKycCasesV1ReportsExportApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reports/export`,
+        url: `/kyc/cases/v1/reports/export`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycReviewsByReviewId: build.query<
-      GetV1KycReviewsByReviewIdApiResponse,
-      GetV1KycReviewsByReviewIdApiArg
+    getKycCasesV1ReviewsByReviewId: build.query<
+      GetKycCasesV1ReviewsByReviewIdApiResponse,
+      GetKycCasesV1ReviewsByReviewIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}`,
       }),
     }),
-    postV1KycReviewsByReviewIdDecision: build.mutation<
-      PostV1KycReviewsByReviewIdDecisionApiResponse,
-      PostV1KycReviewsByReviewIdDecisionApiArg
+    postKycCasesV1ReviewsByReviewIdDecision: build.mutation<
+      PostKycCasesV1ReviewsByReviewIdDecisionApiResponse,
+      PostKycCasesV1ReviewsByReviewIdDecisionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/decision`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/decision`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycReviewsByReviewIdDocumentsAndDocumentId: build.query<
-      GetV1KycReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
-      GetV1KycReviewsByReviewIdDocumentsAndDocumentIdApiArg
+    getKycCasesV1ReviewsByReviewIdDocumentsAndDocumentId: build.query<
+      GetKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
+      GetKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}`,
       }),
     }),
-    putV1KycReviewsByReviewIdDocumentsAndDocumentIdType: build.mutation<
-      PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse,
-      PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg
+    putKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdType: build.mutation<
+      PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse,
+      PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}/type`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}/type`,
         method: "PUT",
         body: queryArg.body,
       }),
     }),
-    postV1KycReviewsByReviewIdReassign: build.mutation<
-      PostV1KycReviewsByReviewIdReassignApiResponse,
-      PostV1KycReviewsByReviewIdReassignApiArg
+    postKycCasesV1ReviewsByReviewIdReassign: build.mutation<
+      PostKycCasesV1ReviewsByReviewIdReassignApiResponse,
+      PostKycCasesV1ReviewsByReviewIdReassignApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/reassign`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1Login: build.mutation<PostV1LoginApiResponse, PostV1LoginApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/login`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1Logout: build.mutation<PostV1LogoutApiResponse, PostV1LogoutApiArg>({
-      query: () => ({ url: `/v1/logout`, method: "POST" }),
-    }),
-    getV1Me: build.query<GetV1MeApiResponse, GetV1MeApiArg>({
-      query: () => ({ url: `/v1/me` }),
-    }),
-    postV1PasswordChange: build.mutation<
-      PostV1PasswordChangeApiResponse,
-      PostV1PasswordChangeApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/password/change`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/reassign`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -180,7 +204,60 @@ const injectedRtkApi = api.injectEndpoints({
   overrideExisting: false,
 });
 export { injectedRtkApi as api };
-export type PostV1KycCrmAgentsApiResponse = /** status 200 Default Response */ {
+export type PostAdminAuthV1LoginApiResponse = /** status 200 Default Response */ {
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+};
+export type PostAdminAuthV1LoginApiArg = {
+  body: {
+    email: string;
+    password: string;
+  };
+};
+export type PostAdminAuthV1LogoutApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PostAdminAuthV1LogoutApiArg = void;
+export type GetAdminAuthV1MeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+};
+export type GetAdminAuthV1MeApiArg = void;
+export type PostAdminAuthV1PasswordChangeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+};
+export type PostAdminAuthV1PasswordChangeApiArg = {
+  body: {
+    currentPassword: string;
+    newPassword: string;
+  };
+};
+export type PostKycCasesV1CrmAgentsApiResponse = /** status 200 Default Response */ {
   agentCode: string;
   business: {
     district: string;
@@ -195,14 +272,14 @@ export type PostV1KycCrmAgentsApiResponse = /** status 200 Default Response */ {
   role: string;
   status: string;
 };
-export type PostV1KycCrmAgentsApiArg = {
+export type PostKycCasesV1CrmAgentsApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
     agentPan?: string;
   };
 };
-export type GetV1KycDashboardApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1DashboardApiResponse = /** status 200 Default Response */ {
   counts: {
     APPROVED: number;
     ASSIGNED: number;
@@ -222,7 +299,7 @@ export type GetV1KycDashboardApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycDashboardApiArg = {
+export type GetKycCasesV1DashboardApiArg = {
   /** Inclusive calendar date in dateBasis, applied to submission time */
   submittedFrom: string;
   /** Inclusive calendar date in dateBasis, applied to submission time */
@@ -230,12 +307,12 @@ export type GetV1KycDashboardApiArg = {
   /** Calendar date basis; defaults to UTC */
   dateBasis?: "UTC" | "IST";
 };
-export type GetV1KycOfficersApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1OfficersApiResponse = /** status 200 Default Response */ {
   id: string;
   name: string;
 }[];
-export type GetV1KycOfficersApiArg = void;
-export type GetV1KycOpenApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1OfficersApiArg = void;
+export type GetKycCasesV1OpenApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
   items: {
@@ -259,7 +336,7 @@ export type GetV1KycOpenApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycOpenApiArg = {
+export type GetKycCasesV1OpenApiArg = {
   cursor?: string;
   limit?: number;
   sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
@@ -268,7 +345,7 @@ export type GetV1KycOpenApiArg = {
   /** true lists unassigned open cases only */
   unassigned?: "true" | "false";
 };
-export type PatchV1KycProfileApiResponse = /** status 200 Default Response */ {
+export type PatchKycCasesV1ProfileApiResponse = /** status 200 Default Response */ {
   agentId: string;
   agentMobile: string;
   agentName: string;
@@ -280,7 +357,7 @@ export type PatchV1KycProfileApiResponse = /** status 200 Default Response */ {
   submittedAt: string;
   version: number;
 };
-export type PatchV1KycProfileApiArg = {
+export type PatchKycCasesV1ProfileApiArg = {
   body: {
     agentMobile: string;
     clientRef: string;
@@ -305,7 +382,7 @@ export type PatchV1KycProfileApiArg = {
     reviewId: string;
   };
 };
-export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response */ {
+export type PostKycCasesV1ProfileLookupApiResponse = /** status 200 Default Response */ {
   agentMobile: string;
   agentName: string;
   documents: {
@@ -348,14 +425,14 @@ export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response 
   status: "pending" | "approved" | "rejected";
   version: number;
 };
-export type PostV1KycProfileLookupApiArg = {
+export type PostKycCasesV1ProfileLookupApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
     agentPan?: string;
   };
 };
-export type PostV1KycProfileQuickUploadApiResponse = /** status 200 Default Response */ {
+export type PostKycCasesV1ProfileQuickUploadApiResponse = /** status 200 Default Response */ {
   agentId: string;
   agentMobile: string;
   agentName: string;
@@ -369,7 +446,7 @@ export type PostV1KycProfileQuickUploadApiResponse = /** status 200 Default Resp
   submittedAt: string;
   version: number;
 };
-export type PostV1KycProfileQuickUploadApiArg = {
+export type PostKycCasesV1ProfileQuickUploadApiArg = {
   body: {
     agentMobile: string;
     clientRef: string;
@@ -383,13 +460,13 @@ export type PostV1KycProfileQuickUploadApiArg = {
     remarks: string;
   };
 };
-export type GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
+export type GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
   /** status 200 Default Response */ Blob;
-export type GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
+export type GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
   reviewId: string;
   documentId: string;
 };
-export type GetV1KycQueueApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1QueueApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
   items: {
@@ -413,7 +490,7 @@ export type GetV1KycQueueApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycQueueApiArg = {
+export type GetKycCasesV1QueueApiArg = {
   cursor?: string;
   limit?: number;
   sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
@@ -428,7 +505,7 @@ export type GetV1KycQueueApiArg = {
   /** true lists open cases only; false also lists the officer's decided cases */
   actionable?: "true" | "false";
 };
-export type GetV1KycQueueCountsApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1QueueCountsApiResponse = /** status 200 Default Response */ {
   counts: {
     APPROVED: number;
     ASSIGNED: number;
@@ -438,8 +515,8 @@ export type GetV1KycQueueCountsApiResponse = /** status 200 Default Response */ 
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycQueueCountsApiArg = void;
-export type GetV1KycReasonsApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1QueueCountsApiArg = void;
+export type GetKycCasesV1ReasonsApiResponse = /** status 200 Default Response */ {
   items: {
     code:
       | "DOCUMENT_UNREADABLE"
@@ -450,8 +527,8 @@ export type GetV1KycReasonsApiResponse = /** status 200 Default Response */ {
     label: string;
   }[];
 };
-export type GetV1KycReasonsApiArg = void;
-export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1ReasonsApiArg = void;
+export type PostKycCasesV1ReportsApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
   items: {
@@ -475,7 +552,7 @@ export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type PostV1KycReportsApiArg = {
+export type PostKycCasesV1ReportsApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
@@ -490,8 +567,8 @@ export type PostV1KycReportsApiArg = {
     until: string;
   };
 };
-export type PostV1KycReportsExportApiResponse = /** status 200 Default Response */ Blob;
-export type PostV1KycReportsExportApiArg = {
+export type PostKycCasesV1ReportsExportApiResponse = /** status 200 Default Response */ Blob;
+export type PostKycCasesV1ReportsExportApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
@@ -504,7 +581,7 @@ export type PostV1KycReportsExportApiArg = {
     until: string;
   };
 };
-export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default Response */ {
   addressEntryMode?: "lookup" | "manual";
   agentId: string;
   agentMobile: string;
@@ -624,22 +701,23 @@ export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Respon
   submittedAt: string;
   version: number;
 };
-export type GetV1KycReviewsByReviewIdApiArg = {
+export type GetKycCasesV1ReviewsByReviewIdApiArg = {
   reviewId: string;
 };
-export type PostV1KycReviewsByReviewIdDecisionApiResponse = /** status 200 Default Response */ {
-  agentId: string;
-  agentMobile: string;
-  agentName: string;
-  agentPanMasked?: string | null;
-  decidedAt: string | null;
-  documentCount: number;
-  reviewId: string;
-  status: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
-  submittedAt: string;
-  version: number;
-};
-export type PostV1KycReviewsByReviewIdDecisionApiArg = {
+export type PostKycCasesV1ReviewsByReviewIdDecisionApiResponse =
+  /** status 200 Default Response */ {
+    agentId: string;
+    agentMobile: string;
+    agentName: string;
+    agentPanMasked?: string | null;
+    decidedAt: string | null;
+    documentCount: number;
+    reviewId: string;
+    status: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
+    submittedAt: string;
+    version: number;
+  };
+export type PostKycCasesV1ReviewsByReviewIdDecisionApiArg = {
   reviewId: string;
   body: {
     clientRef: string;
@@ -672,13 +750,13 @@ export type PostV1KycReviewsByReviewIdDecisionApiArg = {
     remark: string;
   };
 };
-export type GetV1KycReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
+export type GetKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
   /** status 200 Default Response */ Blob;
-export type GetV1KycReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
+export type GetKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
   reviewId: string;
   documentId: string;
 };
-export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
+export type PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
   /** status 200 Default Response */ {
     document: {
       contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
@@ -701,7 +779,7 @@ export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
     };
     version: number;
   };
-export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg = {
+export type PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg = {
   reviewId: string;
   documentId: string;
   body: {
@@ -710,77 +788,25 @@ export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg = {
     type: string;
   };
 };
-export type PostV1KycReviewsByReviewIdReassignApiResponse = /** status 200 Default Response */ {
-  assignment: {
-    actorId: string | null;
-    at: string;
-    officerId: string;
-    previousOfficerId: string | null;
-    reason: string;
+export type PostKycCasesV1ReviewsByReviewIdReassignApiResponse =
+  /** status 200 Default Response */ {
+    assignment: {
+      actorId: string | null;
+      at: string;
+      officerId: string;
+      previousOfficerId: string | null;
+      reason: string;
+    };
+    officer: {
+      id: string;
+      name: string;
+    };
   };
-  officer: {
-    id: string;
-    name: string;
-  };
-};
-export type PostV1KycReviewsByReviewIdReassignApiArg = {
+export type PostKycCasesV1ReviewsByReviewIdReassignApiArg = {
   reviewId: string;
   body: {
     officerId: string;
     reason: string;
-  };
-};
-export type PostV1LoginApiResponse = /** status 200 Default Response */ {
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-};
-export type PostV1LoginApiArg = {
-  body: {
-    email: string;
-    password: string;
-  };
-};
-export type PostV1LogoutApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PostV1LogoutApiArg = void;
-export type GetV1MeApiResponse = /** status 200 Default Response */ {
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-};
-export type GetV1MeApiArg = void;
-export type PostV1PasswordChangeApiResponse = /** status 200 Default Response */ {
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-};
-export type PostV1PasswordChangeApiArg = {
-  body: {
-    currentPassword: string;
-    newPassword: string;
   };
 };
 export type AdminFieldErrors = {

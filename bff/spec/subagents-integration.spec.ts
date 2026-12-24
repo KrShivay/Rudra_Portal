@@ -142,26 +142,26 @@ describe.skipIf(!available)("Sub-agent management through the BFF and the Core s
     key: string = randomUUID(),
   ) => app.inject({ method, url, headers: headers(id, key), payload });
   const create = (body: object = { ...input, tpin }, id = distributorId, key?: string) =>
-    send("POST", "/v1/subagents", body, id, key);
+    send("POST", "/portal/subagents/v1", body, id, key);
   const list = async (query = "", id = distributorId) =>
-    (await get(`/v1/subagents${query}`, id)).json().items as Array<{
+    (await get(`/portal/subagents/v1${query}`, id)).json().items as Array<{
       id: string;
       name: string;
       status: string;
     }>;
 
   it("requires a session and the distributor role", async () => {
-    expect((await app.inject("/v1/subagents")).statusCode).toBe(401);
+    expect((await app.inject("/portal/subagents/v1")).statusCode).toBe(401);
     for (const response of [
-      await get("/v1/subagents", agentId),
-      await get("/v1/subagents/states", agentId),
+      await get("/portal/subagents/v1", agentId),
+      await get("/portal/subagents/v1/states", agentId),
       await create({ ...input, tpin }, agentId),
     ])
       expect([response.statusCode, response.json().code]).toEqual([403, "SUBAGENT_NOT_MANAGER"]);
   });
 
   it("lists, searches and reads the seeded sub-agents with masked mobiles", async () => {
-    const page = await get("/v1/subagents?limit=2");
+    const page = await get("/portal/subagents/v1?limit=2");
     expect(page.statusCode).toBe(200);
     expect(page.json().items).toHaveLength(2);
     expect(page.json().nextCursor).toEqual(expect.any(String));
@@ -170,9 +170,9 @@ describe.skipIf(!available)("Sub-agent management through the BFF and the Core s
     expect(await list("?search=chitra")).toHaveLength(1);
     expect(await list("?status=pending")).toHaveLength(1);
     const [first] = await list();
-    const detail = await get(`/v1/subagents/${first!.id}`);
+    const detail = await get(`/portal/subagents/v1/${first!.id}`);
     expect(detail.json()).toMatchObject({ name: "Asha Fictional", managerLimit: 10_000_000 });
-    const states = await get("/v1/subagents/states");
+    const states = await get("/portal/subagents/v1/states");
     expect(states.json().items.length).toBeGreaterThan(30);
   });
 
@@ -224,7 +224,7 @@ describe.skipIf(!available)("Sub-agent management through the BFF and the Core s
 
   it("deactivates and reactivates, and locks pending sub-agents", async () => {
     const [active] = await list("?status=active");
-    const off = await send("PUT", `/v1/subagents/${active!.id}/status`, {
+    const off = await send("PUT", `/portal/subagents/v1/${active!.id}/status`, {
       status: "inactive",
       reason: "Left the team",
       tpin,
@@ -233,28 +233,28 @@ describe.skipIf(!available)("Sub-agent management through the BFF and the Core s
     const key = randomUUID();
     const on = await send(
       "PUT",
-      `/v1/subagents/${active!.id}/status`,
+      `/portal/subagents/v1/${active!.id}/status`,
       { status: "active", tpin },
       distributorId,
       key,
     );
     expect(on.json().status).toBe("active");
     const [pending] = await list("?status=pending");
-    const locked = await send("PUT", `/v1/subagents/${pending!.id}/status`, {
+    const locked = await send("PUT", `/portal/subagents/v1/${pending!.id}/status`, {
       status: "active",
       tpin,
     });
     expect([locked.statusCode, locked.json().code]).toEqual([409, "SUBAGENT_STATUS_LOCKED"]);
-    const wrongTpin = await send("PUT", `/v1/subagents/${active!.id}/status`, {
+    const wrongTpin = await send("PUT", `/portal/subagents/v1/${active!.id}/status`, {
       status: "inactive",
       tpin: "000000",
     });
     expect(wrongTpin.statusCode).toBe(422);
-    expect((await get(`/v1/subagents/${active!.id}`)).json().status).toBe("active");
+    expect((await get(`/portal/subagents/v1/${active!.id}`)).json().status).toBe("active");
     // Replaying the first key after a newer change must not undo it.
     const off2 = await send(
       "PUT",
-      `/v1/subagents/${active!.id}/status`,
+      `/portal/subagents/v1/${active!.id}/status`,
       { status: "inactive", tpin },
       distributorId,
       key,
@@ -271,7 +271,7 @@ describe.skipIf(!available)("Sub-agent management through the BFF and the Core s
     // Earlier tests used most of the per-minute write budget.
     await redis.del(`rl:subagents:write:${distributorId}`);
     const [asha] = await list("?search=asha");
-    const url = `/v1/subagents/${asha!.id}/services`;
+    const url = `/portal/subagents/v1/${asha!.id}/services`;
     const ok = await send("PUT", url, {
       services: [
         { code: "bbps", enabled: false },
@@ -300,22 +300,22 @@ describe.skipIf(!available)("Sub-agent management through the BFF and the Core s
     expect(
       (await send("PUT", url, { services: [{ code: "recharge", enabled: true }] })).json().code,
     ).toBe("TPIN_REQUIRED");
-    const after = await get(`/v1/subagents/${asha!.id}`);
+    const after = await get(`/portal/subagents/v1/${asha!.id}`);
     expect(after.json().enabledServices).toEqual(["recharge", "aeps"]);
   });
 
   it("keeps sub-agents private to their manager", async () => {
     const [mine] = await list();
-    const read = await get(`/v1/subagents/${mine!.id}`, rivalId);
+    const read = await get(`/portal/subagents/v1/${mine!.id}`, rivalId);
     expect([read.statusCode, read.json().code]).toEqual([404, "SUBAGENT_NOT_FOUND"]);
     const write = await send(
       "PUT",
-      `/v1/subagents/${mine!.id}/status`,
+      `/portal/subagents/v1/${mine!.id}/status`,
       { status: "inactive", tpin },
       rivalId,
     );
     expect([write.statusCode, write.json().code]).toEqual([404, "SUBAGENT_NOT_FOUND"]);
-    expect((await get(`/v1/subagents/${randomUUID()}`)).statusCode).toBe(404);
+    expect((await get(`/portal/subagents/v1/${randomUUID()}`)).statusCode).toBe(404);
     expect((await list("", rivalId)).some(({ id }) => id === mine!.id)).toBe(false);
   });
 

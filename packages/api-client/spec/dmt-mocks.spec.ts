@@ -4,9 +4,9 @@ import type { ListDmtBeneficiariesApiResponse } from "../src/generated-api";
 import { createHandlers } from "../src/mocks";
 
 const origin = "https://api.example.test";
-const api = origin + "/v1";
+const api = origin + "/portal";
 const senderMobile = "9876543210";
-const beneficiariesUrl = `${api}/dmt/senders/beneficiaries/lookup`;
+const beneficiariesUrl = `${api}/dmt/v1/senders/beneficiaries/lookup`;
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
@@ -29,12 +29,12 @@ it.each([
   "updates the saved verification flag after a %i paise transaction",
   async (amount, state, verified) => {
     server.use(...createHandlers(origin));
-    expect((await fetch(api + "/login", { method: "POST" })).status).toBe(200);
+    expect((await fetch(api + "/auth/v1/login", { method: "POST" })).status).toBe(200);
     const beneficiaryId = "00000000-0000-4000-8000-000000000301";
     const beneficiary = (await listBeneficiaries()).find(({ id }) => id === beneficiaryId);
     expect(beneficiary?.verified).toBe(false);
 
-    const response = await fetch(api + "/transactions", {
+    const response = await fetch(api + "/transactions/v1/transactions", {
       method: "POST",
       headers: { "Content-Type": "application/json", "Idempotency-Key": "verify-beneficiary" },
       body: JSON.stringify({

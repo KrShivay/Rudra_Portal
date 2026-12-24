@@ -33,7 +33,7 @@ it("starts with an endpoint and exports only safe correlated HTTP and Core spans
     const socket = new Socket();
     const request = new http.IncomingMessage(socket);
     request.method = "GET";
-    request.url = "/v1/wallet/private-id?account=private-account";
+    request.url = "/portal/transactions/v1/transactions/private-id?account=private-account";
     const incomingTraceId = "0123456789abcdef0123456789abcdef";
     const incomingSpanId = "0123456789abcdef";
     request.headers = {
@@ -60,7 +60,7 @@ it("starts with an endpoint and exports only safe correlated HTTP and Core spans
     const logger = createLogger({ ...testConfig(), LOG_LEVEL: "info" }, { write });
     let operation: Promise<unknown> | undefined;
     const server = http.createServer(() => {
-      annotateHttpSpan("/v1/wallet/:id");
+      annotateHttpSpan("/portal/transactions/v1/transactions/:id");
       logger.info({ authorization: "private-token" }, "Request");
       trace.getActiveSpan()?.setAttribute("http.request.body", "private-body");
       trace.getActiveSpan()?.addEvent("private-session");
@@ -85,7 +85,7 @@ it("starts with an endpoint and exports only safe correlated HTTP and Core spans
     const serverSpan = exported.find((span) => span.name === "HTTP GET");
     expect(serverSpan?.attributes).toEqual({
       "http.request.method": "GET",
-      "http.route": "/v1/wallet/:id",
+      "http.route": "/portal/transactions/v1/transactions/:id",
       "http.response.status_code": 201,
     });
     expect(serverSpan?.parentSpanContext?.spanId).toBe(incomingSpanId);

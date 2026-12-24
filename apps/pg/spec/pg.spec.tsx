@@ -31,7 +31,7 @@ afterAll(() => server.close());
 
 async function open(path = "/pg", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const login = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(
     [
@@ -65,7 +65,7 @@ const visibleAmount = (amount: string) => (_: string, node: Element | null) =>
 const fill = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
-const pgUrl = apiUrl + "/v1/pg";
+const pgUrl = apiUrl + "/portal/pg/v1";
 const sampleId = "42953e99-d24f-4878-a13e-832729b77916";
 const at = "2026-04-02T10:00:00.000Z";
 
@@ -501,7 +501,7 @@ it("preserves report order and renders dynamic rows, labels, filters, cursor pag
     fireEvent.click(button("Export CSV"));
     await waitFor(() => expect(clickLink).toHaveBeenCalledOnce());
     expect(createUrl.mock.calls[0]?.[0]).toMatchObject({ type: "text/csv;charset=utf-8" });
-    expect(calls.at(-1)?.pathname).toBe("/v1/pg/reports/zeta/export");
+    expect(calls.at(-1)?.pathname).toBe("/portal/pg/v1/reports/zeta/export");
     expect(calls.at(-1)?.searchParams.get("searchField")).toBe("mobile");
     expect(calls.at(-1)?.searchParams.get("cursor")).toBeNull();
     // Released later so the browser keeps the download name.

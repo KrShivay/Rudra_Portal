@@ -13,8 +13,8 @@ it.each(["success", "empty"] as const)(
   async (scenario) => {
     expect(typeof useGetDashboardSummaryQuery).toBe("function");
     server.resetHandlers(...createHandlers(origin, "success", scenario));
-    expect((await fetch(origin + "/v1/dashboard/summary")).status).toBe(401);
-    await fetch(origin + "/v1/login", { method: "POST" });
+    expect((await fetch(origin + "/portal/dashboard/v1/dashboard/summary")).status).toBe(401);
+    await fetch(origin + "/portal/auth/v1/login", { method: "POST" });
     const store = createApiStore({ apiUrl: origin, onUnauthorized: () => {} });
     const summary = await store
       .dispatch(api.endpoints.getDashboardSummary.initiate(undefined, { subscribe: false }))

@@ -13,7 +13,7 @@ if (!Object.hasOwn(profiles, process.argv[2]) || !results)
 const apiOrigin = new URL(process.env.LOAD_API_ORIGIN ?? "https://api.v2.localhost:8443");
 if (apiOrigin.protocol !== "https:" || apiOrigin.hostname !== "api.v2.localhost")
   throw new Error("SSE holders require the local deploy API");
-const api = apiOrigin.origin + "/v1";
+const api = apiOrigin.origin;
 const headers = {
   ...writeHeaders(process.env.LOAD_PORTAL_ORIGIN ?? "https://portal.v2.localhost:8443"),
 };
@@ -105,12 +105,16 @@ async function jsonRequest(path, status, body, cookie) {
 }
 
 async function login(mobile) {
-  const captcha = await (await jsonRequest("/captcha", 200)).json();
-  const pending = await jsonRequest("/login", 403, loginBody(mobile, fixtures.password, captcha));
+  const captcha = await (await jsonRequest("/portal/auth/v1/captcha", 200)).json();
+  const pending = await jsonRequest(
+    "/portal/auth/v1/login",
+    403,
+    loginBody(mobile, fixtures.password, captcha),
+  );
   if ((await pending.json()).code !== "TWO_FACTOR_REQUIRED")
     throw new Error("Password step did not issue a pending session");
   const active = await jsonRequest(
-    "/2fa/pin/verify",
+    "/portal/auth/v1/2fa/pin/verify",
     200,
     { code: fixtures.pin },
     cookieFrom(pending),
@@ -122,7 +126,7 @@ async function login(mobile) {
 
 async function keepalive(cookie) {
   try {
-    const response = await jsonRequest("/me", 200, undefined, cookie);
+    const response = await jsonRequest("/portal/auth/v1/me", 200, undefined, cookie);
     await response.arrayBuffer();
   } catch {
     if (!stop.signal.aborted) stats.keepaliveFailures++;
@@ -144,7 +148,7 @@ async function hold(cookie) {
       let connected = false;
       let reader;
       try {
-        const response = await fetch(api + "/transactions/events", {
+        const response = await fetch(api + "/portal/transactions/v1/transactions/events", {
           redirect: "error",
           headers: { Cookie: cookie, Accept: "text/event-stream" },
           signal: AbortSignal.any([stop.signal, stream.signal]),

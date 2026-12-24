@@ -17,31 +17,37 @@ describe("BFF metrics", () => {
       createRedisMetrics(registry);
       sse.inc();
 
-      app.get("/v1/transactions/:id", async () => ({ ok: true }));
-      app.post("/v1/transactions", async (_request, reply) => reply.code(201).send({}));
-      app.post("/v1/credit/requests", async (_request, reply) => reply.code(429).send({}));
-      await app.inject("/v1/transactions/private-id?account=private-data");
+      app.get("/portal/transactions/v1/transactions/:id", async () => ({ ok: true }));
+      app.post("/portal/transactions/v1/transactions", async (_request, reply) =>
+        reply.code(201).send({}),
+      );
+      app.post("/portal/credit/v1/requests", async (_request, reply) => reply.code(429).send({}));
+      await app.inject("/portal/transactions/v1/transactions/private-id?account=private-data");
       await app.inject({
-        url: "/v1/transactions/private-id",
+        url: "/portal/transactions/v1/transactions/private-id",
         headers: { "x-client": "portal-web/dmt@2026.11.26-1" },
       });
-      await app.inject("/v1/unmatched/private-data");
-      await app.inject({ method: "POST", url: "/v1/transactions", payload: { service: "bc" } });
+      await app.inject("/unmatched/private-data");
       await app.inject({
         method: "POST",
-        url: "/v1/transactions",
+        url: "/portal/transactions/v1/transactions",
+        payload: { service: "bc" },
+      });
+      await app.inject({
+        method: "POST",
+        url: "/portal/transactions/v1/transactions",
         payload: { service: "private-data" },
       });
-      await app.inject({ method: "POST", url: "/v1/credit/requests" });
+      await app.inject({ method: "POST", url: "/portal/credit/v1/requests" });
 
       const response = await app.inject("/metrics");
       expect(response.statusCode).toBe(200);
       expect(response.headers["content-type"]).toContain("text/plain; version=0.0.4");
       expect(response.body).toContain(
-        'bff_http_requests_total{method="GET",route="/v1/transactions/:id",status_class="2xx",client="unknown"} 1',
+        'bff_http_requests_total{method="GET",route="/portal/transactions/v1/transactions/:id",status_class="2xx",client="unknown"} 1',
       );
       expect(response.body).toContain(
-        'bff_http_requests_total{method="GET",route="/v1/transactions/:id",status_class="2xx",client="portal-web/dmt"} 1',
+        'bff_http_requests_total{method="GET",route="/portal/transactions/v1/transactions/:id",status_class="2xx",client="portal-web/dmt"} 1',
       );
       expect(response.body).toContain('route="unmatched",status_class="4xx",client="unknown"} 1');
       expect(response.body).not.toContain("2026.11.26-1");

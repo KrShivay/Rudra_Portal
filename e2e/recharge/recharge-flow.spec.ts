@@ -22,7 +22,7 @@ async function submit(page: Page, amount: number, number: string) {
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        new URL(response.url()).pathname === "/v1/transactions",
+        new URL(response.url()).pathname === "/portal/transactions/v1/transactions",
     ),
     tpin.getByTestId("recharge-tpin-confirm").click(),
   ]);

@@ -153,16 +153,16 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
   const book = (key = randomUUID(), body: object = { ...order, tpin }, session = cookie) =>
     app.inject({
       method: "POST",
-      url: "/v1/devices/bookings",
+      url: "/portal/devices/v1/bookings",
       headers: headers(session, key),
       payload: body,
     });
 
   it("lists the catalogue for AePS agents only", async () => {
-    const catalogue = await get("/v1/devices/catalogue");
+    const catalogue = await get("/portal/devices/v1/catalogue");
     expect(catalogue.statusCode).toBe(200);
     expect(catalogue.json().items.map(({ id }: { id: string }) => id)).toContain("rd-scan");
-    const denied = await get("/v1/devices/catalogue", noAepsCookie);
+    const denied = await get("/portal/devices/v1/catalogue", noAepsCookie);
     expect([denied.statusCode, denied.json().code]).toEqual([403, "SERVICE_NOT_ENABLED"]);
     expect((await book(randomUUID(), { ...order, tpin }, noAepsCookie)).statusCode).toBe(403);
   });
@@ -207,29 +207,31 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
 
   it("tracks dispatch and keeps bookings private to their agent", async () => {
     const booking = (await book()).json();
-    const detail = await get(`/v1/devices/bookings/${booking.id}`);
+    const detail = await get(`/portal/devices/v1/bookings/${booking.id}`);
     expect(detail.statusCode).toBe(200);
     expect(detail.json().events.map(({ status }: { status: string }) => status)).toEqual([
       "booked",
     ]);
-    expect((await get(`/v1/devices/bookings/${booking.id}`, otherCookie)).statusCode).toBe(404);
+    expect((await get(`/portal/devices/v1/bookings/${booking.id}`, otherCookie)).statusCode).toBe(
+      404,
+    );
     const advanced = await simulator.inject({
       method: "POST",
       url: simulatorControlPaths.deviceDispatch,
       payload: { agentId, id: booking.id, status: "delivered" },
     });
     expect(advanced.statusCode).toBe(204);
-    const delivered = (await get(`/v1/devices/bookings/${booking.id}`)).json();
+    const delivered = (await get(`/portal/devices/v1/bookings/${booking.id}`)).json();
     expect(delivered).toMatchObject({ status: "delivered", courier: "Simulator Courier" });
     expect(delivered.events.map(({ status }: { status: string }) => status)).toEqual([
       "booked",
       "dispatched",
       "delivered",
     ]);
-    const page = (await get("/v1/devices/bookings?limit=2")).json();
+    const page = (await get("/portal/devices/v1/bookings?limit=2")).json();
     expect(page.items).toHaveLength(2);
     expect(page.nextCursor).not.toBeNull();
-    expect((await get("/v1/devices/bookings", otherCookie)).json().items).toEqual([]);
+    expect((await get("/portal/devices/v1/bookings", otherCookie)).json().items).toEqual([]);
   });
   it("resolves an uncertain dispatch by key, requires fresh TPIN on replay and keeps shipping details out of audit", async () => {
     const seeded = await simulator.inject({
@@ -240,7 +242,7 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
     expect(seeded.statusCode).toBe(204);
     const lookup = await app.inject({
       method: "POST",
-      url: "/v1/devices/dispatch-recipients/lookup",
+      url: "/portal/devices/v1/dispatch-recipients/lookup",
       headers: headers(cookie),
       payload: { mobile: "9999000031" },
     });
@@ -256,7 +258,7 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
     const dispatch = (key: string, proof?: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/devices/dispatches",
+        url: "/portal/devices/v1/dispatches",
         headers: headers(cookie, key),
         payload: { ...payload, ...(proof && { tpin: proof }) },
       });
@@ -264,7 +266,7 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
     loseDispatchResponse = true;
     const pending = await dispatch(key, tpin);
     expect(pending.statusCode).toBe(202);
-    const found = await get(`/v1/devices/dispatches/by-key/${key}`);
+    const found = await get(`/portal/devices/v1/dispatches/by-key/${key}`);
     expect(found.json().dispatch).toMatchObject(payload);
     const dispatchId = found.json().dispatch.id;
     expect((await dispatch(key)).json().code).toBe("TPIN_REQUIRED");
@@ -277,9 +279,9 @@ describe.skipIf(!available)("Device booking through the BFF and the Core simulat
       code: "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
       fieldErrors: { quantity: expect.any(String) },
     });
-    const list = await get("/v1/devices/dispatches");
+    const list = await get("/portal/devices/v1/dispatches");
     expect(list.json().items).toEqual([expect.objectContaining({ id: dispatchId })]);
-    expect((await get("/v1/devices/dispatches", otherCookie)).statusCode).toBe(403);
+    expect((await get("/portal/devices/v1/dispatches", otherCookie)).statusCode).toBe(403);
     const audit = await database.db
       .select()
       .from(auditLog)

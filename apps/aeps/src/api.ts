@@ -27,7 +27,7 @@ export const authenticateAgent =
   ): Promise<AuthenticateAepsAgentApiResponse> => {
     const controller = new AbortController();
     const result = await portalBaseQuery(
-      { url: "/v1/aeps/authenticate", method: "POST", body },
+      { url: "/portal/aeps/v1/authenticate", method: "POST", body },
       {
         dispatch,
         getState,
@@ -64,7 +64,11 @@ export const proveIntent =
   ) => {
     const controller = new AbortController();
     const result = await portalBaseQuery(
-      { url: `/v1/aeps/intents/${encodeURIComponent(intentId)}/proofs`, method: "POST", body },
+      {
+        url: `/portal/aeps/v1/intents/${encodeURIComponent(intentId)}/proofs`,
+        method: "POST",
+        body,
+      },
       {
         dispatch,
         getState,

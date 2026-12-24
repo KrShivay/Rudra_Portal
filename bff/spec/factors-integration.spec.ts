@@ -135,15 +135,19 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     apps.push(app);
     const captcha = async () => {
       let answer = "";
-      const c = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
-        answer = code;
-      }).issue();
+      const c = await createCaptchaProvider(
+        redis,
+        config.CAPTCHA_TTL_SECONDS,
+        async (_id, code) => {
+          answer = code;
+        },
+      ).issue();
       return { id: c.id, answer };
     };
     const post = (url: string, payload?: Record<string, unknown>, sid?: string) =>
       app.inject({
         method: "POST",
-        url: `/v1${url}`,
+        url: url.startsWith("/push-tokens") ? `/portal/push/v1${url}` : `/portal/auth/v1${url}`,
         headers: { ...headers, ...(sid ? { cookie: sid } : {}) },
         ...(payload === undefined ? {} : { payload }),
       });
@@ -154,7 +158,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
         captcha: await captcha(),
         ...(deviceId ? { deviceId } : {}),
       });
-    const me = (sid: string) => app.inject({ url: "/v1/me", headers: { cookie: sid } });
+    const me = (sid: string) => app.inject({ url: "/portal/auth/v1/me", headers: { cookie: sid } });
     // A session that already passed a second factor, without going through the login flow.
     const active = async (generation = 0) =>
       "__Host-sid=" +
@@ -171,7 +175,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     const sid = cookie(await f.login());
     const before = await database.db.select().from(auditLog);
     const methods = async () =>
-      (await f.app.inject({ url: "/v1/2fa", headers: { cookie: sid } })).json();
+      (await f.app.inject({ url: "/portal/auth/v1/2fa", headers: { cookie: sid } })).json();
     expect(await methods()).toEqual({ methods: ["otp", "pin"] });
     await database.db
       .update(agentCredentials)
@@ -188,7 +192,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       .update(agentCredentials)
       .set({ generation: 1 })
       .where(eq(agentCredentials.agentId, f.id));
-    const revoked = await f.app.inject({ url: "/v1/2fa", headers: { cookie: sid } });
+    const revoked = await f.app.inject({ url: "/portal/auth/v1/2fa", headers: { cookie: sid } });
     expect(revoked.statusCode).toBe(401);
     expect(revoked.json().code).toBe("SESSION_EXPIRED");
     expect(await database.db.select().from(auditLog)).toHaveLength(before.length);
@@ -197,12 +201,12 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     const f = await fixture();
     const before = await database.db.select().from(auditLog);
     const activeResponse = await f.app.inject({
-      url: "/v1/2fa",
+      url: "/portal/auth/v1/2fa",
       headers: { cookie: await f.active() },
     });
     expect(activeResponse.statusCode).toBe(409);
     expect(activeResponse.json().code).toBe("ALREADY_ACTIVE");
-    const expired = await f.app.inject({ url: "/v1/2fa" });
+    const expired = await f.app.inject({ url: "/portal/auth/v1/2fa" });
     expect(expired.statusCode).toBe(401);
     expect(expired.json().code).toBe("SESSION_EXPIRED");
     expect(await database.db.select().from(auditLog)).toHaveLength(before.length);
@@ -260,7 +264,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     expect(denied.json().code).toBe("OTP_LIMIT_REACHED");
     expect(denied.headers["set-cookie"]).toContain("Max-Age=0");
     expect(f.messages).toHaveLength(3);
-    expect((await f.app.inject({ url: "/v1/2fa", headers: { cookie: sid } })).statusCode).toBe(401);
+    expect(
+      (await f.app.inject({ url: "/portal/auth/v1/2fa", headers: { cookie: sid } })).statusCode,
+    ).toBe(401);
     expect(
       (await f.post("/2fa/otp/verify", { id: last.json().id, code: f.messages[2]!.code }, sid))
         .statusCode,
@@ -332,7 +338,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
         } else expect(result.json()).toMatchObject({ code: "OTP_INVALID" });
       }
     }
-    expect((await f.app.inject({ url: "/v1/2fa", headers: { cookie: sid } })).statusCode).toBe(401);
+    expect(
+      (await f.app.inject({ url: "/portal/auth/v1/2fa", headers: { cookie: sid } })).statusCode,
+    ).toBe(401);
     // No day lock or support lock: a fresh login can request a new OTP.
     const again = cookie(await f.login());
     expect((await f.post("/2fa/otp", undefined, again)).statusCode).toBe(200);
@@ -406,7 +414,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     expect(login.statusCode).toBe(403);
     expect(login.json().code).toBe("TWO_FACTOR_REQUIRED");
     const sid = cookie(login);
-    expect((await f.app.inject({ url: "/v1/2fa", headers: { cookie: sid } })).json()).toEqual({
+    expect(
+      (await f.app.inject({ url: "/portal/auth/v1/2fa", headers: { cookie: sid } })).json(),
+    ).toEqual({
       methods: ["otp"],
     });
     const issued = await f.post("/2fa/otp", undefined, sid);
@@ -694,7 +704,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       .values({ agentId: f.id, serviceCode: "recharge", enabled: true });
     const money = await f.app.inject({
       method: "POST",
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       headers: { ...headers, cookie: cookie(changed), "idempotency-key": randomUUID() },
       payload: {
         service: "recharge",
@@ -1076,7 +1086,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     const request = async (ip: string) =>
       f.app.inject({
         method: "POST",
-        url: "/v1/recovery/password",
+        url: "/portal/auth/v1/recovery/password",
         remoteAddress: ip,
         headers,
         payload: { mobile, captcha: await f.captcha() },
@@ -1197,7 +1207,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
         (
           await f.app.inject({
             method: "DELETE",
-            url: "/v1/push-tokens",
+            url: "/portal/push/v1/push-tokens",
             headers: { ...headers, cookie: otherSid },
             payload: { deviceId: moved.deviceId },
           })
@@ -1296,7 +1306,9 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
   it("first login requires PIN then TPIN setup, gates protected routes and rotates sessions", async () => {
     const f = await fixture({}, { pin: false, tpin: false });
     const sid = cookie(await f.login());
-    expect((await f.app.inject({ url: "/v1/2fa", headers: { cookie: sid } })).json()).toEqual({
+    expect(
+      (await f.app.inject({ url: "/portal/auth/v1/2fa", headers: { cookie: sid } })).json(),
+    ).toEqual({
       methods: ["otp"],
     });
     // A pending login cannot set up anything.
@@ -1313,7 +1325,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       moneyBlockedUntil: null,
     });
     const gated = await f.app.inject({
-      url: `/v1/transactions/${randomUUID()}`,
+      url: `/portal/transactions/v1/transactions/${randomUUID()}`,
       headers: { cookie: first },
     });
     expect(gated.statusCode).toBe(403);
@@ -1474,7 +1486,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
       ) =>
         f.app.inject({
           method: "POST",
-          url: "/v1/transactions",
+          url: "/portal/transactions/v1/transactions",
           headers: { ...headers, cookie, "idempotency-key": key },
           payload: { ...payload, ...(tpin === undefined ? {} : { tpin }) },
         });

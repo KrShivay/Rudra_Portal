@@ -5,9 +5,9 @@ import { paymentServiceCodeSchema } from "../core/contract/schemas.js";
 import type { Database } from "./db.js";
 import { createSecurityEventCounter } from "./security-events.js";
 
-const transactionCreate = "/v1/transactions";
-const creditCreate = "/v1/credit/requests";
-const eventStream = "/v1/transactions/events";
+const transactionCreate = "/portal/transactions/v1/transactions";
+const creditCreate = "/portal/credit/v1/requests";
+const eventStream = "/portal/transactions/v1/transactions/events";
 
 export function registerMetrics(app: FastifyInstance, database?: Pick<Database, "poolStats">) {
   const registry = new Registry();

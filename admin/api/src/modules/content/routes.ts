@@ -55,11 +55,12 @@ export function registerContentRoutes(
   const api = app.withTypeProvider<ZodTypeProvider>();
   const preHandler = auth.requirePermission("admin.content.manage");
   const { body, patch, response } = schemas[resource];
-  const path = `/${resource}`;
+  const path = "/";
 
   api.get(
     path,
     {
+      prefixTrailingSlash: "no-slash",
       preHandler,
       schema: { response: { 200: z.array(response), ...authenticatedErrors } },
     },
@@ -69,6 +70,7 @@ export function registerContentRoutes(
   api.post(
     path,
     {
+      prefixTrailingSlash: "no-slash",
       preHandler,
       schema: {
         body,
@@ -82,7 +84,7 @@ export function registerContentRoutes(
   );
 
   api.patch(
-    `${path}/:id`,
+    "/:id",
     {
       preHandler,
       schema: {
@@ -96,7 +98,7 @@ export function registerContentRoutes(
   );
 
   api.delete(
-    `${path}/:id`,
+    "/:id",
     {
       preHandler,
       schema: { params: idParams, response: { 200: okSchema, ...targetErrors } },

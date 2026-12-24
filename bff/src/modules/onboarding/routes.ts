@@ -16,6 +16,7 @@ import { openapiTransform } from "../../platform/openapi.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
 import { setRequestActor } from "../../platform/logger.js";
+import { classifyRouteSurface } from "../../platform/surface.js";
 import type { createKeyring } from "../../platform/keyring.js";
 import { seal, unseal } from "../../platform/sealed.js";
 import { slipContentTypes } from "../credit/types.js";
@@ -165,13 +166,12 @@ const fileResponse = {
   },
 };
 
-// Keep applicant bearer tokens out of agent routes (and report them clearly).
+// Keep applicant bearer tokens out of agent/SDK routes (and report them clearly).
 export function rejectApplicantTokensOutsideOnboarding(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
-    const path = request.url.split("?")[0] ?? "";
     if (
       applicantAuthorization.test(request.headers.authorization ?? "") &&
-      !path.startsWith("/v1/onboarding/")
+      classifyRouteSurface(request.url) !== "onboarding"
     )
       throw new ApplicationError(401, "APPLICANT_TOKEN_NOT_ACCEPTED", "Wrong credential type", {
         reason: "ONBOARDING_APPLICANT_TOKEN_WRONG_SURFACE",

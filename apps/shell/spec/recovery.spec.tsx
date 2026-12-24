@@ -24,13 +24,13 @@ const problem = (status: number, detail: string, headers?: Record<string, string
   HttpResponse.json({ title: detail, detail }, { status, headers });
 let pending = false;
 const server = setupServer(
-  http.get(`${url}/v1/me`, () =>
+  http.get(`${url}/portal/auth/v1/me`, () =>
     pending
       ? HttpResponse.json({ code: "TWO_FACTOR_REQUIRED" }, { status: 403 })
       : problem(401, "Session expired"),
   ),
-  http.get(`${url}/v1/2fa`, () => HttpResponse.json({ methods: ["otp", "pin"] })),
-  http.get(`${url}/v1/captcha`, () =>
+  http.get(`${url}/portal/auth/v1/2fa`, () => HttpResponse.json({ methods: ["otp", "pin"] })),
+  http.get(`${url}/portal/auth/v1/captcha`, () =>
     HttpResponse.json({
       id,
       image:
@@ -39,13 +39,13 @@ const server = setupServer(
       expiresIn: 180,
     }),
   ),
-  http.post(`${url}/v1/recovery/:kind`, () =>
+  http.post(`${url}/portal/auth/v1/recovery/:kind`, () =>
     HttpResponse.json({ id, expiresIn: 180, resendIn: 30, sendsLeft: 2 }),
   ),
-  http.post(`${url}/v1/recovery/:kind/verify`, () =>
+  http.post(`${url}/portal/auth/v1/recovery/:kind/verify`, () =>
     HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 }),
   ),
-  http.post(`${url}/v1/recovery/:kind/reset`, ({ params }) => {
+  http.post(`${url}/portal/auth/v1/recovery/:kind/reset`, ({ params }) => {
     if (params.kind === "pin") pending = false;
     return HttpResponse.json({ status: "ok" });
   }),
@@ -111,11 +111,11 @@ it.each(["pin", "tpin"] as const)(
   async (type) => {
     const requests: unknown[] = [];
     server.use(
-      http.post(`${url}/v1/recovery/password/verify`, async ({ request }) => {
+      http.post(`${url}/portal/auth/v1/recovery/password/verify`, async ({ request }) => {
         requests.push(await request.json());
         return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
       }),
-      http.post(`${url}/v1/recovery/password/reset`, async ({ request }) => {
+      http.post(`${url}/portal/auth/v1/recovery/password/reset`, async ({ request }) => {
         const body = (await request.json()) as { newPassword: string };
         requests.push(body);
         if (body.newPassword === "distributor2026!")
@@ -209,7 +209,7 @@ it("resets the PIN and refreshes the revoked session", async () => {
       ? HttpResponse.json({ code: "TWO_FACTOR_REQUIRED" }, { status: 403 })
       : problem(401, "Session expired"),
   );
-  server.use(http.get(`${url}/v1/me`, me));
+  server.use(http.get(`${url}/portal/auth/v1/me`, me));
   fixture("pin");
   expect(
     await screen.findByText(/you will need your transaction PIN \(TPIN\), PAN, or date of birth/i),
@@ -262,8 +262,8 @@ it("displays captcha errors and fetches a fresh question", async () => {
     }),
   );
   server.use(
-    http.get(`${url}/v1/captcha`, captcha),
-    http.post(`${url}/v1/recovery/password`, () =>
+    http.get(`${url}/portal/auth/v1/captcha`, captcha),
+    http.post(`${url}/portal/auth/v1/recovery/password`, () =>
       HttpResponse.json(
         { code: "CAPTCHA_INVALID", detail: "Invalid or expired captcha" },
         { status: 422 },
@@ -287,9 +287,13 @@ it("displays captcha errors and fetches a fresh question", async () => {
 });
 it("shows a dialog for a failed captcha load and enables sending only after a reload", async () => {
   server.use(
-    http.get(`${url}/v1/captcha`, () => problem(500, "Could not load security question"), {
-      once: true,
-    }),
+    http.get(
+      `${url}/portal/auth/v1/captcha`,
+      () => problem(500, "Could not load security question"),
+      {
+        once: true,
+      },
+    ),
   );
   fixture("password");
   await expectSingleOutcome("Could not load security question");
@@ -314,7 +318,7 @@ it("renews the recovery captcha before expiry and preserves the mobile number", 
       expiresIn: 300,
     }),
   );
-  server.use(http.get(`${url}/v1/captcha`, captcha));
+  server.use(http.get(`${url}/portal/auth/v1/captcha`, captcha));
   fixture("password");
   await vi.waitFor(() => expect(screen.getByTestId("recovery-captcha-image")).toBeVisible());
   const firstSrc = screen.getByTestId("recovery-captcha-image").getAttribute("src");
@@ -333,7 +337,7 @@ it("renews the recovery captcha before expiry and preserves the mobile number", 
 });
 it("shows expired OTP errors and preserves the recovery step", async () => {
   server.use(
-    http.post(`${url}/v1/recovery/password/verify`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/password/verify`, () =>
       HttpResponse.json({ code: "OTP_EXPIRED", detail: "OTP expired" }, { status: 422 }),
     ),
   );
@@ -350,7 +354,7 @@ it("resends after the cooldown and verifies the replacement challenge", async ()
   let sent = 0;
   let verified: unknown;
   server.use(
-    http.post(`${url}/v1/recovery/password`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/password`, () =>
       HttpResponse.json({
         id: ++sent === 1 ? id : laterId,
         expiresIn: 180,
@@ -358,7 +362,7 @@ it("resends after the cooldown and verifies the replacement challenge", async ()
         sendsLeft: 2,
       }),
     ),
-    http.post(`${url}/v1/recovery/password/verify`, async ({ request }) => {
+    http.post(`${url}/portal/auth/v1/recovery/password/verify`, async ({ request }) => {
       verified = await request.json();
       return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
     }),
@@ -388,7 +392,7 @@ it("resends after the cooldown and verifies the replacement challenge", async ()
 });
 it("shows Retry-After and disables attempts while rate limited", async () => {
   server.use(
-    http.post(`${url}/v1/recovery/password`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/password`, () =>
       problem(429, "Too many requests", {
         "Retry-After": "45",
         "X-Request-ID": "fictional-request",
@@ -419,7 +423,7 @@ it("uses the same generic OTP response for an unknown mobile", async () => {
 
 it("shows the send cap and prevents another resend", async () => {
   server.use(
-    http.post(`${url}/v1/recovery/password`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/password`, () =>
       HttpResponse.json({ id, expiresIn: 180, resendIn: null, sendsLeft: 0 }),
     ),
   );
@@ -448,7 +452,7 @@ it.each([
   ["TPIN_SAME_AS_PIN", "Your PIN and TPIN must be different."],
 ])("shows %s inline on the new recovery PIN", async (code, message) => {
   server.use(
-    http.post(`${url}/v1/recovery/pin/reset`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/pin/reset`, () =>
       HttpResponse.json({ code, detail: message }, { status: 422 }),
     ),
   );
@@ -461,7 +465,7 @@ it.each([
 
 it("shows the remaining proof attempts and keeps the reset step", async () => {
   server.use(
-    http.post(`${url}/v1/recovery/pin/reset`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/pin/reset`, () =>
       HttpResponse.json(
         {
           code: "PROOF_INVALID",
@@ -486,7 +490,7 @@ it("shows the remaining proof attempts and keeps the reset step", async () => {
 
 it("ends recovery when the OTP flow limit is reached and lets the agent start again", async () => {
   server.use(
-    http.post(`${url}/v1/recovery/password/verify`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/password/verify`, () =>
       HttpResponse.json(
         { code: "OTP_LIMIT_REACHED", detail: "You have reached the limit for this OTP." },
         { status: 429 },
@@ -510,7 +514,7 @@ it("ends recovery when the OTP flow limit is reached and lets the agent start ag
 
 it("ends PIN recovery with a support message if the PIN is locked", async () => {
   server.use(
-    http.post(`${url}/v1/recovery/pin/reset`, () =>
+    http.post(`${url}/portal/auth/v1/recovery/pin/reset`, () =>
       HttpResponse.json(
         { code: "PIN_LOCKED", detail: "Contact support to unlock your PIN." },
         { status: 423 },

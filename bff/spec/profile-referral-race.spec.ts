@@ -33,7 +33,7 @@ describe.skipIf(!available)("Referral code allocation under concurrency", () => 
   let app: Awaited<ReturnType<typeof buildApp>>;
   let sessions: ReturnType<typeof createSessionStore>;
   const config = testConfig();
-  const base = "/v1/me/profile";
+  const base = "/portal/profile/v1/me/profile";
 
   beforeAll(async () => {
     pg = await new PostgreSqlContainer("postgres:16").start();

@@ -8,7 +8,7 @@ import { ServicePageLayout } from "../src";
 it("renders the form and rules without a repeated wallet balance or wallet loading gate", async () => {
   await signIn();
   server.use(
-    http.get(apiUrl + "/v1/reports", () =>
+    http.get(apiUrl + "/portal/reports/v1/reports", () =>
       HttpResponse.json<ListReportApiResponse>({
         service: "bc",
         items: [],

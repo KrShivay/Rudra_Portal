@@ -9,21 +9,21 @@ const injectedRtkApi = api.injectEndpoints({
       query: () => ({ url: `/readyz` }),
     }),
     issueCaptcha: build.query<IssueCaptchaApiResponse, IssueCaptchaApiArg>({
-      query: () => ({ url: `/v1/captcha` }),
+      query: () => ({ url: `/portal/auth/v1/captcha` }),
     }),
     login: build.mutation<LoginApiResponse, LoginApiArg>({
       query: (queryArg) => ({
-        url: `/v1/login`,
+        url: `/portal/auth/v1/login`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     getMe: build.query<GetMeApiResponse, GetMeApiArg>({
-      query: () => ({ url: `/v1/me` }),
+      query: () => ({ url: `/portal/auth/v1/me` }),
     }),
     logout: build.mutation<LogoutApiResponse, LogoutApiArg>({
       query: (queryArg) => ({
-        url: `/v1/logout`,
+        url: `/portal/auth/v1/logout`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -32,20 +32,20 @@ const injectedRtkApi = api.injectEndpoints({
       GetPendingFactorApiResponse,
       GetPendingFactorApiArg
     >({
-      query: () => ({ url: `/v1/2fa` }),
+      query: () => ({ url: `/portal/auth/v1/2fa` }),
     }),
     issueFactorOtp: build.mutation<
       IssueFactorOtpApiResponse,
       IssueFactorOtpApiArg
     >({
-      query: () => ({ url: `/v1/2fa/otp`, method: "POST" }),
+      query: () => ({ url: `/portal/auth/v1/2fa/otp`, method: "POST" }),
     }),
     verifyFactorOtp: build.mutation<
       VerifyFactorOtpApiResponse,
       VerifyFactorOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/2fa/otp/verify`,
+        url: `/portal/auth/v1/2fa/otp/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -55,21 +55,21 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyFactorPinApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/2fa/pin/verify`,
+        url: `/portal/auth/v1/2fa/pin/verify`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     setupPin: build.mutation<SetupPinApiResponse, SetupPinApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pin/setup`,
+        url: `/portal/auth/v1/pin/setup`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     setupTpin: build.mutation<SetupTpinApiResponse, SetupTpinApiArg>({
       query: (queryArg) => ({
-        url: `/v1/tpin/setup`,
+        url: `/portal/auth/v1/tpin/setup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -79,14 +79,14 @@ const injectedRtkApi = api.injectEndpoints({
       ChangePasswordApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/password/change`,
+        url: `/portal/auth/v1/password/change`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     changePin: build.mutation<ChangePinApiResponse, ChangePinApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pin/change`,
+        url: `/portal/auth/v1/pin/change`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -95,11 +95,11 @@ const injectedRtkApi = api.injectEndpoints({
       IssueTpinChangeOtpApiResponse,
       IssueTpinChangeOtpApiArg
     >({
-      query: () => ({ url: `/v1/tpin/change/otp`, method: "POST" }),
+      query: () => ({ url: `/portal/auth/v1/tpin/change/otp`, method: "POST" }),
     }),
     changeTpin: build.mutation<ChangeTpinApiResponse, ChangeTpinApiArg>({
       query: (queryArg) => ({
-        url: `/v1/tpin/change`,
+        url: `/portal/auth/v1/tpin/change`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -109,7 +109,7 @@ const injectedRtkApi = api.injectEndpoints({
       RecoverPasswordApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recovery/password`,
+        url: `/portal/auth/v1/recovery/password`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -119,7 +119,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyRecoveryPasswordApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recovery/password/verify`,
+        url: `/portal/auth/v1/recovery/password/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -129,27 +129,27 @@ const injectedRtkApi = api.injectEndpoints({
       ResetPasswordApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recovery/password/reset`,
+        url: `/portal/auth/v1/recovery/password/reset`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     recoverPin: build.mutation<RecoverPinApiResponse, RecoverPinApiArg>({
-      query: () => ({ url: `/v1/recovery/pin`, method: "POST" }),
+      query: () => ({ url: `/portal/auth/v1/recovery/pin`, method: "POST" }),
     }),
     verifyRecoveryPin: build.mutation<
       VerifyRecoveryPinApiResponse,
       VerifyRecoveryPinApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recovery/pin/verify`,
+        url: `/portal/auth/v1/recovery/pin/verify`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     resetPin: build.mutation<ResetPinApiResponse, ResetPinApiArg>({
       query: (queryArg) => ({
-        url: `/v1/recovery/pin/reset`,
+        url: `/portal/auth/v1/recovery/pin/reset`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -158,20 +158,20 @@ const injectedRtkApi = api.injectEndpoints({
       ListLoginHistoryApiResponse,
       ListLoginHistoryApiArg
     >({
-      query: () => ({ url: `/v1/me/login-history` }),
+      query: () => ({ url: `/portal/auth/v1/me/login-history` }),
     }),
     listActiveSessions: build.query<
       ListActiveSessionsApiResponse,
       ListActiveSessionsApiArg
     >({
-      query: () => ({ url: `/v1/me/sessions` }),
+      query: () => ({ url: `/portal/auth/v1/me/sessions` }),
     }),
     revokeSessions: build.mutation<
       RevokeSessionsApiResponse,
       RevokeSessionsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/me/sessions/revoke`,
+        url: `/portal/auth/v1/me/sessions/revoke`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -181,7 +181,7 @@ const injectedRtkApi = api.injectEndpoints({
       RegisterPushTokenApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/push-tokens`,
+        url: `/portal/push/v1/push-tokens`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -191,7 +191,7 @@ const injectedRtkApi = api.injectEndpoints({
       DeletePushTokenApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/push-tokens`,
+        url: `/portal/push/v1/push-tokens`,
         method: "DELETE",
         body: queryArg.body,
       }),
@@ -201,7 +201,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupSupportTransactionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/support/transactions/${queryArg.serviceCode}/${queryArg.transactionRef}`,
+        url: `/portal/support/v1/transactions/${queryArg.serviceCode}/${queryArg.transactionRef}`,
       }),
     }),
     listSupportTickets: build.query<
@@ -209,7 +209,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListSupportTicketsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/support/tickets`,
+        url: `/portal/support/v1/tickets`,
         params: {
           page: queryArg.page,
         },
@@ -220,7 +220,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateSupportTicketApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/support/tickets`,
+        url: `/portal/support/v1/tickets`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -229,14 +229,16 @@ const injectedRtkApi = api.injectEndpoints({
       GetSupportTicketApiResponse,
       GetSupportTicketApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/support/tickets/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/support/v1/tickets/${queryArg.id}`,
+      }),
     }),
     addSupportRemark: build.mutation<
       AddSupportRemarkApiResponse,
       AddSupportRemarkApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/support/tickets/${queryArg.id}/remarks`,
+        url: `/portal/support/v1/tickets/${queryArg.id}/remarks`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -246,7 +248,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateTransactionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/transactions`,
+        url: `/portal/transactions/v1/transactions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -260,7 +262,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListTransactionsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/transactions`,
+        url: `/portal/transactions/v1/transactions`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -273,17 +275,19 @@ const injectedRtkApi = api.injectEndpoints({
       StreamTransactionsApiResponse,
       StreamTransactionsApiArg
     >({
-      query: () => ({ url: `/v1/transactions/events` }),
+      query: () => ({ url: `/portal/transactions/v1/transactions/events` }),
     }),
     getTransaction: build.query<
       GetTransactionApiResponse,
       GetTransactionApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/transactions/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/transactions/v1/transactions/${queryArg.id}`,
+      }),
     }),
     listReport: build.query<ListReportApiResponse, ListReportApiArg>({
       query: (queryArg) => ({
-        url: `/v1/reports`,
+        url: `/portal/reports/v1/reports`,
         params: {
           service: queryArg.service,
           from: queryArg["from"],
@@ -304,7 +308,7 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     listRefunds: build.query<ListRefundsApiResponse, ListRefundsApiArg>({
       query: (queryArg) => ({
-        url: `/v1/refunds`,
+        url: `/portal/transactions/v1/refunds`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -316,20 +320,22 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getRefund: build.query<GetRefundApiResponse, GetRefundApiArg>({
-      query: (queryArg) => ({ url: `/v1/refunds/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/transactions/v1/refunds/${queryArg.id}`,
+      }),
     }),
     getCommissionPlan: build.query<
       GetCommissionPlanApiResponse,
       GetCommissionPlanApiArg
     >({
-      query: () => ({ url: `/v1/commission/plan` }),
+      query: () => ({ url: `/portal/commission/v1/commission/plan` }),
     }),
     getCommissionEarnings: build.query<
       GetCommissionEarningsApiResponse,
       GetCommissionEarningsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/commission/earnings`,
+        url: `/portal/commission/v1/commission/earnings`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -337,14 +343,14 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getWallet: build.query<GetWalletApiResponse, GetWalletApiArg>({
-      query: () => ({ url: `/v1/wallet` }),
+      query: () => ({ url: `/portal/wallet/v1/wallet` }),
     }),
     getWalletStatement: build.query<
       GetWalletStatementApiResponse,
       GetWalletStatementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/wallet/statement`,
+        url: `/portal/wallet/v1/wallet/statement`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -360,7 +366,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListRechargeOperatorsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recharge/operators`,
+        url: `/portal/recharge/v1/operators`,
         params: {
           kind: queryArg.kind,
         },
@@ -370,14 +376,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListRechargeCirclesApiResponse,
       ListRechargeCirclesApiArg
     >({
-      query: () => ({ url: `/v1/recharge/circles` }),
+      query: () => ({ url: `/portal/recharge/v1/circles` }),
     }),
     lookupRechargeNumber: build.query<
       LookupRechargeNumberApiResponse,
       LookupRechargeNumberApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recharge/lookup`,
+        url: `/portal/recharge/v1/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -387,7 +393,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetRechargeSuggestionsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recharge/suggestions`,
+        url: `/portal/recharge/v1/suggestions`,
         params: {
           number: queryArg["number"],
           operatorCode: queryArg.operatorCode,
@@ -400,7 +406,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListRechargePlansApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recharge/plans`,
+        url: `/portal/recharge/v1/plans`,
         params: {
           operatorCode: queryArg.operatorCode,
           circleCode: queryArg.circleCode,
@@ -409,7 +415,7 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     listOttPlans: build.query<ListOttPlansApiResponse, ListOttPlansApiArg>({
       query: (queryArg) => ({
-        url: `/v1/recharge/ott/plans`,
+        url: `/portal/recharge/v1/ott/plans`,
         params: {
           operatorCode: queryArg.operatorCode,
         },
@@ -420,7 +426,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetDthCustomerInfoApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/recharge/dth/customer-info`,
+        url: `/portal/recharge/v1/dth/customer-info`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -429,14 +435,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListBbpsCategoriesApiResponse,
       ListBbpsCategoriesApiArg
     >({
-      query: () => ({ url: `/v1/bbps/categories` }),
+      query: () => ({ url: `/portal/bbps/v1/categories` }),
     }),
     listBbpsBillers: build.query<
       ListBbpsBillersApiResponse,
       ListBbpsBillersApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/bbps/billers`,
+        url: `/portal/bbps/v1/billers`,
         params: {
           category: queryArg.category,
           q: queryArg.q,
@@ -449,7 +455,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuoteBbpsPaymentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/bbps/payments/quote`,
+        url: `/portal/bbps/v1/payments/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -459,7 +465,7 @@ const injectedRtkApi = api.injectEndpoints({
       FetchBbpsBillApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/bbps/bills/fetch`,
+        url: `/portal/bbps/v1/bills/fetch`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -468,14 +474,14 @@ const injectedRtkApi = api.injectEndpoints({
       GetBbpsConsentApiResponse,
       GetBbpsConsentApiArg
     >({
-      query: () => ({ url: `/v1/bbps/consent` }),
+      query: () => ({ url: `/portal/bbps/v1/consent` }),
     }),
     submitBbpsConsent: build.mutation<
       SubmitBbpsConsentApiResponse,
       SubmitBbpsConsentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/bbps/consent`,
+        url: `/portal/bbps/v1/consent`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -484,14 +490,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListBbpsComplaintReasonsApiResponse,
       ListBbpsComplaintReasonsApiArg
     >({
-      query: () => ({ url: `/v1/bbps/complaints/reasons` }),
+      query: () => ({ url: `/portal/bbps/v1/complaints/reasons` }),
     }),
     raiseBbpsComplaint: build.mutation<
       RaiseBbpsComplaintApiResponse,
       RaiseBbpsComplaintApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/bbps/complaints`,
+        url: `/portal/bbps/v1/complaints`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -501,7 +507,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListBbpsComplaintsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/bbps/complaints`,
+        url: `/portal/bbps/v1/complaints`,
         params: {
           status: queryArg.status,
           search: queryArg.search,
@@ -512,20 +518,20 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     getDmtSender: build.query<GetDmtSenderApiResponse, GetDmtSenderApiArg>({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/lookup`,
+        url: `/portal/dmt/v1/senders/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     getDmtConfig: build.query<GetDmtConfigApiResponse, GetDmtConfigApiArg>({
-      query: () => ({ url: `/v1/dmt/config` }),
+      query: () => ({ url: `/portal/dmt/v1/config` }),
     }),
     listDmtBanks: build.query<ListDmtBanksApiResponse, ListDmtBanksApiArg>({
-      query: () => ({ url: `/v1/dmt/banks` }),
+      query: () => ({ url: `/portal/dmt/v1/banks` }),
     }),
     getDmtChunk: build.query<GetDmtChunkApiResponse, GetDmtChunkApiArg>({
       query: (queryArg) => ({
-        url: `/v1/dmt/transfers/${queryArg.clientRef}/chunks/${queryArg.chunkId}`,
+        url: `/portal/dmt/v1/transfers/${queryArg.clientRef}/chunks/${queryArg.chunkId}`,
       }),
     }),
     registerDmtSender: build.mutation<
@@ -533,7 +539,7 @@ const injectedRtkApi = api.injectEndpoints({
       RegisterDmtSenderApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders`,
+        url: `/portal/dmt/v1/senders`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -543,7 +549,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyDmtSenderApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/verify`,
+        url: `/portal/dmt/v1/senders/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -553,7 +559,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartDmtKycOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/kyc/otp`,
+        url: `/portal/dmt/v1/senders/kyc/otp`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -563,7 +569,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyDmtKycOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/kyc/otp/verify`,
+        url: `/portal/dmt/v1/senders/kyc/otp/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -573,7 +579,7 @@ const injectedRtkApi = api.injectEndpoints({
       SubmitDmtKycBiometricApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/kyc/biometric`,
+        url: `/portal/dmt/v1/senders/kyc/biometric`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -583,7 +589,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListDmtBeneficiariesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/beneficiaries/lookup`,
+        url: `/portal/dmt/v1/senders/beneficiaries/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -593,7 +599,7 @@ const injectedRtkApi = api.injectEndpoints({
       AddDmtBeneficiaryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/senders/beneficiaries`,
+        url: `/portal/dmt/v1/senders/beneficiaries`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -603,16 +609,16 @@ const injectedRtkApi = api.injectEndpoints({
       DeleteDmtBeneficiaryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/dmt/beneficiaries/${queryArg.id}`,
+        url: `/portal/dmt/v1/beneficiaries/${queryArg.id}`,
         method: "DELETE",
       }),
     }),
     lookupDmtIfsc: build.query<LookupDmtIfscApiResponse, LookupDmtIfscApiArg>({
-      query: (queryArg) => ({ url: `/v1/dmt/ifsc/${queryArg.ifsc}` }),
+      query: (queryArg) => ({ url: `/portal/dmt/v1/ifsc/${queryArg.ifsc}` }),
     }),
     quoteDmt: build.mutation<QuoteDmtApiResponse, QuoteDmtApiArg>({
       query: (queryArg) => ({
-        url: `/v1/dmt/quote`,
+        url: `/portal/dmt/v1/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -621,14 +627,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListSettlementAccountsApiResponse,
       ListSettlementAccountsApiArg
     >({
-      query: () => ({ url: `/v1/settlement/accounts` }),
+      query: () => ({ url: `/portal/settlement/v1/accounts` }),
     }),
     addSettlementAccount: build.mutation<
       AddSettlementAccountApiResponse,
       AddSettlementAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/accounts`,
+        url: `/portal/settlement/v1/accounts`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -638,7 +644,7 @@ const injectedRtkApi = api.injectEndpoints({
       UploadSettlementSlipApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/slips`,
+        url: `/portal/settlement/v1/slips`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -648,7 +654,7 @@ const injectedRtkApi = api.injectEndpoints({
       AddManualSettlementAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/accounts/manual`,
+        url: `/portal/settlement/v1/accounts/manual`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -657,14 +663,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListSettlementBanksApiResponse,
       ListSettlementBanksApiArg
     >({
-      query: () => ({ url: `/v1/settlement/banks` }),
+      query: () => ({ url: `/portal/settlement/v1/banks` }),
     }),
     listSettlementBankStates: build.query<
       ListSettlementBankStatesApiResponse,
       ListSettlementBankStatesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/banks/${queryArg.bankId}/states`,
+        url: `/portal/settlement/v1/banks/${queryArg.bankId}/states`,
       }),
     }),
     listSettlementBankDistricts: build.query<
@@ -672,7 +678,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListSettlementBankDistrictsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/banks/${queryArg.bankId}/states/${queryArg.stateId}/districts`,
+        url: `/portal/settlement/v1/banks/${queryArg.bankId}/states/${queryArg.stateId}/districts`,
       }),
     }),
     listSettlementBankBranches: build.query<
@@ -680,7 +686,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListSettlementBankBranchesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/banks/${queryArg.bankId}/states/${queryArg.stateId}/districts/${queryArg.districtId}/branches`,
+        url: `/portal/settlement/v1/banks/${queryArg.bankId}/states/${queryArg.stateId}/districts/${queryArg.districtId}/branches`,
       }),
     }),
     deleteSettlementAccount: build.mutation<
@@ -688,7 +694,7 @@ const injectedRtkApi = api.injectEndpoints({
       DeleteSettlementAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/accounts/${queryArg.id}`,
+        url: `/portal/settlement/v1/accounts/${queryArg.id}`,
         method: "DELETE",
         body: queryArg.body,
         headers: {
@@ -701,7 +707,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuoteSettlementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/settlement/quote`,
+        url: `/portal/settlement/v1/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -710,17 +716,19 @@ const injectedRtkApi = api.injectEndpoints({
       LookupSettlementIfscApiResponse,
       LookupSettlementIfscApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/settlement/ifsc/${queryArg.ifsc}` }),
+      query: (queryArg) => ({
+        url: `/portal/settlement/v1/ifsc/${queryArg.ifsc}`,
+      }),
     }),
     getAepsLimits: build.query<GetAepsLimitsApiResponse, GetAepsLimitsApiArg>({
-      query: () => ({ url: `/v1/aeps/limits` }),
+      query: () => ({ url: `/portal/aeps/v1/limits` }),
     }),
     startAepsIntent: build.mutation<
       StartAepsIntentApiResponse,
       StartAepsIntentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/aeps/intents`,
+        url: `/portal/aeps/v1/intents`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -730,26 +738,26 @@ const injectedRtkApi = api.injectEndpoints({
       ProveAepsIntentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/aeps/intents/${queryArg.intentId}/proofs`,
+        url: `/portal/aeps/v1/intents/${queryArg.intentId}/proofs`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     listAepsBanks: build.query<ListAepsBanksApiResponse, ListAepsBanksApiArg>({
-      query: () => ({ url: `/v1/aeps/banks` }),
+      query: () => ({ url: `/portal/aeps/v1/banks` }),
     }),
     getAepsAuthentication: build.query<
       GetAepsAuthenticationApiResponse,
       GetAepsAuthenticationApiArg
     >({
-      query: () => ({ url: `/v1/aeps/authentication` }),
+      query: () => ({ url: `/portal/aeps/v1/authentication` }),
     }),
     authenticateAepsAgent: build.mutation<
       AuthenticateAepsAgentApiResponse,
       AuthenticateAepsAgentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/aeps/authenticate`,
+        url: `/portal/aeps/v1/authenticate`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -758,20 +766,22 @@ const injectedRtkApi = api.injectEndpoints({
       ListRegistrationsApiResponse,
       ListRegistrationsApiArg
     >({
-      query: () => ({ url: `/v1/registration` }),
+      query: () => ({ url: `/portal/registration/v1` }),
     }),
     getRegistrationStep: build.query<
       GetRegistrationStepApiResponse,
       GetRegistrationStepApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/registration/${queryArg.option}` }),
+      query: (queryArg) => ({
+        url: `/portal/registration/v1/${queryArg.option}`,
+      }),
     }),
     submitRegistrationStep: build.mutation<
       SubmitRegistrationStepApiResponse,
       SubmitRegistrationStepApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/registration/${queryArg.option}`,
+        url: `/portal/registration/v1/${queryArg.option}`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -783,14 +793,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListDeviceCatalogueApiResponse,
       ListDeviceCatalogueApiArg
     >({
-      query: () => ({ url: `/v1/devices/catalogue` }),
+      query: () => ({ url: `/portal/devices/v1/catalogue` }),
     }),
     listDeviceBookings: build.query<
       ListDeviceBookingsApiResponse,
       ListDeviceBookingsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/bookings`,
+        url: `/portal/devices/v1/bookings`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -802,7 +812,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateDeviceBookingApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/bookings`,
+        url: `/portal/devices/v1/bookings`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -815,14 +825,16 @@ const injectedRtkApi = api.injectEndpoints({
       GetDeviceBookingApiResponse,
       GetDeviceBookingApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/devices/bookings/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/devices/v1/bookings/${queryArg.id}`,
+      }),
     }),
     listDeviceSubscriptions: build.query<
       ListDeviceSubscriptionsApiResponse,
       ListDeviceSubscriptionsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/subscriptions`,
+        url: `/portal/devices/v1/subscriptions`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -834,7 +846,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupDispatchRecipientApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/dispatch-recipients/lookup`,
+        url: `/portal/devices/v1/dispatch-recipients/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -844,7 +856,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListDeviceDispatchesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/dispatches`,
+        url: `/portal/devices/v1/dispatches`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -856,7 +868,7 @@ const injectedRtkApi = api.injectEndpoints({
       DispatchDevicesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/dispatches`,
+        url: `/portal/devices/v1/dispatches`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -868,25 +880,27 @@ const injectedRtkApi = api.injectEndpoints({
       GetDeviceDispatchApiResponse,
       GetDeviceDispatchApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/devices/dispatches/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/devices/v1/dispatches/${queryArg.id}`,
+      }),
     }),
     findDeviceDispatch: build.query<
       FindDeviceDispatchApiResponse,
       FindDeviceDispatchApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/devices/dispatches/by-key/${queryArg.key}`,
+        url: `/portal/devices/v1/dispatches/by-key/${queryArg.key}`,
       }),
     }),
     getAgentKyc: build.query<GetAgentKycApiResponse, GetAgentKycApiArg>({
-      query: () => ({ url: `/v1/kyc` }),
+      query: () => ({ url: `/portal/kyc/v1` }),
     }),
     startAgentKycOtp: build.mutation<
       StartAgentKycOtpApiResponse,
       StartAgentKycOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/otp`,
+        url: `/portal/kyc/v1/otp`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -896,7 +910,7 @@ const injectedRtkApi = api.injectEndpoints({
       ResendAgentKycOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/otp/resend`,
+        url: `/portal/kyc/v1/otp/resend`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -906,7 +920,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyAgentKycOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/otp/verify`,
+        url: `/portal/kyc/v1/otp/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -916,7 +930,7 @@ const injectedRtkApi = api.injectEndpoints({
       SubmitAgentKycBiometricApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/biometric`,
+        url: `/portal/kyc/v1/biometric`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -926,7 +940,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListPartnerKycApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/partners`,
+        url: `/portal/kyc/v1/partners`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -937,39 +951,41 @@ const injectedRtkApi = api.injectEndpoints({
       GetAgentKycRecordApiResponse,
       GetAgentKycRecordApiArg
     >({
-      query: () => ({ url: `/v1/kyc/record` }),
+      query: () => ({ url: `/portal/kyc/v1/record` }),
     }),
     downloadKycDocument: build.query<
       DownloadKycDocumentApiResponse,
       DownloadKycDocumentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/documents/${queryArg.documentId}`,
+        url: `/portal/kyc/v1/documents/${queryArg.documentId}`,
       }),
     }),
     getPartnerKycRecord: build.query<
       GetPartnerKycRecordApiResponse,
       GetPartnerKycRecordApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/kyc/partners/${queryArg.id}/record` }),
+      query: (queryArg) => ({
+        url: `/portal/kyc/v1/partners/${queryArg.id}/record`,
+      }),
     }),
     downloadPartnerKycDocument: build.query<
       DownloadPartnerKycDocumentApiResponse,
       DownloadPartnerKycDocumentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/partners/${queryArg.id}/documents/${queryArg.documentId}`,
+        url: `/portal/kyc/v1/partners/${queryArg.id}/documents/${queryArg.documentId}`,
       }),
     }),
     listSubAgentStates: build.query<
       ListSubAgentStatesApiResponse,
       ListSubAgentStatesApiArg
     >({
-      query: () => ({ url: `/v1/subagents/states` }),
+      query: () => ({ url: `/portal/subagents/v1/states` }),
     }),
     listSubAgents: build.query<ListSubAgentsApiResponse, ListSubAgentsApiArg>({
       query: (queryArg) => ({
-        url: `/v1/subagents/`,
+        url: `/portal/subagents/v1/`,
         params: {
           search: queryArg.search,
           status: queryArg.status,
@@ -983,7 +999,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateSubAgentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/subagents/`,
+        url: `/portal/subagents/v1/`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -993,14 +1009,14 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getSubAgent: build.query<GetSubAgentApiResponse, GetSubAgentApiArg>({
-      query: (queryArg) => ({ url: `/v1/subagents/${queryArg.id}` }),
+      query: (queryArg) => ({ url: `/portal/subagents/v1/${queryArg.id}` }),
     }),
     setSubAgentStatus: build.mutation<
       SetSubAgentStatusApiResponse,
       SetSubAgentStatusApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/subagents/${queryArg.id}/status`,
+        url: `/portal/subagents/v1/${queryArg.id}/status`,
         method: "PUT",
         body: queryArg.body,
         headers: {
@@ -1014,7 +1030,7 @@ const injectedRtkApi = api.injectEndpoints({
       UpdateSubAgentServicesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/subagents/${queryArg.id}/services`,
+        url: `/portal/subagents/v1/${queryArg.id}/services`,
         method: "PUT",
         body: queryArg.body,
         headers: {
@@ -1024,11 +1040,11 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getUpiLimits: build.query<GetUpiLimitsApiResponse, GetUpiLimitsApiArg>({
-      query: () => ({ url: `/v1/upi/limits` }),
+      query: () => ({ url: `/portal/upi/v1/limits` }),
     }),
     quoteUpi: build.mutation<QuoteUpiApiResponse, QuoteUpiApiArg>({
       query: (queryArg) => ({
-        url: `/v1/upi/quote`,
+        url: `/portal/upi/v1/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1038,7 +1054,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListUpiCollectionsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/upi/collections`,
+        url: `/portal/upi/v1/collections`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1052,7 +1068,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateUpiCollectionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/upi/collections`,
+        url: `/portal/upi/v1/collections`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1065,14 +1081,16 @@ const injectedRtkApi = api.injectEndpoints({
       GetUpiCollectionApiResponse,
       GetUpiCollectionApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/upi/collections/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/upi/v1/collections/${queryArg.id}`,
+      }),
     }),
     cancelUpiCollection: build.mutation<
       CancelUpiCollectionApiResponse,
       CancelUpiCollectionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/upi/collections/${queryArg.id}/cancel`,
+        url: `/portal/upi/v1/collections/${queryArg.id}/cancel`,
         method: "POST",
       }),
     }),
@@ -1080,11 +1098,11 @@ const injectedRtkApi = api.injectEndpoints({
       GetDynamicQrLimitsApiResponse,
       GetDynamicQrLimitsApiArg
     >({
-      query: () => ({ url: `/v1/upi/dynamic-qr/limits` }),
+      query: () => ({ url: `/portal/upi/v1/dynamic-qr/limits` }),
     }),
     listDynamicQr: build.query<ListDynamicQrApiResponse, ListDynamicQrApiArg>({
       query: (queryArg) => ({
-        url: `/v1/upi/dynamic-qr`,
+        url: `/portal/upi/v1/dynamic-qr`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1098,7 +1116,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateDynamicQrApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/upi/dynamic-qr`,
+        url: `/portal/upi/v1/dynamic-qr`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1108,21 +1126,23 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getDynamicQr: build.query<GetDynamicQrApiResponse, GetDynamicQrApiArg>({
-      query: (queryArg) => ({ url: `/v1/upi/dynamic-qr/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/upi/v1/dynamic-qr/${queryArg.id}`,
+      }),
     }),
     getPgConfig: build.query<GetPgConfigApiResponse, GetPgConfigApiArg>({
-      query: () => ({ url: `/v1/pg/config` }),
+      query: () => ({ url: `/portal/pg/v1/config` }),
     }),
     lookupPgBin: build.mutation<LookupPgBinApiResponse, LookupPgBinApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/bin`,
+        url: `/portal/pg/v1/bin`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     quotePg: build.mutation<QuotePgApiResponse, QuotePgApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/quote`,
+        url: `/portal/pg/v1/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1132,7 +1152,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListPgPaymentsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/payments`,
+        url: `/portal/pg/v1/payments`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1142,17 +1162,17 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getPgPayment: build.query<GetPgPaymentApiResponse, GetPgPaymentApiArg>({
-      query: (queryArg) => ({ url: `/v1/pg/payments/${queryArg.id}` }),
+      query: (queryArg) => ({ url: `/portal/pg/v1/payments/${queryArg.id}` }),
     }),
     listPgAccounts: build.query<
       ListPgAccountsApiResponse,
       ListPgAccountsApiArg
     >({
-      query: () => ({ url: `/v1/pg/accounts` }),
+      query: () => ({ url: `/portal/pg/v1/accounts` }),
     }),
     addPgAccount: build.mutation<AddPgAccountApiResponse, AddPgAccountApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/accounts`,
+        url: `/portal/pg/v1/accounts`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1165,7 +1185,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyPgAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/accounts/${queryArg.id}/verify`,
+        url: `/portal/pg/v1/accounts/${queryArg.id}/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1175,7 +1195,7 @@ const injectedRtkApi = api.injectEndpoints({
       SetPgAccountStatusApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/accounts/${queryArg.id}/status`,
+        url: `/portal/pg/v1/accounts/${queryArg.id}/status`,
         method: "PUT",
         body: queryArg.body,
         headers: {
@@ -1188,7 +1208,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgSessionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/sessions`,
+        url: `/portal/pg/v1/sessions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1198,7 +1218,7 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     lookupPgIfsc: build.mutation<LookupPgIfscApiResponse, LookupPgIfscApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/accounts/ifsc`,
+        url: `/portal/pg/v1/accounts/ifsc`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1208,7 +1228,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyPgBankAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/accounts/penny-drop`,
+        url: `/portal/pg/v1/accounts/penny-drop`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1218,7 +1238,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupPgCustomerApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/lookup`,
+        url: `/portal/pg/v1/customers/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1228,7 +1248,7 @@ const injectedRtkApi = api.injectEndpoints({
       SendPgCustomerOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/otp`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/otp`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1238,7 +1258,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyPgCustomerOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/otp/verify`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/otp/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1248,7 +1268,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartPgCustomerKycApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/digilocker/start`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/digilocker/start`,
         method: "POST",
       }),
     }),
@@ -1257,7 +1277,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetPgCustomerKycApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/digilocker/status`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/digilocker/status`,
       }),
     }),
     updatePgCustomerProfile: build.mutation<
@@ -1265,7 +1285,7 @@ const injectedRtkApi = api.injectEndpoints({
       UpdatePgCustomerProfileApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/profile`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/profile`,
         method: "PUT",
         body: queryArg.body,
       }),
@@ -1275,7 +1295,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListPgCustomerAccountsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/accounts`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/accounts`,
       }),
     }),
     addPgCustomerAccount: build.mutation<
@@ -1283,7 +1303,7 @@ const injectedRtkApi = api.injectEndpoints({
       AddPgCustomerAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/accounts`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/accounts`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1296,38 +1316,38 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyPgCustomerBankAccountApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/customers/${queryArg.customerId}/accounts/penny-drop`,
+        url: `/portal/pg/v1/customers/${queryArg.customerId}/accounts/penny-drop`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     getPgWallet: build.query<GetPgWalletApiResponse, GetPgWalletApiArg>({
-      query: () => ({ url: `/v1/pg/wallet` }),
+      query: () => ({ url: `/portal/pg/v1/wallet` }),
     }),
     quotePgSettlement: build.mutation<
       QuotePgSettlementApiResponse,
       QuotePgSettlementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/settlement/charges`,
+        url: `/portal/pg/v1/settlement/charges`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     getPgStats: build.query<GetPgStatsApiResponse, GetPgStatsApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/stats`,
+        url: `/portal/pg/v1/stats`,
         params: {
           period: queryArg.period,
         },
       }),
     }),
     listPgReports: build.query<ListPgReportsApiResponse, ListPgReportsApiArg>({
-      query: () => ({ url: `/v1/pg/reports` }),
+      query: () => ({ url: `/portal/pg/v1/reports` }),
     }),
     getPgReport: build.query<GetPgReportApiResponse, GetPgReportApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/reports/${queryArg.reportId}`,
+        url: `/portal/pg/v1/reports/${queryArg.reportId}`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1343,7 +1363,7 @@ const injectedRtkApi = api.injectEndpoints({
       ExportPgReportApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/reports/${queryArg.reportId}/export`,
+        url: `/portal/pg/v1/reports/${queryArg.reportId}/export`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1357,7 +1377,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgSettlementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/settlements`,
+        url: `/portal/pg/v1/settlements`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1369,14 +1389,14 @@ const injectedRtkApi = api.injectEndpoints({
       GetPgTransferConfigApiResponse,
       GetPgTransferConfigApiArg
     >({
-      query: () => ({ url: `/v1/pg/transfer-config` }),
+      query: () => ({ url: `/portal/pg/v1/transfer-config` }),
     }),
     lookupPgImpsSender: build.mutation<
       LookupPgImpsSenderApiResponse,
       LookupPgImpsSenderApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/senders/lookup`,
+        url: `/portal/pg/v1/imps/senders/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1386,7 +1406,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupPgImpsPincodeApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/pincode`,
+        url: `/portal/pg/v1/imps/pincode`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1396,7 +1416,7 @@ const injectedRtkApi = api.injectEndpoints({
       RegisterPgImpsSenderApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/senders`,
+        url: `/portal/pg/v1/imps/senders`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1406,7 +1426,7 @@ const injectedRtkApi = api.injectEndpoints({
       SendPgImpsOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/otp`,
+        url: `/portal/pg/v1/imps/otp`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1416,7 +1436,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyPgImpsOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/otp/verify`,
+        url: `/portal/pg/v1/imps/otp/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1425,14 +1445,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListPgImpsBanksApiResponse,
       ListPgImpsBanksApiArg
     >({
-      query: () => ({ url: `/v1/pg/imps/banks` }),
+      query: () => ({ url: `/portal/pg/v1/imps/banks` }),
     }),
     quotePgImpsPennyDrop: build.mutation<
       QuotePgImpsPennyDropApiResponse,
       QuotePgImpsPennyDropApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/penny-drop/quote`,
+        url: `/portal/pg/v1/imps/penny-drop/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1442,7 +1462,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyPgImpsBeneficiaryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/penny-drop`,
+        url: `/portal/pg/v1/imps/penny-drop`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1455,7 +1475,7 @@ const injectedRtkApi = api.injectEndpoints({
       ConfirmPgImpsBeneficiaryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/beneficiaries`,
+        url: `/portal/pg/v1/imps/beneficiaries`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1465,7 +1485,7 @@ const injectedRtkApi = api.injectEndpoints({
       DeactivatePgImpsBeneficiaryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/beneficiaries/status`,
+        url: `/portal/pg/v1/imps/beneficiaries/status`,
         method: "PUT",
         body: queryArg.body,
       }),
@@ -1475,7 +1495,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuotePgImpsTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/quote`,
+        url: `/portal/pg/v1/imps/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1485,7 +1505,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgImpsTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/transfers`,
+        url: `/portal/pg/v1/imps/transfers`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1498,7 +1518,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListPgImpsTransfersApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/imps/transfers`,
+        url: `/portal/pg/v1/imps/transfers`,
         params: {
           service: queryArg.service,
         },
@@ -1508,14 +1528,16 @@ const injectedRtkApi = api.injectEndpoints({
       GetPgImpsTransferApiResponse,
       GetPgImpsTransferApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/pg/imps/transfers/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/pg/v1/imps/transfers/${queryArg.id}`,
+      }),
     }),
     lookupPgIntraRecipient: build.mutation<
       LookupPgIntraRecipientApiResponse,
       LookupPgIntraRecipientApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/intra-ft/recipient`,
+        url: `/portal/pg/v1/intra-ft/recipient`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1525,7 +1547,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuotePgIntraTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/intra-ft/quote`,
+        url: `/portal/pg/v1/intra-ft/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1535,7 +1557,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgIntraTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/intra-ft/transfers`,
+        url: `/portal/pg/v1/intra-ft/transfers`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1547,14 +1569,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListPgInterAgentsApiResponse,
       ListPgInterAgentsApiArg
     >({
-      query: () => ({ url: `/v1/pg/inter-ft/agents` }),
+      query: () => ({ url: `/portal/pg/v1/inter-ft/agents` }),
     }),
     searchPgInterAgent: build.mutation<
       SearchPgInterAgentApiResponse,
       SearchPgInterAgentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/inter-ft/agents/search`,
+        url: `/portal/pg/v1/inter-ft/agents/search`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1564,7 +1586,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgInterTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/inter-ft/transfers`,
+        url: `/portal/pg/v1/inter-ft/transfers`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1577,7 +1599,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgTopUpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/add-funds/sessions`,
+        url: `/portal/pg/v1/add-funds/sessions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1587,21 +1609,21 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     getPgTopUp: build.query<GetPgTopUpApiResponse, GetPgTopUpApiArg>({
       query: (queryArg) => ({
-        url: `/v1/pg/add-funds/sessions/${queryArg.id}`,
+        url: `/portal/pg/v1/add-funds/sessions/${queryArg.id}`,
       }),
     }),
     listPgCreditAccounts: build.query<
       ListPgCreditAccountsApiResponse,
       ListPgCreditAccountsApiArg
     >({
-      query: () => ({ url: `/v1/pg/credit/accounts` }),
+      query: () => ({ url: `/portal/pg/v1/credit/accounts` }),
     }),
     uploadPgCreditSlip: build.mutation<
       UploadPgCreditSlipApiResponse,
       UploadPgCreditSlipApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/credit/slips`,
+        url: `/portal/pg/v1/credit/slips`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1611,7 +1633,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreatePgCreditRequestApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/pg/credit/requests`,
+        url: `/portal/pg/v1/credit/requests`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1623,20 +1645,24 @@ const injectedRtkApi = api.injectEndpoints({
       GetPgCreditRequestApiResponse,
       GetPgCreditRequestApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/pg/credit/requests/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/pg/v1/credit/requests/${queryArg.id}`,
+      }),
     }),
     lookupCmsEmployee: build.query<
       LookupCmsEmployeeApiResponse,
       LookupCmsEmployeeApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/cms/employees/${queryArg.code}` }),
+      query: (queryArg) => ({
+        url: `/portal/cms/v1/employees/${queryArg.code}`,
+      }),
     }),
     quoteCmsDeposition: build.mutation<
       QuoteCmsDepositionApiResponse,
       QuoteCmsDepositionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/depositions/quote`,
+        url: `/portal/cms/v1/depositions/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1646,7 +1672,7 @@ const injectedRtkApi = api.injectEndpoints({
       InitiateCmsDepositionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/depositions`,
+        url: `/portal/cms/v1/depositions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1659,21 +1685,23 @@ const injectedRtkApi = api.injectEndpoints({
       FindCmsDepositionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/depositions/by-key/${queryArg.key}`,
+        url: `/portal/cms/v1/depositions/by-key/${queryArg.key}`,
       }),
     }),
     getCmsDeposition: build.query<
       GetCmsDepositionApiResponse,
       GetCmsDepositionApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/cms/depositions/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/cms/v1/depositions/${queryArg.id}`,
+      }),
     }),
     verifyCmsDeposition: build.mutation<
       VerifyCmsDepositionApiResponse,
       VerifyCmsDepositionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/depositions/${queryArg.id}/verify`,
+        url: `/portal/cms/v1/depositions/${queryArg.id}/verify`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1683,7 +1711,7 @@ const injectedRtkApi = api.injectEndpoints({
       ResendCmsDepositionOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/depositions/${queryArg.id}/resend`,
+        url: `/portal/cms/v1/depositions/${queryArg.id}/resend`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1692,14 +1720,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListCmsBillersApiResponse,
       ListCmsBillersApiArg
     >({
-      query: () => ({ url: `/v1/cms/billers` }),
+      query: () => ({ url: `/portal/cms/v1/billers` }),
     }),
     fetchCmsReference: build.mutation<
       FetchCmsReferenceApiResponse,
       FetchCmsReferenceApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/fetch`,
+        url: `/portal/cms/v1/fetch`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1709,7 +1737,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuoteCmsPaymentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/quote`,
+        url: `/portal/cms/v1/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1719,7 +1747,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListCmsPaymentsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/cms/payments`,
+        url: `/portal/cms/v1/payments`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1730,7 +1758,7 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     payCms: build.mutation<PayCmsApiResponse, PayCmsApiArg>({
       query: (queryArg) => ({
-        url: `/v1/cms/payments`,
+        url: `/portal/cms/v1/payments`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1739,14 +1767,14 @@ const injectedRtkApi = api.injectEndpoints({
       }),
     }),
     getCmsPayment: build.query<GetCmsPaymentApiResponse, GetCmsPaymentApiArg>({
-      query: (queryArg) => ({ url: `/v1/cms/payments/${queryArg.id}` }),
+      query: (queryArg) => ({ url: `/portal/cms/v1/payments/${queryArg.id}` }),
     }),
     listNetworkMembers: build.query<
       ListNetworkMembersApiResponse,
       ListNetworkMembersApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/members/search`,
+        url: `/portal/network/v1/members/search`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1756,7 +1784,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupNetworkRecipientApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/lookup`,
+        url: `/portal/network/v1/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1766,7 +1794,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuoteNetworkTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/quote`,
+        url: `/portal/network/v1/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1776,7 +1804,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListNetworkTransfersApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/transfers`,
+        url: `/portal/network/v1/transfers`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1792,7 +1820,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateNetworkTransferApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/transfers`,
+        url: `/portal/network/v1/transfers`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1804,34 +1832,38 @@ const injectedRtkApi = api.injectEndpoints({
       GetNetworkTransferApiResponse,
       GetNetworkTransferApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/network/transfers/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/network/v1/transfers/${queryArg.id}`,
+      }),
     }),
     getNetworkReversal: build.query<
       GetNetworkReversalApiResponse,
       GetNetworkReversalApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/network/reversals/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/network/v1/reversals/${queryArg.id}`,
+      }),
     }),
     findNetworkReversal: build.query<
       FindNetworkReversalApiResponse,
       FindNetworkReversalApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/reversals/by-key/${queryArg.key}`,
+        url: `/portal/network/v1/reversals/by-key/${queryArg.key}`,
       }),
     }),
     getNetworkConsent: build.query<
       GetNetworkConsentApiResponse,
       GetNetworkConsentApiArg
     >({
-      query: () => ({ url: `/v1/network/consent` }),
+      query: () => ({ url: `/portal/network/v1/consent` }),
     }),
     setNetworkConsent: build.mutation<
       SetNetworkConsentApiResponse,
       SetNetworkConsentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/consent`,
+        url: `/portal/network/v1/consent`,
         method: "PUT",
         body: queryArg.body,
       }),
@@ -1841,7 +1873,7 @@ const injectedRtkApi = api.injectEndpoints({
       SetNetworkReversalConsentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/consent`,
+        url: `/portal/network/v1/consent`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1851,7 +1883,7 @@ const injectedRtkApi = api.injectEndpoints({
       IssueNetworkConsentOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/consent/otp`,
+        url: `/portal/network/v1/consent/otp`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1861,7 +1893,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetNetworkConsentOtpDeliveryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/consent/otp/${queryArg.id}/delivery`,
+        url: `/portal/network/v1/consent/otp/${queryArg.id}/delivery`,
       }),
     }),
     createNetworkReversal: build.mutation<
@@ -1869,7 +1901,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateNetworkReversalApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/network/reversals`,
+        url: `/portal/network/v1/reversals`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1882,7 +1914,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListInsuranceRenewalsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/insurance/renewals/search`,
+        url: `/portal/insurance/v1/renewals/search`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1891,14 +1923,14 @@ const injectedRtkApi = api.injectEndpoints({
       ListInsurancePartnersApiResponse,
       ListInsurancePartnersApiArg
     >({
-      query: () => ({ url: `/v1/insurance/renewals/partners` }),
+      query: () => ({ url: `/portal/insurance/v1/renewals/partners` }),
     }),
     getInsuranceRenewalRedirect: build.mutation<
       GetInsuranceRenewalRedirectApiResponse,
       GetInsuranceRenewalRedirectApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/insurance/renewals/${queryArg.id}/redirect`,
+        url: `/portal/insurance/v1/renewals/${queryArg.id}/redirect`,
         method: "POST",
       }),
     }),
@@ -1907,7 +1939,7 @@ const injectedRtkApi = api.injectEndpoints({
       FetchLicPolicyApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/insurance/lic/fetch`,
+        url: `/portal/insurance/v1/lic/fetch`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1917,7 +1949,7 @@ const injectedRtkApi = api.injectEndpoints({
       QuoteLicPremiumApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/insurance/lic/quote`,
+        url: `/portal/insurance/v1/lic/quote`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -1927,7 +1959,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListLicPaymentsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/insurance/lic/payments`,
+        url: `/portal/insurance/v1/lic/payments`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -1941,7 +1973,7 @@ const injectedRtkApi = api.injectEndpoints({
       PayLicPremiumApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/insurance/lic/payments`,
+        url: `/portal/insurance/v1/lic/payments`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -1951,7 +1983,7 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     getLicPayment: build.query<GetLicPaymentApiResponse, GetLicPaymentApiArg>({
       query: (queryArg) => ({
-        url: `/v1/insurance/lic/payments/${queryArg.id}`,
+        url: `/portal/insurance/v1/lic/payments/${queryArg.id}`,
       }),
     }),
     getOnboardingConfig: build.query<
@@ -1959,7 +1991,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingConfigApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/config`,
+        url: `/sdk/onboarding/v1/config`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -1980,7 +2012,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartOnboardingSessionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/sessions`,
+        url: `/sdk/onboarding/v1/sessions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2000,7 +2032,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartRekycSessionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/rekyc-sessions`,
+        url: `/sdk/onboarding/v1/rekyc-sessions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2020,7 +2052,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartResumeSessionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/resume-sessions`,
+        url: `/sdk/onboarding/v1/resume-sessions`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2040,7 +2072,7 @@ const injectedRtkApi = api.injectEndpoints({
       ResendOnboardingOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/sessions/${queryArg.id}/otp/resend`,
+        url: `/sdk/onboarding/v1/sessions/${queryArg.id}/otp/resend`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2060,7 +2092,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingOtpDeliveryApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/sessions/${queryArg.id}/otp/delivery`,
+        url: `/sdk/onboarding/v1/sessions/${queryArg.id}/otp/delivery`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2078,7 +2110,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyOnboardingOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/sessions/${queryArg.id}/otp/verify`,
+        url: `/sdk/onboarding/v1/sessions/${queryArg.id}/otp/verify`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2098,7 +2130,7 @@ const injectedRtkApi = api.injectEndpoints({
       LogoutOnboardingApplicantApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/logout`,
+        url: `/sdk/onboarding/v1/logout`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2118,7 +2150,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateOnboardingApplicationApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application`,
+        url: `/sdk/onboarding/v1/application`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2138,7 +2170,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingApplicationApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application`,
+        url: `/sdk/onboarding/v1/application`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2156,7 +2188,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingStatusApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/status`,
+        url: `/sdk/onboarding/v1/application/status`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2174,7 +2206,7 @@ const injectedRtkApi = api.injectEndpoints({
       SaveOnboardingSectionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/sections/${queryArg.section}`,
+        url: `/sdk/onboarding/v1/application/sections/${queryArg.section}`,
         method: "PUT",
         body: queryArg.body,
         headers: {
@@ -2195,7 +2227,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartOnboardingEmailOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/email-otp`,
+        url: `/sdk/onboarding/v1/application/email-otp`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2215,7 +2247,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyOnboardingEmailOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/email-otp/verify`,
+        url: `/sdk/onboarding/v1/application/email-otp/verify`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2235,7 +2267,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupOnboardingPincodeApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/lookups/pincodes/${queryArg.pincode}`,
+        url: `/sdk/onboarding/v1/lookups/pincodes/${queryArg.pincode}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2253,7 +2285,7 @@ const injectedRtkApi = api.injectEndpoints({
       LookupOnboardingIfscApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/lookups/ifsc/${queryArg.ifsc}`,
+        url: `/sdk/onboarding/v1/lookups/ifsc/${queryArg.ifsc}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2271,7 +2303,7 @@ const injectedRtkApi = api.injectEndpoints({
       CheckOnboardingPanApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/pan-check`,
+        url: `/sdk/onboarding/v1/application/pan-check`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2292,7 +2324,7 @@ const injectedRtkApi = api.injectEndpoints({
       DeclareOnboardingPanNameApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/pan-declaration`,
+        url: `/sdk/onboarding/v1/application/pan-declaration`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2313,7 +2345,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartOnboardingAadhaarOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/aadhaar-otp`,
+        url: `/sdk/onboarding/v1/application/aadhaar-otp`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2334,7 +2366,7 @@ const injectedRtkApi = api.injectEndpoints({
       ResendOnboardingAadhaarOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/aadhaar-otp/resend`,
+        url: `/sdk/onboarding/v1/application/aadhaar-otp/resend`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2355,7 +2387,7 @@ const injectedRtkApi = api.injectEndpoints({
       VerifyOnboardingAadhaarOtpApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/aadhaar-otp/verify`,
+        url: `/sdk/onboarding/v1/application/aadhaar-otp/verify`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2376,7 +2408,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartOnboardingWalletApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/wallet`,
+        url: `/sdk/onboarding/v1/application/wallet`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2397,7 +2429,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingWalletApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/wallet/${queryArg.attemptId}`,
+        url: `/sdk/onboarding/v1/application/wallet/${queryArg.attemptId}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2415,7 +2447,7 @@ const injectedRtkApi = api.injectEndpoints({
       CheckOnboardingGstinApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/gstin-check`,
+        url: `/sdk/onboarding/v1/application/gstin-check`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2436,7 +2468,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartOnboardingBankCheckApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/bank-checks`,
+        url: `/sdk/onboarding/v1/application/bank-checks`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2457,7 +2489,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingBankCheckApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/bank-checks/${queryArg.attemptId}`,
+        url: `/sdk/onboarding/v1/application/bank-checks/${queryArg.attemptId}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2475,7 +2507,7 @@ const injectedRtkApi = api.injectEndpoints({
       AcceptOnboardingBankMismatchApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/bank-mismatch-consent`,
+        url: `/sdk/onboarding/v1/application/bank-mismatch-consent`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2496,7 +2528,7 @@ const injectedRtkApi = api.injectEndpoints({
       RunOnboardingBankOcrApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/bank-ocr`,
+        url: `/sdk/onboarding/v1/application/bank-ocr`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2517,7 +2549,7 @@ const injectedRtkApi = api.injectEndpoints({
       ConsentOnboardingAgreementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/agreement-consent`,
+        url: `/sdk/onboarding/v1/application/agreement-consent`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2538,7 +2570,7 @@ const injectedRtkApi = api.injectEndpoints({
       GenerateOnboardingAgreementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/agreement`,
+        url: `/sdk/onboarding/v1/application/agreement`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2559,7 +2591,7 @@ const injectedRtkApi = api.injectEndpoints({
       DownloadOnboardingAgreementApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/agreement/${queryArg.documentId}`,
+        url: `/sdk/onboarding/v1/application/agreement/${queryArg.documentId}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2577,7 +2609,7 @@ const injectedRtkApi = api.injectEndpoints({
       StartOnboardingEsignApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/esign`,
+        url: `/sdk/onboarding/v1/application/esign`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2598,7 +2630,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetOnboardingEsignApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/esign/${queryArg.attemptId}`,
+        url: `/sdk/onboarding/v1/application/esign/${queryArg.attemptId}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2616,7 +2648,7 @@ const injectedRtkApi = api.injectEndpoints({
       UploadOnboardingDocumentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/documents`,
+        url: `/sdk/onboarding/v1/application/documents`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2642,7 +2674,7 @@ const injectedRtkApi = api.injectEndpoints({
       DownloadOnboardingDocumentApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/documents/${queryArg.documentId}`,
+        url: `/sdk/onboarding/v1/application/documents/${queryArg.documentId}`,
         headers: {
           "x-device-id": queryArg["x-device-id"],
           "x-install-id": queryArg["x-install-id"],
@@ -2660,7 +2692,7 @@ const injectedRtkApi = api.injectEndpoints({
       SubmitOnboardingApplicationApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/onboarding/application/submit`,
+        url: `/sdk/onboarding/v1/application/submit`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2680,20 +2712,20 @@ const injectedRtkApi = api.injectEndpoints({
       GetCreditAccountsApiResponse,
       GetCreditAccountsApiArg
     >({
-      query: () => ({ url: `/v1/credit/accounts` }),
+      query: () => ({ url: `/portal/credit/v1/accounts` }),
     }),
     listCreditDepositBanks: build.query<
       ListCreditDepositBanksApiResponse,
       ListCreditDepositBanksApiArg
     >({
-      query: () => ({ url: `/v1/credit/deposit-banks` }),
+      query: () => ({ url: `/portal/credit/v1/deposit-banks` }),
     }),
     listCreditDepositBranches: build.query<
       ListCreditDepositBranchesApiResponse,
       ListCreditDepositBranchesApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/deposit-banks/${queryArg.id}/branches`,
+        url: `/portal/credit/v1/deposit-banks/${queryArg.id}/branches`,
         params: {
           search: queryArg.search,
           offset: queryArg.offset,
@@ -2705,7 +2737,7 @@ const injectedRtkApi = api.injectEndpoints({
       UploadCreditSlipApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/slips`,
+        url: `/portal/credit/v1/slips`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -2715,7 +2747,7 @@ const injectedRtkApi = api.injectEndpoints({
       CreateCreditRequestApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/requests`,
+        url: `/portal/credit/v1/requests`,
         method: "POST",
         body: queryArg.body,
         headers: {
@@ -2729,7 +2761,7 @@ const injectedRtkApi = api.injectEndpoints({
       ListCreditRequestsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/requests`,
+        url: `/portal/credit/v1/requests`,
         params: {
           from: queryArg["from"],
           to: queryArg.to,
@@ -2742,14 +2774,16 @@ const injectedRtkApi = api.injectEndpoints({
       GetCreditRequestApiResponse,
       GetCreditRequestApiArg
     >({
-      query: (queryArg) => ({ url: `/v1/credit/requests/${queryArg.id}` }),
+      query: (queryArg) => ({
+        url: `/portal/credit/v1/requests/${queryArg.id}`,
+      }),
     }),
     editCreditRequest: build.mutation<
       EditCreditRequestApiResponse,
       EditCreditRequestApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/requests/${queryArg.id}`,
+        url: `/portal/credit/v1/requests/${queryArg.id}`,
         method: "PATCH",
         body: queryArg.body,
         headers: {
@@ -2763,38 +2797,38 @@ const injectedRtkApi = api.injectEndpoints({
       CancelCreditRequestApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/requests/${queryArg.id}/cancel`,
+        url: `/portal/credit/v1/requests/${queryArg.id}/cancel`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
     getHome: build.query<GetHomeApiResponse, GetHomeApiArg>({
-      query: () => ({ url: `/v1/home` }),
+      query: () => ({ url: `/portal/dashboard/v1/home` }),
     }),
     getDashboardSummary: build.query<
       GetDashboardSummaryApiResponse,
       GetDashboardSummaryApiArg
     >({
-      query: () => ({ url: `/v1/dashboard/summary` }),
+      query: () => ({ url: `/portal/dashboard/v1/dashboard/summary` }),
     }),
     getProfile: build.query<GetProfileApiResponse, GetProfileApiArg>({
-      query: () => ({ url: `/v1/profile` }),
+      query: () => ({ url: `/portal/dashboard/v1/profile` }),
     }),
     listDownloads: build.query<ListDownloadsApiResponse, ListDownloadsApiArg>({
-      query: () => ({ url: `/v1/downloads` }),
+      query: () => ({ url: `/portal/downloads/v1` }),
     }),
     getProfileDetails: build.query<
       GetProfileDetailsApiResponse,
       GetProfileDetailsApiArg
     >({
-      query: () => ({ url: `/v1/me/profile/details` }),
+      query: () => ({ url: `/portal/profile/v1/me/profile/details` }),
     }),
     updateProfileDetails: build.mutation<
       UpdateProfileDetailsApiResponse,
       UpdateProfileDetailsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/me/profile/details`,
+        url: `/portal/profile/v1/me/profile/details`,
         method: "PUT",
         body: queryArg.body,
       }),
@@ -2804,21 +2838,21 @@ const injectedRtkApi = api.injectEndpoints({
       LookupPostalCodeApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/me/profile/postal/${queryArg.pinCode}`,
+        url: `/portal/profile/v1/me/profile/postal/${queryArg.pinCode}`,
       }),
     }),
     getIibfCertificate: build.query<
       GetIibfCertificateApiResponse,
       GetIibfCertificateApiArg
     >({
-      query: () => ({ url: `/v1/me/profile/iibf` }),
+      query: () => ({ url: `/portal/profile/v1/me/profile/iibf` }),
     }),
     uploadIibfCertificate: build.mutation<
       UploadIibfCertificateApiResponse,
       UploadIibfCertificateApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/me/profile/iibf`,
+        url: `/portal/profile/v1/me/profile/iibf`,
         method: "POST",
         body: queryArg.body,
       }),
@@ -2828,7 +2862,7 @@ const injectedRtkApi = api.injectEndpoints({
       GetProfileReferralsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/me/profile/referrals`,
+        url: `/portal/profile/v1/me/profile/referrals`,
         params: {
           page: queryArg.page,
         },
@@ -2838,14 +2872,14 @@ const injectedRtkApi = api.injectEndpoints({
       GetProfileTermsApiResponse,
       GetProfileTermsApiArg
     >({
-      query: () => ({ url: `/v1/me/profile/terms` }),
+      query: () => ({ url: `/portal/profile/v1/me/profile/terms` }),
     }),
     acceptProfileTerms: build.mutation<
       AcceptProfileTermsApiResponse,
       AcceptProfileTermsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/me/profile/terms`,
+        url: `/portal/profile/v1/me/profile/terms`,
         method: "POST",
         body: queryArg.body,
       }),

@@ -86,7 +86,7 @@ async function completeAndSubmit(a: Applicant) {
   // Uploaded files round-trip from the sealed store.
   const stored = a.state.documents.find((d: { type: string }) => d.type === "shop_photo");
   const download = await a.request.fetch(
-    `/v1/onboarding/application/documents/${stored.documentId}`,
+    `/sdk/onboarding/v1/application/documents/${stored.documentId}`,
     {
       headers: { authorization: `Bearer ${a.token}` },
     },
@@ -143,8 +143,8 @@ test("an approved applicant signs in with the SMS password and sets up both fact
 
   const password = await readTemporaryPassword(a.state.applicationId);
   const headers = () => geoHeaders({ origin: baseUrl(), "x-requested-with": "portal" });
-  const captcha = await (await request.get("/v1/captcha")).json();
-  const login = await request.post("/v1/login", {
+  const captcha = await (await request.get("/portal/auth/v1/captcha")).json();
+  const login = await request.post("/portal/auth/v1/login", {
     headers: headers(),
     data: {
       mobile: a.mobile,
@@ -154,16 +154,16 @@ test("an approved applicant signs in with the SMS password and sets up both fact
   });
   expect(login.status()).toBe(403);
   expect((await login.json()).code).toBe("TWO_FACTOR_REQUIRED");
-  const challenge = await request.post("/v1/2fa/otp", { headers: headers() });
+  const challenge = await request.post("/portal/auth/v1/2fa/otp", { headers: headers() });
   expect(challenge.status()).toBe(200);
   const { id } = await challenge.json();
-  const verify = await request.post("/v1/2fa/otp/verify", {
+  const verify = await request.post("/portal/auth/v1/2fa/otp/verify", {
     headers: headers(),
     data: { id, code: await readOtp(id) },
   });
   expect(verify.status()).toBe(200);
 
-  const me = async () => (await request.get("/v1/me", { headers: headers() })).json();
+  const me = async () => (await request.get("/portal/auth/v1/me", { headers: headers() })).json();
   expect(await me()).toMatchObject({
     id: agentId,
     required: ["password_change", "pin_setup", "tpin_setup"],
@@ -256,15 +256,15 @@ test("a cancelled eSign can be retried and then submitted", async ({ request }) 
 
 test("applicant and agent credentials do not cross", async ({ request }) => {
   const a = await fresh(request);
-  // An applicant token is refused outside /v1/onboarding.
-  const agentRoute = await request.get("/v1/me", {
+  // An applicant token is refused outside /sdk/onboarding/v1.
+  const agentRoute = await request.get("/portal/auth/v1/me", {
     headers: geoHeaders({ authorization: `Bearer ${a.token}` }),
   });
   expect(agentRoute.status()).toBe(401);
   expect((await agentRoute.json()).code).toBe("APPLICANT_TOKEN_NOT_ACCEPTED");
   // Onboarding routes accept only applicant tokens; logout revokes the token.
   for (const authorization of [undefined, "Bearer nope"]) {
-    const response = await request.get("/v1/onboarding/application", {
+    const response = await request.get("/sdk/onboarding/v1/application", {
       headers: authorization ? { authorization } : {},
     });
     expect(response.status()).toBe(401);

@@ -61,7 +61,7 @@ it("shows the entitled services plus Load wallet and falls back to the first ena
     url: "/reports?service=recharge",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/me`, () =>
+      http.get(`${apiUrl}/portal/auth/v1/me`, () =>
         HttpResponse.json<GetMeApiResponse>({
           id: "00000000-0000-4000-8000-000000000001",
           name: "Fictional Agent",
@@ -114,7 +114,7 @@ it.each([
       url: `/reports?service=${service}&period=custom&from=${date}&to=${date}`,
       requireActive: true,
       handlers: [
-        http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+        http.get(`${apiUrl}/portal/reports/v1/reports`, ({ request }) => {
           expect(Object.fromEntries(new URL(request.url).searchParams)).toEqual({
             service,
             from: date,
@@ -231,7 +231,7 @@ it("shows the compact Retry state and publishes the report failure to the toast 
       requireActive: true,
       handlers: [
         http.get(
-          `${apiUrl}/v1/reports`,
+          `${apiUrl}/portal/reports/v1/reports`,
           () => HttpResponse.json({ detail: "Private report error detail" }, { status: 500 }),
           { once: true },
         ),
@@ -265,7 +265,7 @@ it("shows Settlement in Reports and opens a payout invoice with the full account
     url: "/reports?service=settlement",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+      http.get(`${apiUrl}/portal/reports/v1/reports`, ({ request }) => {
         expect(new URL(request.url).searchParams.get("service")).toBe("settlement");
         return HttpResponse.json({
           service: "settlement",
@@ -289,7 +289,7 @@ it("shows Settlement in Reports and opens a payout invoice with the full account
           nextCursor: null,
         });
       }),
-      http.get(`${apiUrl}/v1/transactions/${id}`, () =>
+      http.get(`${apiUrl}/portal/transactions/v1/transactions/${id}`, () =>
         HttpResponse.json({
           id,
           service: "settlement",
@@ -335,10 +335,10 @@ it("applies reference search and sorting across pages, exports the same filters,
       url: "/reports?service=recharge&period=last7&limit=10",
       requireActive: true,
       handlers: [
-        http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+        http.get(`${apiUrl}/portal/reports/v1/reports`, ({ request }) => {
           requests.push(new URL(request.url).searchParams);
         }),
-        http.get(`${apiUrl}/v1/reports/export`, ({ request }) => {
+        http.get(`${apiUrl}/portal/reports/v1/reports/export`, ({ request }) => {
           exportQueries.push(new URL(request.url).searchParams);
           return new HttpResponse("id,state\r\n1,success", {
             headers: { "Content-Type": "text/csv" },

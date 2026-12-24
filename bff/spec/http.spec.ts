@@ -21,7 +21,7 @@ async function fixture() {
     await app.close();
     redis.disconnect();
   });
-  return { app, redis, database };
+  return { app, config, redis, database };
 }
 
 it("reports liveness, readiness, request IDs and failed dependencies", async () => {
@@ -43,9 +43,9 @@ it("reports liveness, readiness, request IDs and failed dependencies", async () 
 });
 
 it("returns problem+json on actual route validation and masks unknown errors", async () => {
-  const { app } = await fixture();
+  const { app, config } = await fixture();
   app.withTypeProvider<ZodTypeProvider>().post(
-    "/test-validation",
+    "/portal/test-validation",
     {
       config: { rateLimit: false },
       schema: { body: z.object({ count: z.number().int() }) },
@@ -57,7 +57,12 @@ it("returns problem+json on actual route validation and masks unknown errors", a
   });
   const invalid = await app.inject({
     method: "POST",
-    url: "/test-validation",
+    url: "/portal/test-validation",
+    headers: {
+      origin: config.PORTAL_ORIGIN,
+      "x-requested-with": "portal",
+      "x-geo": `28.6139,77.209,10,${Date.now()},precise,real`,
+    },
     payload: { count: "wrong" },
   });
   expect(invalid.statusCode).toBe(422);
@@ -149,22 +154,22 @@ it.each([true, 1, 2, false, 0])(
   },
 );
 
-it("sets secure response headers on every response and no-store on /v1 unless overridden", async () => {
+it("sets secure response headers on every response and no-store unless overridden", async () => {
   const { app } = await fixture();
-  app.get("/v1/test-default-cache", { config: { rateLimit: false } }, async () => ({ ok: true }));
-  app.get("/v1/test-custom-cache", { config: { rateLimit: false } }, async (_request, reply) => {
+  app.get("/test-default-cache", { config: { rateLimit: false } }, async () => ({ ok: true }));
+  app.get("/test-custom-cache", { config: { rateLimit: false } }, async (_request, reply) => {
     reply.header("Cache-Control", "private, max-age=60");
     return { ok: true };
   });
 
-  const v1Default = await app.inject("/v1/test-default-cache");
+  const v1Default = await app.inject("/test-default-cache");
   expect(v1Default.statusCode).toBe(200);
   expect(v1Default.headers["cache-control"]).toBe("no-store");
   expect(v1Default.headers["x-content-type-options"]).toBe("nosniff");
   expect(v1Default.headers["referrer-policy"]).toBe("no-referrer");
   expect(v1Default.headers["cross-origin-resource-policy"]).toBe("same-site");
 
-  const v1Custom = await app.inject("/v1/test-custom-cache");
+  const v1Custom = await app.inject("/test-custom-cache");
   expect(v1Custom.statusCode).toBe(200);
   expect(v1Custom.headers["cache-control"]).toBe("private, max-age=60");
   expect(v1Custom.headers["x-content-type-options"]).toBe("nosniff");

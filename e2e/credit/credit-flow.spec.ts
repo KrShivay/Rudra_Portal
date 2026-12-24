@@ -38,7 +38,9 @@ const test = base.extend<
         const cached = staffCookies.get(role);
         if (cached?.length) {
           await context.addCookies(cached);
-          const session = await context.request.get(new URL("/v1/me", adminApiOrigin()).href);
+          const session = await context.request.get(
+            new URL("/admin/auth/v1/me", adminApiOrigin()).href,
+          );
           if (session.ok()) {
             await page.goto("/");
             await expect(staffHome(page, role)).toBeVisible();
@@ -188,7 +190,7 @@ async function submitRequest(page: Page, credentials: Credentials): Promise<Requ
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        new URL(response.url()).pathname === "/v1/credit/requests",
+        new URL(response.url()).pathname === "/portal/credit/v1/requests",
     ),
     confirmSubmission(page, credentials),
   ]);
@@ -227,7 +229,7 @@ async function viewSlip(page: Page) {
     page.waitForResponse(
       (response) =>
         response.request().method() === "POST" &&
-        new URL(response.url()).pathname === "/v1/credit/slips/view",
+        new URL(response.url()).pathname === "/admin/credit/v1/slips/view",
     ),
     staffDetail(page).getByTestId("admin-credit-slip-view").click(),
   ]);
@@ -371,7 +373,8 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
     staff.waitForResponse((response) => {
       const url = new URL(response.url());
       return (
-        url.pathname === "/v1/credit/requests" && url.searchParams.get("agent") === fixtures.ready
+        url.pathname === "/admin/credit/v1/requests" &&
+        url.searchParams.get("agent") === fixtures.ready
       );
     }),
     staff.getByTestId("credit-requests-filters-submit").click(),
@@ -395,7 +398,8 @@ test("manager rejects a cash deposit and the agent balance stays the same", asyn
     .fill("The deposit amount differs from the request.");
   const [refreshedWallet] = await Promise.all([
     page.waitForResponse(
-      (response) => response.ok() && new URL(response.url()).pathname === "/v1/wallet",
+      (response) =>
+        response.ok() && new URL(response.url()).pathname === "/portal/wallet/v1/wallet",
       decisionTimeout,
     ),
     confirm.getByTestId("admin-credit-reject-dialog-submit").click(),
@@ -427,7 +431,7 @@ test("agent cancels a pending request and the manager cannot decide it", async (
   // Today only exposes a tracked pending request's status. Use the authenticated agent
   // endpoint to exercise cancellation and then verify the portal and staff views.
   const cancellation = await page.request.post(
-    new URL(`/v1/credit/requests/${request.id}/cancel`, apiUrl()).href,
+    new URL(`/portal/credit/v1/requests/${request.id}/cancel`, apiUrl()).href,
     {
       headers: geoHeaders({ Origin: new URL(baseUrl()).origin, "X-Requested-With": "portal" }),
       data: { remarks: "Cancelled by agent" },

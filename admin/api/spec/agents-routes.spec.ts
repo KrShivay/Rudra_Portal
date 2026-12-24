@@ -44,18 +44,19 @@ it("serializes the absent device as JSON null and distinguishes a no-op revoke",
       vi.fn().mockResolvedValue({ email: "none", sms: "sent" }),
     ),
     {
-    requireStaff: vi.fn(),
-    requirePermission: () => async (request) => {
-      request.staff = {
-        user: actor,
-        session: { userId: id, generation: 0, expiresAt: Date.now() + 60_000 },
-      };
+      requireStaff: vi.fn(),
+      requirePermission: () => async (request) => {
+        request.staff = {
+          user: actor,
+          session: { userId: id, generation: 0, expiresAt: Date.now() + 60_000 },
+        };
+      },
+      login: vi.fn(),
+      logout: vi.fn(),
+      changePassword: vi.fn(),
     },
-    login: vi.fn(),
-    logout: vi.fn(),
-    changePassword: vi.fn(),
-  });
-  const path = `/agents/${id}/app-device`;
+  );
+  const path = `/${id}/app-device`;
   try {
     const empty = await app.inject(path);
     expect(empty.statusCode).toBe(200);
@@ -115,7 +116,7 @@ it("accepts an eight-digit agent code and performs an exact local lookup", async
     changePassword: vi.fn(),
   });
   try {
-    const found = await app.inject("/agents?mobile=10000003");
+    const found = await app.inject("/?mobile=10000003");
     expect(found.statusCode).toBe(200);
     expect(found.json()).toEqual([
       {
@@ -126,7 +127,7 @@ it("accepts an eight-digit agent code and performs an exact local lookup", async
         status: agent.status,
       },
     ]);
-    expect((await app.inject("/agents?mobile=100000003")).statusCode).toBe(400);
+    expect((await app.inject("/?mobile=100000003")).statusCode).toBe(400);
     expect(findByAgentCode).toHaveBeenCalledExactlyOnceWith(10000003n);
     expect(findByMobile).not.toHaveBeenCalled();
     expect(lookupAgent).not.toHaveBeenCalled();

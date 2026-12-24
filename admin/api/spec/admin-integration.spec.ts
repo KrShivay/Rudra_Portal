@@ -68,6 +68,18 @@ const content = {
   startsAt: "2027-01-01T00:00:00Z",
 };
 const config = { ...testConfig(), DATA_KEY_V2: "92".repeat(32) };
+function mapAdminPath(path: string): string {
+  if (/^\/(login|logout|me|password\/change|bootstrap)\b/.test(path))
+    return `/admin/auth/v1${path}`;
+  if (/^\/brand\b/.test(path)) return `/admin/config/v1${path}`;
+  if (path.startsWith("/kyc/")) return `/kyc/cases/v1${path.slice(4)}`;
+  if (path.startsWith("/money-submissions/")) return `/admin/money-submissions/v1${path.slice(18)}`;
+  return path.replace(
+    /^\/(agents|banners|credit|downloads|iibf|incidents|notices|onboarding-config|settings|support|users)(\/|\?|$)/,
+    "/admin/$1/v1$2",
+  );
+}
+
 const csrf = { origin: config.ADMIN_WEB_ORIGIN, "x-requested-with": "admin" };
 const roles: Role[] = ["admin", "manager", "officer", "support"];
 
@@ -352,7 +364,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
   ) =>
     app.inject({
       method,
-      url: `/v1${url}`,
+      url: mapAdminPath(url),
       headers: { ...csrf, ...(cookie ? { cookie } : {}) },
       payload,
       remoteAddress,
@@ -1690,7 +1702,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       for (const remoteAddress of ips) {
         const response = await app.inject({
           method: "POST",
-          url: "/v1/login",
+          url: "/admin/auth/v1/login",
           remoteAddress,
           headers: csrf,
           payload: {},
@@ -1699,11 +1711,11 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       }
       const loginKeys = [
         ...emails.map(emailKey),
-        ...ips.map((ip) => `login:ip:POST/v1/login-${ip}`),
+        ...ips.map((ip) => `login:ip:POST/admin/auth/v1/login-${ip}`),
       ];
       const unrelatedKeys = [
-        `login:ip:POST/v1/bootstrap-${ips[0]}`,
-        `login:ip:POST/v1/login-other-${ips[0]}`,
+        `login:ip:POST/admin/auth/v1/bootstrap-${ips[0]}`,
+        `login:ip:POST/admin/auth/v1/login-other-${ips[0]}`,
         "session:fixture-reset-test",
       ];
       for (const key of unrelatedKeys) await redis.set(key, "1", "EX", 900);
@@ -1886,7 +1898,10 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     });
     const kycApp = await buildApp(config, { database, redis, core });
     const kyc = (url: string, cookie?: string) =>
-      kycApp.inject({ url: `/v1${url}`, headers: { ...csrf, ...(cookie ? { cookie } : {}) } });
+      kycApp.inject({
+        url: mapAdminPath(url),
+        headers: { ...csrf, ...(cookie ? { cookie } : {}) },
+      });
     try {
       expect((await kyc(`/agents/${subject.id}/kyc`)).statusCode).toBe(401);
       for (const denied of [cookies.support])
@@ -1994,7 +2009,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     ) {
       return kycApp.inject({
         method,
-        url: `/v1${path}`,
+        url: mapAdminPath(path),
         headers: { ...requestHeaders, ...(cookie && { cookie }) },
         payload,
       });
@@ -3113,11 +3128,19 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     expect(pastGrant.statusCode).toBe(422);
     const detailAfterPast = await call("GET", `/agents/${agentId}`, adminCookie);
     expect(detailAfterPast.statusCode).toBe(200);
-    expect((detailAfterPast.json() as { integrityExemption: { reason: string } | null }).integrityExemption?.reason).toBe("Play-less handset");
+    expect(
+      (detailAfterPast.json() as { integrityExemption: { reason: string } | null })
+        .integrityExemption?.reason,
+    ).toBe("Play-less handset");
 
-    const revoked = await call("POST", `/agents/${agentId}/integrity-exemption/revoke`, adminCookie, {
-      reason: "Device replaced",
-    });
+    const revoked = await call(
+      "POST",
+      `/agents/${agentId}/integrity-exemption/revoke`,
+      adminCookie,
+      {
+        reason: "Device replaced",
+      },
+    );
     expect(revoked.statusCode).toBe(200);
     expect(revoked.json()).toEqual({ revoked: true });
 

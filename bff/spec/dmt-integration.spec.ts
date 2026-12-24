@@ -188,7 +188,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     "x-requested-with": "portal",
   });
   const get = (url: string, session = cookie) =>
-    app.inject({ url: `/v1/dmt${url}`, headers: { cookie: session } });
+    app.inject({ url: `/portal/dmt/v1${url}`, headers: { cookie: session } });
   const send = (
     method: "POST" | "DELETE",
     url: string,
@@ -197,7 +197,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
   ) =>
     app.inject({
       method,
-      url: `/v1/dmt${url}`,
+      url: `/portal/dmt/v1${url}`,
       headers:
         typeof payload === "string"
           ? { ...headers(session), "content-type": "application/json" }
@@ -213,7 +213,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
   ) {
     return app.inject({
       method: "POST",
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       headers: {
         ...headers(overrides.session ?? cookie),
         "idempotency-key": overrides.key ?? randomUUID(),
@@ -460,7 +460,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     });
     const view = (
       await app.inject({
-        url: `/v1/transactions/${response.json().id}`,
+        url: `/portal/transactions/v1/transactions/${response.json().id}`,
         headers: { cookie },
       })
     ).json();
@@ -503,7 +503,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
 
     const { id, partnerRef } = response.json();
     const receipt = (
-      await app.inject({ url: `/v1/transactions/${id}`, headers: { cookie } })
+      await app.inject({ url: `/portal/transactions/v1/transactions/${id}`, headers: { cookie } })
     ).json().dmtReceipt;
     expect(receipt).toEqual({
       kind: "transfer",
@@ -520,7 +520,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
       completedAt: expect.any(String),
     });
     const others = await app.inject({
-      url: `/v1/transactions/${id}`,
+      url: `/portal/transactions/v1/transactions/${id}`,
       headers: { cookie: otherCookie },
     });
     expect(others.statusCode).toBe(404);
@@ -680,7 +680,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     expect(response.statusCode).toBe(201);
     expect(response.json()).toMatchObject({ state: "failed", reason: { code: "LIMIT_EXCEEDED" } });
     const view = await app.inject({
-      url: `/v1/transactions/${response.json().id}`,
+      url: `/portal/transactions/v1/transactions/${response.json().id}`,
       headers: { cookie },
     });
     expect(view.json().dmtReceipt).toBeUndefined();
@@ -694,7 +694,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
   const verifyAccount = (account: typeof verificationAccount) =>
     pay({ kind: "verify", senderMobile: senderB, account }, 300);
   const transaction = (id: string) =>
-    app.inject({ url: `/v1/transactions/${id}`, headers: { cookie } });
+    app.inject({ url: `/portal/transactions/v1/transactions/${id}`, headers: { cookie } });
   async function verifiedAccount(account: typeof verificationAccount) {
     const verified = await verifyAccount(account);
     expect(verified.statusCode).toBe(201);
@@ -730,7 +730,7 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
       day: "2-digit",
     }).format(new Date(dmtReceipt.completedAt));
     const report = await app.inject({
-      url: "/v1/reports",
+      url: "/portal/reports/v1/reports",
       query: { service: "bc", from: date, to: date },
       headers: { cookie },
     });

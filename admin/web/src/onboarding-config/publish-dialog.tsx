@@ -9,7 +9,7 @@ import {
   TableRow,
 } from "@mui/material";
 import { Alert, Box, Button, Dialog, Typography } from "@rd/ui";
-import type { GetV1OnboardingConfigDiffApiResponse } from "../api/generated-api";
+import type { GetAdminOnboardingConfigV1DiffApiResponse } from "../api/generated-api";
 import { useSubmission } from "../forms";
 
 function valueText(value: unknown) {
@@ -25,11 +25,11 @@ export function PublishDialog({
   publish,
 }: {
   version: number;
-  diff?: GetV1OnboardingConfigDiffApiResponse;
+  diff?: GetAdminOnboardingConfigV1DiffApiResponse;
   loading: boolean;
   error: boolean;
   close: () => void;
-  publish: (diff: GetV1OnboardingConfigDiffApiResponse) => Promise<void>;
+  publish: (diff: GetAdminOnboardingConfigV1DiffApiResponse) => Promise<void>;
 }) {
   const submission = useSubmission();
   return (

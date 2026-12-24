@@ -29,7 +29,7 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
 
 const apiUrl = "http://localhost:3001";
 const config = { apiUrl, remotes: {}, flags: {} };
-const transactionsUrl = apiUrl + "/v1/transactions";
+const transactionsUrl = apiUrl + "/portal/transactions/v1/transactions";
 const apiMessage = "The service is temporarily unavailable.";
 const pending: TransactionView = {
   id: "00000000-0000-4000-8000-000000000011",
@@ -77,7 +77,7 @@ async function open({
   handlers?: RequestHandler[];
 } = {}) {
   server.use(...handlers, ...createHandlers(apiUrl, scenario));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [path],
     future: { v7_relativeSplatPath: true },
@@ -370,7 +370,7 @@ it("updates a pending quick payment to failure", async () => {
 it("redirects old history URLs to Today and opens the invoice for today's report row", async () => {
   const requests = vi.fn<(request: Request) => void>();
   const captureReport = ({ request }: { request: Request }) => {
-    if (new URL(request.url).pathname === "/v1/reports") requests(request);
+    if (new URL(request.url).pathname === "/portal/reports/v1/reports") requests(request);
   };
   server.events.on("request:start", captureReport);
   try {
@@ -417,7 +417,7 @@ it.each([
       await open({
         handlers: [
           http.get(
-            `${apiUrl}/v1/bbps/${endpoint}`,
+            `${apiUrl}/portal/bbps/v1/${endpoint}`,
             () => HttpResponse.json({ detail: apiMessage }, { status: 500 }),
             { once: true },
           ),
@@ -451,7 +451,7 @@ it("sends fetch errors to the store bus and leaves Details ready to retry", asyn
     await open({
       handlers: [
         http.post(
-          apiUrl + "/v1/bbps/bills/fetch",
+          apiUrl + "/portal/bbps/v1/bills/fetch",
           () => HttpResponse.json({ detail: apiMessage }, { status: 500 }),
           { once: true },
         ),
@@ -711,7 +711,7 @@ it("offers New payment on Confirm after closing a successful result", async () =
 it("shows all required field errors on empty submit, focuses first field, and maps server fieldErrors", async () => {
   await open({
     handlers: [
-      http.post(`${apiUrl}/v1/bbps/payments/quote`, () =>
+      http.post(`${apiUrl}/portal/bbps/v1/payments/quote`, () =>
         HttpResponse.json(
           {
             code: "VALIDATION_ERROR",
@@ -741,14 +741,14 @@ it("blocks BBPS payment until agent consent is accepted", async () => {
   let accepted = false;
   await open({
     handlers: [
-      http.get(apiUrl + "/v1/bbps/consent", () =>
+      http.get(apiUrl + "/portal/bbps/v1/consent", () =>
         HttpResponse.json({
           status: accepted ? "accepted" : "pending",
           message: "Accept BBPS terms to proceed.",
           acceptedAt: accepted ? new Date().toISOString() : null,
         }),
       ),
-      http.post(apiUrl + "/v1/bbps/consent", () => {
+      http.post(apiUrl + "/portal/bbps/v1/consent", () => {
         accepted = true;
         return HttpResponse.json({
           status: "accepted",
@@ -778,7 +778,7 @@ it("raises a complaint from Today and lists it in the Complaints tab", async () 
   await open({
     path: "/bbps?tab=today",
     handlers: [
-      http.get(apiUrl + "/v1/reports", () =>
+      http.get(apiUrl + "/portal/reports/v1/reports", () =>
         HttpResponse.json({
           items: [
             {

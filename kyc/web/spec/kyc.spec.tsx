@@ -65,7 +65,7 @@ describe("session and routes", () => {
     fireEvent.click(screen.getByRole("button", { name: new RegExp(officer.name) }));
     fireEvent.click(screen.getByRole("menuitem", { name: "Sign out" }));
     expect(await screen.findByRole("heading", { name: "Sign in" })).toBeInTheDocument();
-    expect((await fetch(origin + "/v1/me")).status).toBe(401);
+    expect((await fetch(origin + "/admin/auth/v1/me")).status).toBe(401);
   });
 
   it("displays invalid credentials and keeps the sign-in form", async () => {
@@ -79,7 +79,7 @@ describe("session and routes", () => {
 
   it("shows the outcome dialog with time, version and Ref only before sign-in", async () => {
     server.use(
-      http.post(origin + "/v1/login", () =>
+      http.post(origin + "/admin/auth/v1/login", () =>
         HttpResponse.json(
           { code: "RATE_LIMITED", requestId: "req-kyc-429" },
           { status: 429, headers: { "Retry-After": "18" } },
@@ -827,7 +827,7 @@ describe("IST dashboard", () => {
   it("sends X-Request-ID, X-Requested-With, and X-Client headers", async () => {
     let seen: Headers | undefined;
     server.use(
-      http.get(origin + "/v1/me", ({ request }) => {
+      http.get(origin + "/admin/auth/v1/me", ({ request }) => {
         seen = request.headers;
         return HttpResponse.json(officer);
       }),
@@ -842,7 +842,7 @@ describe("IST dashboard", () => {
   it("shows section-scoped field selects on rejection and sends field in decision payload", async () => {
     let sentDecision: Record<string, unknown> | undefined;
     server.use(
-      http.post(origin + "/v1/kyc/reviews/case-k9q3m/decision", async ({ request }) => {
+      http.post(origin + "/kyc/cases/v1/reviews/case-k9q3m/decision", async ({ request }) => {
         sentDecision = (await request.json()) as Record<string, unknown>;
         return HttpResponse.json({
           reviewId: "case-k9q3m",
@@ -914,7 +914,7 @@ describe("IST dashboard", () => {
       assignments: [],
     };
     server.use(
-      http.get(origin + "/v1/kyc/reviews/case-k9q3m", () => HttpResponse.json(manualReview)),
+      http.get(origin + "/kyc/cases/v1/reviews/case-k9q3m", () => HttpResponse.json(manualReview)),
     );
     open("/officer/cases/case-k9q3m", officer);
     expect(await screen.findByText("Entered manually")).toBeInTheDocument();
@@ -955,7 +955,7 @@ describe("IST dashboard", () => {
       assignments: [],
     };
     server.use(
-      http.get(origin + "/v1/kyc/reviews/case-k9q3m", () => HttpResponse.json(lookupReview)),
+      http.get(origin + "/kyc/cases/v1/reviews/case-k9q3m", () => HttpResponse.json(lookupReview)),
     );
     open("/officer/cases/case-k9q3m", officer);
     fireEvent.click(await screen.findByText("Case facts"));
@@ -1008,7 +1008,7 @@ describe("IST dashboard", () => {
       },
     };
     server.use(
-      http.get(origin + "/v1/kyc/reviews/case-k9q3m", () => HttpResponse.json(withCapture)),
+      http.get(origin + "/kyc/cases/v1/reviews/case-k9q3m", () => HttpResponse.json(withCapture)),
     );
     open("/officer/cases/case-k9q3m", officer);
     fireEvent.click(await screen.findByText("Case facts"));
@@ -1042,7 +1042,9 @@ describe("IST dashboard", () => {
       assignments: [],
     };
     server.use(
-      http.get(origin + "/v1/kyc/reviews/case-k9q3m", () => HttpResponse.json(withoutCapture)),
+      http.get(origin + "/kyc/cases/v1/reviews/case-k9q3m", () =>
+        HttpResponse.json(withoutCapture),
+      ),
     );
     open("/officer/cases/case-k9q3m", officer);
     fireEvent.click(await screen.findByText("Case facts"));
@@ -1293,7 +1295,7 @@ describe("KYC-1 legacy parity", () => {
 
   it("maps server fieldErrors onto QuickUpload fields and focuses the first bad field", async () => {
     server.use(
-      http.post(origin + "/v1/kyc/profile/quick-upload", () =>
+      http.post(origin + "/kyc/cases/v1/profile/quick-upload", () =>
         HttpResponse.json(
           {
             code: "VALIDATION_ERROR",

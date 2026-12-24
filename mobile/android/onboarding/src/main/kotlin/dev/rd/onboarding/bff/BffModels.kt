@@ -17,7 +17,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonClassDiscriminator
 
-// Wire models for /v1/onboarding, written against contracts/bff-api/openapi.json.
+// Wire models for /sdk/onboarding/v1, written against contracts/bff-api/openapi.json.
 // OpenApiContractTest fails when a field or enum value used here is missing from that file.
 // Values that identify a person are never part of toString().
 

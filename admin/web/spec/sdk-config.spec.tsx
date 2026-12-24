@@ -229,7 +229,7 @@ it("lists SDK configs, blocks publish on contrast error, publishes valid draft, 
   let rollbackCalled = false;
 
   server.use(
-    http.get(origin + "/v1/me", () =>
+    http.get(origin + "/admin/auth/v1/me", () =>
       HttpResponse.json({
         id: "admin-1",
         role: "admin",
@@ -239,7 +239,7 @@ it("lists SDK configs, blocks publish on contrast error, publishes valid draft, 
         mustChange: false,
       }),
     ),
-    http.get(origin + "/v1/users", () => HttpResponse.json([])),
+    http.get(origin + "/admin/users/v1", () => HttpResponse.json([])),
     http.get(base, () => HttpResponse.json(rows)),
     http.get(`${base}/diff`, () =>
       HttpResponse.json({

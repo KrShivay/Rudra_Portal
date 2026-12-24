@@ -50,7 +50,8 @@ async function confirmPin(page: Page, id: string, credentials: Credentials) {
 async function openHosted(page: Page, credentials: Credentials) {
   await collect(page).getByTestId("pg-collect-checkout").click();
   const response = page.waitForResponse(
-    (res) => res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/pg/sessions",
+    (res) =>
+      res.request().method() === "POST" && new URL(res.url()).pathname === "/portal/pg/v1/sessions",
     outcomeTimeout,
   );
   await confirmPin(page, "pg-collect-tpin", credentials);

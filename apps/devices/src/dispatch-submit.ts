@@ -22,7 +22,7 @@ export function dispatchDevices({ "idempotency-key": key, body }: DispatchDevice
     const controller = new AbortController();
     const result = await portalBaseQuery(
       {
-        url: "/v1/devices/dispatches",
+        url: "/portal/devices/v1/dispatches",
         method: "POST",
         body,
         headers: { "Idempotency-Key": key },

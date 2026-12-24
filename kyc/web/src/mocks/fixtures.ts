@@ -1,5 +1,8 @@
 import type { CaseDetail, Staff } from "../api";
-import type { GetV1KycOfficersApiResponse, GetV1KycReasonsApiResponse } from "../api/generated-api";
+import type {
+  GetKycCasesV1OfficersApiResponse,
+  GetKycCasesV1ReasonsApiResponse,
+} from "../api/generated-api";
 import { mockImage, mockPdf } from "./media";
 
 export const officer: Staff = {
@@ -20,12 +23,12 @@ export const manager: Staff = {
   grants: ["kyc_crm_agent", "kyc_profile_edit", "kyc_document_verification"],
 };
 
-export const officers: GetV1KycOfficersApiResponse = [
+export const officers: GetKycCasesV1OfficersApiResponse = [
   { id: officer.id, name: officer.name },
   { id: "00000000-0000-4000-8000-000000000003", name: "Second Officer" },
 ];
 
-export const reasons: GetV1KycReasonsApiResponse = {
+export const reasons: GetKycCasesV1ReasonsApiResponse = {
   items: [
     { code: "DOCUMENT_UNREADABLE", label: "Document is unreadable" },
     { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },

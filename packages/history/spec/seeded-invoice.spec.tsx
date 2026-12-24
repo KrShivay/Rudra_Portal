@@ -22,7 +22,7 @@ it.each([
       from: day(-86_400_000),
       to: day(86_400_000),
     });
-    const response = await fetch(`${apiUrl}/v1/reports?${query}`);
+    const response = await fetch(`${apiUrl}/portal/reports/v1/reports?${query}`);
     expect(response.status).toBe(200);
     const { items } = (await response.json()) as ListReportApiResponse;
     expect(items[0]).toMatchObject({ service, state: "success" });
@@ -48,7 +48,7 @@ it.each([
   }
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
   const query = new URLSearchParams({ service: "upi", from: today, to: today });
-  const response = await fetch(`${apiUrl}/v1/reports?${query}`);
+  const response = await fetch(`${apiUrl}/portal/reports/v1/reports?${query}`);
   expect(response.ok).toBe(true);
   const { items } = (await response.json()) as ListReportApiResponse;
   const row = items.find((item) => item.kind === kind)!;
@@ -57,7 +57,7 @@ it.each([
   const requests: string[] = [];
   const record = ({ request }: { request: Request }) => {
     const { pathname } = new URL(request.url);
-    if (pathname.startsWith("/v1/upi/")) requests.push(pathname);
+    if (pathname.startsWith("/portal/upi/v1/")) requests.push(pathname);
   };
   server.events.on("request:start", record);
   try {
@@ -66,7 +66,7 @@ it.each([
     expect(dialog.getByText(row.utr!)).toBeVisible();
     if (row.customerMobile) expect(dialog.getByText(row.customerMobile)).toBeVisible();
     else expect(dialog.queryByText("Customer mobile")).toBeNull();
-    expect(requests).toEqual([`/v1/upi/${route}/${row.id}`]);
+    expect(requests).toEqual([`/portal/upi/v1/${route}/${row.id}`]);
   } finally {
     server.events.removeListener("request:start", record);
   }

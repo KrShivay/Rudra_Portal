@@ -8,7 +8,9 @@ import { App } from "../src/App";
 
 const origin = "https://kyc-api.example.test";
 const server = setupServer(
-  http.get(`${origin}/v1/me`, () => HttpResponse.json({ code: "UNAUTHENTICATED" }, { status: 401 })),
+  http.get(`${origin}/admin/auth/v1/me`, () =>
+    HttpResponse.json({ code: "UNAUTHENTICATED" }, { status: 401 }),
+  ),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

@@ -31,7 +31,7 @@ afterAll(() => server.close());
 
 export async function signIn() {
   server.use(...createHandlers(apiUrl));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
 }
 
 export function show(

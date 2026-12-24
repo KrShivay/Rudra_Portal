@@ -1,8 +1,8 @@
 import { Checkbox, FormControlLabel, TextField } from "@mui/material";
 import { Alert, Box, Stack, Typography, monoSx } from "@rd/ui";
-import type { GetV1CreditAccountsApiResponse } from "./api/generated-api";
+import type { GetAdminCreditV1AccountsApiResponse } from "./api/generated-api";
 
-type Account = GetV1CreditAccountsApiResponse["items"][number];
+type Account = GetAdminCreditV1AccountsApiResponse["items"][number];
 
 export function DepositFields({
   account,

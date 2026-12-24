@@ -92,7 +92,8 @@ test("admin creates, edits, validates JSON, publishes, and rolls back onboarding
 
     // Save draft and return to versions table.
     const versionsRefetched = page.waitForResponse(
-      (res) => res.url().endsWith("/v1/onboarding-config") && res.request().method() === "GET",
+      (res) =>
+        res.url().endsWith("/admin/onboarding-config/v1") && res.request().method() === "GET",
     );
     await page.getByTestId("admin-onboarding-save-draft").click();
     await expect(page.locator(".MuiAlert-message").getByText("Draft saved.")).toBeVisible();

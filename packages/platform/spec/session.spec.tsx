@@ -44,9 +44,9 @@ const agent = {
 const problem = (status: number, code: string) =>
   HttpResponse.json({ code, title: code, detail: "Please try again" }, { status });
 const server = setupServer(
-  http.get(`${url}/v1/me`, () => HttpResponse.json(agent)),
+  http.get(`${url}/portal/auth/v1/me`, () => HttpResponse.json(agent)),
   http.get(`${url}/healthz`, () => HttpResponse.json({ status: "ok" })),
-  http.post(`${url}/v1/logout`, () => HttpResponse.json({ status: "ok" })),
+  http.post(`${url}/portal/auth/v1/logout`, () => HttpResponse.json({ status: "ok" })),
 );
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
@@ -100,7 +100,7 @@ function Display() {
 }
 it("increments the epoch each time a refresh lands in active", async () => {
   const me = vi.fn(() => HttpResponse.json(agent));
-  server.use(http.get(`${url}/v1/me`, me));
+  server.use(http.get(`${url}/portal/auth/v1/me`, me));
   render(
     <Wrap>
       <Display />
@@ -118,8 +118,8 @@ it.each([[["otp"]], [["otp", "pin"]]] as const)(
   "bootstraps pending factors %j",
   async (methods) => {
     server.use(
-      http.get(`${url}/v1/me`, () => problem(403, "TWO_FACTOR_REQUIRED")),
-      http.get(`${url}/v1/2fa`, () => HttpResponse.json({ methods })),
+      http.get(`${url}/portal/auth/v1/me`, () => problem(403, "TWO_FACTOR_REQUIRED")),
+      http.get(`${url}/portal/auth/v1/2fa`, () => HttpResponse.json({ methods })),
     );
     render(
       <Wrap>
@@ -132,7 +132,7 @@ it.each([[["otp"]], [["otp", "pin"]]] as const)(
 it("exposes pending setup and the money cooldown from /me", async () => {
   const until = "2026-11-18T10:00:00.000Z";
   server.use(
-    http.get(`${url}/v1/me`, () =>
+    http.get(`${url}/portal/auth/v1/me`, () =>
       HttpResponse.json({
         ...agent,
         required: ["pin_setup", "tpin_setup"],
@@ -155,7 +155,7 @@ it("exposes pending setup and the money cooldown from /me", async () => {
 });
 it("bootstraps anonymous without an expiry notice or a request loop", async () => {
   const me = vi.fn(() => problem(401, "SESSION_EXPIRED"));
-  server.use(http.get(`${url}/v1/me`, me));
+  server.use(http.get(`${url}/portal/auth/v1/me`, me));
   render(
     <Wrap>
       <Display />
@@ -207,7 +207,7 @@ it("clears cached data on expiry without refetching in a loop", async () => {
 });
 it("posts logout and clears cached data", async () => {
   const logout = vi.fn(() => HttpResponse.json({ status: "ok" }));
-  server.use(http.post(`${url}/v1/logout`, logout));
+  server.use(http.post(`${url}/portal/auth/v1/logout`, logout));
   render(
     <Wrap>
       <CacheProbe />
@@ -230,11 +230,11 @@ const cases = [
 ] as const;
 it.each(cases)("redirects %s sessions from %s guard to %s", async (state, guard, destination) => {
   if (state === "anonymous")
-    server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+    server.use(http.get(`${url}/portal/auth/v1/me`, () => problem(401, "SESSION_EXPIRED")));
   if (state === "pending")
     server.use(
-      http.get(`${url}/v1/me`, () => problem(403, "TWO_FACTOR_REQUIRED")),
-      http.get(`${url}/v1/2fa`, () => HttpResponse.json({ methods: ["otp", "pin"] })),
+      http.get(`${url}/portal/auth/v1/me`, () => problem(403, "TWO_FACTOR_REQUIRED")),
+      http.get(`${url}/portal/auth/v1/2fa`, () => HttpResponse.json({ methods: ["otp", "pin"] })),
     );
   const guards = { anonymous: RequireAnonymous, pending: RequirePending, active: RequireActive };
   const Selected = guards[guard];
@@ -256,7 +256,7 @@ it.each(cases)("redirects %s sessions from %s guard to %s", async (state, guard,
 });
 it("exposes problem detail, retry-after and request ID from a mutation error", async () => {
   server.use(
-    http.post(`${url}/v1/login`, () =>
+    http.post(`${url}/portal/auth/v1/login`, () =>
       HttpResponse.json(
         { title: "Limited", detail: "Wait before retrying" },
         { status: 429, headers: { "Retry-After": "37", "X-Request-ID": "request-123" } },
@@ -299,8 +299,8 @@ it("exposes problem detail, retry-after and request ID from a mutation error", a
 
 it("shows invalid credential errors while remaining anonymous", async () => {
   server.use(
-    http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")),
-    http.post(`${url}/v1/login`, () => problem(401, "INVALID_CREDENTIALS")),
+    http.get(`${url}/portal/auth/v1/me`, () => problem(401, "SESSION_EXPIRED")),
+    http.post(`${url}/portal/auth/v1/login`, () => problem(401, "INVALID_CREDENTIALS")),
   );
   function LoginProbe() {
     const [login, result] = useLoginMutation();
@@ -343,7 +343,7 @@ it("shows an expiry notice once after a reload when the tab had an active sessio
   expect(await screen.findByText("active")).toBeVisible();
   first.unmount();
 
-  server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+  server.use(http.get(`${url}/portal/auth/v1/me`, () => problem(401, "SESSION_EXPIRED")));
   const reloaded = render(
     <Wrap>
       <Display />
@@ -371,7 +371,7 @@ it("does not show an expiry notice after explicit logout and reload", async () =
   expect(await screen.findByText("anonymous:logged_out")).toBeVisible();
   first.unmount();
 
-  server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+  server.use(http.get(`${url}/portal/auth/v1/me`, () => problem(401, "SESSION_EXPIRED")));
   render(
     <Wrap>
       <Display />
@@ -400,7 +400,7 @@ it("does not show an expiry notice after logging out everywhere from this tab an
     </Wrap>,
   );
   expect(await screen.findByText("active")).toBeVisible();
-  server.use(http.get(`${url}/v1/me`, () => problem(401, "SESSION_EXPIRED")));
+  server.use(http.get(`${url}/portal/auth/v1/me`, () => problem(401, "SESSION_EXPIRED")));
   fireEvent.click(screen.getByText("revoke all"));
   expect(await screen.findByText("anonymous:logged_out")).toBeVisible();
   first.unmount();
@@ -439,7 +439,7 @@ const fix = {
 it("checks the session only after the first location fix and keeps the redirect", async () => {
   let requests = 0;
   server.use(
-    http.get(`${url}/v1/me`, ({ request }) => {
+    http.get(`${url}/portal/auth/v1/me`, ({ request }) => {
       requests++;
       return request.headers.get("X-Geo")
         ? HttpResponse.json({ ...agent, redirect: { target: "/registration/x", reason: "r" } })
@@ -464,7 +464,7 @@ it("checks the session only after the first location fix and keeps the redirect"
 it("never turns a session anonymous on a 428 and retries on the next fix", async () => {
   let requests = 0;
   server.use(
-    http.get(`${url}/v1/me`, () =>
+    http.get(`${url}/portal/auth/v1/me`, () =>
       ++requests === 1 ? problem(428, "LOCATION_STALE") : HttpResponse.json(agent),
     ),
   );

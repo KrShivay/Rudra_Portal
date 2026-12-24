@@ -23,8 +23,9 @@ export function registerDownloadRoutes(
   const manage = auth.requirePermission("admin.downloads.manage");
 
   api.get(
-    "/downloads",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: manage,
       schema: { response: { 200: z.array(downloadView), ...authenticatedErrors } },
     },
@@ -32,8 +33,9 @@ export function registerDownloadRoutes(
   );
 
   api.post(
-    "/downloads",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       onRequest: manage,
       bodyLimit: uploadBodyLimit,
       schema: {
@@ -57,7 +59,7 @@ export function registerDownloadRoutes(
   );
 
   api.patch(
-    "/downloads/:id",
+    "/:id",
     {
       onRequest: manage,
       bodyLimit: uploadBodyLimit,
@@ -77,7 +79,7 @@ export function registerDownloadRoutes(
   );
 
   api.delete(
-    "/downloads/:id",
+    "/:id",
     {
       preHandler: manage,
       schema: { params: idParams, response: { 200: okSchema, ...targetErrors } },

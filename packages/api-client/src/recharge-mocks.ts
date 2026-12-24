@@ -138,7 +138,7 @@ export function rechargeHandlers(
   problem: (status: number, code: string) => Response,
 ) {
   return [
-    http.get(url("/recharge/operators"), ({ request }) => {
+    http.get(url("/portal/recharge/v1/operators"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const kind = new URL(request.url).searchParams.get("kind");
@@ -147,8 +147,8 @@ export function rechargeHandlers(
         items: operators(kind).map((op) => ({ ...op, kind })),
       } satisfies ListRechargeOperatorsApiResponse);
     }),
-    http.get(url("/recharge/circles"), () => authorize() ?? HttpResponse.json(circles)),
-    http.post(url("/recharge/lookup"), async ({ request }) => {
+    http.get(url("/portal/recharge/v1/circles"), () => authorize() ?? HttpResponse.json(circles)),
+    http.post(url("/portal/recharge/v1/lookup"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const { number } = (await request.json()) as LookupRechargeNumberApiArg["body"];
@@ -160,7 +160,7 @@ export function rechargeHandlers(
         circleCode: circles.items[prefix % circles.items.length].code,
       });
     }),
-    http.get(url("/recharge/plans"), ({ request }) => {
+    http.get(url("/portal/recharge/v1/plans"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const query = new URL(request.url).searchParams;
@@ -168,13 +168,13 @@ export function rechargeHandlers(
         plans(query.get("operatorCode") ?? "", query.get("circleCode") ?? ""),
       );
     }),
-    http.get(url("/recharge/ott/plans"), ({ request }) => {
+    http.get(url("/portal/recharge/v1/ott/plans"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const query = new URL(request.url).searchParams;
       return HttpResponse.json(ottPlans(query.get("operatorCode") ?? ""));
     }),
-    http.post(url("/recharge/dth/customer-info"), async ({ request }) => {
+    http.post(url("/portal/recharge/v1/dth/customer-info"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const { operatorCode, number } = (await request.json()) as {

@@ -7,16 +7,16 @@ export const createHandlers = (baseUrl: string) => [
   http.get(baseUrl.replace(/\/$/, "") + "/readyz", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/captcha", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/captcha", () =>
     HttpResponse.json(
       { id: "", image: "", length: 0, expiresIn: 0 },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/login", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/login", () =>
     HttpResponse.json({ state: "active" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/me", () =>
     HttpResponse.json(
       {
         id: "",
@@ -32,87 +32,98 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/logout", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/logout", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/2fa", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/2fa", () =>
     HttpResponse.json({ methods: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/2fa/otp", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/2fa/otp", () =>
     HttpResponse.json(
       { id: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/2fa/otp/verify", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/2fa/otp/verify", () =>
     HttpResponse.json({ state: "active" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/2fa/pin/verify", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/2fa/pin/verify", () =>
     HttpResponse.json({ state: "active" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pin/setup", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/pin/setup", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/tpin/setup", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/tpin/setup", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/password/change", () =>
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/password/change",
+    () => HttpResponse.json({ status: "ok" }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/pin/change", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pin/change", () =>
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/tpin/change/otp",
+    () =>
+      HttpResponse.json(
+        { id: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
+        { status: 200 },
+      ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/tpin/change", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/tpin/change/otp", () =>
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/recovery/password",
+    () =>
+      HttpResponse.json(
+        { id: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/recovery/password/verify",
+    () => HttpResponse.json({ resetToken: "", expiresIn: 0 }, { status: 200 }),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/recovery/password/reset",
+    () => HttpResponse.json({ status: "ok" }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/recovery/pin", () =>
     HttpResponse.json(
       { id: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/tpin/change", () =>
-    HttpResponse.json({ status: "ok" }, { status: 200 }),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/recovery/pin/verify",
+    () => HttpResponse.json({ resetToken: "", expiresIn: 0 }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recovery/password", () =>
-    HttpResponse.json(
-      { id: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/recovery/pin/reset",
+    () => HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recovery/password/verify", () =>
-    HttpResponse.json({ resetToken: "", expiresIn: 0 }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/me/login-history",
+    () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recovery/password/reset", () =>
-    HttpResponse.json({ status: "ok" }, { status: 200 }),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recovery/pin", () =>
-    HttpResponse.json(
-      { id: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
-      { status: 200 },
-    ),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recovery/pin/verify", () =>
-    HttpResponse.json({ resetToken: "", expiresIn: 0 }, { status: 200 }),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recovery/pin/reset", () =>
-    HttpResponse.json({ status: "ok" }, { status: 200 }),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/login-history", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/me/sessions", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/sessions", () =>
-    HttpResponse.json({ items: [] }, { status: 200 }),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/auth/v1/me/sessions/revoke",
+    () => HttpResponse.json({ revoked: 0 }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/me/sessions/revoke", () =>
-    HttpResponse.json({ revoked: 0 }, { status: 200 }),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/push-tokens", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/push/v1/push-tokens", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.delete(baseUrl.replace(/\/$/, "") + "/v1/push-tokens", () =>
+  http.delete(baseUrl.replace(/\/$/, "") + "/portal/push/v1/push-tokens", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/support/transactions/{serviceCode}/{transactionRef}",
+      "/portal/support/v1/transactions/{serviceCode}/{transactionRef}",
     () =>
       HttpResponse.json(
         {
@@ -125,10 +136,10 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/support/tickets", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/support/v1/tickets", () =>
     HttpResponse.json({ items: [], hasMore: false }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/support/tickets", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/support/v1/tickets", () =>
     HttpResponse.json(
       {
         reference: "",
@@ -142,7 +153,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 201 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/support/tickets/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/support/v1/tickets/{id}", () =>
     HttpResponse.json(
       {
         reference: "",
@@ -166,7 +177,7 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/support/tickets/{id}/remarks",
+    baseUrl.replace(/\/$/, "") + "/portal/support/v1/tickets/{id}/remarks",
     () =>
       HttpResponse.json(
         {
@@ -190,120 +201,125 @@ export const createHandlers = (baseUrl: string) => [
         { status: 201 },
       ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/transactions", () =>
-    HttpResponse.json(
-      {
-        dmtChunks: [],
-        handoff: { service: "upi_cash_withdrawal", amount: 0 },
-        id: "",
-        service: "recharge",
-        amount: 0,
-        state: "pending",
-        reason: { code: "INSUFFICIENT_BALANCE" },
-        partnerRef: "",
-        createdAt: "",
-        updatedAt: "",
-        completedAt: "",
-        reversedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/transactions/v1/transactions",
+    () =>
+      HttpResponse.json(
+        {
+          dmtChunks: [],
+          handoff: { service: "upi_cash_withdrawal", amount: 0 },
+          id: "",
+          service: "recharge",
+          amount: 0,
+          state: "pending",
+          reason: { code: "INSUFFICIENT_BALANCE" },
+          partnerRef: "",
+          createdAt: "",
+          updatedAt: "",
+          completedAt: "",
+          reversedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/transactions", () =>
-    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/transactions/v1/transactions",
+    () => HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/transactions/{id}", () =>
-    HttpResponse.json(
-      {
-        dmtChunks: [],
-        handoff: { service: "upi_cash_withdrawal", amount: 0 },
-        id: "",
-        service: "recharge",
-        amount: 0,
-        state: "pending",
-        reason: { code: "INSUFFICIENT_BALANCE" },
-        partnerRef: "",
-        createdAt: "",
-        updatedAt: "",
-        completedAt: "",
-        reversedAt: "",
-        message: "",
-        receipt: {
-          kind: "prepaid",
-          operatorName: "",
-          circleName: "",
-          number: "",
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/transactions/v1/transactions/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          dmtChunks: [],
+          handoff: { service: "upi_cash_withdrawal", amount: 0 },
+          id: "",
+          service: "recharge",
           amount: 0,
-          operatorRef: "",
+          state: "pending",
+          reason: { code: "INSUFFICIENT_BALANCE" },
+          partnerRef: "",
+          createdAt: "",
+          updatedAt: "",
           completedAt: "",
+          reversedAt: "",
+          message: "",
+          receipt: {
+            kind: "prepaid",
+            operatorName: "",
+            circleName: "",
+            number: "",
+            amount: 0,
+            operatorRef: "",
+            completedAt: "",
+          },
+          bbpsReceipt: {
+            bbpsRef: "",
+            approvalRef: "",
+            billAmount: 0,
+            fee: 0,
+            billerName: "",
+            category: "",
+            params: {},
+            customerName: "",
+            billNumber: "",
+            card: { last4: "", network: "visa" },
+            payerDocumentMasked: "",
+            amount: 0,
+            completedAt: "",
+          },
+          dmtReceipt: {
+            bankRef: "",
+            utr: "",
+            verificationRef: "",
+            kind: "verify",
+            senderMobile: "",
+            beneficiaryName: "",
+            bankName: "",
+            accountNumber: "",
+            ifsc: "",
+            mode: "imps",
+            amount: 0,
+            fee: 0,
+            completedAt: "",
+          },
+          aepsReceipt: {
+            rrn: "",
+            bankName: "",
+            aadhaarMasked: "",
+            balance: 0,
+            miniStatement: [],
+            kind: "withdrawal",
+            customerMobile: "",
+            amount: 0,
+            completedAt: "",
+          },
+          settlementReceipt: {
+            amount: 0,
+            fee: 0,
+            gst: 0,
+            total: 0,
+            kind: "verify",
+            accountId: "",
+            accountNumber: "",
+            ifsc: "",
+            bankName: "",
+            holderName: "",
+            mode: "imps",
+            bankRef: "",
+            utr: "",
+            verifiedName: "",
+            verificationRef: "",
+            completedAt: "",
+          },
+          relatedRefundId: "",
+          relatedRefundReference: "",
         },
-        bbpsReceipt: {
-          bbpsRef: "",
-          approvalRef: "",
-          billAmount: 0,
-          fee: 0,
-          billerName: "",
-          category: "",
-          params: {},
-          customerName: "",
-          billNumber: "",
-          card: { last4: "", network: "visa" },
-          payerDocumentMasked: "",
-          amount: 0,
-          completedAt: "",
-        },
-        dmtReceipt: {
-          bankRef: "",
-          utr: "",
-          verificationRef: "",
-          kind: "verify",
-          senderMobile: "",
-          beneficiaryName: "",
-          bankName: "",
-          accountNumber: "",
-          ifsc: "",
-          mode: "imps",
-          amount: 0,
-          fee: 0,
-          completedAt: "",
-        },
-        aepsReceipt: {
-          rrn: "",
-          bankName: "",
-          aadhaarMasked: "",
-          balance: 0,
-          miniStatement: [],
-          kind: "withdrawal",
-          customerMobile: "",
-          amount: 0,
-          completedAt: "",
-        },
-        settlementReceipt: {
-          amount: 0,
-          fee: 0,
-          gst: 0,
-          total: 0,
-          kind: "verify",
-          accountId: "",
-          accountNumber: "",
-          ifsc: "",
-          bankName: "",
-          holderName: "",
-          mode: "imps",
-          bankRef: "",
-          utr: "",
-          verifiedName: "",
-          verificationRef: "",
-          completedAt: "",
-        },
-        relatedRefundId: "",
-        relatedRefundReference: "",
-      },
-      { status: 200 },
-    ),
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/reports", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/reports/v1/reports", () =>
     HttpResponse.json(
       {
         service: "recharge",
@@ -315,58 +331,64 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/refunds", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/transactions/v1/refunds", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/refunds/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        service: "recharge",
-        status: "pending",
-        amount: 0,
-        requestedAt: "",
-        originalTransaction: {
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/transactions/v1/refunds/{id}",
+    () =>
+      HttpResponse.json(
+        {
           id: "",
+          service: "recharge",
+          status: "pending",
           amount: 0,
-          state: "pending",
-          createdAt: "",
+          requestedAt: "",
+          originalTransaction: {
+            id: "",
+            amount: 0,
+            state: "pending",
+            createdAt: "",
+          },
+          reason: "",
+          refundReference: "",
+          creditedAt: "",
         },
-        reason: "",
-        refundReference: "",
-        creditedAt: "",
-      },
-      { status: 200 },
-    ),
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/commission/plan", () =>
-    HttpResponse.json({ items: [] }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/commission/v1/commission/plan",
+    () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/commission/earnings", () =>
-    HttpResponse.json(
-      { from: "", to: "", earned: 0, items: [] },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/commission/v1/commission/earnings",
+    () =>
+      HttpResponse.json(
+        { from: "", to: "", earned: 0, items: [] },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/wallet", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/wallet/v1/wallet", () =>
     HttpResponse.json(
       { currency: "INR", balance: 0, held: 0, available: 0, asOf: "" },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/wallet/statement", () =>
-    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/wallet/v1/wallet/statement",
+    () => HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/recharge/operators", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/operators", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/recharge/circles", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/circles", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recharge/lookup", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/lookup", () =>
     HttpResponse.json({ operatorCode: "", circleCode: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/recharge/suggestions", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/suggestions", () =>
     HttpResponse.json(
       {
         last: { amount: 0, operatorCode: "", circleCode: "", at: "" },
@@ -375,33 +397,35 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/recharge/plans", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/plans", () =>
     HttpResponse.json({ items: [], version: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/recharge/ott/plans", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/ott/plans", () =>
     HttpResponse.json({ items: [], version: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/recharge/dth/customer-info", () =>
-    HttpResponse.json(
-      {
-        operatorCode: "",
-        number: "",
-        customerName: "",
-        balance: 0,
-        nextDueDate: "",
-        planName: "",
-        status: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/recharge/v1/dth/customer-info",
+    () =>
+      HttpResponse.json(
+        {
+          operatorCode: "",
+          number: "",
+          customerName: "",
+          balance: 0,
+          nextDueDate: "",
+          planName: "",
+          status: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/bbps/categories", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/categories", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/bbps/billers", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/billers", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/bbps/payments/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/payments/quote", () =>
     HttpResponse.json(
       {
         quoteRef: "",
@@ -414,7 +438,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/bbps/bills/fetch", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/bills/fetch", () =>
     HttpResponse.json(
       {
         fetchRef: "",
@@ -431,22 +455,23 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/bbps/consent", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/consent", () =>
     HttpResponse.json(
       { status: "accepted", message: "", acceptedAt: "" },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/bbps/consent", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/consent", () =>
     HttpResponse.json(
       { status: "accepted", message: "", acceptedAt: "" },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/bbps/complaints/reasons", () =>
-    HttpResponse.json({ items: [] }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/complaints/reasons",
+    () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/bbps/complaints", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/complaints", () =>
     HttpResponse.json(
       {
         id: "",
@@ -463,10 +488,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 201 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/bbps/complaints", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/bbps/v1/complaints", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/lookup", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/lookup", () =>
     HttpResponse.json(
       {
         mobile: "",
@@ -479,18 +504,18 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/dmt/config", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/config", () =>
     HttpResponse.json(
       { splitEnabled: false, chunkAmount: 0, requiredSenderFields: [] },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/dmt/banks", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/banks", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/dmt/transfers/{clientRef}/chunks/{chunkId}",
+      "/portal/dmt/v1/transfers/{clientRef}/chunks/{chunkId}",
     () =>
       HttpResponse.json(
         {
@@ -519,10 +544,10 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders", () =>
     HttpResponse.json({ otpRef: "" }, { status: 201 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/verify", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/verify", () =>
     HttpResponse.json(
       {
         mobile: "",
@@ -535,60 +560,67 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/kyc/otp", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/kyc/otp", () =>
     HttpResponse.json({ kycRef: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/kyc/otp/verify", () =>
-    HttpResponse.json(
-      {
-        mobile: "",
-        name: "",
-        status: "otp_pending",
-        kyc: "none",
-        aadhaarMasked: "",
-        limits: { monthly: 0, used: 0, available: 0 },
-      },
-      { status: 200 },
-    ),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/kyc/biometric", () =>
-    HttpResponse.json(
-      {
-        mobile: "",
-        name: "",
-        status: "otp_pending",
-        kyc: "none",
-        aadhaarMasked: "",
-        limits: { monthly: 0, used: 0, available: 0 },
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/kyc/otp/verify",
+    () =>
+      HttpResponse.json(
+        {
+          mobile: "",
+          name: "",
+          status: "otp_pending",
+          kyc: "none",
+          aadhaarMasked: "",
+          limits: { monthly: 0, used: 0, available: 0 },
+        },
+        { status: 200 },
+      ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/beneficiaries/lookup",
+    baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/kyc/biometric",
+    () =>
+      HttpResponse.json(
+        {
+          mobile: "",
+          name: "",
+          status: "otp_pending",
+          kyc: "none",
+          aadhaarMasked: "",
+          limits: { monthly: 0, used: 0, available: 0 },
+        },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/beneficiaries/lookup",
     () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/senders/beneficiaries", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        name: "",
-        bankName: "",
-        ifsc: "",
-        accountMasked: "",
-        verified: false,
-        verifiedName: "",
-      },
-      { status: 201 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/senders/beneficiaries",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          name: "",
+          bankName: "",
+          ifsc: "",
+          accountMasked: "",
+          verified: false,
+          verifiedName: "",
+        },
+        { status: 201 },
+      ),
   ),
-  http.delete(baseUrl.replace(/\/$/, "") + "/v1/dmt/beneficiaries/{id}", () =>
-    HttpResponse.json(null, { status: 204 }),
+  http.delete(
+    baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/beneficiaries/{id}",
+    () => HttpResponse.json(null, { status: 204 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/dmt/ifsc/{ifsc}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/ifsc/{ifsc}", () =>
     HttpResponse.json({ ifsc: "", bank: "", branch: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/dmt/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/dmt/v1/quote", () =>
     HttpResponse.json(
       {
         quoteRef: "",
@@ -601,7 +633,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/settlement/accounts", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/accounts", () =>
     HttpResponse.json(
       {
         items: [],
@@ -618,7 +650,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/settlement/accounts", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/accounts", () =>
     HttpResponse.json(
       {
         id: "",
@@ -637,63 +669,68 @@ export const createHandlers = (baseUrl: string) => [
       { status: 201 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/settlement/slips", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/slips", () =>
     HttpResponse.json({ slipId: "" }, { status: 201 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/settlement/accounts/manual", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        bankName: "",
-        ifsc: "",
-        accountMasked: "",
-        holderName: "",
-        status: "active",
-        remarks: "",
-        addedAt: "",
-        payoutAllowedAt: "",
-        deletedAt: "",
-        accountNumber: "",
-      },
-      { status: 201 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/accounts/manual",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          bankName: "",
+          ifsc: "",
+          accountMasked: "",
+          holderName: "",
+          status: "active",
+          remarks: "",
+          addedAt: "",
+          payoutAllowedAt: "",
+          deletedAt: "",
+          accountNumber: "",
+        },
+        { status: 201 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/settlement/banks", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/banks", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/settlement/banks/{bankId}/states",
+    baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/banks/{bankId}/states",
     () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/settlement/banks/{bankId}/states/{stateId}/districts",
+      "/portal/settlement/v1/banks/{bankId}/states/{stateId}/districts",
     () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/settlement/banks/{bankId}/states/{stateId}/districts/{districtId}/branches",
+      "/portal/settlement/v1/banks/{bankId}/states/{stateId}/districts/{districtId}/branches",
     () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.delete(baseUrl.replace(/\/$/, "") + "/v1/settlement/accounts/{id}", () =>
-    HttpResponse.json(null, { status: 204 }),
+  http.delete(
+    baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/accounts/{id}",
+    () => HttpResponse.json(null, { status: 204 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/settlement/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/quote", () =>
     HttpResponse.json(
       { quoteRef: "", amount: 0, fee: 0, gst: 0, total: 0, expiresAt: "" },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/settlement/ifsc/{ifsc}", () =>
-    HttpResponse.json({ ifsc: "", bank: "", branch: "" }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/settlement/v1/ifsc/{ifsc}",
+    () =>
+      HttpResponse.json({ ifsc: "", bank: "", branch: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/aeps/limits", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/aeps/v1/limits", () =>
     HttpResponse.json(
       { minAmount: 0, maxAmount: 0, step: 0, bankSteps: {} },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/aeps/intents", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/aeps/v1/intents", () =>
     HttpResponse.json(
       {
         intentId: "",
@@ -706,150 +743,139 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/aeps/intents/{intentId}/proofs",
+    baseUrl.replace(/\/$/, "") + "/portal/aeps/v1/intents/{intentId}/proofs",
     () => HttpResponse.json({ accepted: true }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/aeps/banks", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/aeps/v1/banks", () =>
     HttpResponse.json({ items: [], recent: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/aeps/authentication", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/aeps/v1/authentication", () =>
     HttpResponse.json("", { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/aeps/authenticate", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/aeps/v1/authenticate", () =>
     HttpResponse.json({ validUntil: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/registration", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/registration/v1", () =>
     HttpResponse.json(
       { items: [], redirect: { target: "", reason: "" } },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/registration/{option}", () =>
-    HttpResponse.json("", { status: 200 }),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/registration/{option}", () =>
-    HttpResponse.json("", { status: 200 }),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/catalogue", () =>
-    HttpResponse.json({ items: [] }, { status: 200 }),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/bookings", () =>
-    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/devices/bookings", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        model: {
-          id: "",
-          name: "",
-          kind: "rd",
-          price: 0,
-          deposit: 0,
-          subscription: { name: "", durationMonths: 0, price: 0 },
-          gst: 0,
-          total: 0,
-          available: false,
-        },
-        quantity: 0,
-        total: 0,
-        remainingQuantity: 0,
-        status: "pending",
-        createdAt: "",
-        courier: "",
-        trackingNumber: "",
-        dispatchedAt: "",
-        deliveredAt: "",
-        payment: {
-          id: "",
-          state: "pending",
-          reason: { code: "INSUFFICIENT_BALANCE", message: "" },
-        },
-        address: {
-          recipient: "",
-          line1: "",
-          line2: "",
-          city: "",
-          state: "",
-          postalCode: "",
-        },
-        events: [],
-        message: "",
-      },
-      { status: 200 },
-    ),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/bookings/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        model: {
-          id: "",
-          name: "",
-          kind: "rd",
-          price: 0,
-          deposit: 0,
-          subscription: { name: "", durationMonths: 0, price: 0 },
-          gst: 0,
-          total: 0,
-          available: false,
-        },
-        quantity: 0,
-        total: 0,
-        remainingQuantity: 0,
-        status: "pending",
-        createdAt: "",
-        courier: "",
-        trackingNumber: "",
-        dispatchedAt: "",
-        deliveredAt: "",
-        payment: {
-          id: "",
-          state: "pending",
-          reason: { code: "INSUFFICIENT_BALANCE", message: "" },
-        },
-        address: {
-          recipient: "",
-          line1: "",
-          line2: "",
-          city: "",
-          state: "",
-          postalCode: "",
-        },
-        events: [],
-        message: "",
-      },
-      { status: 200 },
-    ),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/subscriptions", () =>
-    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/registration/v1/{option}",
+    () => HttpResponse.json("", { status: 200 }),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/devices/dispatch-recipients/lookup",
-    () => HttpResponse.json({ id: "", name: "" }, { status: 200 }),
+    baseUrl.replace(/\/$/, "") + "/portal/registration/v1/{option}",
+    () => HttpResponse.json("", { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/devices/v1/catalogue", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/devices/v1/bookings", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/devices/v1/bookings", () =>
     HttpResponse.json(
       {
-        bookingId: "",
-        recipientId: "",
-        quantity: 0,
         id: "",
-        device: "",
-        recipientName: "",
-        status: "recorded",
+        model: {
+          id: "",
+          name: "",
+          kind: "rd",
+          price: 0,
+          deposit: 0,
+          subscription: { name: "", durationMonths: 0, price: 0 },
+          gst: 0,
+          total: 0,
+          available: false,
+        },
+        quantity: 0,
+        total: 0,
+        remainingQuantity: 0,
+        status: "pending",
         createdAt: "",
-        shippingDetails: "",
+        courier: "",
+        trackingNumber: "",
+        dispatchedAt: "",
+        deliveredAt: "",
+        payment: {
+          id: "",
+          state: "pending",
+          reason: { code: "INSUFFICIENT_BALANCE", message: "" },
+        },
+        address: {
+          recipient: "",
+          line1: "",
+          line2: "",
+          city: "",
+          state: "",
+          postalCode: "",
+        },
+        events: [],
         message: "",
       },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches/{id}", () =>
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/devices/v1/bookings/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          model: {
+            id: "",
+            name: "",
+            kind: "rd",
+            price: 0,
+            deposit: 0,
+            subscription: { name: "", durationMonths: 0, price: 0 },
+            gst: 0,
+            total: 0,
+            available: false,
+          },
+          quantity: 0,
+          total: 0,
+          remainingQuantity: 0,
+          status: "pending",
+          createdAt: "",
+          courier: "",
+          trackingNumber: "",
+          dispatchedAt: "",
+          deliveredAt: "",
+          payment: {
+            id: "",
+            state: "pending",
+            reason: { code: "INSUFFICIENT_BALANCE", message: "" },
+          },
+          address: {
+            recipient: "",
+            line1: "",
+            line2: "",
+            city: "",
+            state: "",
+            postalCode: "",
+          },
+          events: [],
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/devices/v1/subscriptions",
+    () => HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") +
+      "/portal/devices/v1/dispatch-recipients/lookup",
+    () => HttpResponse.json({ id: "", name: "" }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/devices/v1/dispatches", () =>
+    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/devices/v1/dispatches", () =>
     HttpResponse.json(
       {
         bookingId: "",
@@ -867,7 +893,26 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/devices/dispatches/by-key/{key}",
+    baseUrl.replace(/\/$/, "") + "/portal/devices/v1/dispatches/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          bookingId: "",
+          recipientId: "",
+          quantity: 0,
+          id: "",
+          device: "",
+          recipientName: "",
+          status: "recorded",
+          createdAt: "",
+          shippingDetails: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/devices/v1/dispatches/by-key/{key}",
     () =>
       HttpResponse.json(
         {
@@ -887,7 +932,7 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/kyc", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1", () =>
     HttpResponse.json(
       {
         status: "not_started",
@@ -909,7 +954,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/kyc/otp", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/otp", () =>
     HttpResponse.json(
       {
         sessionRef: "",
@@ -923,7 +968,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/kyc/otp/resend", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/otp/resend", () =>
     HttpResponse.json(
       {
         sessionRef: "",
@@ -937,7 +982,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/kyc/otp/verify", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/otp/verify", () =>
     HttpResponse.json(
       {
         sessionRef: "",
@@ -951,7 +996,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/kyc/biometric", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/biometric", () =>
     HttpResponse.json(
       {
         status: "not_started",
@@ -972,22 +1017,23 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/kyc/partners", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/partners", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/kyc/record", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/record", () =>
     HttpResponse.json({ captured: [], documents: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/kyc/partners/{id}/record", () =>
-    HttpResponse.json({ captured: [], documents: [] }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/kyc/v1/partners/{id}/record",
+    () => HttpResponse.json({ captured: [], documents: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/subagents/states", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/subagents/v1/states", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/subagents/", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/subagents/v1/", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/subagents/", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/subagents/v1/", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1009,7 +1055,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/subagents/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/subagents/v1/{id}", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1030,51 +1076,55 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.put(baseUrl.replace(/\/$/, "") + "/v1/subagents/{id}/status", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        name: "",
-        mobileMasked: "",
-        status: "active",
-        createdAt: "",
-        enabledServices: [],
-        firstName: "",
-        lastName: "",
-        address: "",
-        state: { code: "", name: "" },
-        pinCode: "",
-        limit: 0,
-        managerLimit: 0,
-        services: [],
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.put(
+    baseUrl.replace(/\/$/, "") + "/portal/subagents/v1/{id}/status",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          name: "",
+          mobileMasked: "",
+          status: "active",
+          createdAt: "",
+          enabledServices: [],
+          firstName: "",
+          lastName: "",
+          address: "",
+          state: { code: "", name: "" },
+          pinCode: "",
+          limit: 0,
+          managerLimit: 0,
+          services: [],
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.put(baseUrl.replace(/\/$/, "") + "/v1/subagents/{id}/services", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        name: "",
-        mobileMasked: "",
-        status: "active",
-        createdAt: "",
-        enabledServices: [],
-        firstName: "",
-        lastName: "",
-        address: "",
-        state: { code: "", name: "" },
-        pinCode: "",
-        limit: 0,
-        managerLimit: 0,
-        services: [],
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.put(
+    baseUrl.replace(/\/$/, "") + "/portal/subagents/v1/{id}/services",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          name: "",
+          mobileMasked: "",
+          status: "active",
+          createdAt: "",
+          enabledServices: [],
+          firstName: "",
+          lastName: "",
+          address: "",
+          state: { code: "", name: "" },
+          pinCode: "",
+          limit: 0,
+          managerLimit: 0,
+          services: [],
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/upi/limits", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/limits", () =>
     HttpResponse.json(
       {
         minAmount: 0,
@@ -1088,7 +1138,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/upi/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/quote", () =>
     HttpResponse.json(
       {
         amount: 0,
@@ -1101,10 +1151,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/upi/collections", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/collections", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/upi/collections", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/collections", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1129,7 +1179,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/upi/collections/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/collections/{id}", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1155,7 +1205,7 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/upi/collections/{id}/cancel",
+    baseUrl.replace(/\/$/, "") + "/portal/upi/v1/collections/{id}/cancel",
     () =>
       HttpResponse.json(
         {
@@ -1181,16 +1231,18 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/upi/dynamic-qr/limits", () =>
-    HttpResponse.json(
-      { minAmount: 0, maxAmount: 0, step: 0, qrValiditySeconds: 0, fee: 0 },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/upi/v1/dynamic-qr/limits",
+    () =>
+      HttpResponse.json(
+        { minAmount: 0, maxAmount: 0, step: 0, qrValiditySeconds: 0, fee: 0 },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/upi/dynamic-qr", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/dynamic-qr", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/upi/dynamic-qr", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/dynamic-qr", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1214,7 +1266,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/upi/dynamic-qr/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/upi/v1/dynamic-qr/{id}", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1238,7 +1290,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/config", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/config", () =>
     HttpResponse.json(
       {
         minAmount: 0,
@@ -1256,10 +1308,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/bin", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/bin", () =>
     HttpResponse.json({ type: "debit", network: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/quote", () =>
     HttpResponse.json(
       {
         method: "card",
@@ -1273,10 +1325,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/payments", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/payments", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/payments/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/payments/{id}", () =>
     HttpResponse.json(
       {
         method: "card",
@@ -1307,10 +1359,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/accounts", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/accounts", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/accounts", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/accounts", () =>
     HttpResponse.json(
       {
         accountNumber: "",
@@ -1327,39 +1379,43 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/accounts/{id}/verify", () =>
-    HttpResponse.json(
-      {
-        accountNumber: "",
-        holderName: "",
-        bankName: "",
-        ifsc: "",
-        accountType: "savings",
-        id: "",
-        last4: "",
-        status: "pending",
-        otpExpiresAt: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/accounts/{id}/verify",
+    () =>
+      HttpResponse.json(
+        {
+          accountNumber: "",
+          holderName: "",
+          bankName: "",
+          ifsc: "",
+          accountType: "savings",
+          id: "",
+          last4: "",
+          status: "pending",
+          otpExpiresAt: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.put(baseUrl.replace(/\/$/, "") + "/v1/pg/accounts/{id}/status", () =>
-    HttpResponse.json(
-      {
-        accountNumber: "",
-        holderName: "",
-        bankName: "",
-        ifsc: "",
-        accountType: "savings",
-        id: "",
-        last4: "",
-        status: "pending",
-        otpExpiresAt: "",
-      },
-      { status: 200 },
-    ),
+  http.put(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/accounts/{id}/status",
+    () =>
+      HttpResponse.json(
+        {
+          accountNumber: "",
+          holderName: "",
+          bankName: "",
+          ifsc: "",
+          accountType: "savings",
+          id: "",
+          last4: "",
+          status: "pending",
+          otpExpiresAt: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/sessions", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/sessions", () =>
     HttpResponse.json(
       {
         method: "card",
@@ -1391,25 +1447,27 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/accounts/ifsc", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/accounts/ifsc", () =>
     HttpResponse.json({ ifsc: "", bankName: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/accounts/penny-drop", () =>
-    HttpResponse.json(
-      {
-        accountNumber: "",
-        ifsc: "",
-        accountType: "savings",
-        verificationId: "",
-        holderName: "",
-        bankName: "",
-        expiresAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/accounts/penny-drop",
+    () =>
+      HttpResponse.json(
+        {
+          accountNumber: "",
+          ifsc: "",
+          accountType: "savings",
+          verificationId: "",
+          holderName: "",
+          bankName: "",
+          expiresAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/customers/lookup", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/customers/lookup", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1423,7 +1481,7 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/pg/customers/{customerId}/otp",
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/customers/{customerId}/otp",
     () =>
       HttpResponse.json(
         { otpRef: "", expiresAt: "", resendAvailableAt: "", message: "" },
@@ -1431,7 +1489,8 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/pg/customers/{customerId}/otp/verify",
+    baseUrl.replace(/\/$/, "") +
+      "/portal/pg/v1/customers/{customerId}/otp/verify",
     () =>
       HttpResponse.json(
         {
@@ -1451,13 +1510,13 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.post(
     baseUrl.replace(/\/$/, "") +
-      "/v1/pg/customers/{customerId}/digilocker/start",
+      "/portal/pg/v1/customers/{customerId}/digilocker/start",
     () =>
       HttpResponse.json({ redirectUrl: "", expiresAt: "" }, { status: 200 }),
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/pg/customers/{customerId}/digilocker/status",
+      "/portal/pg/v1/customers/{customerId}/digilocker/status",
     () =>
       HttpResponse.json(
         {
@@ -1472,7 +1531,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.put(
-    baseUrl.replace(/\/$/, "") + "/v1/pg/customers/{customerId}/profile",
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/customers/{customerId}/profile",
     () =>
       HttpResponse.json(
         {
@@ -1488,11 +1547,13 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/pg/customers/{customerId}/accounts",
+    baseUrl.replace(/\/$/, "") +
+      "/portal/pg/v1/customers/{customerId}/accounts",
     () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/pg/customers/{customerId}/accounts",
+    baseUrl.replace(/\/$/, "") +
+      "/portal/pg/v1/customers/{customerId}/accounts",
     () =>
       HttpResponse.json(
         {
@@ -1512,7 +1573,7 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.post(
     baseUrl.replace(/\/$/, "") +
-      "/v1/pg/customers/{customerId}/accounts/penny-drop",
+      "/portal/pg/v1/customers/{customerId}/accounts/penny-drop",
     () =>
       HttpResponse.json(
         {
@@ -1528,39 +1589,43 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/wallet", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/wallet", () =>
     HttpResponse.json({ balance: 0, currency: "INR" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/settlement/charges", () =>
-    HttpResponse.json(
-      {
-        accountId: "",
-        amount: 0,
-        serviceFee: 0,
-        gst: 0,
-        totalCharges: 0,
-        debitAmount: 0,
-        availableBalance: 0,
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/settlement/charges",
+    () =>
+      HttpResponse.json(
+        {
+          accountId: "",
+          amount: 0,
+          serviceFee: 0,
+          gst: 0,
+          totalCharges: 0,
+          debitAmount: 0,
+          availableBalance: 0,
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/stats", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/stats", () =>
     HttpResponse.json(
       { period: "daily", from: "", to: "", totals: [] },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/reports", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/reports", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/reports/{reportId}", () =>
-    HttpResponse.json(
-      { rows: [], nextCursor: "", actions: [] },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/reports/{reportId}",
+    () =>
+      HttpResponse.json(
+        { rows: [], nextCursor: "", actions: [] },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/settlements", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/settlements", () =>
     HttpResponse.json(
       {
         accountId: "",
@@ -1583,7 +1648,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/transfer-config", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/transfer-config", () =>
     HttpResponse.json(
       {
         imps: {
@@ -1606,37 +1671,40 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/senders/lookup", () =>
-    HttpResponse.json("", { status: 200 }),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/senders/lookup",
+    () => HttpResponse.json("", { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/pincode", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/pincode", () =>
     HttpResponse.json(
       { pincode: "", state: "", district: "", tehsils: [] },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/senders", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/senders", () =>
     HttpResponse.json("", { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/otp", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/otp", () =>
     HttpResponse.json(
       { otpRef: "", expiresAt: "", resendAvailableAt: "", message: "" },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/otp/verify", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/otp/verify", () =>
     HttpResponse.json(
       { otpRef: "", purpose: "view", message: "" },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/banks", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/banks", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/penny-drop/quote", () =>
-    HttpResponse.json({ fee: 0, gst: 0, totalCharges: 0 }, { status: 200 }),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/penny-drop/quote",
+    () =>
+      HttpResponse.json({ fee: 0, gst: 0, totalCharges: 0 }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/penny-drop", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/penny-drop", () =>
     HttpResponse.json(
       {
         bankName: "",
@@ -1654,23 +1722,8 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/beneficiaries", () =>
-    HttpResponse.json(
-      {
-        bankName: "",
-        accountNumber: "",
-        ifsc: "",
-        nickname: "",
-        id: "",
-        holderName: "",
-        status: "active",
-        message: "",
-      },
-      { status: 200 },
-    ),
-  ),
-  http.put(
-    baseUrl.replace(/\/$/, "") + "/v1/pg/imps/beneficiaries/status",
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/beneficiaries",
     () =>
       HttpResponse.json(
         {
@@ -1686,7 +1739,24 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/quote", () =>
+  http.put(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/beneficiaries/status",
+    () =>
+      HttpResponse.json(
+        {
+          bankName: "",
+          accountNumber: "",
+          ifsc: "",
+          nickname: "",
+          id: "",
+          holderName: "",
+          status: "active",
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/quote", () =>
     HttpResponse.json(
       {
         fee: 0,
@@ -1699,7 +1769,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/transfers", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/transfers", () =>
     HttpResponse.json(
       {
         fee: 0,
@@ -1729,46 +1799,50 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/transfers", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/transfers", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/imps/transfers/{id}", () =>
-    HttpResponse.json(
-      {
-        fee: 0,
-        gst: 0,
-        totalCharges: 0,
-        amount: 0,
-        debitAmount: 0,
-        remainingDailyLimit: 0,
-        id: "",
-        service: "SENDER_TRANSFER",
-        mobile: "",
-        beneficiary: {
-          bankName: "",
-          accountNumber: "",
-          ifsc: "",
-          nickname: "",
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/imps/transfers/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          fee: 0,
+          gst: 0,
+          totalCharges: 0,
+          amount: 0,
+          debitAmount: 0,
+          remainingDailyLimit: 0,
           id: "",
-          holderName: "",
-          status: "active",
+          service: "SENDER_TRANSFER",
+          mobile: "",
+          beneficiary: {
+            bankName: "",
+            accountNumber: "",
+            ifsc: "",
+            nickname: "",
+            id: "",
+            holderName: "",
+            status: "active",
+          },
+          nickname: "",
+          status: "success",
+          reason: "PARTNER_DECLINED",
+          createdAt: "",
+          message: "",
         },
-        nickname: "",
-        status: "success",
-        reason: "PARTNER_DECLINED",
-        createdAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/intra-ft/recipient", () =>
-    HttpResponse.json(
-      { id: "", name: "", mobile: "", zone: "" },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/intra-ft/recipient",
+    () =>
+      HttpResponse.json(
+        { id: "", name: "", mobile: "", zone: "" },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/intra-ft/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/intra-ft/quote", () =>
     HttpResponse.json(
       {
         recipientId: "",
@@ -1783,89 +1857,99 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/intra-ft/transfers", () =>
-    HttpResponse.json(
-      {
-        recipientId: "",
-        amount: 0,
-        customBasisPoints: 0,
-        fixedBasisPoints: 0,
-        fixedCharge: 0,
-        customCharge: 0,
-        finalAmount: 0,
-        balance: 0,
-        id: "",
-        recipient: { id: "", name: "", mobile: "", zone: "" },
-        status: "success",
-        createdAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/intra-ft/transfers",
+    () =>
+      HttpResponse.json(
+        {
+          recipientId: "",
+          amount: 0,
+          customBasisPoints: 0,
+          fixedBasisPoints: 0,
+          fixedCharge: 0,
+          customCharge: 0,
+          finalAmount: 0,
+          balance: 0,
+          id: "",
+          recipient: { id: "", name: "", mobile: "", zone: "" },
+          status: "success",
+          createdAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/inter-ft/agents", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/inter-ft/agents", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/inter-ft/agents/search", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        name: "",
-        mobile: "",
-        zone: "",
-        balance: 0,
-        relationship: "parent",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/inter-ft/agents/search",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          name: "",
+          mobile: "",
+          zone: "",
+          balance: 0,
+          relationship: "parent",
+        },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/inter-ft/transfers", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        counterparty: { id: "", name: "", mobile: "", zone: "" },
-        amount: 0,
-        mode: "push",
-        originalTransferId: "",
-        remaining: 0,
-        status: "success",
-        createdAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/inter-ft/transfers",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          counterparty: { id: "", name: "", mobile: "", zone: "" },
+          amount: 0,
+          mode: "push",
+          originalTransferId: "",
+          remaining: 0,
+          status: "success",
+          createdAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/add-funds/sessions", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        amount: 0,
-        status: "pending",
-        redirectUrl: "",
-        expiresAt: "",
-        createdAt: "",
-        completedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/add-funds/sessions",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          amount: 0,
+          status: "pending",
+          redirectUrl: "",
+          expiresAt: "",
+          createdAt: "",
+          completedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/add-funds/sessions/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        amount: 0,
-        status: "pending",
-        redirectUrl: "",
-        expiresAt: "",
-        createdAt: "",
-        completedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/add-funds/sessions/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          amount: 0,
+          status: "pending",
+          redirectUrl: "",
+          expiresAt: "",
+          createdAt: "",
+          completedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/credit/accounts", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/credit/accounts", () =>
     HttpResponse.json(
       {
         accounts: [],
@@ -1874,10 +1958,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/credit/slips", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/credit/slips", () =>
     HttpResponse.json({ slipId: "" }, { status: 201 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/pg/credit/requests", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/credit/requests", () =>
     HttpResponse.json(
       {
         id: "",
@@ -1903,45 +1987,49 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/pg/credit/requests/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        account: { bankName: "", accountLast4: "" },
-        mode: "neft",
-        amount: 0,
-        utrLast4: "",
-        utr: "",
-        depositDate: "",
-        branch: "",
-        branchName: "",
-        branchCode: "",
-        remarks: "",
-        hasSlip: false,
-        slipId: "",
-        state: "pending",
-        reason: { code: "INSUFFICIENT_BALANCE" },
-        createdAt: "",
-        updatedAt: "",
-        decidedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/pg/v1/credit/requests/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          account: { bankName: "", accountLast4: "" },
+          mode: "neft",
+          amount: 0,
+          utrLast4: "",
+          utr: "",
+          depositDate: "",
+          branch: "",
+          branchName: "",
+          branchCode: "",
+          remarks: "",
+          hasSlip: false,
+          slipId: "",
+          state: "pending",
+          reason: { code: "INSUFFICIENT_BALANCE" },
+          createdAt: "",
+          updatedAt: "",
+          decidedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/cms/employees/{code}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/employees/{code}", () =>
     HttpResponse.json(
       { code: "", name: "", branch: "", hub: "", state: "", maskedMobile: "" },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/cms/depositions/quote", () =>
-    HttpResponse.json(
-      { employeeCode: "", rupees: 0, amount: 0, fee: 0, total: 0 },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/cms/v1/depositions/quote",
+    () =>
+      HttpResponse.json(
+        { employeeCode: "", rupees: 0, amount: 0, fee: 0, total: 0 },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/cms/depositions", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/depositions", () =>
     HttpResponse.json(
       {
         billerId: "",
@@ -1970,7 +2058,7 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/cms/depositions/by-key/{key}",
+    baseUrl.replace(/\/$/, "") + "/portal/cms/v1/depositions/by-key/{key}",
     () =>
       HttpResponse.json(
         {
@@ -2001,7 +2089,7 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/cms/depositions/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/depositions/{id}", () =>
     HttpResponse.json(
       {
         billerId: "",
@@ -2030,7 +2118,7 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/cms/depositions/{id}/verify",
+    baseUrl.replace(/\/$/, "") + "/portal/cms/v1/depositions/{id}/verify",
     () =>
       HttpResponse.json(
         {
@@ -2060,7 +2148,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/cms/depositions/{id}/resend",
+    baseUrl.replace(/\/$/, "") + "/portal/cms/v1/depositions/{id}/resend",
     () =>
       HttpResponse.json(
         {
@@ -2089,10 +2177,10 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/cms/billers", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/billers", () =>
     HttpResponse.json({ items: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/cms/fetch", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/fetch", () =>
     HttpResponse.json(
       {
         billerId: "",
@@ -2107,16 +2195,16 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/cms/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/quote", () =>
     HttpResponse.json(
       { fetchRef: "", amount: 0, fee: 0, total: 0, expiresAt: "" },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/cms/payments", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/payments", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/cms/payments", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/payments", () =>
     HttpResponse.json(
       {
         billerId: "",
@@ -2137,7 +2225,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/cms/payments/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/cms/v1/payments/{id}", () =>
     HttpResponse.json(
       {
         billerId: "",
@@ -2158,16 +2246,17 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/members/search", () =>
-    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/network/v1/members/search",
+    () => HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/lookup", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/network/v1/lookup", () =>
     HttpResponse.json(
       { id: "", name: "", mobile: "", status: "active", consented: false },
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/network/v1/quote", () =>
     HttpResponse.json(
       {
         kind: "credit",
@@ -2184,50 +2273,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/network/transfers", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/network/v1/transfers", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/transfers", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        kind: "credit",
-        direction: "sent",
-        counterparty: { id: "", name: "", mobile: "" },
-        amount: 0,
-        fee: 0,
-        total: 0,
-        remarks: "",
-        status: "pending",
-        reason: "",
-        createdAt: "",
-        completedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/network/transfers/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        kind: "credit",
-        direction: "sent",
-        counterparty: { id: "", name: "", mobile: "" },
-        amount: 0,
-        fee: 0,
-        total: 0,
-        remarks: "",
-        status: "pending",
-        reason: "",
-        createdAt: "",
-        completedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
-  ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/network/reversals/{id}", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/network/v1/transfers", () =>
     HttpResponse.json(
       {
         id: "",
@@ -2248,7 +2297,51 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/network/reversals/by-key/{key}",
+    baseUrl.replace(/\/$/, "") + "/portal/network/v1/transfers/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          kind: "credit",
+          direction: "sent",
+          counterparty: { id: "", name: "", mobile: "" },
+          amount: 0,
+          fee: 0,
+          total: 0,
+          remarks: "",
+          status: "pending",
+          reason: "",
+          createdAt: "",
+          completedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/network/v1/reversals/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          kind: "credit",
+          direction: "sent",
+          counterparty: { id: "", name: "", mobile: "" },
+          amount: 0,
+          fee: 0,
+          total: 0,
+          remarks: "",
+          status: "pending",
+          reason: "",
+          createdAt: "",
+          completedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/network/v1/reversals/by-key/{key}",
     () =>
       HttpResponse.json(
         {
@@ -2272,7 +2365,7 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/network/consent", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/network/v1/consent", () =>
     HttpResponse.json(
       {
         accepted: false,
@@ -2290,7 +2383,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.put(baseUrl.replace(/\/$/, "") + "/v1/network/consent", () =>
+  http.put(baseUrl.replace(/\/$/, "") + "/portal/network/v1/consent", () =>
     HttpResponse.json(
       {
         accepted: false,
@@ -2308,7 +2401,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/consent", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/network/v1/consent", () =>
     HttpResponse.json(
       {
         accepted: false,
@@ -2326,21 +2419,21 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/consent/otp", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/network/v1/consent/otp", () =>
     HttpResponse.json(
       { challengeId: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
       { status: 200 },
     ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/network/consent/otp/{id}/delivery",
+    baseUrl.replace(/\/$/, "") + "/portal/network/v1/consent/otp/{id}/delivery",
     () =>
       HttpResponse.json(
         { status: "queued", reason: "TEST_MODE_NUMBER", message: "" },
         { status: 200 },
       ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/network/reversals", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/network/v1/reversals", () =>
     HttpResponse.json(
       {
         id: "",
@@ -2360,17 +2453,20 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/insurance/renewals/search", () =>
-    HttpResponse.json(
-      { items: [], nextCursor: "", updatedAt: "" },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/renewals/search",
+    () =>
+      HttpResponse.json(
+        { items: [], nextCursor: "", updatedAt: "" },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/insurance/renewals/partners", () =>
-    HttpResponse.json({ items: [] }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/renewals/partners",
+    () => HttpResponse.json({ items: [] }, { status: 200 }),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/insurance/renewals/{id}/redirect",
+    baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/renewals/{id}/redirect",
     () =>
       HttpResponse.json(
         {
@@ -2383,7 +2479,7 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/insurance/lic/fetch", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/lic/fetch", () =>
     HttpResponse.json(
       {
         fetchRef: "",
@@ -2396,52 +2492,57 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/insurance/lic/quote", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/lic/quote", () =>
     HttpResponse.json(
       { fetchRef: "", amount: 0, fee: 0, total: 0, expiresAt: "" },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/insurance/lic/payments", () =>
-    HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/lic/payments",
+    () => HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/insurance/lic/payments", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        amount: 0,
-        fee: 0,
-        total: 0,
-        policyNumber: "",
-        status: "pending",
-        reason: "",
-        providerRef: "",
-        createdAt: "",
-        completedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/lic/payments",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          amount: 0,
+          fee: 0,
+          total: 0,
+          policyNumber: "",
+          status: "pending",
+          reason: "",
+          providerRef: "",
+          createdAt: "",
+          completedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/insurance/lic/payments/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        amount: 0,
-        fee: 0,
-        total: 0,
-        policyNumber: "",
-        status: "pending",
-        reason: "",
-        providerRef: "",
-        createdAt: "",
-        completedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/insurance/v1/lic/payments/{id}",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          amount: 0,
+          fee: 0,
+          total: 0,
+          policyNumber: "",
+          status: "pending",
+          reason: "",
+          providerRef: "",
+          createdAt: "",
+          completedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/onboarding/config", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/config", () =>
     HttpResponse.json(
       {
         version: 0,
@@ -2894,7 +2995,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/onboarding/sessions", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/sessions", () =>
     HttpResponse.json(
       {
         challengeId: "",
@@ -2904,40 +3005,44 @@ export const createHandlers = (baseUrl: string) => [
         sessionId: "",
         message: "",
         policy: { blockMockLocation: false },
-      },
-      { status: 200 },
-    ),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/onboarding/rekyc-sessions", () =>
-    HttpResponse.json(
-      {
-        challengeId: "",
-        expiresIn: 0,
-        resendIn: 0,
-        sendsLeft: 0,
-        sessionId: "",
-        message: "",
-        policy: { blockMockLocation: false },
-      },
-      { status: 200 },
-    ),
-  ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/onboarding/resume-sessions", () =>
-    HttpResponse.json(
-      {
-        challengeId: "",
-        expiresIn: 0,
-        resendIn: 0,
-        sendsLeft: 0,
-        sessionId: "",
-        policy: { blockMockLocation: false },
-        message: "",
       },
       { status: 200 },
     ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/sessions/{id}/otp/resend",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/rekyc-sessions",
+    () =>
+      HttpResponse.json(
+        {
+          challengeId: "",
+          expiresIn: 0,
+          resendIn: 0,
+          sendsLeft: 0,
+          sessionId: "",
+          message: "",
+          policy: { blockMockLocation: false },
+        },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/resume-sessions",
+    () =>
+      HttpResponse.json(
+        {
+          challengeId: "",
+          expiresIn: 0,
+          resendIn: 0,
+          sendsLeft: 0,
+          sessionId: "",
+          policy: { blockMockLocation: false },
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/sessions/{id}/otp/resend",
     () =>
       HttpResponse.json(
         {
@@ -2952,7 +3057,8 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/sessions/{id}/otp/delivery",
+    baseUrl.replace(/\/$/, "") +
+      "/sdk/onboarding/v1/sessions/{id}/otp/delivery",
     () =>
       HttpResponse.json(
         { status: "queued", reason: "TEST_MODE_NUMBER", message: "" },
@@ -2960,13 +3066,13 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/sessions/{id}/otp/verify",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/sessions/{id}/otp/verify",
     () => HttpResponse.json("", { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/onboarding/logout", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/logout", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/onboarding/application", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application", () =>
     HttpResponse.json(
       {
         accessToken: "",
@@ -3063,7 +3169,7 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/onboarding/application", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application", () =>
     HttpResponse.json(
       {
         applicationId: "",
@@ -3155,7 +3261,7 @@ export const createHandlers = (baseUrl: string) => [
     ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/status",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/status",
     () =>
       HttpResponse.json(
         {
@@ -3171,7 +3277,7 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.put(
     baseUrl.replace(/\/$/, "") +
-      "/v1/onboarding/application/sections/{section}",
+      "/sdk/onboarding/v1/application/sections/{section}",
     () =>
       HttpResponse.json(
         {
@@ -3264,7 +3370,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/email-otp",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/email-otp",
     () =>
       HttpResponse.json(
         { challengeId: "", expiresIn: 0, resendIn: 0, sendsLeft: 0 },
@@ -3272,7 +3378,8 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/email-otp/verify",
+    baseUrl.replace(/\/$/, "") +
+      "/sdk/onboarding/v1/application/email-otp/verify",
     () =>
       HttpResponse.json(
         {
@@ -3365,7 +3472,8 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/lookups/pincodes/{pincode}",
+    baseUrl.replace(/\/$/, "") +
+      "/sdk/onboarding/v1/lookups/pincodes/{pincode}",
     () =>
       HttpResponse.json(
         { pincode: "", state: "", district: "", tehsils: [] },
@@ -3373,198 +3481,12 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/lookups/ifsc/{ifsc}",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/lookups/ifsc/{ifsc}",
     () =>
       HttpResponse.json({ ifsc: "", bank: "", branch: "" }, { status: 200 }),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/pan-check",
-    () =>
-      HttpResponse.json(
-        {
-          applicationId: "",
-          panMasked: "",
-          agentType: "agent",
-          locale: "en",
-          version: 0,
-          status: "draft",
-          sourceReviewId: "",
-          reviewId: "",
-          reviewStatus: "pending",
-          corrections: [],
-          correctedSections: [],
-          sections: {
-            personal: {
-              name: "",
-              dob: "",
-              email: "",
-              gender: "male",
-              education: "",
-              maritalStatus: "",
-              religion: "",
-              referralCode: "",
-              employeeCode: "",
-            },
-            address: {
-              line1: "",
-              line2: "",
-              pincode: "",
-              state: "",
-              district: "",
-              tehsil: "",
-              city: "",
-              entryMode: "lookup",
-            },
-            declarations: { politicallyExposed: false, selfDeclared: true },
-            business: { name: "", category: "", areaType: "urban", gstin: "" },
-          },
-          documents: [],
-          panCheck: {
-            status: "active",
-            name: "",
-            submittedName: "",
-            nameMatch: "match",
-            declaration: { name: "", acceptedAt: "" },
-          },
-          aadhaarOtp: {
-            sessionRef: "",
-            aadhaarMasked: "",
-            expiresAt: "",
-            resendAvailableAt: "",
-            sendsLeft: 0,
-          },
-          aadhaar: {
-            aadhaarMasked: "",
-            name: "",
-            dob: "",
-            address: {
-              line1: "",
-              line2: "",
-              pincode: "",
-              state: "",
-              district: "",
-              tehsil: "",
-              city: "",
-              entryMode: "lookup",
-            },
-            photoPresent: false,
-          },
-          gstinCheck: { gstin: "", status: "active", legalName: "" },
-          bankCheck: "",
-          bankOcr: "",
-          agreementConsent: { termsVersion: "", acceptedAt: "" },
-          agreement: { documentId: "", sizeBytes: 0, sha256: "" },
-          wallet: "",
-          esign: "",
-          mobileMasked: "",
-          emailVerified: false,
-          currentStep: "email",
-          completedSteps: [],
-          allowedNextSteps: [],
-          editableSections: [],
-          allowedDocumentTypes: [],
-          requiredDocumentTypes: [],
-          readyToSubmit: false,
-          support: { phone: "", email: "" },
-        },
-        { status: 200 },
-      ),
-  ),
-  http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/pan-declaration",
-    () =>
-      HttpResponse.json(
-        {
-          applicationId: "",
-          panMasked: "",
-          agentType: "agent",
-          locale: "en",
-          version: 0,
-          status: "draft",
-          sourceReviewId: "",
-          reviewId: "",
-          reviewStatus: "pending",
-          corrections: [],
-          correctedSections: [],
-          sections: {
-            personal: {
-              name: "",
-              dob: "",
-              email: "",
-              gender: "male",
-              education: "",
-              maritalStatus: "",
-              religion: "",
-              referralCode: "",
-              employeeCode: "",
-            },
-            address: {
-              line1: "",
-              line2: "",
-              pincode: "",
-              state: "",
-              district: "",
-              tehsil: "",
-              city: "",
-              entryMode: "lookup",
-            },
-            declarations: { politicallyExposed: false, selfDeclared: true },
-            business: { name: "", category: "", areaType: "urban", gstin: "" },
-          },
-          documents: [],
-          panCheck: {
-            status: "active",
-            name: "",
-            submittedName: "",
-            nameMatch: "match",
-            declaration: { name: "", acceptedAt: "" },
-          },
-          aadhaarOtp: {
-            sessionRef: "",
-            aadhaarMasked: "",
-            expiresAt: "",
-            resendAvailableAt: "",
-            sendsLeft: 0,
-          },
-          aadhaar: {
-            aadhaarMasked: "",
-            name: "",
-            dob: "",
-            address: {
-              line1: "",
-              line2: "",
-              pincode: "",
-              state: "",
-              district: "",
-              tehsil: "",
-              city: "",
-              entryMode: "lookup",
-            },
-            photoPresent: false,
-          },
-          gstinCheck: { gstin: "", status: "active", legalName: "" },
-          bankCheck: "",
-          bankOcr: "",
-          agreementConsent: { termsVersion: "", acceptedAt: "" },
-          agreement: { documentId: "", sizeBytes: 0, sha256: "" },
-          wallet: "",
-          esign: "",
-          mobileMasked: "",
-          emailVerified: false,
-          currentStep: "email",
-          completedSteps: [],
-          allowedNextSteps: [],
-          editableSections: [],
-          allowedDocumentTypes: [],
-          requiredDocumentTypes: [],
-          readyToSubmit: false,
-          support: { phone: "", email: "" },
-        },
-        { status: 200 },
-      ),
-  ),
-  http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/aadhaar-otp",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/pan-check",
     () =>
       HttpResponse.json(
         {
@@ -3658,7 +3580,100 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.post(
     baseUrl.replace(/\/$/, "") +
-      "/v1/onboarding/application/aadhaar-otp/resend",
+      "/sdk/onboarding/v1/application/pan-declaration",
+    () =>
+      HttpResponse.json(
+        {
+          applicationId: "",
+          panMasked: "",
+          agentType: "agent",
+          locale: "en",
+          version: 0,
+          status: "draft",
+          sourceReviewId: "",
+          reviewId: "",
+          reviewStatus: "pending",
+          corrections: [],
+          correctedSections: [],
+          sections: {
+            personal: {
+              name: "",
+              dob: "",
+              email: "",
+              gender: "male",
+              education: "",
+              maritalStatus: "",
+              religion: "",
+              referralCode: "",
+              employeeCode: "",
+            },
+            address: {
+              line1: "",
+              line2: "",
+              pincode: "",
+              state: "",
+              district: "",
+              tehsil: "",
+              city: "",
+              entryMode: "lookup",
+            },
+            declarations: { politicallyExposed: false, selfDeclared: true },
+            business: { name: "", category: "", areaType: "urban", gstin: "" },
+          },
+          documents: [],
+          panCheck: {
+            status: "active",
+            name: "",
+            submittedName: "",
+            nameMatch: "match",
+            declaration: { name: "", acceptedAt: "" },
+          },
+          aadhaarOtp: {
+            sessionRef: "",
+            aadhaarMasked: "",
+            expiresAt: "",
+            resendAvailableAt: "",
+            sendsLeft: 0,
+          },
+          aadhaar: {
+            aadhaarMasked: "",
+            name: "",
+            dob: "",
+            address: {
+              line1: "",
+              line2: "",
+              pincode: "",
+              state: "",
+              district: "",
+              tehsil: "",
+              city: "",
+              entryMode: "lookup",
+            },
+            photoPresent: false,
+          },
+          gstinCheck: { gstin: "", status: "active", legalName: "" },
+          bankCheck: "",
+          bankOcr: "",
+          agreementConsent: { termsVersion: "", acceptedAt: "" },
+          agreement: { documentId: "", sizeBytes: 0, sha256: "" },
+          wallet: "",
+          esign: "",
+          mobileMasked: "",
+          emailVerified: false,
+          currentStep: "email",
+          completedSteps: [],
+          allowedNextSteps: [],
+          editableSections: [],
+          allowedDocumentTypes: [],
+          requiredDocumentTypes: [],
+          readyToSubmit: false,
+          support: { phone: "", email: "" },
+        },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/aadhaar-otp",
     () =>
       HttpResponse.json(
         {
@@ -3752,7 +3767,7 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.post(
     baseUrl.replace(/\/$/, "") +
-      "/v1/onboarding/application/aadhaar-otp/verify",
+      "/sdk/onboarding/v1/application/aadhaar-otp/resend",
     () =>
       HttpResponse.json(
         {
@@ -3845,7 +3860,101 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/wallet",
+    baseUrl.replace(/\/$/, "") +
+      "/sdk/onboarding/v1/application/aadhaar-otp/verify",
+    () =>
+      HttpResponse.json(
+        {
+          applicationId: "",
+          panMasked: "",
+          agentType: "agent",
+          locale: "en",
+          version: 0,
+          status: "draft",
+          sourceReviewId: "",
+          reviewId: "",
+          reviewStatus: "pending",
+          corrections: [],
+          correctedSections: [],
+          sections: {
+            personal: {
+              name: "",
+              dob: "",
+              email: "",
+              gender: "male",
+              education: "",
+              maritalStatus: "",
+              religion: "",
+              referralCode: "",
+              employeeCode: "",
+            },
+            address: {
+              line1: "",
+              line2: "",
+              pincode: "",
+              state: "",
+              district: "",
+              tehsil: "",
+              city: "",
+              entryMode: "lookup",
+            },
+            declarations: { politicallyExposed: false, selfDeclared: true },
+            business: { name: "", category: "", areaType: "urban", gstin: "" },
+          },
+          documents: [],
+          panCheck: {
+            status: "active",
+            name: "",
+            submittedName: "",
+            nameMatch: "match",
+            declaration: { name: "", acceptedAt: "" },
+          },
+          aadhaarOtp: {
+            sessionRef: "",
+            aadhaarMasked: "",
+            expiresAt: "",
+            resendAvailableAt: "",
+            sendsLeft: 0,
+          },
+          aadhaar: {
+            aadhaarMasked: "",
+            name: "",
+            dob: "",
+            address: {
+              line1: "",
+              line2: "",
+              pincode: "",
+              state: "",
+              district: "",
+              tehsil: "",
+              city: "",
+              entryMode: "lookup",
+            },
+            photoPresent: false,
+          },
+          gstinCheck: { gstin: "", status: "active", legalName: "" },
+          bankCheck: "",
+          bankOcr: "",
+          agreementConsent: { termsVersion: "", acceptedAt: "" },
+          agreement: { documentId: "", sizeBytes: 0, sha256: "" },
+          wallet: "",
+          esign: "",
+          mobileMasked: "",
+          emailVerified: false,
+          currentStep: "email",
+          completedSteps: [],
+          allowedNextSteps: [],
+          editableSections: [],
+          allowedDocumentTypes: [],
+          requiredDocumentTypes: [],
+          readyToSubmit: false,
+          support: { phone: "", email: "" },
+        },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/wallet",
     () =>
       HttpResponse.json(
         {
@@ -3939,11 +4048,11 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/onboarding/application/wallet/{attemptId}",
+      "/sdk/onboarding/v1/application/wallet/{attemptId}",
     () => HttpResponse.json("", { status: 200 }),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/gstin-check",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/gstin-check",
     () =>
       HttpResponse.json(
         {
@@ -4036,7 +4145,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/bank-checks",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/bank-checks",
     () =>
       HttpResponse.json(
         {
@@ -4130,12 +4239,12 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.get(
     baseUrl.replace(/\/$/, "") +
-      "/v1/onboarding/application/bank-checks/{attemptId}",
+      "/sdk/onboarding/v1/application/bank-checks/{attemptId}",
     () => HttpResponse.json("", { status: 200 }),
   ),
   http.post(
     baseUrl.replace(/\/$/, "") +
-      "/v1/onboarding/application/bank-mismatch-consent",
+      "/sdk/onboarding/v1/application/bank-mismatch-consent",
     () =>
       HttpResponse.json(
         {
@@ -4228,7 +4337,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/bank-ocr",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/bank-ocr",
     () =>
       HttpResponse.json(
         {
@@ -4321,7 +4430,8 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/agreement-consent",
+    baseUrl.replace(/\/$/, "") +
+      "/sdk/onboarding/v1/application/agreement-consent",
     () =>
       HttpResponse.json(
         {
@@ -4414,7 +4524,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/agreement",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/agreement",
     () =>
       HttpResponse.json(
         {
@@ -4507,7 +4617,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/esign",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/esign",
     () =>
       HttpResponse.json(
         {
@@ -4600,11 +4710,12 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/esign/{attemptId}",
+    baseUrl.replace(/\/$/, "") +
+      "/sdk/onboarding/v1/application/esign/{attemptId}",
     () => HttpResponse.json("", { status: 200 }),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/documents",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/documents",
     () =>
       HttpResponse.json(
         {
@@ -4697,7 +4808,7 @@ export const createHandlers = (baseUrl: string) => [
       ),
   ),
   http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/onboarding/application/submit",
+    baseUrl.replace(/\/$/, "") + "/sdk/onboarding/v1/application/submit",
     () =>
       HttpResponse.json(
         {
@@ -4789,7 +4900,7 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/credit/accounts", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/credit/v1/accounts", () =>
     HttpResponse.json(
       {
         accounts: [],
@@ -4798,17 +4909,18 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/credit/deposit-banks", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/credit/v1/deposit-banks", () =>
     HttpResponse.json({ banks: [] }, { status: 200 }),
   ),
   http.get(
-    baseUrl.replace(/\/$/, "") + "/v1/credit/deposit-banks/{id}/branches",
+    baseUrl.replace(/\/$/, "") +
+      "/portal/credit/v1/deposit-banks/{id}/branches",
     () => HttpResponse.json({ items: [], nextOffset: 0 }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/credit/slips", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/credit/v1/slips", () =>
     HttpResponse.json({ slipId: "" }, { status: 201 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/credit/requests", () =>
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/credit/v1/requests", () =>
     HttpResponse.json(
       {
         id: "",
@@ -4834,10 +4946,10 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/credit/requests", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/credit/v1/requests", () =>
     HttpResponse.json({ items: [], nextCursor: "" }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/credit/requests/{id}", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/credit/v1/requests/{id}", () =>
     HttpResponse.json(
       {
         id: "",
@@ -4863,34 +4975,8 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.patch(baseUrl.replace(/\/$/, "") + "/v1/credit/requests/{id}", () =>
-    HttpResponse.json(
-      {
-        id: "",
-        account: { bankName: "", accountLast4: "" },
-        mode: "neft",
-        amount: 0,
-        utrLast4: "",
-        utr: "",
-        depositDate: "",
-        branch: "",
-        branchName: "",
-        branchCode: "",
-        remarks: "",
-        hasSlip: false,
-        slipId: "",
-        state: "pending",
-        reason: { code: "INSUFFICIENT_BALANCE" },
-        createdAt: "",
-        updatedAt: "",
-        decidedAt: "",
-        message: "",
-      },
-      { status: 200 },
-    ),
-  ),
-  http.post(
-    baseUrl.replace(/\/$/, "") + "/v1/credit/requests/{id}/cancel",
+  http.patch(
+    baseUrl.replace(/\/$/, "") + "/portal/credit/v1/requests/{id}",
     () =>
       HttpResponse.json(
         {
@@ -4917,25 +5003,55 @@ export const createHandlers = (baseUrl: string) => [
         { status: 200 },
       ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/home", () =>
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/credit/v1/requests/{id}/cancel",
+    () =>
+      HttpResponse.json(
+        {
+          id: "",
+          account: { bankName: "", accountLast4: "" },
+          mode: "neft",
+          amount: 0,
+          utrLast4: "",
+          utr: "",
+          depositDate: "",
+          branch: "",
+          branchName: "",
+          branchCode: "",
+          remarks: "",
+          hasSlip: false,
+          slipId: "",
+          state: "pending",
+          reason: { code: "INSUFFICIENT_BALANCE" },
+          createdAt: "",
+          updatedAt: "",
+          decidedAt: "",
+          message: "",
+        },
+        { status: 200 },
+      ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/dashboard/v1/home", () =>
     HttpResponse.json(
       { tiles: [], banners: [], notices: [], recentTransactions: [] },
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/dashboard/summary", () =>
-    HttpResponse.json(
-      {
-        asOf: "",
-        today: { volume: 0, count: 0 },
-        yesterday: { volume: 0, count: 0 },
-        last7Days: [],
-        serviceMix: [],
-      },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/dashboard/v1/dashboard/summary",
+    () =>
+      HttpResponse.json(
+        {
+          asOf: "",
+          today: { volume: 0, count: 0 },
+          yesterday: { volume: 0, count: 0 },
+          last7Days: [],
+          serviceMix: [],
+        },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/profile", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/dashboard/v1/profile", () =>
     HttpResponse.json(
       {
         id: "",
@@ -4951,87 +5067,101 @@ export const createHandlers = (baseUrl: string) => [
       { status: 200 },
     ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/downloads", () =>
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/downloads/v1", () =>
     HttpResponse.json({ groups: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/profile/details", () =>
-    HttpResponse.json(
-      {
-        ownerName: "",
-        mobileLast4: "",
-        businessName: "",
-        email: "",
-        address: {
-          line1: "",
-          line2: "",
-          pinCode: "",
-          postOffice: "",
-          district: "",
-          state: "",
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/details",
+    () =>
+      HttpResponse.json(
+        {
+          ownerName: "",
+          mobileLast4: "",
+          businessName: "",
+          email: "",
+          address: {
+            line1: "",
+            line2: "",
+            pinCode: "",
+            postOffice: "",
+            district: "",
+            state: "",
+          },
+          updatedAt: "",
         },
-        updatedAt: "",
-      },
-      { status: 200 },
-    ),
+        { status: 200 },
+      ),
   ),
-  http.put(baseUrl.replace(/\/$/, "") + "/v1/me/profile/details", () =>
-    HttpResponse.json(
-      {
-        ownerName: "",
-        mobileLast4: "",
-        businessName: "",
-        email: "",
-        address: {
-          line1: "",
-          line2: "",
-          pinCode: "",
-          postOffice: "",
-          district: "",
-          state: "",
+  http.put(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/details",
+    () =>
+      HttpResponse.json(
+        {
+          ownerName: "",
+          mobileLast4: "",
+          businessName: "",
+          email: "",
+          address: {
+            line1: "",
+            line2: "",
+            pinCode: "",
+            postOffice: "",
+            district: "",
+            state: "",
+          },
+          updatedAt: "",
         },
-        updatedAt: "",
-      },
-      { status: 200 },
-    ),
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/profile/postal/{pinCode}", () =>
-    HttpResponse.json({ pinCode: "", offices: [] }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") +
+      "/portal/profile/v1/me/profile/postal/{pinCode}",
+    () => HttpResponse.json({ pinCode: "", offices: [] }, { status: 200 }),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/profile/iibf", () =>
-    HttpResponse.json(
-      {
-        status: "not_uploaded",
-        contentType: "image/png",
-        size: 0,
-        uploadedAt: "",
-        reviewReason: "",
-      },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/iibf",
+    () =>
+      HttpResponse.json(
+        {
+          status: "not_uploaded",
+          contentType: "image/png",
+          size: 0,
+          uploadedAt: "",
+          reviewReason: "",
+        },
+        { status: 200 },
+      ),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/me/profile/iibf", () =>
-    HttpResponse.json(
-      {
-        status: "not_uploaded",
-        contentType: "image/png",
-        size: 0,
-        uploadedAt: "",
-        reviewReason: "",
-      },
-      { status: 201 },
-    ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/iibf",
+    () =>
+      HttpResponse.json(
+        {
+          status: "not_uploaded",
+          contentType: "image/png",
+          size: 0,
+          uploadedAt: "",
+          reviewReason: "",
+        },
+        { status: 201 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/profile/referrals", () =>
-    HttpResponse.json(
-      { code: "", total: 0, items: [], hasMore: false },
-      { status: 200 },
-    ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/referrals",
+    () =>
+      HttpResponse.json(
+        { code: "", total: 0, items: [], hasMore: false },
+        { status: 200 },
+      ),
   ),
-  http.get(baseUrl.replace(/\/$/, "") + "/v1/me/profile/terms", () =>
-    HttpResponse.json({ documents: [] }, { status: 200 }),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/terms",
+    () => HttpResponse.json({ documents: [] }, { status: 200 }),
   ),
-  http.post(baseUrl.replace(/\/$/, "") + "/v1/me/profile/terms", () =>
-    HttpResponse.json({ documents: [] }, { status: 200 }),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/terms",
+    () => HttpResponse.json({ documents: [] }, { status: 200 }),
   ),
   http.get(baseUrl.replace(/\/$/, "") + "/portal/config/v1/brand", () =>
     HttpResponse.json(

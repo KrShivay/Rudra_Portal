@@ -7,11 +7,11 @@ import { delay, http, HttpResponse } from "msw";
 import { beforeEach, expect, it, vi } from "vitest";
 import { istToday, ReportTable, TodayHistory, useReport, type ReportRow } from "../src";
 
-const reportUrl = apiUrl + "/v1/reports";
+const reportUrl = apiUrl + "/portal/reports/v1/reports";
 const requests: URLSearchParams[] = [];
 server.events.on("request:start", ({ request }) => {
   const url = new URL(request.url);
-  if (url.pathname === "/v1/reports") requests.push(url.searchParams);
+  if (url.pathname === "/portal/reports/v1/reports") requests.push(url.searchParams);
 });
 beforeEach(() => {
   requests.length = 0;

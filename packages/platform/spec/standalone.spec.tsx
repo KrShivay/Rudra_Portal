@@ -14,7 +14,10 @@ const config = {
 
 const server = setupServer(
   http.get("http://localhost/config.json", () => HttpResponse.json(config)),
-  http.get("https://api.example.test/v1/me", () => new HttpResponse(null, { status: 401 })),
+  http.get(
+    "https://api.example.test/portal/auth/v1/me",
+    () => new HttpResponse(null, { status: 401 }),
+  ),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

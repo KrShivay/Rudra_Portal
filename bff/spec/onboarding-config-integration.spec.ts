@@ -142,7 +142,7 @@ describe.skipIf(!available)(
     async function createApplicantAtPersonal(mobile: string, email: string, panValue: string) {
       const start = await app.inject({
         method: "POST",
-        url: "/v1/onboarding/sessions",
+        url: "/sdk/onboarding/v1/sessions",
         payload: { mobile, pan: panValue, locale: "en" },
       });
       expect(start.statusCode).toBe(200);
@@ -151,7 +151,7 @@ describe.skipIf(!available)(
 
       const verify = await app.inject({
         method: "POST",
-        url: `/v1/onboarding/sessions/${sessionId}/otp/verify`,
+        url: `/sdk/onboarding/v1/sessions/${sessionId}/otp/verify`,
         payload: { otp: otpCode },
       });
       expect(verify.statusCode).toBe(200);
@@ -159,7 +159,7 @@ describe.skipIf(!available)(
 
       const created = await app.inject({
         method: "POST",
-        url: "/v1/onboarding/application",
+        url: "/sdk/onboarding/v1/application",
         headers: { authorization: `Bearer ${entryToken}` },
         payload: { agentType: "agent" },
       });
@@ -169,14 +169,14 @@ describe.skipIf(!available)(
       // Verify email
       const emailStart = await app.inject({
         method: "POST",
-        url: "/v1/onboarding/application/email-otp",
+        url: "/sdk/onboarding/v1/application/email-otp",
         headers: { authorization: `Bearer ${token}` },
         payload: { email },
       });
       expect(emailStart.statusCode).toBe(200);
       const emailVerify = await app.inject({
         method: "POST",
-        url: "/v1/onboarding/application/email-otp/verify",
+        url: "/sdk/onboarding/v1/application/email-otp/verify",
         headers: { authorization: `Bearer ${token}` },
         payload: {
           challengeId: emailStart.json().challengeId,
@@ -188,7 +188,7 @@ describe.skipIf(!available)(
       // PAN check
       const panCheck = await app.inject({
         method: "POST",
-        url: "/v1/onboarding/application/pan-check",
+        url: "/sdk/onboarding/v1/application/pan-check",
         headers: {
           authorization: `Bearer ${token}`,
           "idempotency-key": crypto.randomUUID(),
@@ -215,7 +215,7 @@ describe.skipIf(!available)(
       });
       await Promise.all([storeSvc.ensureSeeded(), storeSvc.ensureSeeded()]);
 
-      const res1 = await app.inject({ method: "GET", url: "/v1/onboarding/config" });
+      const res1 = await app.inject({ method: "GET", url: "/sdk/onboarding/v1/config" });
       expect(res1.statusCode).toBe(200);
       expect(res1.headers["cache-control"]).toBe("no-cache");
       const etag = res1.headers.etag as string;
@@ -225,7 +225,7 @@ describe.skipIf(!available)(
 
       const res304 = await app.inject({
         method: "GET",
-        url: "/v1/onboarding/config",
+        url: "/sdk/onboarding/v1/config",
         headers: { "if-none-match": etag },
       });
       expect(res304.statusCode).toBe(304);
@@ -274,14 +274,14 @@ describe.skipIf(!available)(
       expect(auditEntry?.target).toBe("2");
 
       // Public GET /config now returns v2 (Redis pub/sub invalidated the in-process cache).
-      const publicConfig = await app.inject({ method: "GET", url: "/v1/onboarding/config" });
+      const publicConfig = await app.inject({ method: "GET", url: "/sdk/onboarding/v1/config" });
       expect(publicConfig.statusCode).toBe(200);
       expect(publicConfig.json().version).toBe(2);
 
       // Applicant A's bearer token still returns pinned v1.
       const pinnedAConfig = await app.inject({
         method: "GET",
-        url: "/v1/onboarding/config",
+        url: "/sdk/onboarding/v1/config",
         headers: { authorization: `Bearer ${appA.token}` },
       });
       expect(pinnedAConfig.statusCode).toBe(200);
@@ -291,7 +291,7 @@ describe.skipIf(!available)(
       const appB = await createApplicantAtPersonal("9990000102", "b@example.test", "ABCDE0123B");
       const pinnedBConfig = await app.inject({
         method: "GET",
-        url: "/v1/onboarding/config",
+        url: "/sdk/onboarding/v1/config",
         headers: { authorization: `Bearer ${appB.token}` },
       });
       expect(pinnedBConfig.statusCode).toBe(200);
@@ -306,7 +306,7 @@ describe.skipIf(!available)(
       };
       const saveA = await app.inject({
         method: "PUT",
-        url: "/v1/onboarding/application/sections/personal",
+        url: "/sdk/onboarding/v1/application/sections/personal",
         headers: {
           authorization: `Bearer ${appA.token}`,
           "idempotency-key": crypto.randomUUID(),
@@ -317,7 +317,7 @@ describe.skipIf(!available)(
 
       const saveB = await app.inject({
         method: "PUT",
-        url: "/v1/onboarding/application/sections/personal",
+        url: "/sdk/onboarding/v1/application/sections/personal",
         headers: {
           authorization: `Bearer ${appB.token}`,
           "idempotency-key": crypto.randomUUID(),
@@ -340,7 +340,7 @@ describe.skipIf(!available)(
         .where(eq(onboardingBindings.applicationId, appB.applicationId));
       const fallbackConfig = await app.inject({
         method: "GET",
-        url: "/v1/onboarding/config",
+        url: "/sdk/onboarding/v1/config",
         headers: { authorization: `Bearer ${appB.token}` },
       });
       expect(fallbackConfig.statusCode).toBe(200);
@@ -393,7 +393,7 @@ describe.skipIf(!available)(
       // Allow Redis pub/sub invalidation to reach app's configStore subscriber.
       await new Promise((resolve) => setTimeout(resolve, 50));
 
-      const resDefault = await app.inject({ method: "GET", url: "/v1/onboarding/config" });
+      const resDefault = await app.inject({ method: "GET", url: "/sdk/onboarding/v1/config" });
       expect(resDefault.statusCode).toBe(200);
       expect(resDefault.json().version).toBe(published.version);
       expect(resDefault.json().config.schemaVersion).toBe(2);
@@ -407,7 +407,7 @@ describe.skipIf(!available)(
 
       const resV1 = await app.inject({
         method: "GET",
-        url: "/v1/onboarding/config?schemaVersion=1",
+        url: "/sdk/onboarding/v1/config?schemaVersion=1",
       });
       expect(resV1.statusCode).toBe(200);
       expect(resV1.json().config.schemaVersion).toBeUndefined();

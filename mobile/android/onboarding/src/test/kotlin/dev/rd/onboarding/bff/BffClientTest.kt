@@ -41,13 +41,13 @@ class BffClientTest {
     }
 
     private suspend fun write(version: Long = 1) = client.post(
-        "v1/onboarding/application/pan-check", PanCheckBody.serializer(), PanCheckBody(version, "Sample"),
+        "sdk/onboarding/v1/application/pan-check", PanCheckBody.serializer(), PanCheckBody(version, "Sample"),
         ApplicationDto.serializer(), idempotent = true,
     )
 
     @Test fun authorizedCallsCarryBearerTokenRequestIdAndClientHeader() {
         server.enqueueApp(sampleApp())
-        blocking { client.get("v1/onboarding/application", ApplicationDto.serializer()) }
+        blocking { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }
         val request = server.next()
         assertEquals("Bearer $TOKEN", request.getHeader("Authorization"))
         assertTrue(
@@ -62,14 +62,14 @@ class BffClientTest {
             "X-Client must match contract pattern",
             clientHeader.matches(Regex("^[a-z0-9-]{1,32}@[A-Za-z0-9._+-]{1,40}$")),
         )
-        assertEquals("/v1/onboarding/application", request.path)
+        assertEquals("/sdk/onboarding/v1/application", request.path)
     }
 
     @Test fun eachCallGetsItsOwnRequestId() {
         repeat(2) { server.enqueueApp(sampleApp()) }
         blocking {
-            client.get("v1/onboarding/application", ApplicationDto.serializer())
-            client.get("v1/onboarding/application", ApplicationDto.serializer())
+            client.get("sdk/onboarding/v1/application", ApplicationDto.serializer())
+            client.get("sdk/onboarding/v1/application", ApplicationDto.serializer())
         }
         assertNotEquals(server.next().getHeader("X-Request-ID"), server.next().getHeader("X-Request-ID"))
     }
@@ -78,7 +78,7 @@ class BffClientTest {
         server.enqueueChallenge()
         blocking {
             client.post(
-                "v1/onboarding/rekyc-sessions", RekycBody.serializer(), RekycBody("review-0001", "9876543210"),
+                "sdk/onboarding/v1/rekyc-sessions", RekycBody.serializer(), RekycBody("review-0001", "9876543210"),
                 MobileChallengeDto.serializer(), authorized = false,
             )
         }
@@ -90,7 +90,7 @@ class BffClientTest {
         server.enqueueApp(sampleApp())
         blocking {
             write()
-            client.get("v1/onboarding/application", ApplicationDto.serializer())
+            client.get("sdk/onboarding/v1/application", ApplicationDto.serializer())
         }
         assertTrue(server.next().getHeader("Idempotency-Key")!!.matches(Regex("[0-9a-f-]{36}")))
         assertNull(server.next().getHeader("Idempotency-Key"))
@@ -140,7 +140,7 @@ class BffClientTest {
         cases.forEach { (status, code, expected) ->
             client.setToken(TOKEN, 900)
             server.enqueueProblem(status, code)
-            val error = failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }
+            val error = failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }
             assertEquals("$status $code", expected, error.failure)
             assertEquals(status, error.status)
             assertEquals("req-1", error.requestId)
@@ -150,18 +150,18 @@ class BffClientTest {
 
     @Test fun retryAfterAndAttemptsLeftAreKept() {
         server.enqueueProblem(429, "OTP_RESEND_COOLDOWN", mapOf("Retry-After" to "17"))
-        val cooldown = failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }
+        val cooldown = failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }
         assertEquals(17, cooldown.retryAfterSeconds)
         server.enqueueProblem(422, "OTP_INVALID", attemptsLeft = 2)
-        assertEquals(2, failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }.attemptsLeft)
+        assertEquals(2, failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }.attemptsLeft)
     }
 
     @Test fun serverRejectionOfTheTokenDropsItAndFurtherCallsDoNotReachTheServer() {
         server.enqueueProblem(401, "APPLICANT_REQUIRED")
-        assertEquals(BffFailure.SESSION_EXPIRED, failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }.failure)
+        assertEquals(BffFailure.SESSION_EXPIRED, failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }.failure)
         assertFalse(client.hasToken)
         server.next()
-        assertEquals(BffFailure.SESSION_EXPIRED, failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }.failure)
+        assertEquals(BffFailure.SESSION_EXPIRED, failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }.failure)
         assertEquals(1, server.requestCount)
     }
 
@@ -169,11 +169,11 @@ class BffClientTest {
         server.enqueueApp(sampleApp())
         server.enqueueApp(sampleApp())
         clock = 10 * 60_000
-        blocking { client.get("v1/onboarding/application", ApplicationDto.serializer()) }
+        blocking { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }
         clock = 20 * 60_000 // 10 minutes after the last use: still inside the 15 minute idle window
-        blocking { client.get("v1/onboarding/application", ApplicationDto.serializer()) }
+        blocking { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }
         clock = 36 * 60_000 // 16 minutes idle
-        assertEquals(BffFailure.SESSION_EXPIRED, failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }.failure)
+        assertEquals(BffFailure.SESSION_EXPIRED, failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }.failure)
         assertEquals(2, server.requestCount)
     }
 
@@ -184,7 +184,7 @@ class BffClientTest {
         while (failed == null && clock < 3 * 60 * 60_000L) {
             clock += 14 * 60_000
             if (clock < 2 * 60 * 60_000L) server.enqueueApp(sampleApp())
-            failed = runCatching { blocking { client.get("v1/onboarding/application", ApplicationDto.serializer()) } }
+            failed = runCatching { blocking { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) } }
                 .exceptionOrNull() as? BffException
         }
         assertEquals(BffFailure.SESSION_EXPIRED, failed!!.failure)
@@ -193,7 +193,7 @@ class BffClientTest {
 
     @Test fun malformedBodyIsATypedFailure() {
         server.enqueue(MockResponse().setBody("{\"unexpected\": true}"))
-        assertEquals(BffFailure.MALFORMED, failure { client.get("v1/onboarding/application", ApplicationDto.serializer()) }.failure)
+        assertEquals(BffFailure.MALFORMED, failure { client.get("sdk/onboarding/v1/application", ApplicationDto.serializer()) }.failure)
     }
 
     @Test fun uploadSendsRawBytesNotMultipart() {
@@ -201,12 +201,12 @@ class BffClientTest {
         server.enqueueApp(sampleApp(4))
         blocking {
             client.upload(
-                "v1/onboarding/application/documents",
+                "sdk/onboarding/v1/application/documents",
                 mapOf("type" to "shop_photo", "expectedVersion" to "3"), "image/jpeg", bytes, ApplicationDto.serializer(),
             )
         }
         val request = server.next()
-        assertEquals("/v1/onboarding/application/documents?type=shop_photo&expectedVersion=3", request.path)
+        assertEquals("/sdk/onboarding/v1/application/documents?type=shop_photo&expectedVersion=3", request.path)
         assertEquals("image/jpeg", request.getHeader("Content-Type"))
         assertTrue(request.body.readByteArray().contentEquals(bytes))
         assertNotNull(request.getHeader("Idempotency-Key"))
@@ -223,7 +223,7 @@ class BffClientTest {
         client.revokeInBackground()
         assertFalse(client.hasToken)
         val request = server.next()
-        assertEquals("/v1/onboarding/logout", request.path)
+        assertEquals("/sdk/onboarding/v1/logout", request.path)
         assertEquals("POST", request.method)
         assertEquals("Bearer $TOKEN", request.getHeader("Authorization"))
         client.revokeInBackground()
@@ -248,14 +248,14 @@ class BffClientTest {
 
         blocking {
             loggedClient.post(
-                "v1/onboarding/sessions",
+                "sdk/onboarding/v1/sessions",
                 StartBody.serializer(),
                 StartBody("9876543210", "ABCDE1234F", ApiLocale.EN),
                 MobileChallengeDto.serializer(),
                 authorized = false,
             )
             loggedClient.post(
-                "v1/onboarding/sessions/$SESSION_ID/otp/verify",
+                "sdk/onboarding/v1/sessions/$SESSION_ID/otp/verify",
                 OtpBody.serializer(),
                 OtpBody("654321"),
                 VerifiedApplicantDto.serializer(),
@@ -263,16 +263,16 @@ class BffClientTest {
             )
             loggedClient.setToken(TOKEN, 900)
             clock += 42L
-            loggedClient.get("v1/onboarding/lookups/pincodes/560001", PincodeDto.serializer())
-            loggedClient.get("v1/onboarding/lookups/ifsc/SBIN0000001", IfscDto.serializer())
+            loggedClient.get("sdk/onboarding/v1/lookups/pincodes/560001", PincodeDto.serializer())
+            loggedClient.get("sdk/onboarding/v1/lookups/ifsc/SBIN0000001", IfscDto.serializer())
             loggedClient.put(
-                "v1/onboarding/application/sections/address",
+                "sdk/onboarding/v1/application/sections/address",
                 SectionBody.serializer(Address.serializer()),
                 SectionBody(1L, Address("1 Secret Road", null, "560001", "Karnataka", "Bengaluru", "East")),
                 ApplicationDto.serializer(),
             )
             loggedClient.upload(
-                "v1/onboarding/application/documents",
+                "sdk/onboarding/v1/application/documents",
                 mapOf("type" to "shop_photo", "expectedVersion" to "3"),
                 "image/jpeg",
                 byteArrayOf(0xff.toByte(), 0xd8.toByte(), 0xff.toByte(), 1),
@@ -280,7 +280,7 @@ class BffClientTest {
             )
             runCatching {
                 loggedClient.post(
-                    "v1/onboarding/application/aadhaar-otp",
+                    "sdk/onboarding/v1/application/aadhaar-otp",
                     AadhaarStartBody.serializer(),
                     AadhaarStartBody(3L, "234567890124", true),
                     ApplicationDto.serializer(),
@@ -291,13 +291,13 @@ class BffClientTest {
         val routes = events.map { it.routeTemplate }
         assertEquals(
             listOf(
-                "/v1/onboarding/sessions",
-                "/v1/onboarding/sessions/:id/otp/verify",
-                "/v1/onboarding/lookups/pincodes/:pincode",
-                "/v1/onboarding/lookups/ifsc/:ifsc",
-                "/v1/onboarding/application/sections/:section",
-                "/v1/onboarding/application/documents",
-                "/v1/onboarding/application/aadhaar-otp",
+                "/sdk/onboarding/v1/sessions",
+                "/sdk/onboarding/v1/sessions/:id/otp/verify",
+                "/sdk/onboarding/v1/lookups/pincodes/:pincode",
+                "/sdk/onboarding/v1/lookups/ifsc/:ifsc",
+                "/sdk/onboarding/v1/application/sections/:section",
+                "/sdk/onboarding/v1/application/documents",
+                "/sdk/onboarding/v1/application/aadhaar-otp",
             ),
             routes,
         )

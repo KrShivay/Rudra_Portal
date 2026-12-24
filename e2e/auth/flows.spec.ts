@@ -52,7 +52,7 @@ async function completePin(page: Page, pin = process.env.TEST_FIXTURE_PIN!) {
 
 // Every agent chooses OTP or PIN on each login; PIN is only offered when set and unlocked.
 async function chooseOtp(page: Page) {
-  const challenge = captureOtpChallenge(page, "/v1/2fa/otp");
+  const challenge = captureOtpChallenge(page, "/portal/auth/v1/2fa/otp");
   await page.getByRole("button", { name: "Send SMS OTP" }).click();
   return challenge;
 }
@@ -99,7 +99,7 @@ test("sign-in loads with empty, immediately editable fields", async ({ page }) =
 
 test("first login verifies by OTP, then sets a PIN and a TPIN", async ({ page }) => {
   // No PIN yet, so OTP is the only offered factor and is used directly.
-  const challenge = captureOtpChallenge(page, "/v1/2fa/otp");
+  const challenge = captureOtpChallenge(page, "/portal/auth/v1/2fa/otp");
   await signIn(page, fixtures.firstLogin);
   await expect(page.getByRole("heading", { name: "Verify OTP" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use sign-in PIN" })).toHaveCount(0);
@@ -139,7 +139,10 @@ test("OTP login", async ({ page }) => {
 test("OTP resend waits for cooldown and issues a new challenge", async ({ page }) => {
   await signIn(page, fixtures.ready);
   const firstResponse = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/v1/2fa/otp" && r.request().method() === "POST" && r.ok(),
+    (r) =>
+      new URL(r.url()).pathname === "/portal/auth/v1/2fa/otp" &&
+      r.request().method() === "POST" &&
+      r.ok(),
   );
   await page.getByRole("button", { name: "Send SMS OTP" }).click();
   const first = await (await firstResponse).json();
@@ -150,7 +153,10 @@ test("OTP resend waits for cooldown and issues a new challenge", async ({ page }
   const resend = page.getByRole("button", { name: /Resend OTP/ });
   await expect(resend).toBeEnabled({ timeout: 35_000 });
   const nextResponse = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/v1/2fa/otp" && r.request().method() === "POST" && r.ok(),
+    (r) =>
+      new URL(r.url()).pathname === "/portal/auth/v1/2fa/otp" &&
+      r.request().method() === "POST" &&
+      r.ok(),
   );
   await resend.click();
   const next = await (await nextResponse).json();
@@ -162,7 +168,7 @@ test("OTP resend waits for cooldown and issues a new challenge", async ({ page }
   const verify = main.getByRole("button", { name: "Verify", exact: true });
   // Two independent SMS codes can coincide. An obsolete challenge ID must always fail.
   if (oldCode === nextCode) {
-    const expired = await page.request.post(`${apiUrl()}/v1/2fa/otp/verify`, {
+    const expired = await page.request.post(`${apiUrl()}/portal/auth/v1/2fa/otp/verify`, {
       headers: geoHeaders({ Origin: new URL(page.url()).origin, "X-Requested-With": "portal" }),
       data: { id: first.id, code: oldCode },
     });
@@ -200,7 +206,7 @@ test("client OTP expiry explains why Enter cannot verify and allows resend", asy
   await expect(resend).toBeEnabled();
   // The browser clock advances only the UI. The server cooldown still runs in real time.
   await page.waitForTimeout(31_000);
-  const replacement = captureOtpChallenge(page, "/v1/2fa/otp");
+  const replacement = captureOtpChallenge(page, "/portal/auth/v1/2fa/otp");
   await resend.click();
   const next = await replacement;
   expect(next).not.toBe(first);
@@ -224,7 +230,7 @@ test("server OTP expiry keeps verification open and the replacement works", asyn
   const input = main.getByLabel("OTP code");
   await input.fill(oldCode);
   const rejection = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/v1/2fa/otp/verify" && r.status() === 422,
+    (r) => new URL(r.url()).pathname === "/portal/auth/v1/2fa/otp/verify" && r.status() === 422,
   );
   await verify.click();
   expect(await (await rejection).json()).toMatchObject({ code: "OTP_EXPIRED" });
@@ -232,7 +238,7 @@ test("server OTP expiry keeps verification open and the replacement works", asyn
     "This verification has expired. Request a new OTP.",
   );
   await expect(main.getByRole("heading", { name: "Verify OTP" })).toBeVisible();
-  const replacement = captureOtpChallenge(page, "/v1/2fa/otp");
+  const replacement = captureOtpChallenge(page, "/portal/auth/v1/2fa/otp");
   await main.getByRole("button", { name: "Resend OTP" }).click();
   const next = await replacement;
   expect(next).not.toBe(first);
@@ -251,7 +257,7 @@ test("exhausting the OTP flow explains why sign-in must start again", async ({ p
     const wrong = code === "000000" ? "000001" : "000000";
     for (let attempt = 0; attempt < 3; attempt++) {
       const verification = page.waitForResponse(
-        (r) => new URL(r.url()).pathname === "/v1/2fa/otp/verify",
+        (r) => new URL(r.url()).pathname === "/portal/auth/v1/2fa/otp/verify",
       );
       await main.getByLabel("OTP code").fill(wrong);
       await verify.click();
@@ -263,7 +269,7 @@ test("exhausting the OTP flow explains why sign-in must start again", async ({ p
       await expect(verify).toBeDisabled();
       const resend = main.getByRole("button", { name: "Resend OTP" });
       await expect(resend).toBeEnabled({ timeout: 35_000 });
-      const replacement = captureOtpChallenge(page, "/v1/2fa/otp");
+      const replacement = captureOtpChallenge(page, "/portal/auth/v1/2fa/otp");
       await resend.click();
       challenge = await replacement;
     }
@@ -298,7 +304,7 @@ test("sign-in refreshes an expiring captcha without clearing credentials", async
   const oldCaptchaId = await image.getAttribute("data-captcha-id");
   await answerCaptcha(page);
   const refreshed = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/v1/captcha" && r.ok(),
+    (r) => new URL(r.url()).pathname === "/portal/auth/v1/captcha" && r.ok(),
   );
   await page.clock.fastForward(301_000);
   await refreshed;
@@ -335,7 +341,7 @@ test("changes the TPIN and blocks money transactions during the cooldown", async
   await signInWithPin(page, fixtures.ready);
   await accountAction(page, "Change TPIN");
   await expect(page).toHaveURL(/\/profile\/tpin$/);
-  const challenge = captureOtpChallenge(page, "/v1/tpin/change/otp");
+  const challenge = captureOtpChallenge(page, "/portal/auth/v1/tpin/change/otp");
   await page.getByRole("button", { name: "Send OTP", exact: true }).click();
   await page.getByLabel("OTP", { exact: true }).fill(await readOtp(await challenge));
   const next = newFactor();
@@ -354,7 +360,7 @@ test("changes the TPIN and blocks money transactions during the cooldown", async
 
   const blocked = await page.evaluate(
     async ({ origin, tpin, geo }) => {
-      const response = await fetch(new URL("/v1/transactions", origin), {
+      const response = await fetch(new URL("/portal/transactions/v1/transactions", origin), {
         method: "POST",
         credentials: "include",
         headers: {
@@ -390,7 +396,7 @@ test("changes the password and signs in with the new password", async ({ page })
 });
 
 test("a PIN-locked agent is only offered OTP and can still sign in", async ({ page }) => {
-  const challenge = captureOtpChallenge(page, "/v1/2fa/otp");
+  const challenge = captureOtpChallenge(page, "/portal/auth/v1/2fa/otp");
   await signIn(page, fixtures.pinLocked);
   await expect(page.getByRole("heading", { name: "Verify OTP" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use sign-in PIN" })).toHaveCount(0);
@@ -401,7 +407,7 @@ test("a PIN-locked agent is only offered OTP and can still sign in", async ({ pa
 
 test("disabled agent is denied without revealing account status", async ({ page }) => {
   const response = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/v1/login" && r.request().method() === "POST",
+    (r) => new URL(r.url()).pathname === "/portal/auth/v1/login" && r.request().method() === "POST",
   );
   await signIn(page, fixtures.disabled);
   const denied = await response;
@@ -422,7 +428,8 @@ test("repeated failed logins are rate limited with Retry-After", async ({ page }
     await page.getByLabel(/^Password\b/).fill("wrong-fictional-password");
     await answerCaptcha(page);
     const response = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === "/v1/login" && r.request().method() === "POST",
+      (r) =>
+        new URL(r.url()).pathname === "/portal/auth/v1/login" && r.request().method() === "POST",
     );
     await page.getByRole("button", { name: "Sign in" }).click();
     const result = await response;
@@ -450,7 +457,7 @@ test("a revoked session cannot reopen the dashboard", async ({ page }) => {
   await signInWithPin(page, fixtures.ready);
   await resetFixtures();
   // Any authenticated request now fails: the reset bumped the credential generation.
-  const expired = page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/me");
+  const expired = page.waitForResponse((r) => new URL(r.url()).pathname === "/portal/auth/v1/me");
   await page.reload();
   expect((await expired).status()).toBe(401);
   await expect(page).toHaveURL(/\/login$/);
@@ -460,7 +467,7 @@ test("a revoked session cannot reopen the dashboard", async ({ page }) => {
 
 async function recoveryOtp(page: Page, kind: "password" | "pin") {
   if (kind === "password") await answerCaptcha(page, true);
-  const challenge = captureOtpChallenge(page, `/v1/recovery/${kind}`);
+  const challenge = captureOtpChallenge(page, `/portal/auth/v1/recovery/${kind}`);
   await page.getByRole("button", { name: "Send OTP" }).click();
   await page
     .getByRole("textbox", { name: "OTP", exact: true })

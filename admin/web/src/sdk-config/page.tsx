@@ -22,7 +22,7 @@ import {
   useCreateAdminSdkConfigMutation,
   useDiffAdminSdkConfigsQuery,
   useGetAdminSdkConfigQuery,
-  useGetV1UsersQuery,
+  useGetAdminUsersV1Query,
   useListAdminSdkConfigsQuery,
   usePublishAdminSdkConfigMutation,
   useRollbackAdminSdkConfigMutation,
@@ -89,7 +89,7 @@ export default function SdkConfigPage({ canManage }: { canManage: boolean }) {
   const [notice, setNotice] = useState("");
 
   const configs = useListAdminSdkConfigsQuery(kindFilter === "all" ? {} : { kind: kindFilter });
-  const usersQuery = useGetV1UsersQuery(undefined, { skip: !canManage });
+  const usersQuery = useGetAdminUsersV1Query(undefined, { skip: !canManage });
   const staffMap = useMemo(() => {
     const map = new Map<string, StaffInfo>();
     for (const user of usersQuery.data ?? []) {

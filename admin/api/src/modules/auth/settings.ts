@@ -9,7 +9,7 @@ import { problemSchema } from "../../platform/errors.js";
 import { authenticatedErrors } from "../../platform/schemas.js";
 import type { AuthService } from "./routes.js";
 
-const path = "/settings/auth";
+const path = "/auth";
 const field = "password_reset_cool_off_minutes";
 const minutes = z.number().int().min(0).max(4320);
 const input = z.strictObject({ passwordResetCoolOffMinutes: minutes });

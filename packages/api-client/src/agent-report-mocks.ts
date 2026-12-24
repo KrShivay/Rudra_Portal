@@ -94,7 +94,7 @@ export function agentReportHandlers(
   };
 
   return [
-    http.get(url("/refunds"), ({ request }) => {
+    http.get(url("/portal/transactions/v1/refunds"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const filters = new URL(request.url).searchParams;
@@ -138,7 +138,7 @@ export function agentReportHandlers(
         nextCursor: offset + limit < matching.length ? String(offset + limit) : null,
       });
     }),
-    http.get(url("/refunds/:id"), ({ params }) => {
+    http.get(url("/portal/transactions/v1/refunds/:id"), ({ params }) => {
       const denied = authorize();
       if (denied) return denied;
       const item = refunds.find(
@@ -147,14 +147,14 @@ export function agentReportHandlers(
       return item ? HttpResponse.json(item) : problem(404, "NOT_FOUND");
     }),
     http.get(
-      url("/commission/plan"),
+      url("/portal/commission/v1/commission/plan"),
       () =>
         authorize() ??
         HttpResponse.json<GetCommissionPlanApiResponse>({
           items: plan.filter(({ service }) => entitled.includes(service)),
         }),
     ),
-    http.get(url("/commission/earnings"), ({ request }) => {
+    http.get(url("/portal/commission/v1/commission/earnings"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const range = getRange(new URL(request.url).searchParams);

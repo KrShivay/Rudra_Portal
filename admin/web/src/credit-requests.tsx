@@ -29,11 +29,11 @@ import {
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
   api,
-  useGetV1CreditRequestsByIdQuery,
-  useGetV1CreditRequestsQuery,
-  type GetV1CreditRequestsApiArg,
-  type GetV1CreditRequestsByIdApiResponse as CreditRequest,
-  type PostV1CreditRequestsByIdDecisionApiArg,
+  useGetAdminCreditV1RequestsByIdQuery,
+  useGetAdminCreditV1RequestsQuery,
+  type GetAdminCreditV1RequestsApiArg,
+  type GetAdminCreditV1RequestsByIdApiResponse as CreditRequest,
+  type PostAdminCreditV1RequestsByIdDecisionApiArg,
 } from "./api/generated-api";
 import { SlipPreview } from "./credit-slip";
 import { ActionDialog, field, formatIstDateTime, QueryError } from "./forms";
@@ -41,8 +41,8 @@ import { describeError, messages as m } from "./messages";
 import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 
-type Filters = Omit<GetV1CreditRequestsApiArg, "cursor">;
-type Decision = PostV1CreditRequestsByIdDecisionApiArg["body"];
+type Filters = Omit<GetAdminCreditV1RequestsApiArg, "cursor">;
+type Decision = PostAdminCreditV1RequestsByIdDecisionApiArg["body"];
 type Reason = Extract<Decision, { decision: "reject" }>["reasonCode"];
 const reasons = Object.keys(m.rejectionReasons) as Reason[];
 const istOffset = 330 * 60_000;
@@ -121,7 +121,7 @@ export function CreditRequests({
   // History state or ?requestId= deep link opens the detail drawer without leaving the queue.
   const selected: string | undefined = queryRequestId ?? location.state?.requestId;
   const fromList = Boolean(location.state?.fromList);
-  const query = useGetV1CreditRequestsQuery({ ...filters, cursor: cursors.at(-1)?.cursor });
+  const query = useGetAdminCreditV1RequestsQuery({ ...filters, cursor: cursors.at(-1)?.cursor });
   const page = query.currentData;
   const items = page?.items ?? [];
   const offset = cursors.reduce((count, entry) => count + entry.previousCount, 0);
@@ -519,12 +519,12 @@ function RequestDetailDrawer({
 }) {
   const dispatch = useAdminDispatch();
   const args = { id: id ?? "" };
-  const { data: cached } = api.endpoints.getV1CreditRequestsById.useQueryState(args, {
+  const { data: cached } = api.endpoints.getAdminCreditV1RequestsById.useQueryState(args, {
     skip: !id,
   });
   const queued = cached?.decisionStatus === "queued";
   const [timedOut, setTimedOut] = useState(false);
-  const detail = useGetV1CreditRequestsByIdQuery(args, {
+  const detail = useGetAdminCreditV1RequestsByIdQuery(args, {
     skip: !id,
     pollingInterval: queued && !timedOut ? 2_000 : 0,
     refetchOnMountOrArgChange: true,
@@ -575,9 +575,12 @@ function RequestDetailDrawer({
     if (!id) return;
     try {
       const result = await dispatch(
-        api.endpoints.postV1CreditRequestsByIdDecision.initiate({ id, body }, { track: false }),
+        api.endpoints.postAdminCreditV1RequestsByIdDecision.initiate(
+          { id, body },
+          { track: false },
+        ),
       ).unwrap();
-      dispatch(api.util.updateQueryData("getV1CreditRequestsById", { id }, () => result));
+      dispatch(api.util.updateQueryData("getAdminCreditV1RequestsById", { id }, () => result));
       setDecision(undefined);
       void refreshList?.();
       if (result.decisionStatus === "queued") {

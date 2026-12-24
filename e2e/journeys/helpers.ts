@@ -13,7 +13,9 @@ export const main = (page: Page) => page.getByRole("main");
 export const balanceChip = walletChip;
 
 export async function ensureWalletBalance(page: Page, minPaise = 500_000, targetPaise = 1_500_000) {
-  const wallet = await page.request.get(`${apiUrl()}/v1/wallet`, { headers: geoHeaders() });
+  const wallet = await page.request.get(`${apiUrl()}/portal/wallet/v1/wallet`, {
+    headers: geoHeaders(),
+  });
   expect(wallet.ok()).toBe(true);
   const { available } = (await wallet.json()) as { available: number };
   if (available < minPaise) {
@@ -26,7 +28,7 @@ export async function ensureWalletBalance(page: Page, minPaise = 500_000, target
 
 export async function listTodayReport(page: Page, service: string) {
   const istToday = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-  const response = await page.request.get(`${apiUrl()}/v1/reports`, {
+  const response = await page.request.get(`${apiUrl()}/portal/reports/v1/reports`, {
     headers: geoHeaders(),
     params: { service, from: istToday, to: istToday, limit: "50" },
   });
@@ -36,7 +38,7 @@ export async function listTodayReport(page: Page, service: string) {
   };
 }
 
-// Expire ONLY this browser context's session via /v1/logout using its cookie in an isolated
+// Expire ONLY this browser context's session via /portal/auth/v1/logout using its cookie in an isolated
 // request context, leaving all other fixture sessions (e.g. the owner's) untouched.
 export async function expireThisSessionOnly(page: Page) {
   const cookies = await page.context().cookies(apiUrl());
@@ -52,7 +54,7 @@ export async function expireThisSessionOnly(page: Page) {
     },
   });
   try {
-    const res = await ctx.post(`${apiUrl()}/v1/logout`, { data: null });
+    const res = await ctx.post(`${apiUrl()}/portal/auth/v1/logout`, { data: null });
     expect(res.ok()).toBe(true);
   } finally {
     await ctx.dispose();

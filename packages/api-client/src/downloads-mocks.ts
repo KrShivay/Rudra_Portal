@@ -47,8 +47,11 @@ export function downloadHandlers(
         }))
         .filter(({ items }) => items.length);
   return [
-    http.get(url("/downloads"), () => authorize() ?? HttpResponse.json({ groups: available })),
-    http.post(url("/downloads/:id/file"), ({ params }) => {
+    http.get(
+      url("/portal/downloads/v1"),
+      () => authorize() ?? HttpResponse.json({ groups: available }),
+    ),
+    http.post(url("/portal/downloads/v1/:id/file"), ({ params }) => {
       const denied = authorize();
       if (denied) return denied;
       if (!available.some(({ items }) => items.some(({ id }) => id === params.id)))

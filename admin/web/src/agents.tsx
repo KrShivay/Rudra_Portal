@@ -25,11 +25,11 @@ import { skipToken } from "@reduxjs/toolkit/query";
 import { appDeviceRevocationMessages } from "../../../bff/src/platform/messages/app-device";
 import {
   api,
-  useGetV1AgentsQuery,
-  useGetV1AgentsByIdQuery,
-  useGetV1AgentsByIdAppDeviceQuery,
-  useGetV1AgentsByIdMoneySubmissionsQuery,
-  type GetV1MeApiResponse,
+  useGetAdminAgentsV1Query,
+  useGetAdminAgentsV1ByIdQuery,
+  useGetAdminAgentsV1ByIdAppDeviceQuery,
+  useGetAdminAgentsV1ByIdMoneySubmissionsQuery,
+  type GetAdminAuthV1MeApiResponse,
 } from "./api/generated-api";
 import {
   ActionDialog,
@@ -46,7 +46,7 @@ import { useAdminDispatch } from "./store";
 import { useLocalTable } from "./table-helpers";
 import { can } from "./roles/access";
 
-type AgentProfile = Pick<GetV1MeApiResponse, "role" | "permissions">;
+type AgentProfile = Pick<GetAdminAuthV1MeApiResponse, "role" | "permissions">;
 const canManageAgents = (profile: AgentProfile) => can(profile, "admin.agents.manage");
 const canReset = (profile: AgentProfile) => can(profile, "admin.agents.credentials.reset");
 const canEditProofs = (profile: AgentProfile) => can(profile, "admin.agents.proofs.edit");
@@ -84,7 +84,7 @@ export function Agents({ profile }: { profile: AgentProfile }) {
     setInput(mobile);
     setInvalidSearch(false);
   }
-  const query = useGetV1AgentsQuery(agentSearchPattern.test(mobile) ? { mobile } : skipToken);
+  const query = useGetAdminAgentsV1Query(agentSearchPattern.test(mobile) ? { mobile } : skipToken);
   const [create, setCreate] = useState(false);
   const [deliveryState, setDeliveryState] = useState<{
     agentId: string;
@@ -118,7 +118,7 @@ export function Agents({ profile }: { profile: AgentProfile }) {
 
   async function createAgent(data: FormData) {
     const result = await dispatch(
-      api.endpoints.postV1Agents.initiate(
+      api.endpoints.postAdminAgentsV1.initiate(
         {
           body: {
             mobile: field(data, "mobile"),
@@ -139,7 +139,7 @@ export function Agents({ profile }: { profile: AgentProfile }) {
     setRetrying(true);
     try {
       const result = await dispatch(
-        api.endpoints.postV1AgentsByIdPasswordReset.initiate(
+        api.endpoints.postAdminAgentsV1ByIdPasswordReset.initiate(
           { id: deliveryState.agentId },
           { track: false },
         ),
@@ -352,13 +352,13 @@ const actionLabels = {
 export function AgentDetail({ profile }: { profile: AgentProfile }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const query = useGetV1AgentsByIdQuery(id ? { id } : skipToken);
+  const query = useGetAdminAgentsV1ByIdQuery(id ? { id } : skipToken);
   const agent = query.currentData;
-  const deviceQuery = useGetV1AgentsByIdAppDeviceQuery(agent ? { id: agent.id } : skipToken, {
+  const deviceQuery = useGetAdminAgentsV1ByIdAppDeviceQuery(agent ? { id: agent.id } : skipToken, {
     refetchOnMountOrArgChange: true,
   });
   const device = deviceQuery.currentData;
-  const submissionsQuery = useGetV1AgentsByIdMoneySubmissionsQuery(
+  const submissionsQuery = useGetAdminAgentsV1ByIdMoneySubmissionsQuery(
     agent ? { id: agent.id } : skipToken,
   );
   const submissions = submissionsQuery.currentData ?? [];
@@ -377,7 +377,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
     switch (action) {
       case "pin":
         await dispatch(
-          api.endpoints.postV1AgentsByIdFactorsPinReset.initiate({ id }, options),
+          api.endpoints.postAdminAgentsV1ByIdFactorsPinReset.initiate({ id }, options),
         ).unwrap();
         showOutcome({
           severity: "success",
@@ -387,7 +387,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         break;
       case "tpin":
         await dispatch(
-          api.endpoints.postV1AgentsByIdFactorsTpinReset.initiate({ id }, options),
+          api.endpoints.postAdminAgentsV1ByIdFactorsTpinReset.initiate({ id }, options),
         ).unwrap();
         showOutcome({
           severity: "success",
@@ -397,14 +397,14 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         break;
       case "password": {
         const result = await dispatch(
-          api.endpoints.postV1AgentsByIdPasswordReset.initiate({ id }, options),
+          api.endpoints.postAdminAgentsV1ByIdPasswordReset.initiate({ id }, options),
         ).unwrap();
         setDelivery(result.delivery);
         break;
       }
       case "cooldown":
         await dispatch(
-          api.endpoints.postV1AgentsByIdMoneyCooldownClear.initiate({ id }, options),
+          api.endpoints.postAdminAgentsV1ByIdMoneyCooldownClear.initiate({ id }, options),
         ).unwrap();
         showOutcome({
           severity: "success",
@@ -417,7 +417,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         const dob = field(data, "dob");
         if (!pan && !dob) throw { data: { code: "PROOF_REQUIRED" } };
         await dispatch(
-          api.endpoints.putV1AgentsByIdProofs.initiate(
+          api.endpoints.putAdminAgentsV1ByIdProofs.initiate(
             {
               id,
               body: { pan: pan || undefined, dob: dob || undefined },
@@ -434,7 +434,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
       }
       case "entitlements":
         await dispatch(
-          api.endpoints.putV1AgentsByIdEntitlements.initiate(
+          api.endpoints.putAdminAgentsV1ByIdEntitlements.initiate(
             {
               id,
               body: { services: services(data) },
@@ -449,7 +449,9 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         });
         break;
       case "activate":
-        await dispatch(api.endpoints.postV1AgentsByIdActivate.initiate({ id }, options)).unwrap();
+        await dispatch(
+          api.endpoints.postAdminAgentsV1ByIdActivate.initiate({ id }, options),
+        ).unwrap();
         showOutcome({
           severity: "success",
           title: "Agent activated",
@@ -458,7 +460,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         break;
       case "revokeAppDevice": {
         const result = await dispatch(
-          api.endpoints.postV1AgentsByIdAppDeviceRevoke.initiate({ id }, options),
+          api.endpoints.postAdminAgentsV1ByIdAppDeviceRevoke.initiate({ id }, options),
         ).unwrap();
         const language = /^hi(?:-|$)/i.test(navigator.language) ? "hi" : "en";
         const message = result.revoked
@@ -476,7 +478,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         const reason = field(data, "reason").trim();
         const expiresRaw = field(data, "expiresAt").trim();
         await dispatch(
-          api.endpoints.postV1AgentsByIdIntegrityExemption.initiate(
+          api.endpoints.postAdminAgentsV1ByIdIntegrityExemption.initiate(
             {
               id,
               body: {
@@ -497,7 +499,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
       case "revokeExemption": {
         const reason = field(data, "reason").trim();
         await dispatch(
-          api.endpoints.postV1AgentsByIdIntegrityExemptionRevoke.initiate(
+          api.endpoints.postAdminAgentsV1ByIdIntegrityExemptionRevoke.initiate(
             { id, body: { reason } },
             options,
           ),
@@ -951,7 +953,10 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
           onRetryReset={() => {
             setRetrying(true);
             void dispatch(
-              api.endpoints.postV1AgentsByIdPasswordReset.initiate({ id: agent.id }, { track: false }),
+              api.endpoints.postAdminAgentsV1ByIdPasswordReset.initiate(
+                { id: agent.id },
+                { track: false },
+              ),
             )
               .unwrap()
               .then((res) => {

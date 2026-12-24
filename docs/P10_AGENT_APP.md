@@ -139,7 +139,7 @@ Codex 6.2-sol writes it, with unit tests for retry with the same key, process de
 
 ### 4.4 BFF: the `app` surface
 
-Portal routes use a cookie with a CSRF check, which suits only browsers. The app gets its own surface under the [route convention](P9_FIELD_SDKS.md#48-service-named-routes-owner-decision-10-dec-2026), `/app/{domain}/v1/...`, with one bearer-token guard mounted at `/app`. An app token cannot reach `/v1` portal, `/sdk` or `/admin` routes, and a portal cookie cannot reach `/app`.
+Portal routes use a cookie with a CSRF check, which suits only browsers. The app gets its own surface under the [route convention](P9_FIELD_SDKS.md#48-service-named-routes-owner-decision-10-dec-2026), `/app/{domain}/v1/...`, with one bearer-token guard mounted at `/app`. An app token cannot reach `/portal`, `/sdk` or `/admin` routes, and a portal cookie cannot reach `/app`.
 
 - **Auth domain (new, `bff/src/modules/app-auth`)**:
   - `POST /app/auth/v1/login` (password and captcha rules as on the portal) returns a challenge.

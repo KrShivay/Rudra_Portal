@@ -19,7 +19,7 @@ rate-limit and queue writes fail instead of silently evicting keys. Monitor and
 alert on Redis memory usage; the existing ops RedisCommandErrors alert reports
 command failures.
 `/metrics` exposes bounded route labels. Restrict access at the reverse proxy.
-The `/v1` API serves authentication, home, wallet, reports and agent services.
+The `/portal/{domain}/v1` API serves authentication, home, wallet, reports and agent services.
 See the [generated OpenAPI contract](../contracts/bff-api/openapi.json) for routes.
 
 `pnpm verify:v2` runs strict types, ESLint and Vitest. Container tests use
@@ -82,7 +82,7 @@ number per 24 hours from the first issuance, across password/PIN purposes, IPs a
 sessions. Missing accounts consume identical budgets; invalid captchas and resend
 cooldown failures do not spend the daily allowance.
 
-`GET /v1/me` never clears cookies on 401: a response for an old rotated session
+`GET /portal/auth/v1/me` never clears cookies on 401: a response for an old rotated session
 must not erase the browser's newer session. The client handles expiry; explicit
 logout still clears the cookie.
 
@@ -94,12 +94,12 @@ A failed proof spends the shared factor budgets and the recovery flow’s attemp
 For current agent factor and recovery rules, see P3a below.
 
 Read [the threat model](../docs/THREAT_MODEL_AUTH.md) first. Routes use plain
-resources and RFC 9457 errors. `GET /v1/captcha` returns `{id, challenge,
-expiresIn}` (300s by default); `POST /v1/login` accepts `{mobile, password, captcha: {id,
+resources and RFC 9457 errors. `GET /portal/auth/v1/captcha` returns `{id, challenge,
+expiresIn}` (300s by default); `POST /portal/auth/v1/login` accepts `{mobile, password, captcha: {id,
 answer}}`. Captcha is consumed even for wrong answers or failed passwords.
 Arithmetic captcha is replaceable through `CaptchaProvider`; production bot
-resistance still requires evaluation. `GET /v1/me` returns profile, role and
-explicit entitlements. `POST /v1/logout` revokes the server session and clears
+resistance still requires evaluation. `GET /portal/auth/v1/me` returns profile, role and
+explicit entitlements. `POST /portal/auth/v1/logout` revokes the server session and clears
 its cookie; it is idempotent even without a session. Optional `{deviceId}` in the
 logout body removes that agent's push registration for the current browser.
 This is smaller than introducing a device cookie and preserves empty-body callers.
@@ -130,7 +130,7 @@ expiry returns 401 `TEMPORARY_PASSWORD_EXPIRED` and audits the denial as
 `ACCOUNT_DISABLED`. Argon2id dummy verification covers missing accounts. Lockout
 uses row locks and committed failed_count/locked_until updates. Every auth event
 including request validation, CSRF, origin, rate and expiry denial is audited.
-Anonymous GET /v1/me 401s are excluded; password rejection and pending-factor
+Anonymous GET /portal/auth/v1/me 401s are excluded; password rejection and pending-factor
 login outcomes each retain one service audit, without a second generic denial.
 CSRF and denial auditing use matched route paths, including encoded URLs;
 unmatched writes also require the Origin/header check.
@@ -208,10 +208,10 @@ control routes. `spec/core-contract.spec.ts` is the HTTP contract suite; set
 `CORE_CONTRACT_BASE_URL` (and optionally `CORE_CONTRACT_AGENT_ID`) to run it against another
 implementation.
 
-Routes: `POST /v1/transactions` (Idempotency-Key UUID header; order: CSRF/Origin, session,
+Routes: `POST /portal/transactions/v1/transactions` (Idempotency-Key UUID header; order: CSRF/Origin, session,
 per-agent money limit, entitlement, money cooldown, TPIN, then the service; see P3a.1 below), `GET
-/v1/transactions/{id}`, `GET /v1/transactions/events` (SSE), `GET /v1/wallet`, `GET
-/v1/wallet/statement`. The service writes the BFF row, idempotency record and audit row in
+/portal/transactions/v1/transactions/{id}`, `GET /portal/transactions/v1/transactions/events` (SSE), `GET /portal/wallet/v1/wallet`, `GET
+/portal/wallet/v1/wallet/statement`. The service writes the BFF row, idempotency record and audit row in
 one Postgres transaction before calling Core (migration 0006). Outcomes: Core 503/unreachable
 → 503 with Retry-After and the key is released; Core 4xx → `failed` CORE_REJECTED; timeout
 or 5xx → stays `pending`. The worker follows pending transactions (`txn-status` queue with
@@ -244,7 +244,7 @@ stacks capture mail in Mailpit: dev compose on SMTP 1025 with the
 
 ### Service reports
 
-`GET /v1/reports` (`listReport`) returns an active agent's own history, including
+`GET /portal/reports/v1/reports` (`listReport`) returns an active agent's own history, including
 services whose entitlement was disabled. Supply `service` (`recharge`, `bbps`,
 `bc`, `settlement`, `aeps` or `credit`), `from` and `to` (inclusive IST dates in
 `YYYY-MM-DD`, up to 31 days). Optionally pass `state` (`pending`, `success`,
@@ -265,8 +265,8 @@ digits. AePS reports omit Aadhaar fields.
 
 ### Settlement
 
-The `settlement` entitlement enables `/v1/settlement/accounts`, `/v1/settlement/quote`
-and `/v1/settlement/ifsc/{ifsc}`. Get a verification quote, then submit a
+The `settlement` entitlement enables `/portal/settlement/v1/accounts`, `/portal/settlement/v1/quote`
+and `/portal/settlement/v1/ifsc/{ifsc}`. Get a verification quote, then submit a
 TPIN-confirmed `settlement` transaction with `details.kind = "verify"`. Read
 `verifiedName` and `verificationRef` from the successful transaction's
 `settlementReceipt`. POST the reference, account number and IFSC to add the
@@ -290,8 +290,8 @@ to keep the TPIN out of Redux actions and state.
 
 ### UPI QR cash withdrawal
 
-The `upi` entitlement enables `/v1/upi/limits`, `/v1/upi/quote`, `/v1/upi/collections`
-(list, create), `/v1/upi/collections/{id}` and `/v1/upi/collections/{id}/cancel`. They
+The `upi` entitlement enables `/portal/upi/v1/limits`, `/portal/upi/v1/quote`, `/portal/upi/v1/collections`
+(list, create), `/portal/upi/v1/collections/{id}` and `/portal/upi/v1/collections/{id}/cancel`. They
 pass through to Core (draft.14; see [CORE_CONTRACT](../docs/CORE_CONTRACT.md#upi-qr-cash-withdrawal)),
 which owns the collection, limits, fee and the wallet credit. Money comes in, so there is
 no TPIN (as for wallet top-up); the other setup steps still block writes. Create takes a
@@ -299,7 +299,7 @@ UUID `Idempotency-Key` that the BFF maps to a stored Core `clientRef`: an identi
 replays the same QR, a changed body is `409 IDEMPOTENCY_CONFLICT`, and a Core rejection
 frees the key. The customer consent must be `true`. The portal polls the collection for the
 status. Audit rows hold the collection ID and amounts, never the customer mobile number.
-Collections are not BFF transactions: they do not appear in `/v1/reports`; the history is
+Collections are not BFF transactions: they do not appear in `/portal/reports/v1/reports`; the history is
 Core's list. Writes share the money rate limit per agent, reads allow 240 a minute.
 
 ### Card payments (PG)
@@ -315,7 +315,7 @@ wallet and direct-to-bank collections. See [Core contract](../docs/CORE_CONTRACT
 
 ### Cash collection (CMS)
 
-The `cms` entitlement gates `/v1/cms`. GET `/billers` supplies dynamic reference
+The `cms` entitlement gates `/portal/cms/v1`. GET `/billers` supplies dynamic reference
 fields. POST `/fetch` validates the selected biller's fields and returns the
 applicable amount rule. POST `/quote` returns the fee and total debit. POST
 `/payments` requires an `Idempotency-Key` and fresh TPIN on every attempt. The
@@ -326,7 +326,7 @@ See [Core draft.17](../docs/CORE_CONTRACT.md#cash-collection-cms) for simulator 
 
 ### Network transfers
 
-The `network` entitlement gates `/v1/network`. Only `distributor` agents send:
+The `network` entitlement gates `/portal/network/v1`. Only `distributor` agents send:
 POST `/members/search` lists the FOS sub-agents with consent state, POST `/lookup`
 confirms an agent in another network, POST `/quote` returns the fee and total, and
 POST `/transfers` requires an `Idempotency-Key` and a fresh TPIN on every attempt.
@@ -337,7 +337,7 @@ receiver credit appear in statements. See [Core draft.18](../docs/CORE_CONTRACT.
 
 ### Insurance renewals and LIC premiums
 
-The `insurance` entitlement gates `/v1/insurance`. Use POST
+The `insurance` entitlement gates `/portal/insurance/v1`. Use POST
 `/renewals/search` for the read-only renewal report. POST `/lic/fetch`
 returns the payable premium and a fetch reference. POST `/lic/quote` returns
 the service fee and total. POST `/lic/payments` takes the fetch reference,
@@ -348,7 +348,7 @@ A successful payment appears in the wallet statement as “LIC premium”.
 See [Core draft.16](../docs/CORE_CONTRACT.md#insurance-renewals-and-lic-premiums)
 for errors and simulator inputs.
 
-## Onboarding applicant API (`/v1/onboarding`, P8 A2 and A5)
+## Onboarding applicant API (`/sdk/onboarding/v1`, P8 A2 and A5)
 
 Serves the Android onboarding SDK before an agent exists, on top of the Core
 draft.29 onboarding operations ([CORE_CONTRACT](../docs/CORE_CONTRACT.md#agent-onboarding-and-re-kyc),
@@ -480,7 +480,7 @@ re-KYC challenge responses and session-token responses include
   with a partial unique index enforcing one `published` row and no deletes) and
   `onboarding_bindings.config_version`. On startup the BFF seeds version 1 from
   `src/modules/onboarding/default-config.ts` if the table is empty (idempotent via
-  `ON CONFLICT DO NOTHING`). `GET /v1/onboarding/config` is public (IP rate-limited,
+  `ON CONFLICT DO NOTHING`). `GET /sdk/onboarding/v1/config` is public (IP rate-limited,
   strong `ETag` from SHA-256 checksum, `Cache-Control: no-cache`, `304` on
   `If-None-Match`) and returns `{ version, config }`; with an applicant application
   bearer token it returns the version pinned to that application (existing null
@@ -505,21 +505,21 @@ simulator; `spec/onboarding-flow.spec.ts` covers the pure rules.
 
 ## Legacy reference mapping (read only)
 
-| Old call / rule                                                                       | New route / implementation                                                                                                                                                                                     |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| common `/captcha/V1/captcha-image`, token + canvas                                    | GET /v1/captcha → CaptchaProvider, Redis single-use challenge                                                                                                                                                  |
-| auth `/auth/V1/login`, encrypted envelope/sessionKey/sessionReferenceNumber           | POST /v1/login → auth service/repository, server Argon2id and opaque cookie; no old envelope/browser encryption                                                                                                |
-| AgentLoginForm registerMobileNo, phoneRegex `^[6-9]\d{9}$`; nonempty password/captcha | login zod input mobile, password and captcha object; mobile rule retained, password not trimmed                                                                                                                |
-| response 200 / 201 plus loginType, trusted lct cookie → OTP/PIN                       | always pending_2fa after the password (agent picks OTP or PIN each login); 403 TWO_FACTOR_REQUIRED; P1.2 factors, no trusted-cookie bypass                                                                     |
-| nodeHeaderApi / session storage agent profile                                         | GET /v1/me → active agent profile/role/entitlements from Postgres                                                                                                                                              |
-| `/logout/logoutService` and expired-session client storage cleanup                    | POST /v1/logout revokes Redis, /me returns SESSION_EXPIRED; UI/cache reset P1.3                                                                                                                                |
-| `/auth/generateOtp/sms`, `/auth/2FAVerify/2FA_GENERATE_OTP/sms`                       | POST /v1/2fa/otp, /v1/2fa/otp/verify; six digits, OTP_INVALID / OTP_EXPIRED / OTP_LIMIT_REACHED; resend replaces previous challenge                                                                            |
-| `/auth/2FAVerify/2FA_TPIN_VERIFY/lpin`, SHA256 browser PIN                            | POST /v1/2fa/pin/verify with plaintext over TLS; Argon2id pin_hash and shared lockout, PIN_INVALID                                                                                                             |
-| `/auth/generateOtp2FA`, `/auth/2FA/register`, `/auth/verifyOtpForG2FA`                | Removed in P3a.1: TOTP no longer exists                                                                                                                                                                        |
-| `/auth/V1/resetPassword`, `/auth/resetPassword`, `/auth/generateResetOtp`             | POST /v1/recovery/password with mobile + captcha; same response for missing accounts. /pin starts on the pending 2FA session without a body                                                                    |
-| `/auth/verifyOtp/RESET_PASSWORD_V1`, `/auth/resetLpin`                                | POST /v1/recovery/{password,pin}/verify → resetToken; password /reset requires web PIN or TPIN plus PAN/DOB; PIN /reset requires the same pending session and TPIN/PAN/DOB. Single-use and revoke all sessions |
-| client-only resend counters, OTP timeout/limit/invalid errors                         | Redis TTL, atomic attempt cap and resend cooldown; server owns enforcement; P1.3 maps stable codes to translated messages                                                                                      |
-| money TPIN and Firebase token registration                                            | TPIN is sent in each `POST /v1/transactions` body (P3a.1, no step-up window); POST/DELETE /v1/push-tokens for an active session; no browser Firebase work yet                                                  |
+| Old call / rule                                                                       | New route / implementation                                                                                                                                                                                                 |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| common `/captcha/V1/captcha-image`, token + canvas                                    | GET /portal/auth/v1/captcha → CaptchaProvider, Redis single-use challenge                                                                                                                                                  |
+| auth `/auth/V1/login`, encrypted envelope/sessionKey/sessionReferenceNumber           | POST /portal/auth/v1/login → auth service/repository, server Argon2id and opaque cookie; no old envelope/browser encryption                                                                                                |
+| AgentLoginForm registerMobileNo, phoneRegex `^[6-9]\d{9}$`; nonempty password/captcha | login zod input mobile, password and captcha object; mobile rule retained, password not trimmed                                                                                                                            |
+| response 200 / 201 plus loginType, trusted lct cookie → OTP/PIN                       | always pending_2fa after the password (agent picks OTP or PIN each login); 403 TWO_FACTOR_REQUIRED; P1.2 factors, no trusted-cookie bypass                                                                                 |
+| nodeHeaderApi / session storage agent profile                                         | GET /portal/auth/v1/me → active agent profile/role/entitlements from Postgres                                                                                                                                              |
+| `/logout/logoutService` and expired-session client storage cleanup                    | POST /portal/auth/v1/logout revokes Redis, /me returns SESSION_EXPIRED; UI/cache reset P1.3                                                                                                                                |
+| `/auth/generateOtp/sms`, `/auth/2FAVerify/2FA_GENERATE_OTP/sms`                       | POST /portal/auth/v1/2fa/otp, /portal/auth/v1/2fa/otp/verify; six digits, OTP_INVALID / OTP_EXPIRED / OTP_LIMIT_REACHED; resend replaces previous challenge                                                                |
+| `/auth/2FAVerify/2FA_TPIN_VERIFY/lpin`, SHA256 browser PIN                            | POST /portal/auth/v1/2fa/pin/verify with plaintext over TLS; Argon2id pin_hash and shared lockout, PIN_INVALID                                                                                                             |
+| `/auth/generateOtp2FA`, `/auth/2FA/register`, `/auth/verifyOtpForG2FA`                | Removed in P3a.1: TOTP no longer exists                                                                                                                                                                                    |
+| `/auth/V1/resetPassword`, `/auth/resetPassword`, `/auth/generateResetOtp`             | POST /portal/auth/v1/recovery/password with mobile + captcha; same response for missing accounts. /pin starts on the pending 2FA session without a body                                                                    |
+| `/auth/verifyOtp/RESET_PASSWORD_V1`, `/auth/resetLpin`                                | POST /portal/auth/v1/recovery/{password,pin}/verify → resetToken; password /reset requires web PIN or TPIN plus PAN/DOB; PIN /reset requires the same pending session and TPIN/PAN/DOB. Single-use and revoke all sessions |
+| client-only resend counters, OTP timeout/limit/invalid errors                         | Redis TTL, atomic attempt cap and resend cooldown; server owns enforcement; P1.3 maps stable codes to translated messages                                                                                                  |
+| money TPIN and Firebase token registration                                            | TPIN is sent in each `POST /portal/transactions/v1/transactions` body (P3a.1, no step-up window); POST/DELETE /portal/push/v1/push-tokens for an active session; no browser Firebase work yet                              |
 
 Auth tests run pure logic and fastify.inject without containers. Real Redis Lua,
 Postgres row-lock lockout, migrations, durable audit and login tests use
@@ -566,19 +566,19 @@ the RTK Query client and generated MSW handlers. TOTP was removed in P3a.
    (suspended); password `Fake-development-only!42`. Existing seeded accounts are
    skipped, not overwritten; use a fresh disposable database for this fixture.
 2. Login any agent, retain the pending cookie from 403 TWO_FACTOR_REQUIRED, then
-   GET `/v1/2fa` for `methods` (`otp` always, `pin` only when a PIN is set and not
-   locked). POST `/v1/2fa/pin/verify` with `{code}`, or `/v1/2fa/otp` then
-   `/v1/2fa/otp/verify` with `{id,code}`. The agent chooses on every login. Replace
+   GET `/portal/auth/v1/2fa` for `methods` (`otp` always, `pin` only when a PIN is set and not
+   locked). POST `/portal/auth/v1/2fa/pin/verify` with `{code}`, or `/portal/auth/v1/2fa/otp` then
+   `/portal/auth/v1/2fa/otp/verify` with `{id,code}`. The agent chooses on every login. Replace
    the cookie with the returned ID.
-3. `GET /v1/me` lists `required` (`password_change`, `pin_setup`, `tpin_setup`) and
+3. `GET /portal/auth/v1/me` lists `required` (`password_change`, `pin_setup`, `tpin_setup`) and
    `moneyBlockedUntil`. While `required` is non-empty every active-session route
    except `/me`, `/logout`, `/password/change`, `/pin/setup`, `/tpin/setup` and `/push-tokens` returns 403
-   `SETUP_REQUIRED`. POST `/v1/pin/setup {pin}` / `/v1/tpin/setup {tpin}` set a
+   `SETUP_REQUIRED`. POST `/portal/auth/v1/pin/setup {pin}` / `/portal/auth/v1/tpin/setup {tpin}` set a
    six-digit value (not repeated or consecutive; TPIN differs from PIN), bump the
    credential generation and return a rotated cookie. A TPIN set again after a
    support reset starts the `MONEY_COOLDOWN_SECONDS` block.
 4. Recover a password or PIN.
-   - To recover a password, POST `/v1/recovery/password` with `{mobile,captcha:{id,answer}}`.
+   - To recover a password, POST `/portal/auth/v1/recovery/password` with `{mobile,captcha:{id,answer}}`.
      POST its `/verify` with `{mobile,id,code}` and `/reset` with
      `{resetToken,secret:{type,value},proof:{type,value},newPassword}`. The secret is
      a six-digit `pin` (web) or `tpin`; the proof is `pan` or `dob` (`YYYY-MM-DD`).
@@ -587,7 +587,7 @@ the RTK Query client and generated MSW handlers. TOTP was removed in P3a.
      App clients use the same bodies and responses at
      `/app/auth/v1/recover/password`, `/verify` and `/reset`. All three are public,
      with challenges shared across web and app.
-   - To recover a PIN, POST `/v1/recovery/pin` without a body on the original pending 2FA
+   - To recover a PIN, POST `/portal/auth/v1/recovery/pin` without a body on the original pending 2FA
      session. POST its `/verify` with `{id,code}` and `/reset` with
      `{resetToken,proof:{type,value},newPin}`, where type is `tpin`, `pan` or
      `dob`. A locked PIN requires support (`PIN_LOCKED`).
@@ -605,10 +605,10 @@ the RTK Query client and generated MSW handlers. TOTP was removed in P3a.
      `PASSWORD_RESET_COOL_OFF` with `moneyBlockedUntil` (UTC ISO timestamp)
      and localized detail. The shared guard uses the last reset time plus the
      current global setting. Sign-in and reads remain available. Back-office
-     admins can GET/PUT `/v1/settings/auth` with `passwordResetCoolOffMinutes`
+     admins can GET/PUT `/admin/settings/v1/auth` with `passwordResetCoolOffMinutes`
      (0 disables; a null GET value means the BFF uses its environment default).
-5. `POST /v1/transactions` carries `tpin` in its body (see P3a.1 below).
-6. POST `/v1/push-tokens` with `{deviceId:<uuid>,token,platform:"web"}`; repeat to
+5. `POST /portal/transactions/v1/transactions` carries `tpin` in its body (see P3a.1 below).
+6. POST `/portal/push/v1/push-tokens` with `{deviceId:<uuid>,token,platform:"web"}`; repeat to
    update the device, DELETE the same route with `{deviceId}` to unregister.
    A token or device claimed by another active agent transfers to that latest
    registrant: old matching rows are deleted in the same transaction. Device
@@ -673,7 +673,7 @@ OTP issue responses include `resendIn` (null when the send cap is reached) and `
   `OTP_FLOW_MAX_WRONG` across the flow. An exhausted flow is 429 `OTP_LIMIT_REACHED` and,
   for login 2FA, revokes the pending session and clears the cookie. `OTP_INVALID` carries
   `attemptsLeft`; challenges carry `sendsLeft`.
-- `POST /v1/transactions`: session guard, money rate limit, entitlement, money cooldown
+- `POST /portal/transactions/v1/transactions`: session guard, money rate limit, entitlement, money cooldown
   (`MONEY_COOLDOWN` with `Retry-After`), then TPIN verify (`TPIN_REQUIRED`, `TPIN_INVALID`
   with `attemptsLeft`, `TPIN_LOCKED`, `TPIN_SETUP_REQUIRED`), then idempotency and create. The
   TPIN is checked again on every retry and is never hashed into the idempotency key, logged,
@@ -683,12 +683,12 @@ OTP issue responses include `resendIn` (null when the send cap is reached) and `
 
 ## P3a.2 credential changes and security alerts
 
-| Active-session route       | Body                            | Result                                                                                                                                           |
-| -------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| POST `/v1/password/change` | `{currentPassword,newPassword}` | Accepts a forced-change session and clears `must_change`. Wrong current password spends the login lock budget and returns `INVALID_CREDENTIALS`. |
-| POST `/v1/pin/change`      | `{currentPin,newPin}`           | Wrong current PIN returns `PIN_INVALID` with `attemptsLeft` or `PIN_LOCKED`.                                                                     |
-| POST `/v1/tpin/change/otp` | Empty                           | Sends an OTP bound to the active session.                                                                                                        |
-| POST `/v1/tpin/change`     | `{id,code,newTpin}`             | Requires a set, unlocked TPIN and the SMS OTP. Starts the money cooldown. OTP exhaustion leaves the active session intact.                       |
+| Active-session route                   | Body                            | Result                                                                                                                                           |
+| -------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| POST `/portal/auth/v1/password/change` | `{currentPassword,newPassword}` | Accepts a forced-change session and clears `must_change`. Wrong current password spends the login lock budget and returns `INVALID_CREDENTIALS`. |
+| POST `/portal/auth/v1/pin/change`      | `{currentPin,newPin}`           | Wrong current PIN returns `PIN_INVALID` with `attemptsLeft` or `PIN_LOCKED`.                                                                     |
+| POST `/portal/auth/v1/tpin/change/otp` | Empty                           | Sends an OTP bound to the active session.                                                                                                        |
+| POST `/portal/auth/v1/tpin/change`     | `{id,code,newTpin}`             | Requires a set, unlocked TPIN and the SMS OTP. Starts the money cooldown. OTP exhaustion leaves the active session intact.                       |
 
 Credential changes return `{status:"ok"}` and a rotated cookie. A stale generation
 returns `SESSION_EXPIRED`. PIN and TPIN policy returns `PIN_TOO_WEAK` or
@@ -762,9 +762,9 @@ DMT, CMS, PG and AePS share the portal handlers under `/app/dmt/v1`, `/app/cms/v
 
 Open the PG hosted page using the `redirectUrl` from `POST /app/pg/v1/sessions`. The configured PG return URL, whose default path is `/pg/return`, is a portal page that expects a browser session. The app can intercept that navigation and fetch status with `GET /app/pg/v1/payments/{id}` using the ID returned when the session was created. Bill-collect and insurance remain portal services.
 
-The following portal endpoints stay on `/v1`:
+The following portal endpoints have no app twin and exist only under `/portal`:
 
-- `GET /v1/transactions/events` streams events and revalidates the portal cookie session throughout the connection.
-- `GET /v1/me/sessions` and `POST /v1/me/sessions/revoke` manage portal sessions. `POST /v1/logout` clears the portal session cookie. Other web sign-in and factor flows that issue or rotate cookies also stay under `/v1`. The app manages its device session through `/app/auth/v1`.
+- `GET /portal/transactions/v1/transactions/events` streams events and revalidates the portal cookie session throughout the connection.
+- `GET /portal/auth/v1/me/sessions` and `POST /portal/auth/v1/me/sessions/revoke` manage portal sessions. `POST /portal/auth/v1/logout` clears the portal session cookie. Other web sign-in and factor flows that issue or rotate cookies also exist only under `/portal/auth/v1`. The app manages its device session through `/app/auth/v1`.
 
 The seeded `app_auth_settings` row defaults to SMS OTP. Setting `sim_binding` to `required` enables verification by outbound device SMS. Configure `APP_SIM_BINDING_NUMBER` for this mode and `APP_SMS_INBOUND_SECRET` for live inbound delivery. The provider posts to `/partner/sms/v1/inbound` with `X-Signature` containing the hex HMAC-SHA256 of the raw JSON body. Local development can simulate inbound delivery at `/_sim/app/sms/inbound` when both runtime and deployment environments are outside production.

@@ -35,8 +35,9 @@ export function registerUserRoutes(
   const fields = z.object({ name: nameSchema, role: roleSchema, grants: grantsSchema.optional() });
 
   api.get(
-    "/users",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: read,
       schema: { response: { 200: z.array(user), ...authenticatedErrors } },
     },
@@ -44,8 +45,9 @@ export function registerUserRoutes(
   );
 
   api.post(
-    "/users",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: manage,
       schema: {
         body: fields.extend({ email: emailSchema }),
@@ -64,7 +66,7 @@ export function registerUserRoutes(
   );
 
   api.post(
-    "/users/:id/password/reset",
+    "/:id/password/reset",
     {
       preHandler: manage,
       schema: {
@@ -77,7 +79,7 @@ export function registerUserRoutes(
   );
 
   api.patch(
-    "/users/:id",
+    "/:id",
     {
       preHandler: manage,
       schema: {

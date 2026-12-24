@@ -1,4 +1,4 @@
-import Fastify, { type FastifyBaseLogger } from "fastify";
+import Fastify, { type FastifyBaseLogger, type FastifyInstance } from "fastify";
 import { requestId } from "@rd/server-kit/request-id";
 import { validationLanguage, withMissingFields } from "@rd/server-kit/validation-fields";
 import swagger from "@fastify/swagger";
@@ -17,7 +17,7 @@ import {
   registerAgentKycRoutes,
   type CoreKyc,
 } from "./modules/agents/kyc.js";
-import { registerAgentRoutes } from "./modules/agents/routes.js";
+import { registerAgentRoutes, registerMoneySubmissionRoutes } from "./modules/agents/routes.js";
 import { createAgentService } from "./modules/agents/service.js";
 import { createAuthRepository } from "./modules/auth/repository.js";
 import { registerAuthRoutes } from "./modules/auth/routes.js";
@@ -72,6 +72,7 @@ import {
   registerResponseSecurityHeaders,
   registerSecurity,
 } from "./platform/security.js";
+import { classifyAdminRouteSurface } from "./platform/surface.js";
 import { configureSessionCookie, createSessionStore, sessionCookie } from "./platform/session.js";
 
 z.globalRegistry.add(problemSchema, { id: "AdminProblem" });
@@ -183,12 +184,12 @@ export async function buildApp(
         for (const method of ["get", "post", "patch", "put", "delete"] as const) {
           const operation = path?.[method];
           if (!operation) continue;
+          const surface = classifyAdminRouteSurface(url);
           if (
-            url === "/v1/login" ||
-            url === "/v1/brand" ||
-            url.startsWith("/admin/i18n/v1/public/") ||
+            url === "/admin/auth/v1/login" ||
+            surface === "adminPublic" ||
             url.startsWith("/kyc/i18n/v1/") ||
-            (!url.startsWith("/v1/") && !url.startsWith("/admin/"))
+            surface === "infra"
           )
             operation.security = [];
           if (method !== "get" && url !== bootstrapPath) {
@@ -232,7 +233,9 @@ export async function buildApp(
   });
   const { db } = database;
   const sealer = createSealer(config);
-  const ownedOutbox = outboxDispatcher ? undefined : createRedisOutboxDispatcher(config, undefined, db);
+  const ownedOutbox = outboxDispatcher
+    ? undefined
+    : createRedisOutboxDispatcher(config, undefined, db);
   if (ownedOutbox) app.addHook("onClose", ownedOutbox.close);
   const dispatchOutbox = outboxDispatcher ?? ownedOutbox!.dispatch;
   if (config.ADMIN_BOOTSTRAP_TOKEN) registerBootstrapRoute(app, db, config.ADMIN_BOOTSTRAP_TOKEN);
@@ -241,66 +244,107 @@ export async function buildApp(
     createSessionStore(redis, config),
     config.KYC_WEB_ORIGIN,
   );
+  const mountWithValidation = async (
+    prefix: string,
+    register: (api: FastifyInstance) => unknown,
+  ) => {
+    await app.register(
+      async (api) => {
+        // Authorize before returning validation details from protected routes.
+        api.addHook("onRoute", (route) => {
+          if (route.preHandler) route.attachValidation = true;
+        });
+        await register(api);
+      },
+      { prefix },
+    );
+  };
+  await mountWithValidation("/admin/auth/v1", (api) => registerAuthRoutes(api, auth, redis));
   await app.register(
     async (api) => {
-      // Authorize before returning validation details from protected routes.
-      api.addHook("onRoute", (route) => {
-        if (route.preHandler) route.attachValidation = true;
-      });
-      registerAuthRoutes(api, auth, redis);
       await registerPublicBrandRoute(api, {
         db,
         redis,
         tenant: "rudrapay-default",
         deployEnv: config.DEPLOY_ENV,
       });
-      registerAuthSettingsRoutes(api, db, auth);
-      registerSecuritySettingsRoutes(api, db, auth, redis, config.DEPLOY_ENV);
-      registerUserRoutes(
-        api,
-        createUserService(createUserRepository(db), config, sealer, dispatchOutbox),
-        auth,
-      );
-      const transport = createCoreTransport(config);
-      api.addHook("onClose", transport.close);
-      const reviewsClient = coreReviews ?? createCoreReviews(transport);
-      registerAgentRoutes(
-        api,
-        createAgentService(createAgentRepository(db), config, reviewsClient, sealer, dispatchOutbox),
-        auth,
-      );
-      registerAgentKycRoutes(api, { db, core: core ?? createAgentKycClient(transport) }, auth);
-      registerKycRoutes(api, db, reviewsClient, auth, {
-        redis,
-        intervalMs: config.KYC_SYNC_INTERVAL_MS,
-        coreConfigured: Boolean(config.CORE_BASE_URL || coreReviews),
-      });
-      registerCreditRoutes(api, createCreditRepository(db, sealer), auth, redis);
-      registerDownloadRoutes(api, createDownloadRepository(db), auth);
-      registerSupportRoutes(api, createSupportRepository(db, sealer), auth);
-      registerIibfRoutes(api, createIibfRepository(db), auth);
-      registerContentRoutes(
-        api,
-        "banners",
-        createContentService(createContentRepository(db, banners)),
-        auth,
-      );
-      registerContentRoutes(
-        api,
-        "notices",
-        createContentService(createContentRepository(db, notices)),
-        auth,
-      );
-      registerOnboardingConfigRoutes(
-        api,
-        createOnboardingConfigRepository(db),
-        auth,
-        redis,
-        config.DEPLOY_ENV,
-      );
-      registerIncidentRoutes(api, createIncidentService(createIncidentRepository(db)), auth);
     },
-    { prefix: "/v1" },
+    { prefix: "/admin/config/v1" },
+  );
+  await mountWithValidation("/admin/settings/v1", (api) => {
+    registerAuthSettingsRoutes(api, db, auth);
+    registerSecuritySettingsRoutes(api, db, auth, redis, config.DEPLOY_ENV);
+  });
+  await mountWithValidation("/admin/users/v1", (api) =>
+    registerUserRoutes(
+      api,
+      createUserService(createUserRepository(db), config, sealer, dispatchOutbox),
+      auth,
+    ),
+  );
+  const transport = createCoreTransport(config);
+  app.addHook("onClose", transport.close);
+  const reviewsClient = coreReviews ?? createCoreReviews(transport);
+  const agentService = createAgentService(
+    createAgentRepository(db),
+    config,
+    reviewsClient,
+    sealer,
+    dispatchOutbox,
+  );
+  await mountWithValidation("/admin/agents/v1", (api) => {
+    registerAgentRoutes(api, agentService, auth);
+    registerAgentKycRoutes(api, { db, core: core ?? createAgentKycClient(transport) }, auth);
+  });
+  await mountWithValidation("/admin/money-submissions/v1", (api) =>
+    registerMoneySubmissionRoutes(api, agentService, auth),
+  );
+  await mountWithValidation("/kyc/cases/v1", (api) =>
+    registerKycRoutes(api, db, reviewsClient, auth, {
+      redis,
+      intervalMs: config.KYC_SYNC_INTERVAL_MS,
+      coreConfigured: Boolean(config.CORE_BASE_URL || coreReviews),
+    }),
+  );
+  await mountWithValidation("/admin/credit/v1", (api) =>
+    registerCreditRoutes(api, createCreditRepository(db, sealer), auth, redis),
+  );
+  await mountWithValidation("/admin/downloads/v1", (api) =>
+    registerDownloadRoutes(api, createDownloadRepository(db), auth),
+  );
+  await mountWithValidation("/admin/support/v1", (api) =>
+    registerSupportRoutes(api, createSupportRepository(db, sealer), auth),
+  );
+  await mountWithValidation("/admin/iibf/v1", (api) =>
+    registerIibfRoutes(api, createIibfRepository(db), auth),
+  );
+  await mountWithValidation("/admin/banners/v1", (api) =>
+    registerContentRoutes(
+      api,
+      "banners",
+      createContentService(createContentRepository(db, banners)),
+      auth,
+    ),
+  );
+  await mountWithValidation("/admin/notices/v1", (api) =>
+    registerContentRoutes(
+      api,
+      "notices",
+      createContentService(createContentRepository(db, notices)),
+      auth,
+    ),
+  );
+  await mountWithValidation("/admin/onboarding-config/v1", (api) =>
+    registerOnboardingConfigRoutes(
+      api,
+      createOnboardingConfigRepository(db),
+      auth,
+      redis,
+      config.DEPLOY_ENV,
+    ),
+  );
+  await mountWithValidation("/admin/incidents/v1", (api) =>
+    registerIncidentRoutes(api, createIncidentService(createIncidentRepository(db)), auth),
   );
   await app.register(
     async (api) => {

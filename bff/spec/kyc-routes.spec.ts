@@ -117,17 +117,17 @@ async function setup(options: { role?: string; locked?: boolean } = {}) {
       registerKycRoutes(api, { core, factors, redis, database } as unknown as Parameters<
         typeof registerKycRoutes
       >[1]),
-    { prefix: "/v1/kyc" },
+    { prefix: "/portal/kyc/v1" },
   );
   return { core, redis, audit };
 }
 const post = (url: string, payload: unknown) =>
-  app.inject({ method: "POST", url: `/v1/kyc${url}`, payload: payload as object });
+  app.inject({ method: "POST", url: `/portal/kyc/v1${url}`, payload: payload as object });
 
 describe("KYC routes", () => {
   it("reads the status without caching", async () => {
     const { core } = await setup();
-    const response = await app.inject("/v1/kyc");
+    const response = await app.inject("/portal/kyc/v1");
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toBe("no-store");
     expect(core.getAgentKyc).toHaveBeenCalledWith(agentId, expect.anything());
@@ -193,7 +193,7 @@ describe("KYC routes", () => {
       "5",
     ]);
     core.getAgentKyc.mockRejectedValueOnce(new CoreProblemError(500, "INTERNAL_ERROR"));
-    expect((await app.inject("/v1/kyc")).statusCode).toBe(503);
+    expect((await app.inject("/portal/kyc/v1")).statusCode).toBe(503);
   });
 
   it("allows one KYC write at a time per agent", async () => {
@@ -208,18 +208,18 @@ describe("KYC routes", () => {
     redis.eval.mockResolvedValue(10_000);
     const response = await post("/otp", { aadhaar, consent: true });
     expect([response.statusCode, response.headers["retry-after"]]).toEqual([429, "30"]);
-    expect((await app.inject("/v1/kyc")).statusCode).toBe(429);
+    expect((await app.inject("/portal/kyc/v1")).statusCode).toBe(429);
     expect(core.startAgentKycOtp).not.toHaveBeenCalled();
   });
 
   it("lists partner KYC for distributors only", async () => {
     const denied = await setup();
-    const response = await app.inject("/v1/kyc/partners");
+    const response = await app.inject("/portal/kyc/v1/partners");
     expect([response.statusCode, response.json().code]).toEqual([403, "KYC_PARTNER_NOT_ALLOWED"]);
     expect(denied.core.listPartnerKyc).not.toHaveBeenCalled();
     await app.close();
     const allowed = await setup({ role: "distributor" });
-    expect((await app.inject("/v1/kyc/partners?limit=5")).statusCode).toBe(200);
+    expect((await app.inject("/portal/kyc/v1/partners?limit=5")).statusCode).toBe(200);
     expect(allowed.core.listPartnerKyc).toHaveBeenCalledWith(
       agentId,
       { limit: 5 },
@@ -229,7 +229,7 @@ describe("KYC routes", () => {
 
   it("reads the KYC record without caching", async () => {
     const { core } = await setup();
-    const response = await app.inject("/v1/kyc/record");
+    const response = await app.inject("/portal/kyc/v1/record");
     expect(response.statusCode).toBe(200);
     expect(response.headers["cache-control"]).toBe("no-store");
     expect(response.json().documents[0].type).toBe("shop_photo_night");
@@ -238,7 +238,7 @@ describe("KYC routes", () => {
 
   it("serves a document with safe headers and audits without values", async () => {
     const { core, audit } = await setup();
-    const response = await app.inject(`/v1/kyc/documents/${documentId}`);
+    const response = await app.inject(`/portal/kyc/v1/documents/${documentId}`);
     expect(response.statusCode).toBe(200);
     expect(response.rawPayload.equals(png)).toBe(true);
     expect(response.headers).toMatchObject({
@@ -261,7 +261,7 @@ describe("KYC routes", () => {
       file({ sizeBytes: 3 }),
     ]) {
       core.getAgentKycDocument.mockResolvedValueOnce(bad);
-      const response = await app.inject(`/v1/kyc/documents/${documentId}`);
+      const response = await app.inject(`/portal/kyc/v1/documents/${documentId}`);
       expect([response.statusCode, response.headers["content-type"]]).toEqual([
         502,
         expect.stringContaining("json"),
@@ -271,21 +271,21 @@ describe("KYC routes", () => {
 
   it("validates the document id before Core and maps a missing document", async () => {
     const { core } = await setup();
-    expect((await app.inject("/v1/kyc/documents/..%2Fsecret")).statusCode).toBe(422);
-    expect((await app.inject("/v1/kyc/documents/short")).statusCode).toBe(422);
+    expect((await app.inject("/portal/kyc/v1/documents/..%2Fsecret")).statusCode).toBe(422);
+    expect((await app.inject("/portal/kyc/v1/documents/short")).statusCode).toBe(422);
     expect(core.getAgentKycDocument).not.toHaveBeenCalled();
     core.getAgentKycDocument.mockRejectedValueOnce(
       new CoreProblemError(404, "KYC_DOCUMENT_NOT_FOUND"),
     );
-    const missing = await app.inject(`/v1/kyc/documents/${documentId}`);
+    const missing = await app.inject(`/portal/kyc/v1/documents/${documentId}`);
     expect([missing.statusCode, missing.json().code]).toEqual([404, "KYC_DOCUMENT_NOT_FOUND"]);
   });
 
   it("serves partner records and documents to distributors only", async () => {
     const denied = await setup();
     for (const url of [
-      `/v1/kyc/partners/${partnerId}/record`,
-      `/v1/kyc/partners/${partnerId}/documents/${documentId}`,
+      `/portal/kyc/v1/partners/${partnerId}/record`,
+      `/portal/kyc/v1/partners/${partnerId}/documents/${documentId}`,
     ]) {
       const response = await app.inject(url);
       expect([response.statusCode, response.json().code]).toEqual([403, "KYC_PARTNER_NOT_ALLOWED"]);
@@ -294,8 +294,10 @@ describe("KYC routes", () => {
     expect(denied.core.getPartnerKycDocument).not.toHaveBeenCalled();
     await app.close();
     const allowed = await setup({ role: "distributor" });
-    expect((await app.inject(`/v1/kyc/partners/${partnerId}/record`)).statusCode).toBe(200);
-    const document = await app.inject(`/v1/kyc/partners/${partnerId}/documents/${documentId}`);
+    expect((await app.inject(`/portal/kyc/v1/partners/${partnerId}/record`)).statusCode).toBe(200);
+    const document = await app.inject(
+      `/portal/kyc/v1/partners/${partnerId}/documents/${documentId}`,
+    );
     expect(document.statusCode).toBe(200);
     expect(allowed.core.getPartnerKycDocument).toHaveBeenCalledWith(
       agentId,
@@ -306,11 +308,11 @@ describe("KYC routes", () => {
     allowed.core.getPartnerKycRecord.mockRejectedValueOnce(
       new CoreProblemError(403, "KYC_PARTNER_NOT_ALLOWED"),
     );
-    expect((await app.inject(`/v1/kyc/partners/${partnerId}/record`)).statusCode).toBe(403);
+    expect((await app.inject(`/portal/kyc/v1/partners/${partnerId}/record`)).statusCode).toBe(403);
     allowed.core.getPartnerKycRecord.mockRejectedValueOnce(
       new CoreProblemError(404, "KYC_RECORD_NOT_FOUND"),
     );
-    const missingPartner = await app.inject(`/v1/kyc/partners/${partnerId}/record`);
+    const missingPartner = await app.inject(`/portal/kyc/v1/partners/${partnerId}/record`);
     expect([missingPartner.statusCode, missingPartner.json().code]).toEqual([
       404,
       "KYC_RECORD_NOT_FOUND",
@@ -318,8 +320,8 @@ describe("KYC routes", () => {
     allowed.core.getAgentKycRecord.mockRejectedValueOnce(
       new CoreProblemError(404, "KYC_RECORD_NOT_FOUND"),
     );
-    const missingOwn = await app.inject("/v1/kyc/record");
+    const missingOwn = await app.inject("/portal/kyc/v1/record");
     expect([missingOwn.statusCode, missingOwn.json().code]).toEqual([404, "KYC_RECORD_NOT_FOUND"]);
-    expect((await app.inject("/v1/kyc/partners/not-a-uuid/record")).statusCode).toBe(422);
+    expect((await app.inject("/portal/kyc/v1/partners/not-a-uuid/record")).statusCode).toBe(422);
   });
 });

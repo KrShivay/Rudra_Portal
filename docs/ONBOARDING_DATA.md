@@ -19,7 +19,7 @@ This document inventories the device, network, and location context collected by
 
 ### JSON Body `context` (sent on every JSON-body onboarding request)
 
-GET requests and raw-body document uploads (`POST /v1/onboarding/application/documents`) send headers only.
+GET requests and raw-body document uploads (`POST /sdk/onboarding/v1/application/documents`) send headers only.
 
 - `context.device`: `{ androidId, installId, manufacturer, model }`
 - `context.app`: `{ package, version, sdkVersion }`
@@ -33,7 +33,7 @@ When both headers and body `context` are present, the BFF verifies agreement on 
 ## 2. BFF Storage, Audit, and Redaction
 
 - **Postgres (`onboarding_request_context`, migrations 0038 and 0039)**:
-  - One row is inserted per matched `/v1/onboarding/*` request after the response (including pre-OTP calls, errors, and calls without context).
+  - One row is inserted per matched `/sdk/onboarding/v1/*` request after the response (including pre-OTP calls, errors, and calls without context).
   - Columns: `id`, `application_id`, `session_id`, `challenge_id`, `request_id`, `route` (matched Fastify template), `method`, `android_id`, `install_id`, `app`, `device`, `os`, `network_type`, `carrier`, `latitude`, `longitude`, `accuracy_m`, `precise`, `mock`, `fix_at`, `geocode` (JSONB), `server_ip` (from Fastify `request.ip` trusted-proxy resolution, never from a client header), `created_at`, `status` (`active` by default or `retention_expired`), and `status_changed_at` (null until marked).
   - Indexed by `(application_id, created_at)` and by `created_at` for `active` rows. The hourly `onboarding-retention` job uses the partial index to find older active rows in batches.
 - **Redis**: holds ephemeral onboarding session/OTP/rate-limit state only; raw device/geo context is not persisted in Redis.

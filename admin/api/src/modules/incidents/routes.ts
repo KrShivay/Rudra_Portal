@@ -46,8 +46,9 @@ export function registerIncidentRoutes(
   const preHandler = auth.requirePermission("admin.incidents.manage");
 
   api.get(
-    "/incidents",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler,
       schema: {
         response: { 200: z.array(serviceIncidentEntrySchema), ...authenticatedErrors },
@@ -57,7 +58,7 @@ export function registerIncidentRoutes(
   );
 
   api.put(
-    "/incidents/:serviceCode",
+    "/:serviceCode",
     {
       preHandler,
       schema: {
@@ -75,7 +76,7 @@ export function registerIncidentRoutes(
   );
 
   api.delete(
-    "/incidents/:serviceCode",
+    "/:serviceCode",
     {
       preHandler,
       schema: {

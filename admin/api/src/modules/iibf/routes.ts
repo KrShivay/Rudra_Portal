@@ -24,7 +24,7 @@ export function registerIibfRoutes(
   const review = auth.requirePermission("admin.iibf.review");
 
   api.get(
-    "/iibf/certificates",
+    "/certificates",
     {
       preHandler: read,
       schema: {
@@ -35,7 +35,7 @@ export function registerIibfRoutes(
     async (request) => repository.list(request.query),
   );
   api.get(
-    "/iibf/certificates/:agentId",
+    "/certificates/:agentId",
     {
       preHandler: read,
       schema: { params: agentParams, response: { 200: certificateFile, ...targetErrors } },
@@ -43,7 +43,7 @@ export function registerIibfRoutes(
     async (request) => repository.getFile(request.params.agentId),
   );
   api.post(
-    "/iibf/certificates/:agentId/decision",
+    "/certificates/:agentId/decision",
     {
       preHandler: review,
       schema: {

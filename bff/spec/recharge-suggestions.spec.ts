@@ -340,7 +340,7 @@ describe("createRechargeSuggestionsReader", () => {
   });
 });
 
-describe("GET /v1/recharge/suggestions", () => {
+describe("GET /portal/recharge/v1/suggestions", () => {
   let app: FastifyInstance;
   const suggestions = vi.fn(async () => ({
     last: {
@@ -377,7 +377,7 @@ describe("GET /v1/recharge/suggestions", () => {
       suggestions,
     } as unknown as Parameters<typeof registerRechargeRoutes>[1];
     await app.register(async (api) => registerRechargeRoutes(api, deps), {
-      prefix: "/v1/recharge",
+      prefix: "/portal/recharge/v1",
     });
   });
 
@@ -386,7 +386,7 @@ describe("GET /v1/recharge/suggestions", () => {
   it("returns agent-scoped suggestions for a valid number", async () => {
     const response = await app.inject({
       method: "GET",
-      url: "/v1/recharge/suggestions?number=9876543210&operatorCode=EXAMPLE&circleCode=KA",
+      url: "/portal/recharge/v1/suggestions?number=9876543210&operatorCode=EXAMPLE&circleCode=KA",
     });
     expect(response.statusCode).toBe(200);
     expect(response.json()).toEqual({
@@ -408,7 +408,7 @@ describe("GET /v1/recharge/suggestions", () => {
   it("rejects an invalid number with 422", async () => {
     const response = await app.inject({
       method: "GET",
-      url: "/v1/recharge/suggestions?number=12",
+      url: "/portal/recharge/v1/suggestions?number=12",
     });
     expect(response.statusCode).toBe(422);
     expect(suggestions).not.toHaveBeenCalled();

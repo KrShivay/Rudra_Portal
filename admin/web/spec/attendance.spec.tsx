@@ -67,7 +67,7 @@ const sampleEvent = {
 describe("WP19 Attendance admin-web page", () => {
   it("hides correction and geofence edit controls when user only has admin.attendance.read", async () => {
     server.use(
-      http.get(origin + "/v1/me", () =>
+      http.get(origin + "/admin/auth/v1/me", () =>
         HttpResponse.json({
           id: "00000000-0000-0000-0000-000000000020",
           email: "manager@backoffice.example",
@@ -118,7 +118,7 @@ describe("WP19 Attendance admin-web page", () => {
     const createPointCalls = vi.fn();
 
     server.use(
-      http.get(origin + "/v1/me", () =>
+      http.get(origin + "/admin/auth/v1/me", () =>
         HttpResponse.json({
           id: "00000000-0000-0000-0000-000000000001",
           email: "admin@backoffice.example",
@@ -142,23 +142,26 @@ describe("WP19 Attendance admin-web page", () => {
       http.get(origin + `/admin/attendance/v1/events/${sampleEventId}`, () =>
         HttpResponse.json(sampleEvent),
       ),
-      http.post(origin + `/admin/attendance/v1/events/${sampleEventId}/correct`, async ({ request }) => {
-        const body = await request.json();
-        correctCalls(body);
-        if (failCorrectionOnce) {
-          failCorrectionOnce = false;
-          return HttpResponse.json(
-            { code: "VALIDATION_ERROR", message: "Reason too vague" },
-            { status: 422 },
-          );
-        }
-        return HttpResponse.json({
-          ...sampleEvent,
-          status: "voided",
-          correctedBy: "admin@backoffice.example",
-          correctionReason: "Confirmed duplicate",
-        });
-      }),
+      http.post(
+        origin + `/admin/attendance/v1/events/${sampleEventId}/correct`,
+        async ({ request }) => {
+          const body = await request.json();
+          correctCalls(body);
+          if (failCorrectionOnce) {
+            failCorrectionOnce = false;
+            return HttpResponse.json(
+              { code: "VALIDATION_ERROR", message: "Reason too vague" },
+              { status: 422 },
+            );
+          }
+          return HttpResponse.json({
+            ...sampleEvent,
+            status: "voided",
+            correctedBy: "admin@backoffice.example",
+            correctionReason: "Confirmed duplicate",
+          });
+        },
+      ),
       http.get(origin + "/admin/attendance/v1/geofence/settings", () =>
         HttpResponse.json({
           enabled: false,
@@ -171,7 +174,11 @@ describe("WP19 Attendance admin-web page", () => {
       http.put(origin + "/admin/attendance/v1/geofence/settings", async ({ request }) => {
         const body = (await request.json()) as Record<string, unknown>;
         settingsCalls(body);
-        return HttpResponse.json({ ...body, updatedBy: "admin@backoffice.example", updatedAt: new Date().toISOString() });
+        return HttpResponse.json({
+          ...body,
+          updatedBy: "admin@backoffice.example",
+          updatedAt: new Date().toISOString(),
+        });
       }),
       http.get(origin + "/admin/attendance/v1/geofence/points", () =>
         HttpResponse.json({ items: [] }),
@@ -236,7 +243,9 @@ describe("WP19 Attendance admin-web page", () => {
     });
     fireEvent.click(screen.getByTestId("attendance-geofence-settings-save"));
     const confirmDialog = await screen.findByTestId("attendance-geofence-settings-confirm-dialog");
-    fireEvent.click(within(confirmDialog).getByTestId("attendance-geofence-settings-confirm-apply"));
+    fireEvent.click(
+      within(confirmDialog).getByTestId("attendance-geofence-settings-confirm-apply"),
+    );
     await waitFor(() => expect(settingsCalls).toHaveBeenCalledTimes(1));
 
     // Add point

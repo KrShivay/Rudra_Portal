@@ -46,7 +46,7 @@ describe.skipIf(!available)("Support tickets with PostgreSQL and Redis", () => {
   let otherCookie: string;
   const [agentId, otherId] = [randomUUID(), randomUUID()];
   const config = testConfig();
-  const route = "/v1/support/tickets";
+  const route = "/portal/support/v1/tickets";
   const body = {
     subject: "Settlement was not credited",
     description: "The bank credit has not arrived.",
@@ -152,7 +152,7 @@ describe.skipIf(!available)("Support tickets with PostgreSQL and Redis", () => {
       state: "pending",
       deadlineAt: new Date(),
     });
-    const lookup = `/v1/support/transactions/settlement/${transactionRef}`;
+    const lookup = `/portal/support/v1/transactions/settlement/${transactionRef}`;
     expect((await app.inject({ url: lookup, headers: { cookie: otherCookie } })).statusCode).toBe(
       422,
     );

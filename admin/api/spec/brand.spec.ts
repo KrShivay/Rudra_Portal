@@ -37,7 +37,7 @@ const customBrand = parseSdkConfig({
   },
 }) as BrandConfig;
 
-describe("GET /v1/brand", () => {
+describe("GET /admin/config/v1/brand", () => {
   const config = { ...testConfig(), KYC_WEB_ORIGIN: "https://kyc.example.test" };
   const database = createDatabase(config);
   const redis = createRedis(config);
@@ -93,7 +93,7 @@ describe("GET /v1/brand", () => {
 
     const res = await app.inject({
       method: "GET",
-      url: "/v1/brand",
+      url: "/admin/config/v1/brand",
       headers: { origin: "https://kyc.example.test" },
     });
     expect(res.statusCode).toBe(200);
@@ -121,7 +121,7 @@ describe("GET /v1/brand", () => {
 
     const notModified = await app.inject({
       method: "GET",
-      url: "/v1/brand",
+      url: "/admin/config/v1/brand",
       headers: {
         origin: config.ADMIN_WEB_ORIGIN,
         "if-none-match": '"admin-brand-v2"',

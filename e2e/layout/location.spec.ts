@@ -53,7 +53,7 @@ test.describe("location gate", () => {
     const geoHeaders: string[] = [];
     page.on("request", (request) => {
       const geo = request.headers()["x-geo"];
-      if (geo && request.url().includes("/v1/")) {
+      if (geo && request.url().includes("/portal/")) {
         geoHeaders.push(geo);
       }
     });
@@ -76,11 +76,11 @@ test.describe("location gate", () => {
     const credentials = await localSecrets("fixtures.env.enc");
     await signInAgent(page, credentials, fixtures.ready);
 
-    const missing = await page.request.get(`${apiUrl()}/v1/me`);
+    const missing = await page.request.get(`${apiUrl()}/portal/auth/v1/me`);
     expect(missing.status()).toBe(428);
     expect(await missing.json()).toMatchObject({ code: "LOCATION_REQUIRED" });
 
-    const ok = await page.request.get(`${apiUrl()}/v1/me`, { headers: geoHeaders() });
+    const ok = await page.request.get(`${apiUrl()}/portal/auth/v1/me`, { headers: geoHeaders() });
     expect(ok.ok()).toBe(true);
   });
 });

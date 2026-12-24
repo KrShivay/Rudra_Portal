@@ -1,40 +1,40 @@
 import { configureStore } from "@reduxjs/toolkit";
 import { api } from "./api/generated-api";
 import type {
-  GetV1KycDashboardApiResponse,
-  GetV1KycQueueApiResponse,
-  GetV1KycQueueApiArg,
-  GetV1KycReasonsApiResponse,
-  GetV1KycReviewsByReviewIdApiResponse,
-  GetV1MeApiResponse,
-  PatchV1KycProfileApiArg,
-  PostV1KycProfileLookupApiResponse,
-  PostV1KycProfileQuickUploadApiArg,
-  PostV1KycReportsApiArg,
-  PostV1KycReportsExportApiArg,
-  PostV1KycReviewsByReviewIdDecisionApiArg,
+  GetKycCasesV1DashboardApiResponse,
+  GetKycCasesV1QueueApiResponse,
+  GetKycCasesV1QueueApiArg,
+  GetKycCasesV1ReasonsApiResponse,
+  GetKycCasesV1ReviewsByReviewIdApiResponse,
+  GetAdminAuthV1MeApiResponse,
+  PatchKycCasesV1ProfileApiArg,
+  PostKycCasesV1ProfileLookupApiResponse,
+  PostKycCasesV1ProfileQuickUploadApiArg,
+  PostKycCasesV1ReportsApiArg,
+  PostKycCasesV1ReportsExportApiArg,
+  PostKycCasesV1ReviewsByReviewIdDecisionApiArg,
 } from "./api/generated-api";
 import { messages as m } from "./messages";
 
-export type Profile = PostV1KycProfileLookupApiResponse;
-export type Correction = PatchV1KycProfileApiArg["body"];
-export type QuickUploadInput = PostV1KycProfileQuickUploadApiArg["body"];
-export type Staff = GetV1MeApiResponse;
+export type Profile = PostKycCasesV1ProfileLookupApiResponse;
+export type Correction = PatchKycCasesV1ProfileApiArg["body"];
+export type QuickUploadInput = PostKycCasesV1ProfileQuickUploadApiArg["body"];
+export type Staff = GetAdminAuthV1MeApiResponse;
 export type KycGrant = NonNullable<Staff["grants"]>[number];
-type Dashboard = GetV1KycDashboardApiResponse;
+type Dashboard = GetKycCasesV1DashboardApiResponse;
 export type OfficerActivity = Dashboard["officers"][number];
-export type CaseSummary = GetV1KycQueueApiResponse["items"][number];
+export type CaseSummary = GetKycCasesV1QueueApiResponse["items"][number];
 export type CaseStatus = CaseSummary["status"];
-export type CaseDetail = GetV1KycReviewsByReviewIdApiResponse;
+export type CaseDetail = GetKycCasesV1ReviewsByReviewIdApiResponse;
 export type CaseDocument = CaseDetail["documents"][number];
-export type Reason = GetV1KycReasonsApiResponse["items"][number];
-export type DecisionInput = PostV1KycReviewsByReviewIdDecisionApiArg["body"];
+export type Reason = GetKycCasesV1ReasonsApiResponse["items"][number];
+export type DecisionInput = PostKycCasesV1ReviewsByReviewIdDecisionApiArg["body"];
 export type DocumentDecision = DecisionInput["documents"][number];
 export type Outcome = DecisionInput["outcome"];
-export type ReportFilters = PostV1KycReportsExportApiArg["body"];
-export type ReportRequest = PostV1KycReportsApiArg["body"];
+export type ReportFilters = PostKycCasesV1ReportsExportApiArg["body"];
+export type ReportRequest = PostKycCasesV1ReportsApiArg["body"];
 
-export const kycPath = "/v1/kyc";
+export const kycPath = "/kyc/cases/v1";
 export const isOpen = (status: CaseStatus) => status === "PENDING" || status === "ASSIGNED";
 const dayMs = 86_400_000;
 
@@ -83,7 +83,7 @@ export const istBounds = (from: string, to: string) => ({
 export const recentIstBounds = (days: number) =>
   istBounds(addDays(istToday(), 1 - days), istToday());
 
-export type QueueSort = NonNullable<GetV1KycQueueApiArg["sort"]>;
+export type QueueSort = NonNullable<GetKycCasesV1QueueApiArg["sort"]>;
 export type QueueFilter = {
   cursor?: string;
   reference?: string;
@@ -182,8 +182,8 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
 
   function document(reviewId: string, file: CaseDocument, signal: AbortSignal, profile = false) {
     const endpoint = profile
-      ? e.getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId
-      : e.getV1KycReviewsByReviewIdDocumentsAndDocumentId;
+      ? e.getKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentId
+      : e.getKycCasesV1ReviewsByReviewIdDocumentsAndDocumentId;
     return read(
       dispatch(endpoint.initiate({ reviewId, documentId: file.documentId }, fresh)),
       signal,
@@ -196,27 +196,30 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
 
   return {
     me: (signal: AbortSignal) =>
-      read(dispatch(e.getV1Me.initiate(undefined, fresh)), signal, false),
+      read(dispatch(e.getAdminAuthV1Me.initiate(undefined, fresh)), signal, false),
     login: (email: string, password: string) =>
       read(
-        dispatch(e.postV1Login.initiate({ body: { email, password } }, untracked)),
+        dispatch(e.postAdminAuthV1Login.initiate({ body: { email, password } }, untracked)),
         undefined,
         false,
       ),
     changePassword: (currentPassword: string, newPassword: string) =>
       read(
         dispatch(
-          e.postV1PasswordChange.initiate({ body: { currentPassword, newPassword } }, untracked),
+          e.postAdminAuthV1PasswordChange.initiate(
+            { body: { currentPassword, newPassword } },
+            untracked,
+          ),
         ),
       ),
-    logout: () => read(dispatch(e.postV1Logout.initiate(undefined, untracked))),
+    logout: () => read(dispatch(e.postAdminAuthV1Logout.initiate(undefined, untracked))),
     queue: (
       { cursor, reference, agentMobile, actionable, sort }: QueueFilter,
       signal: AbortSignal,
     ) =>
       read(
         dispatch(
-          e.getV1KycQueue.initiate(
+          e.getKycCasesV1Queue.initiate(
             {
               cursor,
               reference,
@@ -232,7 +235,7 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
     openCases: ({ cursor, officerId, unassigned, sort }: OpenCasesFilter, signal: AbortSignal) =>
       read(
         dispatch(
-          e.getV1KycOpen.initiate(
+          e.getKycCasesV1Open.initiate(
             { cursor, officerId, sort, unassigned: unassigned ? "true" : "false" },
             fresh,
           ),
@@ -240,25 +243,33 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
         signal,
       ),
     queueCounts: (signal: AbortSignal) =>
-      read(dispatch(e.getV1KycQueueCounts.initiate(undefined, fresh)), signal),
+      read(dispatch(e.getKycCasesV1QueueCounts.initiate(undefined, fresh)), signal),
     detail: (reviewId: string, signal: AbortSignal) =>
-      read(dispatch(e.getV1KycReviewsByReviewId.initiate({ reviewId }, fresh)), signal),
+      read(dispatch(e.getKycCasesV1ReviewsByReviewId.initiate({ reviewId }, fresh)), signal),
     reasons: (signal: AbortSignal) =>
-      read(dispatch(e.getV1KycReasons.initiate(undefined, fresh)), signal),
+      read(dispatch(e.getKycCasesV1Reasons.initiate(undefined, fresh)), signal),
     decide: (reviewId: string, body: DecisionInput) =>
-      read(dispatch(e.postV1KycReviewsByReviewIdDecision.initiate({ reviewId, body }, untracked))),
+      read(
+        dispatch(e.postKycCasesV1ReviewsByReviewIdDecision.initiate({ reviewId, body }, untracked)),
+      ),
     reassign: (reviewId: string, body: { officerId: string; reason: string }) =>
-      read(dispatch(e.postV1KycReviewsByReviewIdReassign.initiate({ reviewId, body }, untracked))),
+      read(
+        dispatch(e.postKycCasesV1ReviewsByReviewIdReassign.initiate({ reviewId, body }, untracked)),
+      ),
     classify: (
-      args: Parameters<typeof e.putV1KycReviewsByReviewIdDocumentsAndDocumentIdType.initiate>[0],
+      args: Parameters<
+        typeof e.putKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdType.initiate
+      >[0],
     ) =>
       read(
-        dispatch(e.putV1KycReviewsByReviewIdDocumentsAndDocumentIdType.initiate(args, untracked)),
+        dispatch(
+          e.putKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdType.initiate(args, untracked),
+        ),
       ),
     dashboard: (signal: AbortSignal, range?: { submittedFrom?: string; submittedTo?: string }) =>
       read(
         dispatch(
-          e.getV1KycDashboard.initiate(
+          e.getKycCasesV1Dashboard.initiate(
             {
               submittedFrom: range?.submittedFrom ?? addDays(istToday(), -6),
               submittedTo: range?.submittedTo ?? istToday(),
@@ -270,11 +281,11 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
         signal,
       ),
     officers: (signal: AbortSignal) =>
-      read(dispatch(e.getV1KycOfficers.initiate(undefined, fresh)), signal),
+      read(dispatch(e.getKycCasesV1Officers.initiate(undefined, fresh)), signal),
     report: ({ agentMobile, agentPan, agentCode, ...rest }: ReportRequest, signal?: AbortSignal) =>
       read(
         dispatch(
-          e.postV1KycReports.initiate(
+          e.postKycCasesV1Reports.initiate(
             { body: { ...rest, ...agentIdentifierParams(agentPan ?? agentCode ?? agentMobile) } },
             untracked,
           ),
@@ -284,7 +295,7 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
     async csv({ agentMobile, agentPan, agentCode, ...rest }: ReportFilters) {
       const blob = await read(
         dispatch(
-          e.postV1KycReportsExport.initiate(
+          e.postKycCasesV1ReportsExport.initiate(
             { body: { ...rest, ...agentIdentifierParams(agentPan ?? agentCode ?? agentMobile) } },
             untracked,
           ),
@@ -297,19 +308,25 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
     agent: (identifier: string) =>
       read(
         dispatch(
-          e.postV1KycCrmAgents.initiate({ body: agentIdentifierParams(identifier) }, untracked),
+          e.postKycCasesV1CrmAgents.initiate(
+            { body: agentIdentifierParams(identifier) },
+            untracked,
+          ),
         ),
       ),
     profile: (identifier: string) =>
       read(
         dispatch(
-          e.postV1KycProfileLookup.initiate({ body: agentIdentifierParams(identifier) }, untracked),
+          e.postKycCasesV1ProfileLookup.initiate(
+            { body: agentIdentifierParams(identifier) },
+            untracked,
+          ),
         ),
       ),
     correctProfile: (body: Correction) =>
-      read(dispatch(e.patchV1KycProfile.initiate({ body }, untracked))),
+      read(dispatch(e.patchKycCasesV1Profile.initiate({ body }, untracked))),
     quickUpload: (body: QuickUploadInput) =>
-      read(dispatch(e.postV1KycProfileQuickUpload.initiate({ body }, untracked))),
+      read(dispatch(e.postKycCasesV1ProfileQuickUpload.initiate({ body }, untracked))),
   };
 }
 

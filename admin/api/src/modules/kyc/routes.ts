@@ -166,7 +166,7 @@ export function registerKycRoutes(
   }
 
   api.get(
-    "/kyc/queue",
+    "/queue",
     {
       preHandler: mine,
       schema: {
@@ -210,7 +210,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/open",
+    "/open",
     {
       preHandler: manager,
       schema: {
@@ -241,7 +241,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/queue/counts",
+    "/queue/counts",
     {
       preHandler: mine,
       schema: {
@@ -259,7 +259,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/reviews/:reviewId",
+    "/reviews/:reviewId",
     {
       preHandler: read,
       schema: {
@@ -273,7 +273,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/reviews/:reviewId/documents/:documentId",
+    "/reviews/:reviewId/documents/:documentId",
     {
       preHandler: read,
       schema: {
@@ -295,7 +295,7 @@ export function registerKycRoutes(
   );
 
   api.put(
-    "/kyc/reviews/:reviewId/documents/:documentId/type",
+    "/reviews/:reviewId/documents/:documentId/type",
     {
       preHandler: auth.requirePermission("kyc.documents.verify"),
       schema: {
@@ -315,7 +315,7 @@ export function registerKycRoutes(
   );
 
   api.post(
-    "/kyc/reviews/:reviewId/decision",
+    "/reviews/:reviewId/decision",
     {
       preHandler: decide,
       schema: {
@@ -337,7 +337,7 @@ export function registerKycRoutes(
   );
 
   api.post(
-    "/kyc/reviews/:reviewId/reassign",
+    "/reviews/:reviewId/reassign",
     {
       preHandler: manager,
       schema: {
@@ -357,7 +357,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/officers",
+    "/officers",
     {
       preHandler: manager,
       schema: {
@@ -369,7 +369,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/dashboard",
+    "/dashboard",
     {
       preHandler: manager,
       schema: {
@@ -386,7 +386,7 @@ export function registerKycRoutes(
   );
 
   api.post(
-    "/kyc/reports",
+    "/reports",
     {
       preHandler: read,
       schema: {
@@ -415,7 +415,7 @@ export function registerKycRoutes(
   );
 
   api.post(
-    "/kyc/reports/export",
+    "/reports/export",
     {
       preHandler: manager,
       schema: {
@@ -472,7 +472,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/reasons",
+    "/reasons",
     {
       preHandler: read,
       schema: {
@@ -484,7 +484,7 @@ export function registerKycRoutes(
   );
 
   api.post(
-    "/kyc/crm/agents",
+    "/crm/agents",
     {
       preHandler: auth.requirePermission("kyc.crm.read"),
       schema: {
@@ -540,7 +540,7 @@ export function registerKycRoutes(
   }
 
   api.post(
-    "/kyc/profile/lookup",
+    "/profile/lookup",
     {
       preHandler: edit,
       schema: {
@@ -587,7 +587,7 @@ export function registerKycRoutes(
   );
 
   api.get(
-    "/kyc/profile/reviews/:reviewId/documents/:documentId",
+    "/profile/reviews/:reviewId/documents/:documentId",
     {
       preHandler: edit,
       schema: {
@@ -615,7 +615,7 @@ export function registerKycRoutes(
   );
 
   api.patch(
-    "/kyc/profile",
+    "/profile",
     {
       bodyLimit: 14 * 1024 * 1024,
       preHandler: edit,
@@ -657,7 +657,7 @@ export function registerKycRoutes(
   );
 
   api.post(
-    "/kyc/profile/quick-upload",
+    "/profile/quick-upload",
     {
       bodyLimit: 5 * 1024 * 1024,
       preHandler: edit,

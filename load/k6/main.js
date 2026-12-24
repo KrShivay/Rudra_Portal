@@ -7,7 +7,7 @@ import { preparePayment, services } from "./money.js";
 
 const fixtures = JSON.parse(open("../fixtures.json"));
 const profile = JSON.parse(open("../profiles.json"))[__ENV.LOAD_PROFILE];
-const api = __ENV.LOAD_API_ORIGIN + "/v1";
+const api = __ENV.LOAD_API_ORIGIN;
 const headers = writeHeaders(__ENV.LOAD_PORTAL_ORIGIN);
 const pendingLogin = http.expectedStatuses(403);
 const summaryProbe = http.expectedStatuses(401, 404);
@@ -81,7 +81,10 @@ function expectStatus(response, status) {
 }
 
 export function setup() {
-  const probe = request("/dashboard/summary", { kind: "probe", responseCallback: summaryProbe });
+  const probe = request("/portal/dashboard/v1/dashboard/summary", {
+    kind: "probe",
+    responseCallback: summaryProbe,
+  });
   const summary = probe.status === 401 && probe.json("code") === "SESSION_EXPIRED";
   if (!summary && (probe.status !== 404 || probe.json("code") !== "NOT_FOUND"))
     throw new Error("Dashboard summary probe did not return a BFF auth or route response");
@@ -95,8 +98,8 @@ function authenticatedAgent() {
   agent = null;
   const mobile = String(fixtures.mobileBase + exec.vu.idInTest);
   try {
-    const captcha = expectStatus(request("/captcha", { kind: "auth" }), 200).json();
-    const login = request("/login", {
+    const captcha = expectStatus(request("/portal/auth/v1/captcha", { kind: "auth" }), 200).json();
+    const login = request("/portal/auth/v1/login", {
       method: "POST",
       kind: "auth",
       body: loginBody(mobile, fixtures.password, captcha),
@@ -105,7 +108,7 @@ function authenticatedAgent() {
     if (login.status !== 403 || login.json("code") !== "TWO_FACTOR_REQUIRED")
       throw new Error("Password step did not issue a pending session");
     const pin = expectStatus(
-      request("/2fa/pin/verify", {
+      request("/portal/auth/v1/2fa/pin/verify", {
         method: "POST",
         kind: "auth",
         body: { code: fixtures.pin },
@@ -134,15 +137,18 @@ export function browse({ summary }) {
   const to = encodeURIComponent(new Date(now).toISOString());
   const service = services[exec.vu.iterationInScenario % services.length];
   const reads = [
-    ["/home", "bff"],
-    ...(summary ? [["/dashboard/summary", "bff"]] : []),
-    ["/wallet", "core"],
-    ["/wallet/statement?from=" + from + "&to=" + to + "&limit=10", "core"],
-    ["/reports?service=" + service + "&from=" + todayIst + "&to=" + todayIst, "bff"],
-    ["/recharge/operators?kind=prepaid", "catalogue"],
-    ["/bbps/categories", "catalogue"],
-    ["/bbps/billers?category=electricity", "catalogue"],
-    ["/aeps/banks", "catalogue"],
+    ["/portal/dashboard/v1/home", "bff"],
+    ...(summary ? [["/portal/dashboard/v1/dashboard/summary", "bff"]] : []),
+    ["/portal/wallet/v1/wallet", "core"],
+    ["/portal/wallet/v1/wallet/statement?from=" + from + "&to=" + to + "&limit=10", "core"],
+    [
+      "/portal/reports/v1/reports?service=" + service + "&from=" + todayIst + "&to=" + todayIst,
+      "bff",
+    ],
+    ["/portal/recharge/v1/operators?kind=prepaid", "catalogue"],
+    ["/portal/bbps/v1/categories", "catalogue"],
+    ["/portal/bbps/v1/billers?category=electricity", "catalogue"],
+    ["/portal/aeps/v1/banks", "catalogue"],
   ];
   let ok = true;
   for (const [path, kind] of reads) {
@@ -167,7 +173,7 @@ export function money() {
           expectStatus(request(path, { method: "POST", body, kind: "prep", service }), 200).json(),
       );
       const result = expectStatus(
-        request("/transactions", {
+        request("/portal/transactions/v1/transactions", {
           method: "POST",
           kind: "money",
           service,

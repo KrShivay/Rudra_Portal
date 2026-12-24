@@ -8,15 +8,19 @@ import cookie from "@fastify/cookie";
 import type { Config } from "./config.js";
 import { ApplicationError } from "./errors.js";
 import { redisPrefix } from "./redis.js";
+import { classifyRouteSurface } from "./surface.js";
 
 export function registerResponseSecurityHeaders(app: FastifyInstance) {
   app.addHook("onSend", async (request, reply) => {
-    const path = request.routeOptions.url ?? request.url.split("?", 1)[0] ?? "";
-    if ((path === "/v1" || path.startsWith("/v1/")) && !reply.hasHeader("cache-control")) {
+    const surface = classifyRouteSurface(request.routeOptions.url ?? request.url);
+    if (
+      request.method !== "OPTIONS" &&
+      (surface === "portal" || surface === "onboarding" || surface === "unknown") &&
+      !reply.hasHeader("cache-control")
+    ) {
       reply.header("Cache-Control", "no-store");
     }
-    const rawPath = request.url.split("?", 1)[0] ?? "";
-    if (rawPath === "/app" || rawPath.startsWith("/app/")) {
+    if (classifyRouteSurface(request.url) === "app") {
       reply.header("Cache-Control", "no-store");
     }
     if (!reply.hasHeader("x-content-type-options")) {
@@ -89,11 +93,9 @@ export async function registerSecurity(
     },
   });
   app.addHook("preValidation", async (request) => {
-    const route = request.routeOptions.url;
+    const surface = classifyRouteSurface(request.routeOptions.url);
     if (
-      (!route || route.startsWith("/v1/")) &&
-      // Applicant routes carry a bearer token, not a cookie: no browser CSRF surface.
-      !route?.startsWith("/v1/onboarding/") &&
+      (surface === "portal" || surface === "unknown") &&
       !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
       (request.headers.origin !== config.PORTAL_ORIGIN ||
         request.headers["x-requested-with"] !== "portal")

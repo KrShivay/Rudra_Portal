@@ -31,9 +31,9 @@ import {
 } from "@rd/ui";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  useGetV1IibfCertificatesByAgentIdQuery,
-  useGetV1IibfCertificatesQuery,
-  usePostV1IibfCertificatesByAgentIdDecisionMutation,
+  useGetAdminIibfV1CertificatesByAgentIdQuery,
+  useGetAdminIibfV1CertificatesQuery,
+  usePostAdminIibfV1CertificatesByAgentIdDecisionMutation,
 } from "./api/generated-api";
 import { decodeBase64Blob, formatIstDateTime, QueryError, useSubmission } from "./forms";
 import { describeError, messages as m } from "./messages";
@@ -99,11 +99,11 @@ function CertificateDrawer({
   hasPrev: boolean;
   hasNext: boolean;
 }) {
-  const query = useGetV1IibfCertificatesByAgentIdQuery(
+  const query = useGetAdminIibfV1CertificatesByAgentIdQuery(
     { agentId: agentId ?? "" },
     { skip: !agentId },
   );
-  const [decide] = usePostV1IibfCertificatesByAgentIdDecisionMutation();
+  const [decide] = usePostAdminIibfV1CertificatesByAgentIdDecisionMutation();
   const { busy, error, run } = useSubmission();
   const [viewerOpen, setViewerOpen] = useState(false);
   const [reason, setReason] = useState("");
@@ -419,7 +419,7 @@ export function IibfCertificates({ canReview }: { canReview: boolean }) {
   const queryAgentId = searchParams.get("agentId") ?? undefined;
   const selected = localSelected ?? queryAgentId;
 
-  const query = useGetV1IibfCertificatesQuery(
+  const query = useGetAdminIibfV1CertificatesQuery(
     { status, page },
     { refetchOnMountOrArgChange: true },
   );

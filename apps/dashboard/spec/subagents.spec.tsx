@@ -98,7 +98,7 @@ it("pages with next and previous using the cursor", async () => {
     url: "/subagents",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/subagents`, ({ request }) => {
+      http.get(`${apiUrl}/portal/subagents/v1`, ({ request }) => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         cursors.push(cursor);
         return cursor
@@ -130,7 +130,7 @@ it("retries after a list error", async () => {
     url: "/subagents",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/subagents`, () =>
+      http.get(`${apiUrl}/portal/subagents/v1`, () =>
         calls++ === 0
           ? HttpResponse.json({}, { status: 500 })
           : HttpResponse.json({ items: [], nextCursor: null }),
@@ -148,7 +148,7 @@ it("validates the form, then creates with the TPIN and opens the new sub-agent",
     url: "/subagents",
     requireActive: true,
     handlers: [
-      http.post(`${apiUrl}/v1/subagents`, async ({ request }) => {
+      http.post(`${apiUrl}/portal/subagents/v1`, async ({ request }) => {
         keys.push(request.headers.get("idempotency-key"));
         bodies.push((await request.clone().json()) as Record<string, unknown>);
         return undefined;
@@ -205,7 +205,7 @@ it("reuses the key after a wrong TPIN and shows a Core rule next to the form", a
     url: "/subagents",
     requireActive: true,
     handlers: [
-      http.post(`${apiUrl}/v1/subagents`, ({ request }) => {
+      http.post(`${apiUrl}/portal/subagents/v1`, ({ request }) => {
         keys.push(request.headers.get("idempotency-key"));
         return answers.shift()!;
       }),
@@ -266,7 +266,7 @@ it("updates services and limit with the TPIN, and blocks a limit above the manag
     url: `/subagents/${ashaId}`,
     requireActive: true,
     handlers: [
-      http.put(`${apiUrl}/v1/subagents/${ashaId}/services`, async ({ request }) => {
+      http.put(`${apiUrl}/portal/subagents/v1/${ashaId}/services`, async ({ request }) => {
         bodies.push((await request.clone().json()) as Record<string, unknown>);
         return undefined;
       }),
@@ -306,7 +306,7 @@ it("shows a Core rejection of the services update and keeps the edits", async ()
     url: `/subagents/${ashaId}`,
     requireActive: true,
     handlers: [
-      http.put(`${apiUrl}/v1/subagents/${ashaId}/services`, () =>
+      http.put(`${apiUrl}/portal/subagents/v1/${ashaId}/services`, () =>
         HttpResponse.json(
           {
             code: "SUBAGENT_SERVICE_NOT_ALLOWED",

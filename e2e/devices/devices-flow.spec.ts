@@ -61,7 +61,7 @@ async function book(page: Page, tpin: string) {
   await form.getByTestId("device-booking-review").click();
   const created = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname === "/v1/devices/bookings" &&
+      new URL(response.url()).pathname === "/portal/devices/v1/bookings" &&
       response.request().method() === "POST",
   );
   await enterTpin(page, tpin);
@@ -111,7 +111,7 @@ test("books an RD device with a TPIN and follows it to delivery", async ({ page,
   await balance(page, start);
   const created = page.waitForResponse(
     (response) =>
-      new URL(response.url()).pathname === "/v1/devices/bookings" &&
+      new URL(response.url()).pathname === "/portal/devices/v1/bookings" &&
       response.request().method() === "POST" &&
       response.ok(),
   );

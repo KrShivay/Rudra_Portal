@@ -101,7 +101,7 @@ async function setup(enabled = true) {
         database,
         config: testConfig(),
       } as unknown as Parameters<typeof registerInsuranceRoutes>[1]),
-    { prefix: "/v1/insurance" },
+    { prefix: "/portal/insurance/v1" },
   );
   return { core, factors, audit, saved, redis };
 }
@@ -109,7 +109,7 @@ async function setup(enabled = true) {
 const create = (body: unknown = payload, idempotencyKey: string = key) =>
   app.inject({
     method: "POST",
-    url: "/v1/insurance/lic/payments",
+    url: "/portal/insurance/v1/lic/payments",
     headers: { "idempotency-key": idempotencyKey },
     payload: body as object,
   });
@@ -117,7 +117,7 @@ const create = (body: unknown = payload, idempotencyKey: string = key) =>
 const fetchPremium = (body: object = lookup) =>
   app.inject({
     method: "POST",
-    url: "/v1/insurance/lic/fetch",
+    url: "/portal/insurance/v1/lic/fetch",
     payload: body,
   });
 

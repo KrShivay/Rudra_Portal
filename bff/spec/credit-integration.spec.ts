@@ -85,11 +85,11 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
   const origin = { origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" };
   const pdf = Buffer.from("%PDF-1.7\n%\xff\x00bytes\n%%EOF\n", "latin1");
   const get = (url: string, session = cookie) =>
-    app.inject({ url: `/v1/credit${url}`, headers: { cookie: session } });
+    app.inject({ url: `/portal/credit/v1${url}`, headers: { cookie: session } });
   const upload = (data: Buffer, contentType = "application/pdf", session = cookie) =>
     app.inject({
       method: "POST",
-      url: "/v1/credit/slips",
+      url: "/portal/credit/v1/slips",
       headers: { ...origin, cookie: session, "content-type": contentType },
       payload: data,
     });
@@ -104,7 +104,7 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
     }
     return app.inject({
       method: "POST",
-      url: "/v1/credit/requests",
+      url: "/portal/credit/v1/requests",
       headers: { ...origin, cookie, "idempotency-key": idempotencyKey },
       payload: {
         accountId,
@@ -124,7 +124,7 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
   const edit = (id: string, payload: object, key = randomUUID()) =>
     app.inject({
       method: "PATCH",
-      url: `/v1/credit/requests/${id}`,
+      url: `/portal/credit/v1/requests/${id}`,
       headers: { ...origin, cookie, "idempotency-key": key },
       payload,
     });
@@ -136,7 +136,7 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
   const cancel = (id: string, session = cookie) =>
     app.inject({
       method: "POST",
-      url: `/v1/credit/requests/${id}/cancel`,
+      url: `/portal/credit/v1/requests/${id}/cancel`,
       headers: { ...origin, cookie: session },
       payload: { remarks: "Cancel this request" },
     });
@@ -349,7 +349,7 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
       (
         await app.inject({
           method: "POST",
-          url: "/v1/credit/requests",
+          url: "/portal/credit/v1/requests",
           headers: { cookie },
           payload: {},
         })
@@ -730,7 +730,7 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
   it("reuses credit approval to post to the PG wallet with a PG-only status and report", async () => {
     await owner.db.insert(entitlements).values({ agentId, serviceCode: "pg", enabled: true });
     const headers = { ...origin, cookie };
-    const pgPath = "/v1/pg/credit";
+    const pgPath = "/portal/pg/v1/credit";
     const files = (contentType: string, payload: Buffer) =>
       app.inject({
         method: "POST",
@@ -778,9 +778,11 @@ describe.skipIf(!available)("credit requests with restricted roles and Core simu
     await feed();
     const view = await app.inject({ url: pgPath + "/requests/" + id, headers });
     expect(view.json()).toMatchObject({ id, state: "success" });
-    expect((await app.inject({ url: "/v1/pg/wallet", headers })).json().balance).toBe(12_000);
+    expect((await app.inject({ url: "/portal/pg/v1/wallet", headers })).json().balance).toBe(
+      12_000,
+    );
     const report = await app.inject({
-      url: `/v1/pg/reports/credit-request?from=${today}&to=${today}`,
+      url: `/portal/pg/v1/reports/credit-request?from=${today}&to=${today}`,
       headers,
     });
     expect(report.statusCode, report.body).toBe(200);

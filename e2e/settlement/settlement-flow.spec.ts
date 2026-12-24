@@ -80,7 +80,8 @@ async function confirmTransaction(id = "settlement-payout-tpin") {
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
-        res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       outcomeTimeout,
     ),
     submitTpin(id, tpin),
@@ -266,7 +267,7 @@ test("declines an account ending in 0000 and keeps the details editable on Back"
 });
 
 test("selects the account after the simulator backdates its cooldown and the page reloads", async () => {
-  const session = await page.request.get(new URL("/v1/me", apiUrl()).href, {
+  const session = await page.request.get(new URL("/portal/auth/v1/me", apiUrl()).href, {
     headers: geoHeaders(),
   });
   expect(session.ok()).toBe(true);

@@ -48,12 +48,12 @@ export function write<T>(
 }
 
 export const createSubAgent = ({ "idempotency-key": key, body }: CreateSubAgentApiArg) =>
-  write<CreateSubAgentApiResponse>("createSubAgent", "/v1/subagents", "POST", key, body);
+  write<CreateSubAgentApiResponse>("createSubAgent", "/portal/subagents/v1", "POST", key, body);
 
 export const setSubAgentStatus = ({ id, "idempotency-key": key, body }: SetSubAgentStatusApiArg) =>
   write<SetSubAgentStatusApiResponse>(
     "setSubAgentStatus",
-    `/v1/subagents/${encodeURIComponent(id)}/status`,
+    `/portal/subagents/v1/${encodeURIComponent(id)}/status`,
     "PUT",
     key,
     body,
@@ -66,7 +66,7 @@ export const updateSubAgentServices = ({
 }: UpdateSubAgentServicesApiArg) =>
   write<UpdateSubAgentServicesApiResponse>(
     "updateSubAgentServices",
-    `/v1/subagents/${encodeURIComponent(id)}/services`,
+    `/portal/subagents/v1/${encodeURIComponent(id)}/services`,
     "PUT",
     key,
     body,

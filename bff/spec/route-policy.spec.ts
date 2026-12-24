@@ -216,10 +216,10 @@ it("matches the committed BFF route policy baseline", async () => {
 
         const naturalAuthHeaders: Record<string, string> = route.url.startsWith("/app/")
           ? { authorization: appBearer }
-          : route.url.startsWith("/sdk/")
-            ? { authorization: sdkBearer }
-            : route.url.startsWith("/v1/onboarding/")
-              ? { authorization: applicantBearer }
+          : route.url.startsWith("/sdk/onboarding/")
+            ? { authorization: applicantBearer }
+            : route.url.startsWith("/sdk/")
+              ? { authorization: sdkBearer }
               : route.url.startsWith("/partner/")
                 ? { authorization: partnerBasic }
                 : { cookie: portalCookie };

@@ -26,7 +26,9 @@ function resolveRefs(node, seen = []) {
 const { components, ...rest } = source;
 // The web client excludes the native SDK, agent app, and partner (S2S) routes.
 const isNativeOnlyPath = (path) =>
-  path.startsWith("/sdk/") || path.startsWith("/partner/") || path.startsWith("/app/");
+  (path.startsWith("/sdk/") && !path.startsWith("/sdk/onboarding/v1/")) ||
+  path.startsWith("/partner/") ||
+  path.startsWith("/app/");
 const schema = resolveRefs(rest);
 // Language and device location are negotiated via HTTP headers in base-api.
 const portalParameters = (name) => name !== "Accept-Language" && name !== "X-Geo";
@@ -45,9 +47,11 @@ const api = await generateEndpoints({
   // File responses are read by a thunk so binary data stays out of Redux.
   filterEndpoints: (_name, operation) =>
     !isNativeOnlyPath(operation.path) &&
-    !["/v1/downloads/{id}/file", "/v1/me/profile/iibf/file", "/v1/reports/export"].includes(
-      operation.path,
-    ),
+    ![
+      "/portal/downloads/v1/{id}/file",
+      "/portal/profile/v1/me/profile/iibf/file",
+      "/portal/reports/v1/reports/export",
+    ].includes(operation.path),
   endpointOverrides: [
     {
       pattern: [

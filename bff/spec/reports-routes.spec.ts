@@ -27,7 +27,7 @@ describe("report routes", () => {
     listCmsPayments: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
     listNetworkTransfers: vi.fn().mockResolvedValue({ items: [], nextCursor: null }),
   };
-  const url = "/v1/reports";
+  const url = "/portal/reports/v1/reports";
   const query = { service: "credit", from: "2026-01-01", to: "2026-01-31" };
   const headers = { cookie: `${sessionCookie}=report-session` };
   const allEntitlements = reportServices
@@ -65,7 +65,7 @@ describe("report routes", () => {
     await app.register(
       async (api) => registerReportRoutes(api, { db, core, keyring, factors: { current } }),
       {
-        prefix: "/v1",
+        prefix: "/portal/reports/v1",
       },
     );
   });

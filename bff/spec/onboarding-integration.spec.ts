@@ -238,12 +238,12 @@ describe.skipIf(!available)(
       const smsConfig = { ...config, TEST_AUTH_ENABLED: true };
       const queuedApp = await buildApp(smsConfig, { database, redis, core: makeCore() });
       extra.push(queuedApp);
-      const response = await call(queuedApp, "POST", "/v1/onboarding/sessions", {
+      const response = await call(queuedApp, "POST", "/sdk/onboarding/v1/sessions", {
         payload: { mobile: "9876543210", pan: "ABCDE1234F", locale: "en" },
       });
       expect(response.statusCode, response.body).toBe(200);
       const { sessionId, challengeId } = response.json();
-      const path = `/v1/onboarding/sessions/${sessionId}/otp/delivery`;
+      const path = `/sdk/onboarding/v1/sessions/${sessionId}/otp/delivery`;
       const poll = async () => {
         const result = await call(queuedApp, "GET", path);
         expect(result.statusCode, result.body).toBe(200);
@@ -254,7 +254,7 @@ describe.skipIf(!available)(
       const unknown = await call(
         queuedApp,
         "GET",
-        `/v1/onboarding/sessions/${randomUUID()}/otp/delivery`,
+        `/sdk/onboarding/v1/sessions/${randomUUID()}/otp/delivery`,
       );
       expect([unknown.statusCode, unknown.json().code]).toEqual([422, "OTP_EXPIRED"]);
       const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
@@ -287,7 +287,7 @@ describe.skipIf(!available)(
             const result = await call(
               queuedApp,
               "POST",
-              `/v1/onboarding/sessions/${sessionId}/otp/resend`,
+              `/sdk/onboarding/v1/sessions/${sessionId}/otp/resend`,
             );
             return result.statusCode;
           },
@@ -311,7 +311,7 @@ describe.skipIf(!available)(
       await database.db.insert(onboardingRequestContext).values(
         fixtures.map((fixture) => ({
           ...fixture,
-          route: "/v1/onboarding/application",
+          route: "/sdk/onboarding/v1/application",
           method: "GET",
           serverIp: "127.0.0.1",
         })),
@@ -345,28 +345,33 @@ describe.skipIf(!available)(
     it("stores one context row per call across OTP and when context is absent", async () => {
       const mobile = "9999100048";
       const ids = Array.from({ length: 4 }, () => randomUUID());
-      const start = await call(app, "POST", "/v1/onboarding/sessions", {
+      const start = await call(app, "POST", "/sdk/onboarding/v1/sessions", {
         headers: { ...contextHeaders, "x-request-id": ids[0]! },
         payload: { mobile, pan, agentType: "agent", locale: "en", context: deviceContext },
       });
       expect(start.statusCode, start.body).toBe(200);
       const { sessionId, challengeId, policy } = start.json();
       expect(policy).toEqual({ blockMockLocation: true });
-      const verify = await call(app, "POST", `/v1/onboarding/sessions/${sessionId}/otp/verify`, {
-        headers: { "x-request-id": ids[1]! },
-        payload: { otp: codeFor(mobile) },
-      });
+      const verify = await call(
+        app,
+        "POST",
+        `/sdk/onboarding/v1/sessions/${sessionId}/otp/verify`,
+        {
+          headers: { "x-request-id": ids[1]! },
+          payload: { otp: codeFor(mobile) },
+        },
+      );
       expect(verify.statusCode, verify.body).toBe(200);
       const verified = verify.json();
       expect(verified).toMatchObject({ state: "new", policy: { blockMockLocation: true } });
-      const created = await call(app, "POST", "/v1/onboarding/application", {
+      const created = await call(app, "POST", "/sdk/onboarding/v1/application", {
         headers: { "x-request-id": ids[3]! },
         token: verified.accessToken,
         payload: { agentType: "agent" },
       });
       expect(created.statusCode, created.body).toBe(200);
       const { application, accessToken } = created.json();
-      const get = await call(app, "GET", "/v1/onboarding/application", {
+      const get = await call(app, "GET", "/sdk/onboarding/v1/application", {
         headers: { "x-request-id": ids[2]! },
         token: accessToken,
       });
@@ -382,7 +387,7 @@ describe.skipIf(!available)(
           applicationId: null,
           sessionId,
           challengeId,
-          route: "/v1/onboarding/sessions",
+          route: "/sdk/onboarding/v1/sessions",
           method: "POST",
           androidId: deviceContext.device.androidId,
           installId: deviceContext.device.installId,
@@ -396,7 +401,7 @@ describe.skipIf(!available)(
         expect(byId.get(ids[1]!)).toMatchObject({
           applicationId: null,
           sessionId,
-          route: "/v1/onboarding/sessions/:id/otp/verify",
+          route: "/sdk/onboarding/v1/sessions/:id/otp/verify",
         });
         expect(byId.get(ids[3]!)).toMatchObject({ applicationId: application.applicationId });
         expect(byId.get(ids[2]!)).toMatchObject({
@@ -430,7 +435,7 @@ describe.skipIf(!available)(
       const mobile = "9999100049";
       const mockHeaders = { "x-geo": contextHeaders["x-geo"].replace(";0;precise", ";1;precise") };
       const payload = { mobile, pan, agentType: "agent", locale: "en" };
-      const denied = await call(app, "POST", "/v1/onboarding/sessions", {
+      const denied = await call(app, "POST", "/sdk/onboarding/v1/sessions", {
         payload: { ...payload, context: { geo: { ...deviceContext.geo, mock: true } } },
       });
       expect(denied.statusCode).toBe(403);
@@ -446,13 +451,13 @@ describe.skipIf(!available)(
         }),
       ]);
       expect(sms).toHaveLength(0);
-      const deniedGet = await call(app, "GET", "/v1/onboarding/application", {
+      const deniedGet = await call(app, "GET", "/sdk/onboarding/v1/application", {
         headers: mockHeaders,
       });
       expect(deniedGet.statusCode).toBe(403);
       expect(deniedGet.json().code).toBe("MOCK_LOCATION_BLOCKED");
       const allowedApp = await makeApp({ ONBOARDING_BLOCK_MOCK_LOCATION: false });
-      const allowed = await call(allowedApp, "POST", "/v1/onboarding/sessions", {
+      const allowed = await call(allowedApp, "POST", "/sdk/onboarding/v1/sessions", {
         payload,
         headers: mockHeaders,
       });
@@ -461,7 +466,7 @@ describe.skipIf(!available)(
       const verified = await call(
         allowedApp,
         "POST",
-        `/v1/onboarding/sessions/${allowed.json().sessionId}/otp/verify`,
+        `/sdk/onboarding/v1/sessions/${allowed.json().sessionId}/otp/verify`,
         {
           payload: { otp: codeFor(mobile), context: { geo: { ...deviceContext.geo, mock: true } } },
         },
@@ -473,7 +478,7 @@ describe.skipIf(!available)(
     // Drives a session to a bearer token. OTP delivery is captured, never read from logs.
     async function verifyEntry(server: Server, mobile: string, overrides: object = {}) {
       const start = () =>
-        call(server, "POST", "/v1/onboarding/sessions", {
+        call(server, "POST", "/sdk/onboarding/v1/sessions", {
           payload: { mobile, pan, locale: "en", ...overrides },
         });
       let started = await start();
@@ -486,7 +491,7 @@ describe.skipIf(!available)(
       const verified = await call(
         server,
         "POST",
-        `/v1/onboarding/sessions/${sessionId}/otp/verify`,
+        `/sdk/onboarding/v1/sessions/${sessionId}/otp/verify`,
         {
           payload: { otp: codeFor(mobile) },
         },
@@ -529,7 +534,7 @@ describe.skipIf(!available)(
       payload?: object,
       status = 200,
     ) {
-      const response = await call(server, method, `/v1/onboarding${url}`, { token, payload });
+      const response = await call(server, method, `/sdk/onboarding/v1${url}`, { token, payload });
       expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(status);
       return response.json();
     }
@@ -546,7 +551,7 @@ describe.skipIf(!available)(
       call(
         server,
         "POST",
-        `/v1/onboarding/application/documents?type=${type}&expectedVersion=${version}`,
+        `/sdk/onboarding/v1/application/documents?type=${type}&expectedVersion=${version}`,
         { token, payload: bytes, headers: { "content-type": contentType }, key },
       );
     async function uploadOk(
@@ -652,7 +657,7 @@ describe.skipIf(!available)(
       return { token, state };
     }
     const submit = (token: string, version: number, consentTimestamp = new Date().toISOString()) =>
-      call(app, "POST", "/v1/onboarding/application/submit", {
+      call(app, "POST", "/sdk/onboarding/v1/application/submit", {
         token,
         payload: { expectedVersion: version, consentTimestamp },
       });
@@ -700,16 +705,16 @@ describe.skipIf(!available)(
         expect((await current(token)).applicationId).toBe(application.applicationId);
         expect(await raw.ttl(keys[0]!)).toBeGreaterThan(5);
 
-        const response = await call(app, "POST", "/v1/onboarding/logout", { token });
+        const response = await call(app, "POST", "/sdk/onboarding/v1/logout", { token });
         expect(response.json()).toEqual({ status: "ok" });
-        const denied = await call(app, "GET", "/v1/onboarding/application", { token });
+        const denied = await call(app, "GET", "/sdk/onboarding/v1/application", { token });
         expect([denied.statusCode, denied.json().code]).toEqual([401, "APPLICANT_REQUIRED"]);
       });
 
       it("rejects missing, malformed and unknown tokens", async () => {
         for (const authorization of [undefined, "Bearer nope", `Bearer oa_${"a".repeat(43)}`]) {
           const response = await app.inject({
-            url: "/v1/onboarding/application",
+            url: "/sdk/onboarding/v1/application",
             headers: authorization ? { authorization } : {},
           });
           expect([response.statusCode, response.json().code]).toEqual([401, "APPLICANT_REQUIRED"]);
@@ -718,16 +723,20 @@ describe.skipIf(!available)(
 
       it("limits wrong codes, enforces resend cooldown and locks the flow", async () => {
         const mobile = "9990000002";
-        const started = await call(app, "POST", "/v1/onboarding/sessions", {
+        const started = await call(app, "POST", "/sdk/onboarding/v1/sessions", {
           payload: { mobile, pan, agentType: "agent", locale: "hi" },
         });
         expect(started.json()).toMatchObject({ sendsLeft: 2, expiresIn: expect.any(Number) });
         const { sessionId } = started.json();
         const verify = (otp: string) =>
-          call(app, "POST", `/v1/onboarding/sessions/${sessionId}/otp/verify`, {
+          call(app, "POST", `/sdk/onboarding/v1/sessions/${sessionId}/otp/verify`, {
             payload: { otp },
           });
-        const early = await call(app, "POST", `/v1/onboarding/sessions/${sessionId}/otp/resend`);
+        const early = await call(
+          app,
+          "POST",
+          `/sdk/onboarding/v1/sessions/${sessionId}/otp/resend`,
+        );
         expect([early.statusCode, early.json().code]).toEqual([429, "OTP_RESEND_COOLDOWN"]);
         expect(Number(early.headers["retry-after"])).toBeGreaterThan(0);
         const first = await verify("000000");
@@ -740,7 +749,11 @@ describe.skipIf(!available)(
         await verify("000000");
         expect((await verify(codeFor(mobile))).json().code).toBe("OTP_EXPIRED");
         await sleep(1100);
-        const resent = await call(app, "POST", `/v1/onboarding/sessions/${sessionId}/otp/resend`);
+        const resent = await call(
+          app,
+          "POST",
+          `/sdk/onboarding/v1/sessions/${sessionId}/otp/resend`,
+        );
         expect(resent.statusCode, resent.body).toBe(200);
         expect(resent.json().sendsLeft).toBe(1);
         await verify("000000");
@@ -751,7 +764,7 @@ describe.skipIf(!available)(
         const exhausted = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${sessionId}/otp/resend`,
+          `/sdk/onboarding/v1/sessions/${sessionId}/otp/resend`,
         );
         expect([exhausted.statusCode, exhausted.json().code]).toEqual([429, "OTP_LIMIT_REACHED"]);
         // The lockout holds even for the right code: no token is issued.
@@ -763,7 +776,7 @@ describe.skipIf(!available)(
         const limited = await makeApp({ AUTH_MOBILE_LIMIT: 2, AUTH_IP_LIMIT: 4 });
         const body = (mobile: string) => ({ mobile, pan, agentType: "agent", locale: "en" });
         const start = (mobile: string) =>
-          call(limited, "POST", "/v1/onboarding/sessions", { payload: body(mobile) });
+          call(limited, "POST", "/sdk/onboarding/v1/sessions", { payload: body(mobile) });
         expect((await start("9990000003")).statusCode).toBe(200);
         expect((await start("9990000003")).json().code).toBe("OTP_RESEND_COOLDOWN");
         const third = await start("9990000003");
@@ -788,13 +801,13 @@ describe.skipIf(!available)(
         });
         expect(second.application.completedSteps).toEqual(["email", "pan"]);
         await sleep(1100);
-        const other = await call(app, "POST", "/v1/onboarding/sessions", {
+        const other = await call(app, "POST", "/sdk/onboarding/v1/sessions", {
           payload: { mobile, pan: "ABCDE0124A", agentType: "agent", locale: "en" },
         });
         const stolen = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${other.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${other.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect([stolen.statusCode, stolen.json().code]).toEqual([403, "ONBOARDING_NOT_ELIGIBLE"]);
@@ -849,7 +862,7 @@ describe.skipIf(!available)(
         expect(JSON.stringify(binding)).not.toContain("ABCDE0108R");
 
         // Resuming by mobile delivers OTP to the mobile and reveals masked mobile only after verify.
-        const byMobile = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+        const byMobile = await call(app, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: mobile },
         });
         expect(byMobile.statusCode, byMobile.body).toBe(200);
@@ -864,7 +877,7 @@ describe.skipIf(!available)(
         const mobileVerified = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${byMobile.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${byMobile.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect(mobileVerified.statusCode, mobileVerified.body).toBe(200);
@@ -876,7 +889,7 @@ describe.skipIf(!available)(
         });
 
         // Resuming by lowercase/padded PAN sends OTP to the linked mobile and opens the same application.
-        const byPan = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+        const byPan = await call(app, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: " abcde0108r " },
         });
         expect(byPan.statusCode, byPan.body).toBe(200);
@@ -887,7 +900,7 @@ describe.skipIf(!available)(
         const resumeDelivery = await call(
           app,
           "GET",
-          `/v1/onboarding/sessions/${byPan.json().sessionId}/otp/delivery`,
+          `/sdk/onboarding/v1/sessions/${byPan.json().sessionId}/otp/delivery`,
         );
         expect(resumeDelivery.statusCode).toBe(200);
         expect(resumeDelivery.json()).toEqual({ status: "queued" });
@@ -895,7 +908,7 @@ describe.skipIf(!available)(
         const wrongOtp = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${byPan.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${byPan.json().sessionId}/otp/verify`,
           { payload: { otp: "000000" } },
         );
         expect([wrongOtp.statusCode, wrongOtp.json().code]).toEqual([422, "OTP_INVALID"]);
@@ -903,7 +916,7 @@ describe.skipIf(!available)(
         const panVerified = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${byPan.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${byPan.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect(panVerified.statusCode, panVerified.body).toBe(200);
@@ -913,7 +926,7 @@ describe.skipIf(!available)(
         await agentCookie("9990000009");
         const smsBefore = sms.length;
         for (const unknownId of ["9990000099", "ZZZZZ9999Z", "9990000009"]) {
-          const res = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+          const res = await call(app, "POST", "/sdk/onboarding/v1/resume-sessions", {
             payload: { identifier: unknownId },
           });
           expect(res.statusCode, res.body).toBe(200);
@@ -924,14 +937,14 @@ describe.skipIf(!available)(
           const delivery = await call(
             app,
             "GET",
-            `/v1/onboarding/sessions/${res.json().sessionId}/otp/delivery`,
+            `/sdk/onboarding/v1/sessions/${res.json().sessionId}/otp/delivery`,
           );
           expect(delivery.statusCode).toBe(200);
           expect(delivery.json()).toEqual(resumeDelivery.json());
           const badVerify = await call(
             app,
             "POST",
-            `/v1/onboarding/sessions/${res.json().sessionId}/otp/verify`,
+            `/sdk/onboarding/v1/sessions/${res.json().sessionId}/otp/verify`,
             { payload: { otp: "123456" } },
           );
           expect([badVerify.statusCode, badVerify.json().code]).toEqual([422, "OTP_INVALID"]);
@@ -939,13 +952,13 @@ describe.skipIf(!available)(
         expect(sms.length).toBe(smsBefore);
 
         // Duplicate PAN cannot be claimed by another mobile.
-        const dupStart = await call(app, "POST", "/v1/onboarding/sessions", {
+        const dupStart = await call(app, "POST", "/sdk/onboarding/v1/sessions", {
           payload: { mobile: "9990000018", pan: "ABCDE0108R", agentType: "agent", locale: "en" },
         });
         const dupVerify = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${dupStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${dupStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor("9990000018") } },
         );
         expect([dupVerify.statusCode, dupVerify.json().code]).toEqual([
@@ -961,16 +974,16 @@ describe.skipIf(!available)(
         const id = "ABCDE0199K";
         expect(
           (
-            await call(limited, "POST", "/v1/onboarding/resume-sessions", {
+            await call(limited, "POST", "/sdk/onboarding/v1/resume-sessions", {
               payload: { identifier: id },
             })
           ).statusCode,
         ).toBe(200);
-        const cooldown = await call(limited, "POST", "/v1/onboarding/resume-sessions", {
+        const cooldown = await call(limited, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: id },
         });
         expect([cooldown.statusCode, cooldown.json().code]).toEqual([429, "OTP_RESEND_COOLDOWN"]);
-        const rateLimited = await call(limited, "POST", "/v1/onboarding/resume-sessions", {
+        const rateLimited = await call(limited, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: id },
         });
         expect([rateLimited.statusCode, rateLimited.json().code]).toEqual([429, "RATE_LIMITED"]);
@@ -981,7 +994,12 @@ describe.skipIf(!available)(
       it("keeps applicant tokens out of agent routes and agent sessions out of onboarding", async () => {
         const agent = await agentCookie("9990000010");
         const { token } = await signIn(app, "9990000011");
-        for (const url of ["/v1/me", "/v1/wallet", "/v1/credit/accounts", "/v1/kyc"]) {
+        for (const url of [
+          "/portal/auth/v1/me",
+          "/portal/wallet/v1/wallet",
+          "/portal/credit/v1/accounts",
+          "/portal/kyc/v1",
+        ]) {
           const response = await app.inject({
             url,
             headers: { authorization: `Bearer ${token}`, cookie: agent.cookie },
@@ -992,24 +1010,25 @@ describe.skipIf(!available)(
           ]);
         }
         const asCookie = await app.inject({
-          url: "/v1/me",
+          url: "/portal/auth/v1/me",
           headers: { cookie: `__Host-sid=${token}` },
         });
         expect(asCookie.statusCode).toBe(401);
         expect(
-          (await app.inject({ url: "/v1/me", headers: { cookie: agent.cookie } })).statusCode,
+          (await app.inject({ url: "/portal/auth/v1/me", headers: { cookie: agent.cookie } }))
+            .statusCode,
         ).toBe(200);
         for (const headers of [
           { cookie: agent.cookie },
           { cookie: agent.cookie, authorization: `Bearer ${agent.cookie.split("=")[1]}` },
         ]) {
-          const response = await app.inject({ url: "/v1/onboarding/application", headers });
+          const response = await app.inject({ url: "/sdk/onboarding/v1/application", headers });
           expect([response.statusCode, response.json().code]).toEqual([401, "APPLICANT_REQUIRED"]);
         }
         // Agent writes still need the browser Origin pair; applicant writes need no cookie CSRF.
         const csrf = await app.inject({
           method: "POST",
-          url: "/v1/logout",
+          url: "/portal/auth/v1/logout",
           headers: { cookie: agent.cookie },
         });
         expect(csrf.statusCode).toBe(403);
@@ -1037,7 +1056,7 @@ describe.skipIf(!available)(
         await raw.publish(channel, "2");
         try {
           const { token, state } = await journey("9990000991", { until: "documents" });
-          const response = await call(app, "POST", "/v1/onboarding/application/bank-checks", {
+          const response = await call(app, "POST", "/sdk/onboarding/v1/application/bank-checks", {
             token,
             payload: {
               expectedVersion: state.version,
@@ -1095,7 +1114,7 @@ describe.skipIf(!available)(
           ],
           ["POST", "/application/esign", {}, 422],
         ] as const) {
-          const response = await call(app, method, `/v1/onboarding${path}`, {
+          const response = await call(app, method, `/sdk/onboarding/v1${path}`, {
             token,
             payload: { expectedVersion: version, ...payload },
           });
@@ -1107,19 +1126,19 @@ describe.skipIf(!available)(
         // A stale version conflicts and a replayed key returns the committed result.
         const key = randomUUID();
         const check = { expectedVersion: version, name: person.name };
-        const first = await call(app, "POST", "/v1/onboarding/application/pan-check", {
+        const first = await call(app, "POST", "/sdk/onboarding/v1/application/pan-check", {
           token,
           payload: check,
           key,
         });
         expect(first.statusCode, first.body).toBe(200);
-        const replay = await call(app, "POST", "/v1/onboarding/application/pan-check", {
+        const replay = await call(app, "POST", "/sdk/onboarding/v1/application/pan-check", {
           token,
           payload: check,
           key,
         });
         expect(replay.json()).toEqual(first.json());
-        const stale = await call(app, "POST", "/v1/onboarding/application/pan-check", {
+        const stale = await call(app, "POST", "/sdk/onboarding/v1/application/pan-check", {
           token,
           payload: check,
         });
@@ -1127,13 +1146,18 @@ describe.skipIf(!available)(
         expect(first.json().currentStep).toBe("personal");
 
         // The personal email must be the one that was verified.
-        const wrongEmail = await call(app, "PUT", "/v1/onboarding/application/sections/personal", {
-          token,
-          payload: {
-            expectedVersion: first.json().version,
-            data: { ...person, email: "other@example.test" },
+        const wrongEmail = await call(
+          app,
+          "PUT",
+          "/sdk/onboarding/v1/application/sections/personal",
+          {
+            token,
+            payload: {
+              expectedVersion: first.json().version,
+              data: { ...person, email: "other@example.test" },
+            },
           },
-        });
+        );
         expect([wrongEmail.statusCode, wrongEmail.json().code]).toEqual([
           422,
           "EMAIL_NOT_VERIFIED",
@@ -1141,7 +1165,7 @@ describe.skipIf(!available)(
         const wrongSection = await call(
           app,
           "PUT",
-          "/v1/onboarding/application/sections/personal",
+          "/sdk/onboarding/v1/application/sections/personal",
           {
             token,
             payload: { expectedVersion: first.json().version, data: address },
@@ -1149,7 +1173,7 @@ describe.skipIf(!available)(
         );
         expect(wrongSection.statusCode).toBe(422);
 
-        const under18 = await call(app, "PUT", "/v1/onboarding/application/sections/personal", {
+        const under18 = await call(app, "PUT", "/sdk/onboarding/v1/application/sections/personal", {
           token,
           payload: {
             expectedVersion: first.json().version,
@@ -1164,7 +1188,7 @@ describe.skipIf(!available)(
         const missingEducation = await call(
           app,
           "PUT",
-          "/v1/onboarding/application/sections/personal",
+          "/sdk/onboarding/v1/application/sections/personal",
           {
             token,
             payload: {
@@ -1217,9 +1241,9 @@ describe.skipIf(!available)(
         const ttl = await raw.ttl("bff:local:onboarding:lookup:pin:560001");
         expect(ttl).toBeGreaterThan(0);
         await act(app, token, "GET", "/lookups/pincodes/777777", undefined, 404);
-        expect((await call(app, "GET", "/v1/onboarding/lookups/pincodes/560001")).statusCode).toBe(
-          401,
-        );
+        expect(
+          (await call(app, "GET", "/sdk/onboarding/v1/lookups/pincodes/560001")).statusCode,
+        ).toBe(401);
       });
     });
 
@@ -1265,7 +1289,7 @@ describe.skipIf(!available)(
         const unauthenticated = await call(
           app,
           "POST",
-          `/v1/onboarding/application/documents?type=pan_card&expectedVersion=${version}`,
+          `/sdk/onboarding/v1/application/documents?type=pan_card&expectedVersion=${version}`,
           { payload: pdf, headers: { "content-type": "application/pdf" } },
         );
         expect(unauthenticated.statusCode).toBe(401);
@@ -1281,7 +1305,7 @@ describe.skipIf(!available)(
         const download = await call(
           app,
           "GET",
-          `/v1/onboarding/application/documents/${document.documentId}`,
+          `/sdk/onboarding/v1/application/documents/${document.documentId}`,
           {
             token,
           },
@@ -1301,7 +1325,7 @@ describe.skipIf(!available)(
         const stolen = await call(
           app,
           "GET",
-          `/v1/onboarding/application/documents/${document.documentId}`,
+          `/sdk/onboarding/v1/application/documents/${document.documentId}`,
           { token: other.token },
         );
         expect(stolen.statusCode).toBe(404);
@@ -1321,7 +1345,7 @@ describe.skipIf(!available)(
             data: person,
           })
         ).version;
-        const missing = await call(logged, "POST", "/v1/onboarding/application/aadhaar-otp", {
+        const missing = await call(logged, "POST", "/sdk/onboarding/v1/application/aadhaar-otp", {
           token,
           payload: { expectedVersion: version, aadhaar: kycTestAadhaar.notFound, consent: true },
         });
@@ -1334,10 +1358,15 @@ describe.skipIf(!available)(
         version = started.version;
         const sessionRef = started.aadhaarOtp.sessionRef;
         expect(started.aadhaarOtp.aadhaarMasked).toBe("XXXXXXXX0124");
-        const wrong = await call(logged, "POST", "/v1/onboarding/application/aadhaar-otp/verify", {
-          token,
-          payload: { expectedVersion: version, sessionRef, otp: "654321" },
-        });
+        const wrong = await call(
+          logged,
+          "POST",
+          "/sdk/onboarding/v1/application/aadhaar-otp/verify",
+          {
+            token,
+            payload: { expectedVersion: version, sessionRef, otp: "654321" },
+          },
+        );
         expect([wrong.statusCode, wrong.json().code]).toEqual([422, "KYC_OTP_INVALID"]);
         const verified = await act(logged, token, "POST", "/application/aadhaar-otp/verify", {
           expectedVersion: version,
@@ -1415,7 +1444,7 @@ describe.skipIf(!available)(
           expectedVersion: next.version,
           data: person,
         });
-        const blocked = await call(other, "POST", "/v1/onboarding/application/wallet", {
+        const blocked = await call(other, "POST", "/sdk/onboarding/v1/application/wallet", {
           token: second.token,
           payload: { expectedVersion: next.version, consent: true },
         });
@@ -1423,7 +1452,7 @@ describe.skipIf(!available)(
         expect(blocked.body).not.toContain("onboarding.example");
 
         // Foreign returnUrl supplied by a client is rejected; BFF sends its own returnUrl and computes flag precedence.
-        const foreignReturn = await call(app, "POST", "/v1/onboarding/application/wallet", {
+        const foreignReturn = await call(app, "POST", "/sdk/onboarding/v1/application/wallet", {
           token,
           payload: {
             expectedVersion: (await current(token)).version,
@@ -1560,7 +1589,7 @@ describe.skipIf(!available)(
         });
         expect(state.currentStep).toBe("personal");
         expect(application.applicationId).toBe(state.applicationId);
-        const ocrBlocked = await call(app, "POST", "/v1/onboarding/application/bank-ocr", {
+        const ocrBlocked = await call(app, "POST", "/sdk/onboarding/v1/application/bank-ocr", {
           token,
           payload: { expectedVersion: state.version, documentId: "d".repeat(25) },
         });
@@ -1638,7 +1667,7 @@ describe.skipIf(!available)(
           consentTimestamp,
           context: deviceContext,
         };
-        const first = await call(app, "POST", "/v1/onboarding/application/submit", {
+        const first = await call(app, "POST", "/sdk/onboarding/v1/application/submit", {
           token,
           payload,
           key,
@@ -1649,7 +1678,7 @@ describe.skipIf(!available)(
           reviewStatus: "pending",
           currentStep: "submitted",
         });
-        const replay = await call(app, "POST", "/v1/onboarding/application/submit", {
+        const replay = await call(app, "POST", "/sdk/onboarding/v1/application/submit", {
           token,
           payload,
           key,
@@ -1668,7 +1697,7 @@ describe.skipIf(!available)(
         expect(reopened).not.toHaveProperty("application");
 
         // The token obtained by reopening a submission cannot write a section.
-        const frozen = await call(app, "PUT", "/v1/onboarding/application/sections/address", {
+        const frozen = await call(app, "PUT", "/sdk/onboarding/v1/application/sections/address", {
           token: reopened.accessToken,
           payload: { expectedVersion: first.json().version, data: address },
         });
@@ -1814,7 +1843,9 @@ describe.skipIf(!available)(
         async function portal(method: "GET" | "POST", path: string, payload?: object) {
           const response = await app.inject({
             method,
-            url: `/v1${path}`,
+            url: path.startsWith("/kyc/")
+              ? `/portal/kyc/v1${path.slice(4)}`
+              : `/portal/auth/v1${path}`,
             payload,
             headers: {
               origin: config.PORTAL_ORIGIN,
@@ -1989,13 +2020,13 @@ describe.skipIf(!available)(
         });
 
         // Wrong mobile or an unknown review cannot start a correction session.
-        const stranger = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+        const stranger = await call(app, "POST", "/sdk/onboarding/v1/rekyc-sessions", {
           payload: { mobile: "9990000061", sourceReviewId: detail.reviewId },
         });
         const strangerVerify = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${stranger.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${stranger.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor("9990000061") } },
         );
         expect([strangerVerify.statusCode, strangerVerify.json().code]).toEqual([
@@ -2004,14 +2035,14 @@ describe.skipIf(!available)(
         ]);
 
         await sleep(1100);
-        const started = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+        const started = await call(app, "POST", "/sdk/onboarding/v1/rekyc-sessions", {
           payload: { mobile, sourceReviewId: detail.reviewId },
         });
         expect(started.statusCode, started.body).toBe(200);
         const verified = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${started.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${started.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect(verified.statusCode, verified.body).toBe(200);
@@ -2036,10 +2067,15 @@ describe.skipIf(!available)(
         const version = rekyc.application.version as number;
 
         // Only listed items may change.
-        const personal = await call(app, "PUT", "/v1/onboarding/application/sections/personal", {
-          token: rekycToken,
-          payload: { expectedVersion: version, data: person },
-        });
+        const personal = await call(
+          app,
+          "PUT",
+          "/sdk/onboarding/v1/application/sections/personal",
+          {
+            token: rekycToken,
+            payload: { expectedVersion: version, data: person },
+          },
+        );
         expect([personal.statusCode, personal.json().code]).toEqual([
           409,
           "ONBOARDING_STEP_UNAVAILABLE",
@@ -2051,7 +2087,7 @@ describe.skipIf(!available)(
         ]);
         const early = await submit(rekycToken, version);
         expect([early.statusCode, early.json().code]).toEqual([422, "ONBOARDING_INCOMPLETE"]);
-        const gstin = await call(app, "POST", "/v1/onboarding/application/gstin-check", {
+        const gstin = await call(app, "POST", "/sdk/onboarding/v1/application/gstin-check", {
           token: rekycToken,
           payload: { expectedVersion: version },
         });
@@ -2065,7 +2101,7 @@ describe.skipIf(!available)(
         );
         expect(fixed.statusCode, fixed.body).toBe(200);
         expect(fixed.json()).toMatchObject({ currentStep: "submit", readyToSubmit: true });
-        const done = await call(app, "POST", "/v1/onboarding/application/submit", {
+        const done = await call(app, "POST", "/sdk/onboarding/v1/application/submit", {
           token: rekycToken,
           headers: contextHeaders,
           payload: {
@@ -2130,14 +2166,14 @@ describe.skipIf(!available)(
         });
         expect(rejected.statusCode, rejected.body).toBe(200);
 
-        const started = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+        const started = await call(app, "POST", "/sdk/onboarding/v1/rekyc-sessions", {
           payload: { mobile, sourceReviewId: reviewId },
         });
         expect(started.statusCode, started.body).toBe(200);
         const verified = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${started.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${started.json().sessionId}/otp/verify`,
           {
             payload: { otp: codeFor(mobile) },
           },
@@ -2187,14 +2223,14 @@ describe.skipIf(!available)(
         // 1. Registered agent with no reviews -> 409 ONBOARDING_STEP_UNAVAILABLE.
         const noReviewMobile = "9999000001";
         await agentCookie(noReviewMobile);
-        const noReviewStart = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+        const noReviewStart = await call(app, "POST", "/sdk/onboarding/v1/rekyc-sessions", {
           payload: { mobile: noReviewMobile },
         });
         expect(noReviewStart.statusCode, noReviewStart.body).toBe(200);
         const noReviewVerify = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${noReviewStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${noReviewStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(noReviewMobile) } },
         );
         expect([noReviewVerify.statusCode, noReviewVerify.json().code]).toEqual([
@@ -2236,14 +2272,14 @@ describe.skipIf(!available)(
           },
         });
 
-        const foundStart = await call(app, "POST", "/v1/onboarding/rekyc-sessions", {
+        const foundStart = await call(app, "POST", "/sdk/onboarding/v1/rekyc-sessions", {
           payload: { mobile },
         });
         expect(foundStart.statusCode, foundStart.body).toBe(200);
         const foundVerify = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${foundStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${foundStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect(foundVerify.statusCode, foundVerify.body).toBe(200);
@@ -2279,13 +2315,13 @@ describe.skipIf(!available)(
             }),
           },
         );
-        const spoofStart = await call(spoofedApp, "POST", "/v1/onboarding/rekyc-sessions", {
+        const spoofStart = await call(spoofedApp, "POST", "/sdk/onboarding/v1/rekyc-sessions", {
           payload: { mobile: otherMobile },
         });
         const spoofVerify = await call(
           spoofedApp,
           "POST",
-          `/v1/onboarding/sessions/${spoofStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${spoofStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(otherMobile) } },
         );
         expect([spoofVerify.statusCode, spoofVerify.json().code]).toEqual([
@@ -2330,7 +2366,7 @@ describe.skipIf(!available)(
           },
         });
 
-        const panStart = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+        const panStart = await call(app, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: " abcde1234f " },
         });
         expect(panStart.statusCode, panStart.body).toBe(200);
@@ -2345,7 +2381,7 @@ describe.skipIf(!available)(
         const panVerify = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${panStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${panStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect(panVerify.statusCode, panVerify.body).toBe(200);
@@ -2369,7 +2405,7 @@ describe.skipIf(!available)(
         });
         const smsBefore = sms.length;
         for (const id of ["ZZZZZ9998Z", coreOnlyPan]) {
-          const res = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+          const res = await call(app, "POST", "/sdk/onboarding/v1/resume-sessions", {
             payload: { identifier: id },
           });
           expect(res.statusCode, res.body).toBe(200);
@@ -2394,7 +2430,7 @@ describe.skipIf(!available)(
             agents: [{ agentId: pendingAgent!.id, mobile: pendingMobile, pan: pendingPan }],
           },
         });
-        const pendingStart = await call(app, "POST", "/v1/onboarding/resume-sessions", {
+        const pendingStart = await call(app, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: pendingPan },
         });
         expect(pendingStart.statusCode, pendingStart.body).toBe(200);
@@ -2404,7 +2440,7 @@ describe.skipIf(!available)(
         const pendingVerify = await call(
           app,
           "POST",
-          `/v1/onboarding/sessions/${pendingStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${pendingStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(pendingMobile) } },
         );
         expect([pendingVerify.statusCode, pendingVerify.json().code]).toEqual([
@@ -2446,14 +2482,14 @@ describe.skipIf(!available)(
             }),
           },
         );
-        const spoofPanStart = await call(spoofedApp, "POST", "/v1/onboarding/resume-sessions", {
+        const spoofPanStart = await call(spoofedApp, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: spoofPan },
         });
         expect(spoofPanStart.statusCode, spoofPanStart.body).toBe(200);
         const spoofPanVerify = await call(
           spoofedApp,
           "POST",
-          `/v1/onboarding/sessions/${spoofPanStart.json().sessionId}/otp/verify`,
+          `/sdk/onboarding/v1/sessions/${spoofPanStart.json().sessionId}/otp/verify`,
           { payload: { otp: codeFor(mobile) } },
         );
         expect([spoofPanVerify.statusCode, spoofPanVerify.json().code]).toEqual([
@@ -2471,7 +2507,7 @@ describe.skipIf(!available)(
             },
           },
         );
-        const downRes = await call(unavailableApp, "POST", "/v1/onboarding/resume-sessions", {
+        const downRes = await call(unavailableApp, "POST", "/sdk/onboarding/v1/resume-sessions", {
           payload: { identifier: "ABCDE1230F" },
         });
         expect([downRes.statusCode, downRes.json().code]).toEqual([503, "SERVICE_UNAVAILABLE"]);
@@ -2531,7 +2567,7 @@ describe.skipIf(!available)(
 
     describe("batch 0 and legacy parity fields", () => {
       it("exposes requiredByAgentType and businessProofSubtypes in startup config", async () => {
-        const res = await app.inject({ method: "GET", url: "/v1/onboarding/config" });
+        const res = await app.inject({ method: "GET", url: "/sdk/onboarding/v1/config" });
         expect(res.statusCode).toBe(200);
         const body = res.json();
         expect(body.config.documents.requiredByAgentType.agent).toEqual([
@@ -2552,7 +2588,7 @@ describe.skipIf(!available)(
         let state = initial;
 
         // Save address with optional city and business with areaType.
-        const addrRes = await call(app, "PUT", "/v1/onboarding/application/sections/address", {
+        const addrRes = await call(app, "PUT", "/sdk/onboarding/v1/application/sections/address", {
           token,
           payload: {
             expectedVersion: state.version,
@@ -2563,7 +2599,7 @@ describe.skipIf(!available)(
         state = addrRes.json();
         expect(state.sections.address.city).toBe("Bengaluru");
 
-        const bizRes = await call(app, "PUT", "/v1/onboarding/application/sections/business", {
+        const bizRes = await call(app, "PUT", "/sdk/onboarding/v1/application/sections/business", {
           token,
           payload: {
             expectedVersion: state.version,
@@ -2584,7 +2620,7 @@ describe.skipIf(!available)(
 
         const subtypeUpload = await app.inject({
           method: "POST",
-          url: `/v1/onboarding/application/documents?type=business_proof&subtype=gst_certificate&expectedVersion=${state.version}`,
+          url: `/sdk/onboarding/v1/application/documents?type=business_proof&subtype=gst_certificate&expectedVersion=${state.version}`,
           payload: pdf,
           headers: {
             authorization: `Bearer ${token}`,
@@ -2600,7 +2636,7 @@ describe.skipIf(!available)(
         const missingAcctTypeEn = await call(
           app,
           "POST",
-          "/v1/onboarding/application/bank-checks",
+          "/sdk/onboarding/v1/application/bank-checks",
           {
             token,
             payload: {
@@ -2616,7 +2652,7 @@ describe.skipIf(!available)(
 
         const missingAcctTypeHi = await app.inject({
           method: "POST",
-          url: "/v1/onboarding/application/bank-checks",
+          url: "/sdk/onboarding/v1/application/bank-checks",
           headers: {
             authorization: `Bearer ${token}`,
             "idempotency-key": randomUUID(),
@@ -2634,7 +2670,7 @@ describe.skipIf(!available)(
           missingAcctTypeEn.json().fieldErrors.accountType,
         );
 
-        const bankRes = await call(app, "POST", "/v1/onboarding/application/bank-checks", {
+        const bankRes = await call(app, "POST", "/sdk/onboarding/v1/application/bank-checks", {
           token,
           payload: {
             expectedVersion: state.version,
@@ -2649,17 +2685,22 @@ describe.skipIf(!available)(
         expect(state.bankCheck.accountType).toBe("current");
 
         // Consent, agreement, esign, submit -> verify Core review payload has fields + 3 doc types.
-        const consentRes = await call(app, "POST", "/v1/onboarding/application/agreement-consent", {
-          token,
-          payload: { expectedVersion: state.version, termsVersion: "2026-11", consent: true },
-        });
+        const consentRes = await call(
+          app,
+          "POST",
+          "/sdk/onboarding/v1/application/agreement-consent",
+          {
+            token,
+            payload: { expectedVersion: state.version, termsVersion: "2026-11", consent: true },
+          },
+        );
         state = consentRes.json();
-        const agrRes = await call(app, "POST", "/v1/onboarding/application/agreement", {
+        const agrRes = await call(app, "POST", "/sdk/onboarding/v1/application/agreement", {
           token,
           payload: { expectedVersion: state.version },
         });
         state = agrRes.json();
-        const esignRes = await call(app, "POST", "/v1/onboarding/application/esign", {
+        const esignRes = await call(app, "POST", "/sdk/onboarding/v1/application/esign", {
           token,
           payload: { expectedVersion: state.version },
         });
@@ -2668,7 +2709,7 @@ describe.skipIf(!available)(
         await store.sql`update onboarding_attempts set ready_at=now() - interval '1 second' where attempt_id=${attemptId}`;
         await act(app, token, "GET", `/application/esign/${attemptId}`);
         state = await current(token, app);
-        const submitRes = await call(app, "POST", "/v1/onboarding/application/submit", {
+        const submitRes = await call(app, "POST", "/sdk/onboarding/v1/application/submit", {
           token,
           payload: { expectedVersion: state.version, consentTimestamp: new Date().toISOString() },
         });

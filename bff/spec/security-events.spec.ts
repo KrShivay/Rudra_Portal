@@ -102,18 +102,18 @@ it("audits sealed-data failures and OTP limits that lack a dedicated factor audi
     authAudit: audit,
   });
   try {
-    app.get("/v1/test-unseal", async () =>
+    app.get("/portal/test-unseal", async () =>
       unseal(createKeyring(config), `1.${Buffer.alloc(28).toString("base64")}`),
     );
-    app.get("/v1/test-otp-limit", async () => {
+    app.get("/portal/test-otp-limit", async () => {
       throw new ApplicationError(429, "OTP_LIMIT_REACHED", "OTP limit reached", {
         reason: "TEST_OTP_LIMIT_REACHED",
       });
     });
-    const unsealResponse = await app.inject("/v1/test-unseal");
+    const unsealResponse = await app.inject("/portal/test-unseal");
     expect(unsealResponse.statusCode).toBe(500);
     expect(unsealResponse.json().code).toBe("INTERNAL_ERROR");
-    const otpResponse = await app.inject("/v1/test-otp-limit");
+    const otpResponse = await app.inject("/portal/test-otp-limit");
     expect(otpResponse.statusCode).toBe(429);
     expect(otpResponse.json().code).toBe("OTP_LIMIT_REACHED");
     expect(audit.mock.calls.map(([event]) => event.action)).toEqual([

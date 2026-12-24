@@ -134,7 +134,7 @@ Target server layouts for after the local phase. Capacity stages are independent
 - CSRF: SameSite=Lax, a required `X-Requested-With: portal` header (forces preflight) and a strict `Origin` check on writes.
 - Session ID rotates after password, after 2FA success and on factor changes (not on TPIN verification); idle timeout about 15 minutes, absolute 8–12 hours; optional single active session per agent.
 - Android (later) uses opaque bearer tokens on the same session store, with device attestation as a risk signal.
-- Onboarding applicants (before an agent exists) use a separate opaque bearer token on `/v1/onboarding/*` only (mobile OTP, 15 minute sliding, one application), see [THREAT_MODEL_AUTH](THREAT_MODEL_AUTH.md#applicant-bearer-tokens-p8-onboarding) and the [BFF README](../bff/README.md#onboarding-applicant-api-v1onboarding-p8-a2).
+- Onboarding applicants (before an agent exists) use a separate opaque bearer token on `/sdk/onboarding/v1/*` only (mobile OTP, 15 minute sliding, one application), see [THREAT_MODEL_AUTH](THREAT_MODEL_AUTH.md#applicant-bearer-tokens-p8-onboarding) and the [BFF README](../bff/README.md#onboarding-applicant-api-v1onboarding-p8-a2).
 - Back-office users sign in to the admin module only, with its own host-only cookie on the admin API subdomain: email and password for now, company SSO (company email) later. Agent sessions never authorize admin routes and admin sessions never authorize `/v1`.
 
 ### Authentication controls

@@ -3,7 +3,7 @@ import {
   permissionsForRole,
   type EffectivePermission,
 } from "@rd/server-kit/permissions";
-import type { GetV1MeApiResponse as Profile } from "../api/generated-api";
+import type { GetAdminAuthV1MeApiResponse as Profile } from "../api/generated-api";
 
 export const rolesPath = "/roles";
 

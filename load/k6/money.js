@@ -28,34 +28,37 @@ export function preparePayment(service, agent, read, post) {
       };
     case "bbps": {
       const bill = { billerId: "cedar-power", params: { accountNumber: "88" + agent.mobile } };
-      const { amount, fetchRef } = post("/bbps/bills/fetch", bill);
+      const { amount, fetchRef } = post("/portal/bbps/v1/bills/fetch", bill);
       const details = { ...bill, fetchRef };
-      const { total, quoteRef } = post("/bbps/payments/quote", { ...details, billAmount: amount });
+      const { total, quoteRef } = post("/portal/bbps/v1/payments/quote", {
+        ...details,
+        billAmount: amount,
+      });
       return { amount: total, details: { ...details, quoteRef } };
     }
     case "bc": {
       const senderMobile = agent.mobile;
-      agent.beneficiaryId ??= post("/dmt/senders/beneficiaries/lookup", {
+      agent.beneficiaryId ??= post("/portal/dmt/v1/senders/beneficiaries/lookup", {
         mobile: senderMobile,
       }).items[0].id;
       const transfer = { kind: "transfer", senderMobile, mode: "imps" };
-      const { total, quoteRef } = post("/dmt/quote", { ...transfer, amount: 10000 });
+      const { total, quoteRef } = post("/portal/dmt/v1/quote", { ...transfer, amount: 10000 });
       return {
         amount: total,
         details: { ...transfer, beneficiaryId: agent.beneficiaryId, quoteRef },
       };
     }
     case "settlement": {
-      agent.accountId ??= read("/settlement/accounts").items.find(
+      agent.accountId ??= read("/portal/settlement/v1/accounts").items.find(
         (item) => item.status === "active",
       ).id;
       const payout = { ...bankAccount, accountId: agent.accountId };
-      const { total, quoteRef } = post("/settlement/quote", { ...payout, amount: 10000 });
+      const { total, quoteRef } = post("/portal/settlement/v1/quote", { ...payout, amount: 10000 });
       return { amount: total, details: { ...payout, quoteRef } };
     }
     case "aeps": {
       if (!agent.aepsValidUntil || Date.now() >= agent.aepsValidUntil) {
-        const { validUntil } = post("/aeps/authenticate", aepsCapture);
+        const { validUntil } = post("/portal/aeps/v1/authenticate", aepsCapture);
         agent.aepsValidUntil = Date.parse(validUntil);
       }
       return {

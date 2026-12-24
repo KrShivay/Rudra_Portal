@@ -140,7 +140,7 @@ async function setup(enabled = true) {
         database,
         config: testConfig(),
       } as unknown as Parameters<typeof registerCmsRoutes>[1]),
-    { prefix: "/v1/cms" },
+    { prefix: "/portal/cms/v1" },
   );
   return { core, factors, audit, saved, redis };
 }
@@ -148,7 +148,7 @@ async function setup(enabled = true) {
 const create = (body: unknown = payload, idempotencyKey: string = key) =>
   app.inject({
     method: "POST",
-    url: "/v1/cms/payments",
+    url: "/portal/cms/v1/payments",
     headers: { "idempotency-key": idempotencyKey },
     payload: body as object,
   });
@@ -156,7 +156,7 @@ const create = (body: unknown = payload, idempotencyKey: string = key) =>
 const fetchReference = (body: object = lookup) =>
   app.inject({
     method: "POST",
-    url: "/v1/cms/fetch",
+    url: "/portal/cms/v1/fetch",
     payload: body,
   });
 
@@ -222,7 +222,7 @@ it("uses generic Core lookup errors without echoing the submitted reference", as
   expect(response.body).not.toContain(lookup.fields.loan_ref);
 });
 
-const pickupPath = "/v1/cms/depositions";
+const pickupPath = "/portal/cms/v1/depositions";
 const startPickup = (body: object = pickup) =>
   app.inject({
     method: "POST",
@@ -234,17 +234,17 @@ const startPickup = (body: object = pickup) =>
 it("validates employee codes and returns a masked lookup with Hindi errors", async () => {
   const { core } = await setup();
   const invalid = await app.inject({
-    url: "/v1/cms/employees/1234",
+    url: "/portal/cms/v1/employees/1234",
     headers: { "accept-language": "hi" },
   });
   expect(invalid.statusCode).toBe(422);
   expect(core.lookupCmsEmployee).not.toHaveBeenCalled();
-  expect((await app.inject(`/v1/cms/employees/${employeeCode}`)).json().maskedMobile).toBe(
+  expect((await app.inject(`/portal/cms/v1/employees/${employeeCode}`)).json().maskedMobile).toBe(
     "******4321",
   );
   core.lookupCmsEmployee.mockRejectedValueOnce(new CoreProblemError(404, "CMS_EMPLOYEE_INACTIVE"));
   const inactive = await app.inject({
-    url: `/v1/cms/employees/${employeeCode}`,
+    url: `/portal/cms/v1/employees/${employeeCode}`,
     headers: { "accept-language": "hi" },
   });
   expect(inactive.json().detail).toBe("यह कर्मचारी सक्रिय नहीं है।");
@@ -307,7 +307,7 @@ it("presents a localized cash pickup result through the shared CMS payment read"
     completedAt: now,
   });
   const response = await app.inject({
-    url: `/v1/cms/payments/${id}`,
+    url: `/portal/cms/v1/payments/${id}`,
     headers: { "accept-language": "hi" },
   });
   expect(response.statusCode).toBe(200);

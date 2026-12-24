@@ -144,7 +144,7 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
       const captcha = await solveCaptcha();
       const loginRes = await app.inject({
         method: "POST",
-        url: "/v1/login",
+        url: "/portal/auth/v1/login",
         headers: { ...webHeaders, ...geoHeaders() },
         payload: { mobile, password, captcha },
       });
@@ -156,7 +156,7 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
       const pendingCookie = await startWebLogin();
       const pinRes = await app.inject({
         method: "POST",
-        url: "/v1/2fa/pin/verify",
+        url: "/portal/auth/v1/2fa/pin/verify",
         headers: { ...webHeaders, ...geoHeaders(), cookie: `${cookieName}=${pendingCookie}` },
         payload: { code: pin },
       });
@@ -164,7 +164,11 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
       return pinRes.cookies.find((c) => c.name === cookieName)!.value;
     };
 
-    const signNonce = async (deviceId: string, purpose: DevicePurpose, keys: ReturnType<typeof appKeys>) => {
+    const signNonce = async (
+      deviceId: string,
+      purpose: DevicePurpose,
+      keys: ReturnType<typeof appKeys>,
+    ) => {
       const nonceRes = await app.inject({
         method: "POST",
         url: "/app/auth/v1/nonce",
@@ -233,7 +237,17 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
       return res.json() as { accessToken: string; refreshToken: string };
     };
 
-    return { agent: agent!, app, cookieName, sentAlerts, startWebLogin, webSignIn, appBindAndSetup, appUnlock, signNonce };
+    return {
+      agent: agent!,
+      app,
+      cookieName,
+      sentAlerts,
+      startWebLogin,
+      webSignIn,
+      appBindAndSetup,
+      appUnlock,
+      signNonce,
+    };
   }
 
   it("off (default) keeps several web sessions and app session active", async () => {
@@ -242,9 +256,33 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
     const web2 = await f.webSignIn();
     const app1 = await f.appBindAndSetup();
 
-    expect((await f.app.inject({ method: "GET", url: "/v1/me", headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web1}` } })).statusCode).toBe(200);
-    expect((await f.app.inject({ method: "GET", url: "/v1/me", headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` } })).statusCode).toBe(200);
-    expect((await f.app.inject({ method: "GET", url: "/app/auth/v1/session", headers: { ...geoHeaders(), authorization: `Bearer ${app1.accessToken}` } })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/portal/auth/v1/me",
+          headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web1}` },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/portal/auth/v1/me",
+          headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/app/auth/v1/session",
+          headers: { ...geoHeaders(), authorization: `Bearer ${app1.accessToken}` },
+        })
+      ).statusCode,
+    ).toBe(200);
   });
 
   it("web_and_app_each keeps one web and one app session, revoking older same-channel sessions with 401 SESSION_REPLACED", async () => {
@@ -258,7 +296,7 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
     const web2 = await f.webSignIn();
     const web1Res = await f.app.inject({
       method: "GET",
-      url: "/v1/me",
+      url: "/portal/auth/v1/me",
       headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web1}` },
     });
     expect(web1Res.statusCode).toBe(401);
@@ -270,15 +308,31 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
     // Hindi message check
     const web1Hi = await f.app.inject({
       method: "GET",
-      url: "/v1/me",
+      url: "/portal/auth/v1/me",
       headers: { ...geoHeaders(), "accept-language": "hi", cookie: `${f.cookieName}=${web1}` },
     });
     expect(web1Hi.statusCode).toBe(401);
     expect(web1Hi.json().code).toBe("SESSION_REPLACED");
     expect(web1Hi.json().detail).toContain("साइन आउट");
 
-    expect((await f.app.inject({ method: "GET", url: "/v1/me", headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` } })).statusCode).toBe(200);
-    expect((await f.app.inject({ method: "GET", url: "/app/auth/v1/session", headers: { ...geoHeaders(), authorization: `Bearer ${app1.accessToken}` } })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/portal/auth/v1/me",
+          headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/app/auth/v1/session",
+          headers: { ...geoHeaders(), authorization: `Bearer ${app1.accessToken}` },
+        })
+      ).statusCode,
+    ).toBe(200);
 
     // New app unlock revokes app1, keeps web2
     const app2 = await f.appUnlock(app1.deviceId, app1.keys);
@@ -300,8 +354,24 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
     expect(app1Refresh.statusCode).toBe(401);
     expect(app1Refresh.json().code).toBe("SESSION_REPLACED");
 
-    expect((await f.app.inject({ method: "GET", url: "/v1/me", headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` } })).statusCode).toBe(200);
-    expect((await f.app.inject({ method: "GET", url: "/app/auth/v1/session", headers: { ...geoHeaders(), authorization: `Bearer ${app2.accessToken}` } })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/portal/auth/v1/me",
+          headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/app/auth/v1/session",
+          headers: { ...geoHeaders(), authorization: `Bearer ${app2.accessToken}` },
+        })
+      ).statusCode,
+    ).toBe(200);
 
     // Audit & alert checks
     const audits = await database.db
@@ -324,18 +394,34 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
     await setSingleSession("one_total");
 
     const web1 = await f.webSignIn();
-    expect((await f.app.inject({ method: "GET", url: "/v1/me", headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web1}` } })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/portal/auth/v1/me",
+          headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web1}` },
+        })
+      ).statusCode,
+    ).toBe(200);
 
     // App sign-in revokes web1
     const app1 = await f.appBindAndSetup();
     const web1AfterApp = await f.app.inject({
       method: "GET",
-      url: "/v1/me",
+      url: "/portal/auth/v1/me",
       headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web1}` },
     });
     expect(web1AfterApp.statusCode).toBe(401);
     expect(web1AfterApp.json().code).toBe("SESSION_REPLACED");
-    expect((await f.app.inject({ method: "GET", url: "/app/auth/v1/session", headers: { ...geoHeaders(), authorization: `Bearer ${app1.accessToken}` } })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/app/auth/v1/session",
+          headers: { ...geoHeaders(), authorization: `Bearer ${app1.accessToken}` },
+        })
+      ).statusCode,
+    ).toBe(200);
 
     // Web sign-in revokes app1
     const web2 = await f.webSignIn();
@@ -346,7 +432,15 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
     });
     expect(app1AfterWeb.statusCode).toBe(401);
     expect(app1AfterWeb.json().code).toBe("SESSION_REPLACED");
-    expect((await f.app.inject({ method: "GET", url: "/v1/me", headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` } })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: "/portal/auth/v1/me",
+          headers: { ...geoHeaders(), cookie: `${f.cookieName}=${web2}` },
+        })
+      ).statusCode,
+    ).toBe(200);
   });
 
   it("concurrent web logins leave exactly one active session", async () => {
@@ -358,7 +452,7 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
       pending.map((p) =>
         f.app.inject({
           method: "POST",
-          url: "/v1/2fa/pin/verify",
+          url: "/portal/auth/v1/2fa/pin/verify",
           headers: { ...webHeaders, ...geoHeaders(), cookie: `${f.cookieName}=${p}` },
           payload: { code: pin },
         }),
@@ -369,14 +463,15 @@ describe.skipIf(!dockerAvailable)("single-session binding: real Postgres 16 and 
       .map((r) => r.cookies.find((c) => c.name === f.cookieName)!.value);
     expect(issuedCookies.length).toBeGreaterThanOrEqual(1);
     const statuses = await Promise.all(
-      issuedCookies.map(async (c) =>
-        (
-          await f.app.inject({
-            method: "GET",
-            url: "/v1/me",
-            headers: { ...geoHeaders(), cookie: `${f.cookieName}=${c}` },
-          })
-        ).statusCode,
+      issuedCookies.map(
+        async (c) =>
+          (
+            await f.app.inject({
+              method: "GET",
+              url: "/portal/auth/v1/me",
+              headers: { ...geoHeaders(), cookie: `${f.cookieName}=${c}` },
+            })
+          ).statusCode,
       ),
     );
     expect(statuses.filter((s) => s === 200).length).toBe(1);

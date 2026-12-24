@@ -2,7 +2,7 @@ import { useCallback } from "react";
 import { skipToken } from "@reduxjs/toolkit/query";
 import { Skeleton } from "@mui/material";
 import { KycRecordView, Stack } from "@rd/ui";
-import { api, useGetV1AgentsByIdKycQuery } from "./api/generated-api";
+import { api, useGetAdminAgentsV1ByIdKycQuery } from "./api/generated-api";
 import { decodeBase64Blob, QueryError } from "./forms";
 import { messages as m } from "./messages";
 import { useAdminDispatch } from "./store";
@@ -10,12 +10,12 @@ import { useAdminDispatch } from "./store";
 // Core supplies the sections, labels and documents; this view renders whatever comes back.
 // Each document is fetched on demand and every fetch is audited by the API, so no cache reuse.
 export function AgentKycRecord({ agentId }: { agentId: string }) {
-  const query = useGetV1AgentsByIdKycQuery(agentId ? { id: agentId } : skipToken);
+  const query = useGetAdminAgentsV1ByIdKycQuery(agentId ? { id: agentId } : skipToken);
   const dispatch = useAdminDispatch();
   const loadDocument = useCallback(
     async (documentId: string) => {
       const file = await dispatch(
-        api.endpoints.getV1AgentsByIdKycDocumentsAndDocumentId.initiate(
+        api.endpoints.getAdminAgentsV1ByIdKycDocumentsAndDocumentId.initiate(
           { id: agentId, documentId },
           { subscribe: false, forceRefetch: true },
         ),

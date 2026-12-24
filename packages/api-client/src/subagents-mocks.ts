@@ -83,8 +83,11 @@ export function subAgentHandlers(
     return target;
   };
   return [
-    http.get(url("/subagents/states"), () => gate() ?? HttpResponse.json({ items: states })),
-    http.get(url("/subagents"), ({ request }) => {
+    http.get(
+      url("/portal/subagents/v1/states"),
+      () => gate() ?? HttpResponse.json({ items: states }),
+    ),
+    http.get(url("/portal/subagents/v1"), ({ request }) => {
       const denied = gate();
       if (denied) return denied;
       const query = new URL(request.url).searchParams;
@@ -105,7 +108,7 @@ export function subAgentHandlers(
         nextCursor: offset + limit < rows.length ? String(offset + limit) : null,
       });
     }),
-    http.post(url("/subagents"), async ({ request }) => {
+    http.post(url("/portal/subagents/v1"), async ({ request }) => {
       const denied = gate();
       if (denied) return denied;
       const { body } = {
@@ -137,13 +140,13 @@ export function subAgentHandlers(
         { status: 201 },
       );
     }),
-    http.get(url("/subagents/:id"), ({ params }) => {
+    http.get(url("/portal/subagents/v1/:id"), ({ params }) => {
       const denied = gate();
       if (denied) return denied;
       const found = find(params.id);
       return found ? HttpResponse.json(found) : problem(404, "SUBAGENT_NOT_FOUND");
     }),
-    http.put(url("/subagents/:id/status"), async ({ params, request }) => {
+    http.put(url("/portal/subagents/v1/:id/status"), async ({ params, request }) => {
       const denied = gate();
       if (denied) return denied;
       const body = (await request.json()) as SetSubAgentStatusApiArg["body"];
@@ -157,7 +160,7 @@ export function subAgentHandlers(
         message: mockOutcomeMessage("subagent", "updated"),
       });
     }),
-    http.put(url("/subagents/:id/services"), async ({ params, request }) => {
+    http.put(url("/portal/subagents/v1/:id/services"), async ({ params, request }) => {
       const denied = gate();
       if (denied) return denied;
       const body = (await request.json()) as UpdateSubAgentServicesApiArg["body"];

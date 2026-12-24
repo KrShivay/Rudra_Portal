@@ -38,7 +38,7 @@ Set `CORE_BASE_URL` in `deploy/sandbox/.env` (for example `https://core-sandbox.
 pnpm sandbox:up
 ```
 
-Without `--profile simulator`, neither `core-sim` nor the simulator fixture seeders run. Bootstrap the first admin user via `POST http://localhost:13301/v1/bootstrap` using `ADMIN_BOOTSTRAP_TOKEN` from `deploy/sandbox/.env`.
+Without `--profile simulator`, neither `core-sim` nor the simulator fixture seeders run. Bootstrap the first admin user via `POST http://localhost:13301/admin/auth/v1/bootstrap` using `ADMIN_BOOTSTRAP_TOKEN` from `deploy/sandbox/.env`.
 
 ## Service URLs (default ports)
 

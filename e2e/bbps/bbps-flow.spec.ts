@@ -46,7 +46,8 @@ async function submit(page: Page, credentials: Credentials, amount: number) {
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
-        res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
     ),
     tpin.getByTestId("bbps-tpin-confirm").click(),
   ]);
@@ -117,7 +118,8 @@ test("rejects an amount above the partial-payment bounds in the UI and API", asy
   const [fetched] = await Promise.all([
     page.waitForResponse(
       (res) =>
-        res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/bbps/bills/fetch",
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname === "/portal/bbps/v1/bills/fetch",
     ),
     main(page).getByTestId("bbps-stepper-next").click(),
   ]);
@@ -155,7 +157,7 @@ test("rejects an amount above the partial-payment bounds in the UI and API", asy
       return { status: response.status, code: (await response.json()).code };
     },
     {
-      endpoint: new URL("/v1/bbps/payments/quote", fetched.url()).href,
+      endpoint: new URL("/portal/bbps/v1/payments/quote", fetched.url()).href,
       amount: excessive,
       fetchRef: bill.fetchRef,
       accountNumber: account,

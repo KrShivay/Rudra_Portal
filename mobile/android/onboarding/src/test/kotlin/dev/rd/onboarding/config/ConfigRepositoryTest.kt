@@ -139,7 +139,7 @@ class ConfigRepositoryTest {
             repo.refreshPublished(newClient(server, logger))
 
             assertEquals(1, repo.state.value.version)
-            assertTrue(events.any { it.failure == BffFailure.MALFORMED.name && it.routeTemplate == "/v1/onboarding/config" })
+            assertTrue(events.any { it.failure == BffFailure.MALFORMED.name && it.routeTemplate == "/sdk/onboarding/v1/config" })
         } finally {
             server.shutdown()
         }

@@ -1,8 +1,8 @@
-import type { PostV1CreditAccountsApiArg } from "./api/generated-api";
+import type { PostAdminCreditV1AccountsApiArg } from "./api/generated-api";
 
 const header = ["name", "city", "state", "address", "pinCode"];
 const maxFileSize = 512 * 1024;
-type Branch = NonNullable<PostV1CreditAccountsApiArg["body"]["cashBranches"]>[number];
+type Branch = NonNullable<PostAdminCreditV1AccountsApiArg["body"]["cashBranches"]>[number];
 
 export async function readBranchCsv(file: File): Promise<Branch[]> {
   if (file.size > maxFileSize) throw new Error("Choose a CSV file no larger than 512 KB.");

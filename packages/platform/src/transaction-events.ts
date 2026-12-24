@@ -67,9 +67,12 @@ export function useTransactionEvents(onEvent?: (view: TransactionView) => void) 
     function connect() {
       if (paused) return;
       setStatus("connecting");
-      const stream = new EventSource(apiUrl.replace(/\/$/, "") + "/v1/transactions/events", {
-        withCredentials: true,
-      });
+      const stream = new EventSource(
+        apiUrl.replace(/\/$/, "") + "/portal/transactions/v1/transactions/events",
+        {
+          withCredentials: true,
+        },
+      );
       source = stream;
       stream.onopen = () => {
         if (source !== stream) return;

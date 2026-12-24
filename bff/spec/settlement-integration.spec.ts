@@ -200,23 +200,24 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
     app.inject({ url: path, headers: { cookie: session } });
   const post = (path: string, payload: object, session = cookie) =>
     app.inject({
-      url: `/v1/settlement${path}`,
+      url: `/portal/settlement/v1${path}`,
       method: "POST",
       headers: headers(session),
       payload,
     });
-  const read = (id: string, session = cookie) => get(`/v1/transactions/${id}`, session);
-  const list = (session = cookie) => get("/v1/settlement/accounts", session);
+  const read = (id: string, session = cookie) =>
+    get(`/portal/transactions/v1/transactions/${id}`, session);
+  const list = (session = cookie) => get("/portal/settlement/v1/accounts", session);
   const pay = (details: object, amount: number, session = cookie, key = randomUUID()) =>
     app.inject({
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       method: "POST",
       headers: { ...headers(session), "idempotency-key": key },
       payload: { service: "settlement", details, amount, tpin },
     });
   const remove = (id: string, key: string, supplied = tpin, session = cookie) =>
     app.inject({
-      url: `/v1/settlement/accounts/${id}`,
+      url: `/portal/settlement/v1/accounts/${id}`,
       method: "DELETE",
       headers: { ...headers(session), "idempotency-key": key },
       payload: { tpin: supplied },
@@ -307,11 +308,11 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
         payoutWaitHours: 24,
       },
     });
-    expect((await get(`/v1/settlement/ifsc/${ifsc}`)).json()).toMatchObject({
+    expect((await get(`/portal/settlement/v1/ifsc/${ifsc}`)).json()).toMatchObject({
       ifsc,
       bank: "Fictional Bank",
     });
-    expect((await get("/v1/settlement/ifsc/ZZZZ0000001")).statusCode).toBe(404);
+    expect((await get("/portal/settlement/v1/ifsc/ZZZZ0000001")).statusCode).toBe(404);
   });
 
   it("verifies before add, round-trips the sealed number and passes through account errors", async () => {
@@ -499,7 +500,7 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
     expect((await list()).json().limits.dailyUsedPaise).toBe(before + 20_011);
 
     const day = new Date(Date.parse(pending.createdAt) + 330 * 60_000).toISOString().slice(0, 10);
-    const report = await get(`/v1/reports?service=settlement&from=${day}&to=${day}`);
+    const report = await get(`/portal/reports/v1/reports?service=settlement&from=${day}&to=${day}`);
     expect(report.statusCode).toBe(200);
     expect(report.json().items).toEqual(
       expect.arrayContaining([
@@ -520,13 +521,23 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
     // Reports are success-only: reversed and failed payouts stay out.
     expect(report.json().items).not.toContainEqual(expect.objectContaining({ id: reversible.id }));
     expect(
-      (await get(`/v1/reports?service=settlement&from=${day}&to=${day}`, otherCookie)).json(),
+      (
+        await get(
+          `/portal/reports/v1/reports?service=settlement&from=${day}&to=${day}`,
+          otherCookie,
+        )
+      ).json(),
     ).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
     await owner.db
       .insert(entitlements)
       .values({ agentId: otherId, serviceCode: "settlement", enabled: true });
     expect(
-      (await get(`/v1/reports?service=settlement&from=${day}&to=${day}`, otherCookie)).json().items,
+      (
+        await get(
+          `/portal/reports/v1/reports?service=settlement&from=${day}&to=${day}`,
+          otherCookie,
+        )
+      ).json().items,
     ).toEqual([]);
     const stored = await owner.db.execute(
       sql`select account_number_enc from settlement_receipts where transaction_id=${pending.id}`,

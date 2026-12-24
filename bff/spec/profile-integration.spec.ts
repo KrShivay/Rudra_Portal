@@ -46,7 +46,7 @@ describe.skipIf(!available)("Agent profile with PostgreSQL and Redis", () => {
   let otherCookie: string;
   const [agentId, otherId, referredId] = [randomUUID(), randomUUID(), randomUUID()];
   const config = testConfig();
-  const base = "/v1/me/profile";
+  const base = "/portal/profile/v1/me/profile";
   const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
   const details = {
     businessName: "Fixture Traders",

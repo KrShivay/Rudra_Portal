@@ -8,7 +8,7 @@ import { InvoiceDialog, type ReportRow } from "../src";
 
 const id = "41c442ec-2edf-410b-ac16-2f9b56f1af12";
 const completedAt = "2026-11-19T07:10:00.000Z";
-const url = apiUrl + "/v1/transactions/" + id;
+const url = apiUrl + "/portal/transactions/v1/transactions/" + id;
 const common = {
   id,
   createdAt: completedAt,
@@ -143,7 +143,7 @@ it("preserves BBPS labels, full consumer number, and references", async () => {
   await signIn();
   detailResponse(bill);
   server.use(
-    http.get(apiUrl + "/v1/bbps/categories", () =>
+    http.get(apiUrl + "/portal/bbps/v1/categories", () =>
       HttpResponse.json({
         items: [{ code: "electricity", name: "Power bills" }],
       }),
@@ -376,7 +376,7 @@ it("prints and shares the credit request slip using the report row", async () =>
 it.each([
   {
     service: "upi" as const,
-    endpoint: `/v1/upi/collections/${id}`,
+    endpoint: `/portal/upi/v1/collections/${id}`,
     payload: {
       id,
       clientRef: id,
@@ -401,7 +401,7 @@ it.each([
   },
   {
     service: "pg" as const,
-    endpoint: `/v1/pg/payments/${id}`,
+    endpoint: `/portal/pg/v1/payments/${id}`,
     payload: {
       id,
       method: "card",
@@ -423,7 +423,7 @@ it.each([
   },
   {
     service: "insurance" as const,
-    endpoint: `/v1/insurance/lic/payments/${id}`,
+    endpoint: `/portal/insurance/v1/lic/payments/${id}`,
     payload: {
       id,
       policyNumber: "910000101",
@@ -441,7 +441,7 @@ it.each([
   },
   {
     service: "cms" as const,
-    endpoint: `/v1/cms/payments/${id}`,
+    endpoint: `/portal/cms/v1/payments/${id}`,
     payload: {
       id,
       billerId: "loan",
@@ -461,7 +461,7 @@ it.each([
   },
   {
     service: "network" as const,
-    endpoint: `/v1/network/transfers/${id}`,
+    endpoint: `/portal/network/v1/transfers/${id}`,
     payload: {
       id,
       kind: "credit",

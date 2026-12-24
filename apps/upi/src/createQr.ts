@@ -24,7 +24,7 @@ export const createQr =
     const controller = new AbortController();
     const result = await portalBaseQuery(
       {
-        url: kind === "dynamic" ? "/v1/upi/dynamic-qr" : "/v1/upi/collections",
+        url: kind === "dynamic" ? "/portal/upi/v1/dynamic-qr" : "/portal/upi/v1/collections",
         method: "POST",
         body,
         headers: { "Idempotency-Key": key },

@@ -102,7 +102,7 @@ export class Applicant {
   }
 
   async call(method: "GET" | "POST" | "PUT", path: string, options: Call = {}): Promise<Json> {
-    const response = await this.request.fetch(`/v1/onboarding${path}`, {
+    const response = await this.request.fetch(`/sdk/onboarding/v1${path}`, {
       method,
       headers: {
         ...(this.token ? { authorization: `Bearer ${this.token}` } : {}),
@@ -133,7 +133,7 @@ export class Applicant {
 
   async signInForRekyc(sourceReviewId: string, status = 200) {
     const start = () =>
-      this.request.post("/v1/onboarding/rekyc-sessions", {
+      this.request.post("/sdk/onboarding/v1/rekyc-sessions", {
         data: { mobile: this.mobile, sourceReviewId },
       });
     let response = await start();

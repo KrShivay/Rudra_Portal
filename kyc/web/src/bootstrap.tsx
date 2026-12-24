@@ -54,7 +54,7 @@ applyCachedBrand();
 renderStatus();
 void apiConfig()
   .then(({ origin, releaseId }) => {
-    void refreshBrandConfig({ url: `${origin}/v1/brand` });
+    void refreshBrandConfig({ url: `${origin}/admin/config/v1/brand` });
     root.render(
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <App adminApiUrl={origin} releaseId={releaseId} />

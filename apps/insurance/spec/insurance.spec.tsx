@@ -31,7 +31,7 @@ afterAll(() => server.close());
 
 async function open(path = "/insurance", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const login = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(
     [
@@ -137,7 +137,7 @@ it("shows unknown-status guidance on an unresolved LIC submission, reuses the ke
   let attempt = 0;
   const createdAt = new Date().toISOString();
   await open("/insurance", [
-    http.post(`${apiUrl}/v1/insurance/lic/payments`, ({ request }) => {
+    http.post(`${apiUrl}/portal/insurance/v1/lic/payments`, ({ request }) => {
       keys.push(request.headers.get("Idempotency-Key"));
       attempt++;
       if (attempt === 1) return HttpResponse.error();
@@ -203,10 +203,10 @@ it("surfaces a polling failure alert on a pending LIC payment and recovers via C
   };
   let calls = 0;
   await open("/insurance", [
-    http.post(`${apiUrl}/v1/insurance/lic/payments`, () =>
+    http.post(`${apiUrl}/portal/insurance/v1/lic/payments`, () =>
       HttpResponse.json(pending, { status: 201 }),
     ),
-    http.get(`${apiUrl}/v1/insurance/lic/payments/${id}`, () => {
+    http.get(`${apiUrl}/portal/insurance/v1/lic/payments/${id}`, () => {
       calls++;
       if (calls === 1) return HttpResponse.error();
       if (calls === 2) return HttpResponse.json(pending);
@@ -273,7 +273,7 @@ it("renders stacked cards instead of a table for LIC Today under 600px", async (
   try {
     const createdAt = "2026-04-02T10:00:00.000Z";
     await open("/insurance?tab=today", [
-      http.get(`${apiUrl}/v1/insurance/lic/payments`, () =>
+      http.get(`${apiUrl}/portal/insurance/v1/lic/payments`, () =>
         HttpResponse.json({
           items: [
             {
@@ -304,7 +304,7 @@ it("renders stacked cards instead of a table for LIC Today under 600px", async (
 
 it("shows all required field errors on empty submit, focuses the first field, and maps server fieldErrors", async () => {
   await open("/insurance", [
-    http.post(`${apiUrl}/v1/insurance/lic/fetch`, () =>
+    http.post(`${apiUrl}/portal/insurance/v1/lic/fetch`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -338,7 +338,7 @@ it("opens a countdown dialog with vehicle copy and https partner redirect on Ren
   });
   const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
   await open("/insurance?tab=renewals", [
-    http.get(`${apiUrl}/v1/insurance/renewals/partners`, () =>
+    http.get(`${apiUrl}/portal/insurance/v1/renewals/partners`, () =>
       HttpResponse.json({
         items: [
           { code: "zopper", name: "Zopper", countdownSeconds: 1 },

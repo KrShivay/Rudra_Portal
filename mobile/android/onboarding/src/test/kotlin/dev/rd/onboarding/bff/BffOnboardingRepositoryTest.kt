@@ -86,7 +86,7 @@ class BffOnboardingRepositoryTest {
         val repo = toOtp()
         val request = server.next()
         assertEquals("POST", request.method)
-        assertEquals("/v1/onboarding/sessions", request.path)
+        assertEquals("/sdk/onboarding/v1/sessions", request.path)
         assertNull(request.getHeader("Authorization"))
         val body = json(request)
         assertEquals(setOf("mobile", "pan", "locale"), body.keys)
@@ -103,7 +103,7 @@ class BffOnboardingRepositoryTest {
         assertEquals(failed, repo.otpDelivery(challenge))
         val request = server.next()
         assertEquals("GET", request.method)
-        assertEquals("/v1/onboarding/sessions/$SESSION_ID/otp/delivery", request.path)
+        assertEquals("/sdk/onboarding/v1/sessions/$SESSION_ID/otp/delivery", request.path)
         assertNull(request.getHeader("Authorization"))
         repo.goBack(MOBILE_OTP)
         assertNull(repo.otpDelivery(challenge))
@@ -127,7 +127,7 @@ class BffOnboardingRepositoryTest {
         val resumed = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active()
         assertEquals(PERSONAL_DETAILS, resumed.state.currentStep)
         val verify = server.next()
-        assertEquals("/v1/onboarding/sessions/$SESSION_ID/otp/verify", verify.path)
+        assertEquals("/sdk/onboarding/v1/sessions/$SESSION_ID/otp/verify", verify.path)
         assertEquals("123456", json(verify)["otp"]!!.jsonPrimitive.content)
         assertNull(verify.getHeader("Authorization"))
         assertFalse(resumed.state.canGoBack)
@@ -139,7 +139,7 @@ class BffOnboardingRepositoryTest {
         val update = repo.lookup(ADDRESS, LookupKind.POSTAL, "110001").active()
         assertEquals("Chanakyapuri", update.state.postal!!.tehsils.single())
         val request = server.next()
-        assertEquals("/v1/onboarding/lookups/pincodes/110001", request.path)
+        assertEquals("/sdk/onboarding/v1/lookups/pincodes/110001", request.path)
         assertEquals("Bearer $TOKEN", request.getHeader("Authorization"))
         assertNotNull(request.getHeader("X-Request-ID"))
     }
@@ -166,7 +166,7 @@ class BffOnboardingRepositoryTest {
         assertEquals(address, update.state.details.address)
         val request = server.next()
         assertEquals("PUT", request.method)
-        assertEquals("/v1/onboarding/application/sections/address", request.path)
+        assertEquals("/sdk/onboarding/v1/application/sections/address", request.path)
         assertTrue(request.getHeader("Idempotency-Key")!!.isNotBlank())
         val body = json(request)
         assertEquals(5, body["expectedVersion"]!!.jsonPrimitive.int)
@@ -179,11 +179,11 @@ class BffOnboardingRepositoryTest {
         val otp = repo.saveStep(EMAIL, StepInput.Email("Agent@Example.com"), EMAIL_OTP).active()
         assertEquals(EMAIL_OTP, otp.state.currentStep)
         assertEquals(3, otp.state.otp!!.sendsLeft)
-        assertEquals("/v1/onboarding/application/email-otp", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/email-otp", server.next().path)
         server.enqueueApp(sampleApp(3, ServerStep.PAN) { copy(emailVerified = true) })
         assertEquals(PAN_CHECK, repo.saveStep(EMAIL_OTP, StepInput.Otp("123456"), PAN_CHECK).step())
         val verify = server.next()
-        assertEquals("/v1/onboarding/application/email-otp/verify", verify.path)
+        assertEquals("/sdk/onboarding/v1/application/email-otp/verify", verify.path)
         assertEquals(CHALLENGE_ID, json(verify)["challengeId"]!!.jsonPrimitive.content)
     }
 
@@ -197,7 +197,7 @@ class BffOnboardingRepositoryTest {
         val update = repo.saveStep(PAN_CHECK, StepInput.PanRequest("Sample", "ABCDE1234F"), null).active()
         assertEquals(setOf(PERSONAL_DETAILS), update.state.allowedNextSteps)
         val request = server.next()
-        assertEquals("/v1/onboarding/application/pan-check", request.path)
+        assertEquals("/sdk/onboarding/v1/application/pan-check", request.path)
         assertEquals(setOf("expectedVersion", "name"), json(request).keys)
     }
 
@@ -252,7 +252,7 @@ class BffOnboardingRepositoryTest {
         server.enqueueChallenge()
         assertEquals(MOBILE_OTP, repo.resendOtp(MOBILE_OTP).step())
         val resend = server.next()
-        assertEquals("/v1/onboarding/sessions/$SESSION_ID/otp/resend", resend.path)
+        assertEquals("/sdk/onboarding/v1/sessions/$SESSION_ID/otp/resend", resend.path)
         assertNull(resend.getHeader("Authorization"))
         clock = 100_000
         server.enqueueProblem(429, "OTP_RESEND_COOLDOWN", mapOf("Retry-After" to "20"))
@@ -271,7 +271,7 @@ class BffOnboardingRepositoryTest {
         assertEquals(ADDRESS, update.state.currentStep)
         assertEquals(StepError.STEP_CHANGED, update.notice)
         assertEquals("PUT", server.next().method)
-        assertEquals("/v1/onboarding/application", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application", server.next().path)
         server.enqueueApp(sampleApp(10, ServerStep.DECLARATIONS))
         repo.saveStep(ADDRESS, address, DECLARATIONS).active()
         assertEquals(9, json(server.next())["expectedVersion"]!!.jsonPrimitive.int)
@@ -295,7 +295,7 @@ class BffOnboardingRepositoryTest {
         assertEquals(StepError.SESSION_EXPIRED, back.notice)
         assertEquals("PUT", server.next().method)
         val session = server.next()
-        assertEquals("/v1/onboarding/sessions", session.path)
+        assertEquals("/sdk/onboarding/v1/sessions", session.path)
         assertNull(session.getHeader("Authorization"))
         server.enqueueToken(addressApp(7))
         assertEquals(ADDRESS, repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).step())
@@ -307,7 +307,7 @@ class BffOnboardingRepositoryTest {
         server.enqueueChallenge()
         val back = repo.saveStep(ADDRESS, address, DECLARATIONS).active()
         assertEquals(MOBILE_OTP, back.state.currentStep)
-        assertEquals("/v1/onboarding/sessions", server.next().path)
+        assertEquals("/sdk/onboarding/v1/sessions", server.next().path)
         assertEquals(3, server.requestCount)
     }
 
@@ -357,7 +357,7 @@ class BffOnboardingRepositoryTest {
         val update = repo.upload(DOCUMENTS, DocumentKind.SHOP_PHOTO, jpeg).active()
         assertEquals(DOC_ID, update.state.details.documents[DocumentKind.SHOP_PHOTO])
         val request = server.next()
-        assertEquals("/v1/onboarding/application/documents?type=shop_photo&expectedVersion=3", request.path)
+        assertEquals("/sdk/onboarding/v1/application/documents?type=shop_photo&expectedVersion=3", request.path)
         assertEquals("image/jpeg", request.getHeader("Content-Type"))
         assertTrue(request.body.readByteArray().contentEquals(jpeg))
         assertNotNull(request.getHeader("Idempotency-Key"))
@@ -413,9 +413,9 @@ class BffOnboardingRepositoryTest {
         val update = repo.upload(BANK_PROOF, DocumentKind.BANK_PROOF, jpeg).active()
         assertEquals("1234567891", update.state.details.bankOcr!!.fields!!.accountNumber)
         assertEquals("Sample Bank", update.state.branch!!.bankName)
-        assertTrue(server.next().path!!.startsWith("/v1/onboarding/application/documents?type=bank_proof"))
+        assertTrue(server.next().path!!.startsWith("/sdk/onboarding/v1/application/documents?type=bank_proof"))
         val ocr = server.next()
-        assertEquals("/v1/onboarding/application/bank-ocr", ocr.path)
+        assertEquals("/sdk/onboarding/v1/application/bank-ocr", ocr.path)
         val ocrBody = json(ocr)
         assertEquals(9, ocrBody["expectedVersion"]!!.jsonPrimitive.int)
         assertEquals(DOC_ID, ocrBody["documentId"]!!.jsonPrimitive.content)
@@ -441,11 +441,11 @@ class BffOnboardingRepositoryTest {
         val started = repo.saveStep(ESIGN, StepInput.Consent(true), null).active()
         assertEquals(CheckStatus.PENDING, started.state.hosted!!.status)
         assertEquals("https://sign.example/session/1", started.state.hosted!!.redirectUrl)
-        assertEquals("/v1/onboarding/application/esign", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/esign", server.next().path)
 
         server.enqueueJson(EsignDto.serializer(), esignAttempt(CheckStatus.PENDING))
         assertEquals(CheckStatus.PENDING, repo.poll(ESIGN).active().state.hosted!!.status)
-        assertEquals("/v1/onboarding/application/esign/$ATTEMPT_ID", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/esign/$ATTEMPT_ID", server.next().path)
 
         val signed = document(DocumentKind.SIGNED_AGREEMENT)
         server.enqueueJson(EsignDto.serializer(), esignAttempt(CheckStatus.SUCCESS, signed = signed))
@@ -453,7 +453,7 @@ class BffOnboardingRepositoryTest {
         val done = repo.poll(ESIGN).active()
         assertEquals(setOf(APPLICATION_RECEIVED), done.state.allowedNextSteps)
         server.next()
-        assertEquals("/v1/onboarding/application", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application", server.next().path)
 
         server.enqueueApp(
             esignApp(13, esignAttempt(CheckStatus.SUCCESS, signed = signed))
@@ -463,7 +463,7 @@ class BffOnboardingRepositoryTest {
         assertTrue(received.state.pollsStatus)
         assertEquals("kr_submit_123", received.state.reviewId)
         val submit = server.next()
-        assertEquals("/v1/onboarding/application/submit", submit.path)
+        assertEquals("/sdk/onboarding/v1/application/submit", submit.path)
         val body = json(submit)
         assertEquals(12, body["expectedVersion"]!!.jsonPrimitive.int)
         assertEquals("2023-11-14T22:13:20.000Z", body["consentTimestamp"]!!.jsonPrimitive.content)
@@ -473,7 +473,7 @@ class BffOnboardingRepositoryTest {
         val finished = repo.saveStep(APPLICATION_RECEIVED, StepInput.None, null) as StepUpdate.Finished
         assertEquals(OnboardingResult.Pending(APP_ID), finished.result)
         val logout = server.next()
-        assertEquals("/v1/onboarding/logout", logout.path)
+        assertEquals("/sdk/onboarding/v1/logout", logout.path)
         assertEquals("Bearer $TOKEN", logout.getHeader("Authorization"))
     }
 
@@ -516,7 +516,7 @@ class BffOnboardingRepositoryTest {
         assertEquals(PENNY_DROP, started.state.currentStep)
         assertEquals(setOf<OnboardingStep>(), started.state.allowedNextSteps)
         val request = server.next()
-        assertEquals("/v1/onboarding/application/bank-checks", request.path)
+        assertEquals("/sdk/onboarding/v1/application/bank-checks", request.path)
         assertEquals("1234567891", json(request)["accountNumber"]!!.jsonPrimitive.content)
 
         server.enqueueJson(BankCheck.serializer(), pending)
@@ -552,7 +552,7 @@ class BffOnboardingRepositoryTest {
             fresh.enqueueJson(StatusDto.serializer(), StatusDto(APP_ID, "review-0001", status))
             val update = repo.poll(APPLICATION_RECEIVED)
             if (result == null) update.active() else assertEquals(StepUpdate.Finished(result), update)
-            assertEquals("/v1/onboarding/application/status", fresh.takeRequest().path)
+            assertEquals("/sdk/onboarding/v1/application/status", fresh.takeRequest().path)
             fresh.shutdown()
         }
     }
@@ -565,7 +565,7 @@ class BffOnboardingRepositoryTest {
         val request = OnboardingRequest(OnboardingMode.ReKyc("review-ref-1"), "https://example.invalid", prefillMobile = "9876543210")
         assertEquals(MOBILE_OTP, repo.start(request).step())
         val session = server.next()
-        assertEquals("/v1/onboarding/rekyc-sessions", session.path)
+        assertEquals("/sdk/onboarding/v1/rekyc-sessions", session.path)
         assertEquals(setOf("sourceReviewId", "mobile"), json(session).keys)
 
         val corrections = listOf(
@@ -590,7 +590,7 @@ class BffOnboardingRepositoryTest {
         assertEquals(MOBILE_PAN, repo.start(OnboardingRequest(OnboardingMode.ReKyc("review-ref-1"), "https://example.invalid")).step())
         server.enqueueChallenge()
         assertEquals(MOBILE_OTP, repo.saveStep(MOBILE_PAN, StepInput.Identity("9876543210", "ABCDE1234F"), MOBILE_OTP).step())
-        assertEquals("/v1/onboarding/rekyc-sessions", server.next().path)
+        assertEquals("/sdk/onboarding/v1/rekyc-sessions", server.next().path)
     }
 
     @Test fun rekycWithoutReferenceOmitsSourceReviewId() = blocking {
@@ -599,7 +599,7 @@ class BffOnboardingRepositoryTest {
         val request = OnboardingRequest(OnboardingMode.ReKyc(), "https://example.invalid", prefillMobile = "9876543210")
         assertEquals(MOBILE_OTP, repo.start(request).step())
         val session = server.next()
-        assertEquals("/v1/onboarding/rekyc-sessions", session.path)
+        assertEquals("/sdk/onboarding/v1/rekyc-sessions", session.path)
         assertEquals(setOf("mobile"), json(session).keys)
     }
 
@@ -617,7 +617,7 @@ class BffOnboardingRepositoryTest {
         val input = StepInput.Type(AgentType.DISTRIBUTOR)
         assertTrue(repo.saveStep(AGENT_TYPE, input, EMAIL) is StepUpdate.Invalid)
         val failedRequest = server.next()
-        assertEquals("/v1/onboarding/application", failedRequest.path)
+        assertEquals("/sdk/onboarding/v1/application", failedRequest.path)
         assertEquals("Bearer $TOKEN", failedRequest.getHeader("Authorization"))
         assertEquals("distributor", json(failedRequest)["agentType"]!!.jsonPrimitive.content)
 
@@ -710,7 +710,7 @@ class BffOnboardingRepositoryTest {
 
         server.enqueueApp(fixed.copy(version = 4, status = ApplicationStatus.SUBMITTED, currentStep = ServerStep.SUBMITTED))
         assertEquals(REKYC_RECEIVED, repo.saveStep(REKYC_SUBMIT, StepInput.None, REKYC_RECEIVED).step())
-        assertEquals("/v1/onboarding/application/submit", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/submit", server.next().path)
     }
 
     @Test fun rekycWithoutAgreementRunsTermsAndHostedSigningBeforeSubmit() = blocking {
@@ -733,13 +733,13 @@ class BffOnboardingRepositoryTest {
         server.enqueueApp(consented)
         server.enqueueApp(agreement)
         assertEquals(ESIGN, repo.saveStep(TERMS, StepInput.Terms("draft.20", true), ESIGN).step())
-        assertEquals("/v1/onboarding/application/agreement-consent", server.next().path)
-        assertEquals("/v1/onboarding/application/agreement", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/agreement-consent", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/agreement", server.next().path)
 
         val signing = agreement.copy(version = 6, esign = esignAttempt(CheckStatus.PENDING))
         server.enqueueApp(signing)
         assertTrue(repo.saveStep(ESIGN, StepInput.Consent(true), null).active().state.allowedNextSteps.isEmpty())
-        assertEquals("/v1/onboarding/application/esign", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/esign", server.next().path)
 
         val signedDocument = document(DocumentKind.SIGNED_AGREEMENT)
         val signedAttempt = esignAttempt(CheckStatus.SUCCESS, signed = signedDocument)
@@ -747,12 +747,12 @@ class BffOnboardingRepositoryTest {
         server.enqueueJson(EsignDto.serializer(), signedAttempt)
         server.enqueueApp(signed)
         assertEquals(setOf(REKYC_RECEIVED), repo.poll(ESIGN).active().state.allowedNextSteps)
-        assertEquals("/v1/onboarding/application/esign/$ATTEMPT_ID", server.next().path)
-        assertEquals("/v1/onboarding/application", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/esign/$ATTEMPT_ID", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application", server.next().path)
 
         server.enqueueApp(signed.copy(version = 8, status = ApplicationStatus.SUBMITTED, currentStep = ServerStep.SUBMITTED))
         assertEquals(REKYC_RECEIVED, repo.saveStep(ESIGN, StepInput.None, REKYC_RECEIVED).step())
-        assertEquals("/v1/onboarding/application/submit", server.next().path)
+        assertEquals("/sdk/onboarding/v1/application/submit", server.next().path)
     }
 
     // ---- Hosted URL policy and polling
@@ -796,7 +796,7 @@ class BffOnboardingRepositoryTest {
                         status = CheckStatus.PENDING,
                         openInBrowser = true,
                         allowedOrigins = listOf("https://wallet.example", "https://auth.wallet.example"),
-                        returnUrl = "https://api.v2.localhost:8443/v1/onboarding/return/wallet",
+                        returnUrl = "https://portal.v2.localhost:8443/onboarding/return/wallet",
                     ),
                 )
             },
@@ -805,6 +805,6 @@ class BffOnboardingRepositoryTest {
         val hosted = started.state.hosted!!
         assertEquals(true, hosted.openInBrowser)
         assertEquals(setOf("https://wallet.example", "https://auth.wallet.example"), hosted.allowedOrigins)
-        assertEquals("https://api.v2.localhost:8443/v1/onboarding/return/wallet", hosted.returnUrl)
+        assertEquals("https://portal.v2.localhost:8443/onboarding/return/wallet", hosted.returnUrl)
     }
 }

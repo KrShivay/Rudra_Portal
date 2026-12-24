@@ -71,10 +71,10 @@ async function setup() {
     }),
   };
   await app.register(async (api) => registerRefundRoutes(api, { core, factors }), {
-    prefix: "/v1",
+    prefix: "/portal/transactions/v1",
   });
   await app.register(async (api) => registerCommissionRoutes(api, { core, factors }), {
-    prefix: "/v1",
+    prefix: "/portal/commission/v1",
   });
   return { current, core };
 }
@@ -83,7 +83,7 @@ describe("agent report routes", () => {
   it("scopes refund pages to the session and permitted filters, and returns a summary", async () => {
     const { current, core } = await setup();
     const response = await app.inject({
-      url: `/v1/refunds?${window}&status=reversed&limit=10&cursor=opaque&agentId=someone-else`,
+      url: `/portal/transactions/v1/refunds?${window}&status=reversed&limit=10&cursor=opaque&agentId=someone-else`,
       headers: { cookie: "__Host-sid=example", traceparent: "trace" },
     });
     expect(response.statusCode).toBe(200);
@@ -106,7 +106,9 @@ describe("agent report routes", () => {
       ],
       nextCursor: "next",
     });
-    expect((await app.inject(`/v1/refunds?${window}&service=settlement`)).statusCode).toBe(403);
+    expect(
+      (await app.inject(`/portal/transactions/v1/refunds?${window}&service=settlement`)).statusCode,
+    ).toBe(403);
     expect(core.listRefunds).toHaveBeenCalledTimes(1);
   });
 
@@ -116,7 +118,7 @@ describe("agent report routes", () => {
       .mockResolvedValueOnce({ ...details, service: "settlement" })
       .mockRejectedValueOnce(new CoreProblemError(404, "NOT_FOUND"))
       .mockRejectedValueOnce(new CoreUnavailableError("connect_failed"));
-    const url = "/v1/refunds/refund-1";
+    const url = "/portal/transactions/v1/refunds/refund-1";
     expect((await app.inject(url)).statusCode).toBe(404);
     expect((await app.inject(url)).statusCode).toBe(404);
     expect((await app.inject(url)).json()).toMatchObject({
@@ -131,9 +133,9 @@ describe("agent report routes", () => {
 
   it("filters the plan and forwards the earnings scope to Core", async () => {
     const { core } = await setup();
-    const plan = await app.inject("/v1/commission/plan");
+    const plan = await app.inject("/portal/commission/v1/commission/plan");
     expect(plan.json().items).toEqual([{ service: "recharge", label: "Recharge", slabs: [] }]);
-    const earnings = await app.inject(`/v1/commission/earnings?${window}`);
+    const earnings = await app.inject(`/portal/commission/v1/commission/earnings?${window}`);
     expect(earnings.statusCode).toBe(200);
     expect(earnings.json()).toMatchObject({ earned: 125, from, to });
     expect(core.getCommissionEarnings).toHaveBeenCalledWith(
@@ -142,7 +144,9 @@ describe("agent report routes", () => {
       { requestId: expect.any(String) },
     );
     core.getCommissionEarnings.mockResolvedValueOnce({ from, to, earned: 3200, items: [] });
-    expect((await app.inject(`/v1/commission/earnings?${window}`)).statusCode).toBe(503);
+    expect(
+      (await app.inject(`/portal/commission/v1/commission/earnings?${window}`)).statusCode,
+    ).toBe(503);
   });
 
   it("requires an active session and rejects invalid IST windows before calling Core", async () => {
@@ -152,16 +156,19 @@ describe("agent report routes", () => {
         reason: "TEST_SESSION_EXPIRED",
       }),
     );
-    expect((await app.inject("/v1/commission/plan")).statusCode).toBe(401);
+    expect((await app.inject("/portal/commission/v1/commission/plan")).statusCode).toBe(401);
     current.mockRejectedValueOnce(
       new ApplicationError(403, "TWO_FACTOR_REQUIRED", "Second factor required", {
         reason: "TEST_TWO_FACTOR_REQUIRED",
       }),
     );
-    expect((await app.inject(`/v1/refunds?${window}`)).statusCode).toBe(403);
-    expect((await app.inject(`/v1/refunds?${window}&limit=101`)).statusCode).toBe(422);
+    expect((await app.inject(`/portal/transactions/v1/refunds?${window}`)).statusCode).toBe(403);
     expect(
-      (await app.inject("/v1/commission/earnings?from=2026-11-01&to=2026-12-02")).statusCode,
+      (await app.inject(`/portal/transactions/v1/refunds?${window}&limit=101`)).statusCode,
+    ).toBe(422);
+    expect(
+      (await app.inject("/portal/commission/v1/commission/earnings?from=2026-11-01&to=2026-12-02"))
+        .statusCode,
     ).toBe(422);
     expect(core.getCommissionPlan).not.toHaveBeenCalled();
     expect(core.getCommissionEarnings).not.toHaveBeenCalled();

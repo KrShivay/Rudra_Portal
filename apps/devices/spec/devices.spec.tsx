@@ -67,11 +67,11 @@ const Screen = () => (
   </ToastProvider>
 );
 const base = [
-  http.get(`${apiUrl}/v1/devices/catalogue`, () => HttpResponse.json(catalogue)),
-  http.get(`${apiUrl}/v1/devices/bookings`, () =>
+  http.get(`${apiUrl}/portal/devices/v1/catalogue`, () => HttpResponse.json(catalogue)),
+  http.get(`${apiUrl}/portal/devices/v1/bookings`, () =>
     HttpResponse.json({ items: [delivered, booked], nextCursor: null }),
   ),
-  http.get(`${apiUrl}/v1/devices/bookings/${delivered.id}`, () => HttpResponse.json(detail)),
+  http.get(`${apiUrl}/portal/devices/v1/bookings/${delivered.id}`, () => HttpResponse.json(detail)),
 ];
 
 async function openBooking() {
@@ -121,7 +121,7 @@ it("shows an empty state, and retries after a list error", async () => {
     requireActive: true,
     handlers: [
       ...base.slice(0, 1),
-      http.get(`${apiUrl}/v1/devices/bookings`, () =>
+      http.get(`${apiUrl}/portal/devices/v1/bookings`, () =>
         calls++ === 0
           ? HttpResponse.json({}, { status: 500 })
           : HttpResponse.json({ items: [], nextCursor: null }),
@@ -138,7 +138,7 @@ it("validates the address, then books with the TPIN and one idempotency key", as
     requireActive: true,
     handlers: [
       ...base,
-      http.post(`${apiUrl}/v1/devices/bookings`, async ({ request }) => {
+      http.post(`${apiUrl}/portal/devices/v1/bookings`, async ({ request }) => {
         requests.push({
           key: request.headers.get("Idempotency-Key"),
           body: (await request.json()) as Record<string, unknown>,
@@ -193,7 +193,7 @@ it("keeps the key on a wrong TPIN and reports a changed price", async () => {
     requireActive: true,
     handlers: [
       ...base,
-      http.post(`${apiUrl}/v1/devices/bookings`, ({ request }) => {
+      http.post(`${apiUrl}/portal/devices/v1/bookings`, ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key"));
         return answers.shift()!;
       }),
@@ -216,8 +216,8 @@ it("uses PaginationBar and shortens long simulator tracking IDs on Devices", asy
     url: "/devices",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/devices/catalogue`, () => HttpResponse.json({ items: [] })),
-      http.get(`${apiUrl}/v1/devices/bookings`, () =>
+      http.get(`${apiUrl}/portal/devices/v1/catalogue`, () => HttpResponse.json({ items: [] })),
+      http.get(`${apiUrl}/portal/devices/v1/bookings`, () =>
         HttpResponse.json({
           items: [
             {
@@ -262,7 +262,7 @@ it("shows all required booking field errors at once, focuses first field, and ma
     requireActive: true,
     handlers: [
       ...base,
-      http.post(`${apiUrl}/v1/devices/bookings`, () =>
+      http.post(`${apiUrl}/portal/devices/v1/bookings`, () =>
         HttpResponse.json(
           {
             code: "VALIDATION_ERROR",

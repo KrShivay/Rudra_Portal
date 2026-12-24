@@ -71,7 +71,7 @@ it.each(guards)(
     const invoke = (cookie?: string) =>
       app.inject({
         method,
-        url: `/v1${route}`,
+        url: `/kyc/cases/v1${route.replace(/^\/kyc/, "")}`,
         headers: {
           origin: config.KYC_WEB_ORIGIN!,
           "x-requested-with": "admin",
@@ -89,7 +89,7 @@ it.each(guards)(
 it("requires a temporary-password change before entering an authorized KYC route", async () => {
   Object.assign(staff, { role: "kyc_manager", grants: [], mustChange: true });
   const response = await app.inject({
-    url: "/v1/kyc/officers",
+    url: "/kyc/cases/v1/officers",
     headers: { origin: config.KYC_WEB_ORIGIN, cookie: `${sessionCookie}=${"x".repeat(43)}` },
   });
   expect(response.statusCode).toBe(403);
@@ -100,7 +100,7 @@ it("validates correction payloads for a profile editor without a KYC role", asyn
   Object.assign(staff, { role: "support", grants: ["kyc_profile_edit"], mustChange: false });
   const response = await app.inject({
     method: "PATCH",
-    url: "/v1/kyc/profile",
+    url: "/kyc/cases/v1/profile",
     payload: {},
     headers: {
       origin: config.KYC_WEB_ORIGIN!,

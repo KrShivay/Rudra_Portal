@@ -28,9 +28,9 @@ export const emptyApi = createApi({
       },
     });
     const binary =
-      api.endpoint === "postV1KycReportsExport" ||
-      api.endpoint === "getV1KycReviewsByReviewIdDocumentsAndDocumentId" ||
-      api.endpoint === "getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId";
+      api.endpoint === "postKycCasesV1ReportsExport" ||
+      api.endpoint === "getKycCasesV1ReviewsByReviewIdDocumentsAndDocumentId" ||
+      api.endpoint === "getKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentId";
     const result = await query(
       binary && typeof args !== "string"
         ? {

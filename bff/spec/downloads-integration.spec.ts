@@ -36,7 +36,7 @@ describe.skipIf(!available)("Downloads with PostgreSQL and Redis", () => {
   let pendingCookie: string;
   const agentId = randomUUID();
   const config = testConfig();
-  const route = "/v1/downloads";
+  const route = "/portal/downloads/v1";
   const pdf = Buffer.from("%PDF-1.4\n%%EOF");
   const contentType = "application/pdf" as const;
   const base = { category: "Forms", contentType, data: pdf, size: pdf.length, active: true };

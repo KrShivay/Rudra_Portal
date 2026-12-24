@@ -36,7 +36,7 @@ function renderApp(initialPath: string) {
 describe("WP14 Roles & Responsibilities + permission routing", () => {
   it("hides unpermitted nav/controls and redirects unpermitted routes to the first permitted route", async () => {
     server.use(
-      http.get(origin + "/v1/me", () =>
+      http.get(origin + "/admin/auth/v1/me", () =>
         HttpResponse.json({
           id: "00000000-0000-0000-0000-000000000010",
           email: "viewer@backoffice.example",
@@ -46,9 +46,7 @@ describe("WP14 Roles & Responsibilities + permission routing", () => {
           mustChange: false,
         }),
       ),
-      http.get(origin + "/admin/sdk-config/v1/configs", () =>
-        HttpResponse.json({ configs: [] }),
-      ),
+      http.get(origin + "/admin/sdk-config/v1/configs", () => HttpResponse.json({ configs: [] })),
     );
 
     renderApp("/users");
@@ -68,7 +66,7 @@ describe("WP14 Roles & Responsibilities + permission routing", () => {
     let failOnce = true;
 
     server.use(
-      http.get(origin + "/v1/me", () =>
+      http.get(origin + "/admin/auth/v1/me", () =>
         HttpResponse.json({
           id: "00000000-0000-0000-0000-000000000001",
           email: "admin@backoffice.example",
@@ -244,7 +242,9 @@ describe("WP14 Roles & Responsibilities + permission routing", () => {
     fireEvent.click(screen.getByTestId("admin-roles-tab-responsibilities"));
     fireEvent.click(await screen.findByTestId("admin-roles-add-responsibility"));
 
-    const nameInput = within(screen.getByTestId("admin-roles-resp-name-input")).getByRole("textbox");
+    const nameInput = within(screen.getByTestId("admin-roles-resp-name-input")).getByRole(
+      "textbox",
+    );
     fireEvent.change(nameInput, { target: { value: "Business type upkeep" } });
 
     const permCheckbox = within(

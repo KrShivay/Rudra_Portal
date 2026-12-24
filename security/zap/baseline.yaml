@@ -33,16 +33,16 @@ env:
       urls:
         - https://api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
       includePaths:
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:readyz|v1/me)'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:readyz|portal/auth/v1/me)'
       excludePaths:
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}(?!(?:/healthz|/readyz|/v1/me)$).*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}(?!(?:/healthz|/readyz|/portal/auth/v1/me)$).*'
     - name: admin-api
       urls:
         - https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
       includePaths:
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:readyz|v1/me)'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:readyz|admin/auth/v1/me)'
       excludePaths:
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}(?!(?:/healthz|/readyz|/v1/me)$).*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}(?!(?:/healthz|/readyz|/admin/auth/v1/me)$).*'
   parameters:
     failOnError: true
     failOnWarning: false
@@ -91,7 +91,7 @@ jobs:
       - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/readyz
         method: GET
         responseCode: 200
-      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/v1/me
+      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/me
         method: GET
         responseCode: 401
       - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
@@ -100,7 +100,7 @@ jobs:
       - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/readyz
         method: GET
         responseCode: 200
-      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/v1/me
+      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/me
         method: GET
         responseCode: 401
   - type: spider

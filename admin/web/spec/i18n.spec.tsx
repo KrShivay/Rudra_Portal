@@ -68,7 +68,7 @@ const checksum = "a".repeat(64);
 
 function openLanguages(role = "admin") {
   server.use(
-    http.get(origin + "/v1/me", () =>
+    http.get(origin + "/admin/auth/v1/me", () =>
       HttpResponse.json({
         id: "00000000-0000-4000-8000-000000000001",
         role,

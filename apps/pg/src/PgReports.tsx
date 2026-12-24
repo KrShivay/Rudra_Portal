@@ -33,7 +33,7 @@ const csvApi = api.injectEndpoints({
   endpoints: (build) => ({
     downloadPgReportCsv: build.query<string, ExportPgReportApiArg>({
       query: ({ reportId, ...params }) => ({
-        url: `/v1/pg/reports/${encodeURIComponent(reportId)}/export`,
+        url: `/portal/pg/v1/reports/${encodeURIComponent(reportId)}/export`,
         params,
         redirect: "error",
         responseHandler: (response) => (response.ok ? response.text() : response.json()),

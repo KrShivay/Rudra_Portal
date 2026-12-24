@@ -63,7 +63,7 @@ describe("DMT beneficiary list", () => {
       keyring,
     } as unknown as Parameters<typeof registerDmtRoutes>[1];
     await app.register(async (api: FastifyInstance) => registerDmtRoutes(api, deps), {
-      prefix: "/v1/dmt",
+      prefix: "/portal/dmt/v1",
     });
   });
 
@@ -72,7 +72,7 @@ describe("DMT beneficiary list", () => {
   const list = () =>
     app.inject({
       method: "POST",
-      url: "/v1/dmt/senders/beneficiaries/lookup",
+      url: "/portal/dmt/v1/senders/beneficiaries/lookup",
       payload: { mobile },
     });
 
@@ -86,7 +86,7 @@ describe("DMT beneficiary list", () => {
     "beneficiaries",
   ])("requires the sender mobile in the JSON body for %s", async (path) => {
     await app.ready();
-    const route = `/v1/dmt/senders/${path}`;
+    const route = `/portal/dmt/v1/senders/${path}`;
     expect(app.hasRoute({ method: "POST", url: route })).toBe(true);
     const response = await app.inject({
       method: "POST",
@@ -101,7 +101,7 @@ describe("DMT beneficiary list", () => {
     const quote = (amount: number) =>
       app.inject({
         method: "POST",
-        url: "/v1/dmt/quote",
+        url: "/portal/dmt/v1/quote",
         payload: { kind: "transfer", senderMobile: mobile, amount, mode: "imps" },
       });
     const response = await quote(9_999);

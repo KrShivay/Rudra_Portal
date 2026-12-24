@@ -11,8 +11,13 @@ const source = await generateEndpoints({
   apiImport: "emptyApi",
   exportName: "api",
   filterEndpoints: (_name, { path }) =>
-    path.startsWith("/v1/kyc/") ||
-    ["/v1/me", "/v1/login", "/v1/logout", "/v1/password/change"].includes(path),
+    path.startsWith("/kyc/cases/v1/") ||
+    [
+      "/admin/auth/v1/me",
+      "/admin/auth/v1/login",
+      "/admin/auth/v1/logout",
+      "/admin/auth/v1/password/change",
+    ].includes(path),
   endpointOverrides: [
     {
       pattern: /.*/,

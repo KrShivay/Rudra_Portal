@@ -75,7 +75,7 @@ it("runs OTP then fingerprint to a verified status without putting the Aadhaar i
     url: "/kyc",
     requireActive: true,
     handlers: [
-      http.post(`${apiUrl}/v1/kyc/otp`, ({ request }) => {
+      http.post(`${apiUrl}/portal/kyc/v1/otp`, ({ request }) => {
         seen(request);
         return undefined;
       }),
@@ -138,7 +138,7 @@ it("hides partner KYC when Core refuses the agent", async () => {
     url: "/kyc",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/kyc/partners`, () =>
+      http.get(`${apiUrl}/portal/kyc/v1/partners`, () =>
         HttpResponse.json(
           {
             type: "about:blank",
@@ -242,7 +242,7 @@ it.each([
       url: "/kyc",
       requireActive: true,
       handlers: [
-        http.post(`${apiUrl}/v1/kyc/otp`, () =>
+        http.post(`${apiUrl}/portal/kyc/v1/otp`, () =>
           HttpResponse.json(
             { code, detail: "Request could not complete" },
             { status: statusCode, headers: { "Retry-After": "60" } },
@@ -271,7 +271,9 @@ it("retries a connection failure only after Aadhaar re-entry", async () => {
   await open(KycPage, {
     url: "/kyc",
     requireActive: true,
-    handlers: [http.post(`${apiUrl}/v1/kyc/otp`, () => HttpResponse.error(), { once: true })],
+    handlers: [
+      http.post(`${apiUrl}/portal/kyc/v1/otp`, () => HttpResponse.error(), { once: true }),
+    ],
   });
   await screen.findByLabelText("Aadhaar number");
   await sendOtp();
@@ -295,7 +297,7 @@ it("shows translated catalogue reason, per-document status, and support contact 
       url: "/kyc",
       requireActive: true,
       handlers: [
-        http.get(`${apiUrl}/v1/kyc`, () =>
+        http.get(`${apiUrl}/portal/kyc/v1`, () =>
           HttpResponse.json({
             status: "rejected",
             verifiedAt: null,
@@ -306,7 +308,7 @@ it("shows translated catalogue reason, per-document status, and support contact 
             support: { phone: "1800-111-222", email: "kyc-help@example.test" },
           }),
         ),
-        http.get(`${apiUrl}/v1/kyc/record`, () =>
+        http.get(`${apiUrl}/portal/kyc/v1/record`, () =>
           HttpResponse.json({
             captured: [],
             documents: [

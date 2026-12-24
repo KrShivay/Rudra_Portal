@@ -56,7 +56,7 @@ async function clearStaffLoginCounters(config: Config) {
     );
 
     // The rate-limit store appends the method and full route to its namespace.
-    const loginIpPrefix = `${redisPrefix}login:ip:POST/v1/login-`;
+    const loginIpPrefix = `${redisPrefix}login:ip:POST/admin/auth/v1/login-`;
     let cursor = "0";
     do {
       const [next, keys] = await redis.scan(cursor, "MATCH", `${loginIpPrefix}*`, "COUNT", 100);

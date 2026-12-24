@@ -51,7 +51,8 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
   const now = Date.now();
   const tpinChangedAt = new Date(now - 60_000);
   const moneyBlockedUntil = new Date(now + 3_600_000);
-  const get = (path: string) => app.inject({ url: `/v1/${path}`, headers: { cookie } });
+  const get = (path: string) =>
+    app.inject({ url: `/portal/dashboard/v1/${path}`, headers: { cookie } });
 
   beforeAll(async () => {
     pg = await new PostgreSqlContainer("postgres:16").start();
@@ -132,7 +133,7 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
 
   it("requires a session for home, summary and profile and disables caching", async () => {
     for (const path of ["home", "dashboard/summary", "profile"]) {
-      const response = await app.inject(`/v1/${path}`);
+      const response = await app.inject(`/portal/dashboard/v1/${path}`);
       expect(response.statusCode).toBe(401);
       expect(response.json().code).toBe("SESSION_EXPIRED");
       expect(response.headers["cache-control"]).toBe("no-store");
@@ -152,7 +153,10 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
     });
     const session = await sessions.create(summaryAgent!.id, "active");
     const getSummary = () =>
-      app.inject({ url: "/v1/dashboard/summary", headers: { cookie: `__Host-sid=${session.id}` } });
+      app.inject({
+        url: "/portal/dashboard/v1/dashboard/summary",
+        headers: { cookie: `__Host-sid=${session.id}` },
+      });
     const asOf = new Date("2026-11-20T06:30:00.000Z");
     const row = (
       service: string,

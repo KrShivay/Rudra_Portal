@@ -27,11 +27,11 @@ import {
 } from "@rd/ui";
 import {
   api,
-  useGetV1BannersQuery,
-  useGetV1NoticesQuery,
-  type GetV1BannersApiResponse,
-  type GetV1NoticesApiResponse,
-  type PostV1NoticesApiArg,
+  useGetAdminBannersV1Query,
+  useGetAdminNoticesV1Query,
+  type GetAdminBannersV1ApiResponse,
+  type GetAdminNoticesV1ApiResponse,
+  type PostAdminNoticesV1ApiArg,
 } from "./api/generated-api";
 import { ActionDialog, field, toLocalDateInput } from "./forms";
 import { describeError, messages as m } from "./messages";
@@ -39,7 +39,7 @@ import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { activeFilters, useLocalTable } from "./table-helpers";
 
-type Item = GetV1NoticesApiResponse[number] | GetV1BannersApiResponse[number];
+type Item = GetAdminNoticesV1ApiResponse[number] | GetAdminBannersV1ApiResponse[number];
 type Action = { kind: "create" } | { kind: "edit" | "delete"; item: Item };
 const severityStatus = { info: "info", warning: "pending", critical: "failed" } as const;
 const severities = ["info", "warning", "critical"] as const;
@@ -155,8 +155,8 @@ function ContentPreview({
 export function Content({ kind }: { kind: "banners" | "notices" }) {
   const searchId = useId();
   const banner = kind === "banners";
-  const banners = useGetV1BannersQuery(undefined, { skip: !banner });
-  const notices = useGetV1NoticesQuery(undefined, { skip: banner });
+  const banners = useGetAdminBannersV1Query(undefined, { skip: !banner });
+  const notices = useGetAdminNoticesV1Query(undefined, { skip: banner });
   const query = banner ? banners : notices;
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
@@ -184,28 +184,28 @@ export function Content({ kind }: { kind: "banners" | "notices" }) {
     if (action.kind === "delete") {
       const { id } = action.item;
       await dispatch(
-        (banner ? api.endpoints.deleteV1BannersById : api.endpoints.deleteV1NoticesById).initiate(
-          { id },
-          options,
-        ),
+        (banner
+          ? api.endpoints.deleteAdminBannersV1ById
+          : api.endpoints.deleteAdminNoticesV1ById
+        ).initiate({ id }, options),
       ).unwrap();
     } else {
       const { common, linkRoute, sortOrder, severity } = parseContent(data, banner);
       if (banner) {
         const body = { ...common, linkRoute, sortOrder };
         if (action.kind === "create")
-          await dispatch(api.endpoints.postV1Banners.initiate({ body }, options)).unwrap();
+          await dispatch(api.endpoints.postAdminBannersV1.initiate({ body }, options)).unwrap();
         else
           await dispatch(
-            api.endpoints.patchV1BannersById.initiate({ id: action.item.id, body }, options),
+            api.endpoints.patchAdminBannersV1ById.initiate({ id: action.item.id, body }, options),
           ).unwrap();
       } else {
-        const body: PostV1NoticesApiArg["body"] = { ...common, severity };
+        const body: PostAdminNoticesV1ApiArg["body"] = { ...common, severity };
         if (action.kind === "create")
-          await dispatch(api.endpoints.postV1Notices.initiate({ body }, options)).unwrap();
+          await dispatch(api.endpoints.postAdminNoticesV1.initiate({ body }, options)).unwrap();
         else
           await dispatch(
-            api.endpoints.patchV1NoticesById.initiate({ id: action.item.id, body }, options),
+            api.endpoints.patchAdminNoticesV1ById.initiate({ id: action.item.id, body }, options),
           ).unwrap();
       }
     }

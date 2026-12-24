@@ -16,35 +16,35 @@ env:
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/.*'
       excludePaths:
         # Logout would end the scan session.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/logout$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/logout$'
         # Login and second factor: OTP sends, lockouts and rate limits on fixtures.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/login$'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/2fa/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/login$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/2fa/.*'
         # Password, PIN and TPIN change and setup.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/(?:password|pin|tpin)/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/(?:password|pin|tpin)/.*'
         # Password and PIN recovery and reset.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/recovery/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/recovery/.*'
         # Push-token registration and deletion.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/push-tokens$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/push/v1/push-tokens$'
         # Money writes: POST creates recharge, BBPS, DMT, settlement and AePS transactions.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/transactions$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/transactions/v1/transactions$'
         # Long-lived SSE stream would hold a scan thread.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/transactions/events$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/transactions/v1/transactions/events$'
         # DMT writes: sender registration, verification, KYC, beneficiaries, quote.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/senders$'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/senders/[^/]+/(?:verify|kyc|beneficiaries).*'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/senders/(?:verify$|kyc/.*|beneficiaries(?:/lookup)?$)'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/beneficiaries/.*'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/dmt/quote$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/senders$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/senders/[^/]+/(?:verify|kyc|beneficiaries).*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/senders/(?:verify$|kyc/.*|beneficiaries(?:/lookup)?$)'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/beneficiaries/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/quote$'
         # Settlement writes: account creation and deletion, quote.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/settlement/accounts.*'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/settlement/quote$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/settlement/v1/accounts.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/settlement/v1/quote$'
         # AePS authentication write.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/aeps/authenticate$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/aeps/v1/authenticate$'
         # Credit writes: slips, requests and cancellation.
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/slips$'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/requests$'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/requests/[^/]+/cancel$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/slips$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/requests$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/requests/[^/]+/cancel$'
     - name: admin-api
       urls:
         - https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/
@@ -52,24 +52,24 @@ env:
         - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/.*'
       excludePaths:
         # Logout would end the scan session.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/logout$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/logout$'
         # Login: lockouts on the fixture staff accounts.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/login$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/login$'
         # Staff password change and bootstrap.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/password/change$'
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/bootstrap$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/password/change$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/bootstrap$'
         # Staff user provisioning and updates.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/users.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/users/v1.*'
         # Agent provisioning and agent state changes (activate, entitlements,
         # PIN/TPIN/password resets, cooldown clear, proofs). Only reads of
-        # /v1/agents/{id} stay in scope.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/agents$'
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/agents/[^/]+/.+'
+        # /admin/agents/v1/{id} stay in scope.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/agents/v1$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/agents/v1/[^/]+/.+'
         # Credit decisions, credit accounts and slip issuance.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/accounts.*'
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/credit/requests/[^/]+/(?:decision|slip-url)$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/credit/v1/accounts.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/credit/v1/requests/[^/]+/(?:decision|slip-url)$'
         # Banner and notice content writes.
-        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/v1/(?:banners|notices).*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/(?:banners|notices)/v1.*'
   parameters:
     failOnError: true
     failOnWarning: false

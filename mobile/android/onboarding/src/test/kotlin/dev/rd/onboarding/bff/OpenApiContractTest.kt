@@ -143,14 +143,14 @@ class OpenApiContractTest {
     }
 
     private fun sectionRequest(distinct: String): List<JsonObject> =
-        request("/v1/onboarding/application/sections/{section}", "put").flatMap(::variants).filter {
+        request("/sdk/onboarding/v1/application/sections/{section}", "put").flatMap(::variants).filter {
             it["properties"] != null && properties(listOf(it))["data"]?.let { data -> distinct in properties(data) } == true
         }.also { assertEquals("one request variant has '$distinct'", 1, it.size) }
 
     // ---- Requests
 
     @Test fun sessionAndOtpRequestsMatch() {
-        val base = "/v1/onboarding"
+        val base = "/sdk/onboarding/v1"
         assertRequestMatches(StartBody.serializer(), request("$base/sessions", "post"), "StartBody")
         assertRequestMatches(RekycBody.serializer(), request("$base/rekyc-sessions", "post"), "RekycBody")
         assertRequestMatches(CreateApplicationBody.serializer(), request("$base/application", "post"), "CreateApplicationBody")
@@ -168,7 +168,7 @@ class OpenApiContractTest {
     }
 
     @Test fun writeRequestsMatch() {
-        val base = "/v1/onboarding/application"
+        val base = "/sdk/onboarding/v1/application"
         mapOf(
             "pan-check" to PanCheckBody.serializer(),
             "pan-declaration" to PanDeclarationBody.serializer(),
@@ -198,7 +198,7 @@ class OpenApiContractTest {
     // ---- Responses
 
     @Test fun applicationResponsesMatch() {
-        val base = "/v1/onboarding"
+        val base = "/sdk/onboarding/v1"
         listOf(
             "$base/application" to "get",
             "$base/application/email-otp/verify" to "post",
@@ -226,7 +226,7 @@ class OpenApiContractTest {
     }
 
     @Test fun challengeStatusAndAttemptResponsesMatch() {
-        val base = "/v1/onboarding"
+        val base = "/sdk/onboarding/v1"
         assertMatches(MobileChallengeDto.serializer(), response("$base/sessions", "post"), "sessions")
         assertMatches(MobileChallengeDto.serializer(), response("$base/rekyc-sessions", "post"), "rekyc-sessions")
         assertMatches(MobileChallengeDto.serializer(), response("$base/resume-sessions", "post"), "resume-sessions")
@@ -244,14 +244,14 @@ class OpenApiContractTest {
 
     @Test fun problemResponseMatches() {
         listOf("400", "401", "409", "422", "429").forEach {
-            assertMatches(ProblemDto.serializer(), response("/v1/onboarding/application", "get", it), "problem $it")
+            assertMatches(ProblemDto.serializer(), response("/sdk/onboarding/v1/application", "get", it), "problem $it")
         }
     }
 
     // ---- Raw upload
 
     @Test fun uploadIsRawBodyWithTheQueryAndTypesTheSdkUses() {
-        val upload = operation("/v1/onboarding/application/documents", "post")
+        val upload = operation("/sdk/onboarding/v1/application/documents", "post")
         val content = upload["requestBody"]!!.jsonObject["content"]!!.jsonObject
         assertEquals(setOf("image/png", "image/jpeg", "application/pdf"), content.keys)
         assertTrue("multipart is not used", content.keys.none { it.startsWith("multipart") })
@@ -268,21 +268,21 @@ class OpenApiContractTest {
 
     @Test fun everyPathTheRepositoryCallsExists() {
         val used = listOf(
-            "/v1/onboarding/sessions", "/v1/onboarding/rekyc-sessions",
-            "/v1/onboarding/sessions/{id}/otp/resend",
-            "/v1/onboarding/sessions/{id}/otp/verify", "/v1/onboarding/logout", "/v1/onboarding/application",
-            "/v1/onboarding/application/status", "/v1/onboarding/application/sections/{section}",
-            "/v1/onboarding/application/email-otp", "/v1/onboarding/application/email-otp/verify",
-            "/v1/onboarding/lookups/pincodes/{pincode}", "/v1/onboarding/lookups/ifsc/{ifsc}",
-            "/v1/onboarding/application/pan-check", "/v1/onboarding/application/pan-declaration",
-            "/v1/onboarding/application/aadhaar-otp", "/v1/onboarding/application/aadhaar-otp/resend",
-            "/v1/onboarding/application/aadhaar-otp/verify", "/v1/onboarding/application/wallet",
-            "/v1/onboarding/application/wallet/{attemptId}", "/v1/onboarding/application/gstin-check",
-            "/v1/onboarding/application/bank-checks", "/v1/onboarding/application/bank-checks/{attemptId}",
-            "/v1/onboarding/application/bank-mismatch-consent", "/v1/onboarding/application/bank-ocr",
-            "/v1/onboarding/application/agreement-consent", "/v1/onboarding/application/agreement",
-            "/v1/onboarding/application/esign", "/v1/onboarding/application/esign/{attemptId}",
-            "/v1/onboarding/application/documents", "/v1/onboarding/application/submit",
+            "/sdk/onboarding/v1/sessions", "/sdk/onboarding/v1/rekyc-sessions",
+            "/sdk/onboarding/v1/sessions/{id}/otp/resend",
+            "/sdk/onboarding/v1/sessions/{id}/otp/verify", "/sdk/onboarding/v1/logout", "/sdk/onboarding/v1/application",
+            "/sdk/onboarding/v1/application/status", "/sdk/onboarding/v1/application/sections/{section}",
+            "/sdk/onboarding/v1/application/email-otp", "/sdk/onboarding/v1/application/email-otp/verify",
+            "/sdk/onboarding/v1/lookups/pincodes/{pincode}", "/sdk/onboarding/v1/lookups/ifsc/{ifsc}",
+            "/sdk/onboarding/v1/application/pan-check", "/sdk/onboarding/v1/application/pan-declaration",
+            "/sdk/onboarding/v1/application/aadhaar-otp", "/sdk/onboarding/v1/application/aadhaar-otp/resend",
+            "/sdk/onboarding/v1/application/aadhaar-otp/verify", "/sdk/onboarding/v1/application/wallet",
+            "/sdk/onboarding/v1/application/wallet/{attemptId}", "/sdk/onboarding/v1/application/gstin-check",
+            "/sdk/onboarding/v1/application/bank-checks", "/sdk/onboarding/v1/application/bank-checks/{attemptId}",
+            "/sdk/onboarding/v1/application/bank-mismatch-consent", "/sdk/onboarding/v1/application/bank-ocr",
+            "/sdk/onboarding/v1/application/agreement-consent", "/sdk/onboarding/v1/application/agreement",
+            "/sdk/onboarding/v1/application/esign", "/sdk/onboarding/v1/application/esign/{attemptId}",
+            "/sdk/onboarding/v1/application/documents", "/sdk/onboarding/v1/application/submit",
         )
         used.forEach { assertTrue("OpenAPI lacks $it", paths.containsKey(it)) }
     }
@@ -290,17 +290,17 @@ class OpenApiContractTest {
     @Test fun deviceContextHeadersBodyAndPolicyMatch() {
         val expectedHeaders = DeviceContextHeaders.ALL.map { it.lowercase() }.toSet()
         val onboardingOps = listOf(
-            "/v1/onboarding/sessions" to "post",
-            "/v1/onboarding/rekyc-sessions" to "post",
-            "/v1/onboarding/application" to "post",
-            "/v1/onboarding/sessions/{id}/otp/verify" to "post",
-            "/v1/onboarding/sessions/{id}/otp/resend" to "post",
-            "/v1/onboarding/application" to "get",
-            "/v1/onboarding/application/status" to "get",
-            "/v1/onboarding/application/email-otp" to "post",
-            "/v1/onboarding/application/email-otp/verify" to "post",
-            "/v1/onboarding/application/documents" to "post",
-            "/v1/onboarding/application/submit" to "post",
+            "/sdk/onboarding/v1/sessions" to "post",
+            "/sdk/onboarding/v1/rekyc-sessions" to "post",
+            "/sdk/onboarding/v1/application" to "post",
+            "/sdk/onboarding/v1/sessions/{id}/otp/verify" to "post",
+            "/sdk/onboarding/v1/sessions/{id}/otp/resend" to "post",
+            "/sdk/onboarding/v1/application" to "get",
+            "/sdk/onboarding/v1/application/status" to "get",
+            "/sdk/onboarding/v1/application/email-otp" to "post",
+            "/sdk/onboarding/v1/application/email-otp/verify" to "post",
+            "/sdk/onboarding/v1/application/documents" to "post",
+            "/sdk/onboarding/v1/application/submit" to "post",
         )
         onboardingOps.forEach { (path, method) ->
             val headers = operation(path, method)["parameters"].let { it as? JsonArray }.orEmpty()
@@ -309,14 +309,14 @@ class OpenApiContractTest {
         }
 
         val jsonRequests = listOf(
-            "/v1/onboarding/sessions" to "post",
-            "/v1/onboarding/rekyc-sessions" to "post",
-            "/v1/onboarding/application" to "post",
-            "/v1/onboarding/sessions/{id}/otp/verify" to "post",
-            "/v1/onboarding/application/email-otp" to "post",
-            "/v1/onboarding/application/email-otp/verify" to "post",
-            "/v1/onboarding/application/pan-check" to "post",
-            "/v1/onboarding/application/submit" to "post",
+            "/sdk/onboarding/v1/sessions" to "post",
+            "/sdk/onboarding/v1/rekyc-sessions" to "post",
+            "/sdk/onboarding/v1/application" to "post",
+            "/sdk/onboarding/v1/sessions/{id}/otp/verify" to "post",
+            "/sdk/onboarding/v1/application/email-otp" to "post",
+            "/sdk/onboarding/v1/application/email-otp/verify" to "post",
+            "/sdk/onboarding/v1/application/pan-check" to "post",
+            "/sdk/onboarding/v1/application/submit" to "post",
         )
         jsonRequests.forEach { (path, method) ->
             val contextNodes = properties(request(path, method))["context"]
@@ -329,10 +329,10 @@ class OpenApiContractTest {
         assertMatches(DeviceContextDto.serializer(), sectionContext, "PUT sections context", request = true)
 
         listOf(
-            "/v1/onboarding/sessions",
-            "/v1/onboarding/rekyc-sessions",
-            "/v1/onboarding/resume-sessions",
-            "/v1/onboarding/sessions/{id}/otp/verify",
+            "/sdk/onboarding/v1/sessions",
+            "/sdk/onboarding/v1/rekyc-sessions",
+            "/sdk/onboarding/v1/resume-sessions",
+            "/sdk/onboarding/v1/sessions/{id}/otp/verify",
         ).forEach { path ->
             val policyNodes = properties(response(path, "post"))["policy"]
                 ?: error("POST $path response lacks 'policy' property")
@@ -344,7 +344,7 @@ class OpenApiContractTest {
     @Test fun onboardingConfigResponseMatches() {
         assertMatches(
             OnboardingConfigResponseDto.serializer(),
-            response("/v1/onboarding/config", "get"),
+            response("/sdk/onboarding/v1/config", "get"),
             "OnboardingConfigResponseDto",
         )
     }

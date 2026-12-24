@@ -50,23 +50,23 @@ tests:
         values: "0+199x8"
       - series: 'admin_http_requests_total{job="admin-api",status_class="5xx"}'
         values: "0+1x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/v1/transactions",le="0.3"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/portal/transactions/v1/transactions",le="0.3"}'
         values: "0+5x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/v1/transactions",le="0.5"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/portal/transactions/v1/transactions",le="0.5"}'
         values: "0+10x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/v1/transactions",le="+Inf"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="GET",route="/portal/transactions/v1/transactions",le="+Inf"}'
         values: "0+10x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/transactions",le="0.8"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/portal/transactions/v1/transactions",le="0.8"}'
         values: "0+5x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/transactions",le="1"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/portal/transactions/v1/transactions",le="1"}'
         values: "0+10x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/transactions",le="+Inf"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/portal/transactions/v1/transactions",le="+Inf"}'
         values: "0+10x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/credit/requests",le="0.3"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/portal/credit/v1/requests",le="0.3"}'
         values: "0x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/credit/requests",le="0.8"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/portal/credit/v1/requests",le="0.8"}'
         values: "0+10x8"
-      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/v1/credit/requests",le="+Inf"}'
+      - series: 'bff_http_request_duration_seconds_bucket{job="bff",method="POST",route="/portal/credit/v1/requests",le="+Inf"}'
         values: "0+10x8"
     alert_rule_test:
       - eval_time: 5m
@@ -80,12 +80,13 @@ tests:
       - eval_time: 6m
         alertname: BffRequestLatencyHigh
         exp_alerts:
-          - exp_labels: { method: GET, route: /v1/transactions, severity: warning }
+          - exp_labels:
+              { method: GET, route: /portal/transactions/v1/transactions, severity: warning }
             exp_annotations: { summary: BFF request p95 above 300 ms }
       - eval_time: 6m
         alertname: MoneyCreateLatencyHigh
         exp_alerts:
-          - exp_labels: { route: /v1/transactions, severity: warning }
+          - exp_labels: { route: /portal/transactions/v1/transactions, severity: warning }
             exp_annotations: { summary: Money create p95 above 800 ms }
 
   - name: SSE drops below half of the peak and circuits open

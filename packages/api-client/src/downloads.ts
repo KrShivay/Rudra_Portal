@@ -17,7 +17,7 @@ export function downloadFile(id: string, controller: AbortController) {
   ): Promise<Blob> => {
     const result = await portalBaseQuery(
       {
-        url: `/v1/downloads/${encodeURIComponent(id)}/file`,
+        url: `/portal/downloads/v1/${encodeURIComponent(id)}/file`,
         method: "POST",
         redirect: "error",
         responseHandler: (response) => (response.ok ? response.blob() : response.json()),

@@ -161,7 +161,12 @@ describe.skipIf(!available)("Recharge with Redis, PostgreSQL and the Core simula
   });
 
   const get = (url: string, session = cookie) =>
-    app.inject({ url: `/v1${url}`, headers: { cookie: session } });
+    app.inject({
+      url: url.startsWith("/transactions")
+        ? `/portal/transactions/v1${url}`
+        : `/portal/recharge/v1${url.replace(/^\/recharge/, "")}`,
+      headers: { cookie: session },
+    });
   function post(
     details: object,
     amount: number,
@@ -169,7 +174,7 @@ describe.skipIf(!available)("Recharge with Redis, PostgreSQL and the Core simula
   ) {
     return app.inject({
       method: "POST",
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       headers: {
         cookie,
         origin: config.PORTAL_ORIGIN,
@@ -192,7 +197,7 @@ describe.skipIf(!available)("Recharge with Redis, PostgreSQL and the Core simula
     expect((await get("/recharge/operators?kind=prepaid", "")).statusCode).toBe(401);
     const response = await app.inject({
       method: "POST",
-      url: "/v1/recharge/lookup",
+      url: "/portal/recharge/v1/lookup",
       headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { number: "9876543210" },
     });
@@ -352,7 +357,7 @@ describe.skipIf(!available)("Recharge with Redis, PostgreSQL and the Core simula
 
     const dthInfo = await app.inject({
       method: "POST",
-      url: "/v1/recharge/dth/customer-info",
+      url: "/portal/recharge/v1/dth/customer-info",
       headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { operatorCode: "DEMO_DTH", number: "VC123456" },
     });

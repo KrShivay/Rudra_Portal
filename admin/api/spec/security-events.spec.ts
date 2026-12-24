@@ -116,10 +116,10 @@ it("audits sealed-data failures without changing the error response", async () =
   const database = { db: { insert: () => ({ values }) } } as unknown as Database;
   const app = await buildApp(config, { database, redis });
   try {
-    app.get("/v1/test-unseal", async () =>
+    app.get("/test-unseal", async () =>
       createSealer(config).unseal(`1.${Buffer.alloc(28).toString("base64")}`),
     );
-    const response = await app.inject("/v1/test-unseal");
+    const response = await app.inject("/test-unseal");
     expect(response.statusCode).toBe(500);
     expect(response.json().code).toBe("INTERNAL_ERROR");
     expect(values).toHaveBeenCalledExactlyOnceWith(

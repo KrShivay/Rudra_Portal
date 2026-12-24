@@ -16,7 +16,7 @@ afterAll(() => server.close());
 it("sends registration bodies with the shared headers and keeps them out of Redux", async () => {
   let seen: { headers: Headers; body: unknown } | undefined;
   server.use(
-    http.post(`${apiUrl}/v1/registration/example_bank`, async ({ request }) => {
+    http.post(`${apiUrl}/portal/registration/v1/example_bank`, async ({ request }) => {
       seen = { headers: request.headers, body: await request.json() };
       return HttpResponse.json({ stepId: "s2", kind: "done", status: "active" });
     }),

@@ -99,7 +99,7 @@ internal sealed interface ConditionalResponse {
 }
 
 /**
- * Thin OkHttp wrapper for /v1/onboarding. The applicant bearer token lives in memory only.
+ * Thin OkHttp wrapper for /sdk/onboarding/v1. The applicant bearer token lives in memory only.
  *
  * The BFF has no token refresh call. Each authorized request slides a 15 minute idle window up to a
  * 2 hour absolute limit, so the client tracks both limits and reports SESSION_EXPIRED without a
@@ -151,7 +151,7 @@ internal class BffClient(
     fun revokeInBackground() {
         val current = token ?: return
         token = null
-        val path = "v1/onboarding/logout"
+        val path = "sdk/onboarding/v1/logout"
         val route = routeTemplateOf(path)
         val req = request(path).header("Authorization", "Bearer $current")
             .apply { lastHeaders.forEach { (k, v) -> header(k, v) } }
@@ -445,20 +445,20 @@ internal class BffClient(
 internal fun routeTemplateOf(path: String): String {
     val clean = path.substringBefore('?').trim('/')
     val parts = clean.split('/')
-    if (parts.size >= 4 && parts[0] == "v1" && parts[1] == "onboarding") {
+    if (parts.size >= 5 && parts[0] == "sdk" && parts[1] == "onboarding" && parts[2] == "v1") {
         return when {
-            parts[2] == "sessions" && parts.size == 6 && parts[4] == "otp" ->
-                "/v1/onboarding/sessions/:id/otp/${parts[5]}"
-            parts[2] == "lookups" && parts.size == 5 && parts[3] == "pincodes" ->
-                "/v1/onboarding/lookups/pincodes/:pincode"
-            parts[2] == "lookups" && parts.size == 5 && parts[3] == "ifsc" ->
-                "/v1/onboarding/lookups/ifsc/:ifsc"
-            parts[2] == "application" && parts.size == 5 && parts[3] == "sections" ->
-                "/v1/onboarding/application/sections/:section"
-            parts[2] == "application" && parts.size == 5 && parts[3] in setOf("wallet", "esign", "bank-checks") ->
-                "/v1/onboarding/application/${parts[3]}/:attemptId"
-            parts[2] == "application" && parts.size == 5 && parts[3] in setOf("documents", "agreement") ->
-                "/v1/onboarding/application/${parts[3]}/:documentId"
+            parts[3] == "sessions" && parts.size == 7 && parts[5] == "otp" ->
+                "/sdk/onboarding/v1/sessions/:id/otp/${parts[6]}"
+            parts[3] == "lookups" && parts.size == 6 && parts[4] == "pincodes" ->
+                "/sdk/onboarding/v1/lookups/pincodes/:pincode"
+            parts[3] == "lookups" && parts.size == 6 && parts[4] == "ifsc" ->
+                "/sdk/onboarding/v1/lookups/ifsc/:ifsc"
+            parts[3] == "application" && parts.size == 6 && parts[4] == "sections" ->
+                "/sdk/onboarding/v1/application/sections/:section"
+            parts[3] == "application" && parts.size == 6 && parts[4] in setOf("wallet", "esign", "bank-checks") ->
+                "/sdk/onboarding/v1/application/${parts[4]}/:attemptId"
+            parts[3] == "application" && parts.size == 6 && parts[4] in setOf("documents", "agreement") ->
+                "/sdk/onboarding/v1/application/${parts[4]}/:documentId"
             else -> "/$clean"
         }
     }

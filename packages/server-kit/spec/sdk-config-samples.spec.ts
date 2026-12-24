@@ -65,7 +65,7 @@ describe("sdk-config samples", () => {
     const raw = loadSample("journey-collection.json") as {
       submitTargets: Record<string, { computed: Array<Record<string, unknown>> }>;
     };
-    raw.submitTargets.collection.computed.push({
+    raw.submitTargets.collection!.computed.push({
       payloadKey: "distance",
       kind: "distanceKm",
       from: "collection.locationStamp",
@@ -76,7 +76,7 @@ describe("sdk-config samples", () => {
 
   it("loan visit and call carry hasFlag follow-ups and computed wire values", () => {
     const visit = loadSample("journey-loan-visit.json") as JourneyConfig;
-    const kinds = visit.submitTargets.visit.computed?.map((c) => c.kind);
+    const kinds = visit.submitTargets.visit!.computed?.map((c) => c.kind);
     expect(kinds).toEqual(["joinFields", "distanceKm", "address", "address"]);
     expect(JSON.stringify(visit)).toContain('"op":"hasFlag"');
   });

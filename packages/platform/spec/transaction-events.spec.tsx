@@ -47,10 +47,10 @@ const list = vi.fn(() => HttpResponse.json({ items: [], nextCursor: null }));
 const wallet = vi.fn(() => HttpResponse.json({ available: 5000 }));
 const home = vi.fn(() => HttpResponse.json({ recentTransactions: [] }));
 const server = setupServer(
-  http.get(`${apiUrl}/v1/transactions/${view.id}`, detail),
-  http.get(`${apiUrl}/v1/wallet/statement`, list),
-  http.get(`${apiUrl}/v1/wallet`, wallet),
-  http.get(`${apiUrl}/v1/home`, home),
+  http.get(`${apiUrl}/portal/transactions/v1/transactions/${view.id}`, detail),
+  http.get(`${apiUrl}/portal/wallet/v1/wallet/statement`, list),
+  http.get(`${apiUrl}/portal/wallet/v1/wallet`, wallet),
+  http.get(`${apiUrl}/portal/dashboard/v1/home`, home),
 );
 
 class FakeEventSource extends EventTarget {
@@ -111,7 +111,7 @@ it("opens only when active, reconnects on epoch change and stops on logout or un
   session = active(1);
   rerender();
   const [first] = streams();
-  expect(first.url).toBe(apiUrl + "/v1/transactions/events");
+  expect(first.url).toBe(apiUrl + "/portal/transactions/v1/transactions/events");
   expect(first.options).toEqual({ withCredentials: true });
   expect(result.current.status).toBe("connecting");
   act(() => first.open());
@@ -144,7 +144,7 @@ it("never puts coordinates in the EventSource URL even when a geo fix is set", (
   try {
     session = active(1);
     renderEvents();
-    expect(streams()[0].url).toBe(apiUrl + "/v1/transactions/events");
+    expect(streams()[0].url).toBe(apiUrl + "/portal/transactions/v1/transactions/events");
   } finally {
     setGeoFix(null);
   }
@@ -313,8 +313,8 @@ it("refreshes credit history pages and the open request after reconnect and on c
   const creditList = vi.fn(() => HttpResponse.json({ items: [], nextCursor: null }));
   const creditDetail = vi.fn(() => HttpResponse.json({ id: view.id }));
   server.use(
-    http.get(`${apiUrl}/v1/credit/requests`, creditList),
-    http.get(`${apiUrl}/v1/credit/requests/${view.id}`, creditDetail),
+    http.get(`${apiUrl}/portal/credit/v1/requests`, creditList),
+    http.get(`${apiUrl}/portal/credit/v1/requests/${view.id}`, creditDetail),
   );
   const { store } = renderEvents();
   const range = { from: "2026-11-12", to: "2026-11-18" };

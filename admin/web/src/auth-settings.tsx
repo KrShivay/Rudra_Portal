@@ -1,15 +1,18 @@
 import { useState } from "react";
 import { TextField } from "@mui/material";
 import { Alert, Button, Stack, Typography, useFieldErrors, useLanguage } from "@rd/ui";
-import { useGetV1SettingsAuthQuery, usePutV1SettingsAuthMutation } from "./api/generated-api";
+import {
+  useGetAdminSettingsV1AuthQuery,
+  usePutAdminSettingsV1AuthMutation,
+} from "./api/generated-api";
 import { QueryError, useSubmission } from "./forms";
 import { authSettingsMessages } from "./messages";
 
 export default function AuthSettingsPage() {
   const { language } = useLanguage();
   const copy = authSettingsMessages[language];
-  const settings = useGetV1SettingsAuthQuery();
-  const [save] = usePutV1SettingsAuthMutation();
+  const settings = useGetAdminSettingsV1AuthQuery();
+  const [save] = usePutAdminSettingsV1AuthMutation();
   const submission = useSubmission();
   const [draft, setDraft] = useState<string>();
   const [saved, setSaved] = useState(false);

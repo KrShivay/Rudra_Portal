@@ -144,7 +144,7 @@ server {
     add_header X-Content-Type-Options nosniff always;
     client_max_body_size 1m;
     location = /metrics { deny all; }
-    location = /v1/kyc/profile {
+    location = /kyc/cases/v1/profile {
         client_max_body_size 14m;
         proxy_pass http://127.0.0.1:3301;
         proxy_http_version 1.1;

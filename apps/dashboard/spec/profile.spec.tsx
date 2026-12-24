@@ -139,11 +139,11 @@ it.each([true, false])(
       url: "/profile/iibf",
       requireActive: true,
       handlers: [
-        http.get(`${apiUrl}/v1/me/profile/iibf`, () =>
+        http.get(`${apiUrl}/portal/profile/v1/me/profile/iibf`, () =>
           HttpResponse.json({ status: "approved", contentType: "application/pdf" }),
         ),
         http.get(
-          `${apiUrl}/v1/me/profile/iibf/file`,
+          `${apiUrl}/portal/profile/v1/me/profile/iibf/file`,
           () =>
             new HttpResponse(valid ? pdfBytes() : "<html>Incorrect file</html>", {
               headers: { "Content-Type": valid ? "application/octet-stream" : "application/pdf" },
@@ -174,7 +174,7 @@ it("shows why a certificate was rejected", async () => {
     url: "/profile/iibf",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/me/profile/iibf`, () =>
+      http.get(`${apiUrl}/portal/profile/v1/me/profile/iibf`, () =>
         HttpResponse.json({
           status: "rejected",
           contentType: "application/pdf",
@@ -235,8 +235,8 @@ it("shows all required profile field errors on empty submit, focuses first field
     url: "/profile/details",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/profile/details`, () => HttpResponse.json(details)),
-      http.put(`${apiUrl}/v1/profile/details`, () =>
+      http.get(`${apiUrl}/portal/profile/v1/me/profile/details`, () => HttpResponse.json(details)),
+      http.put(`${apiUrl}/portal/profile/v1/me/profile/details`, () =>
         HttpResponse.json(
           {
             code: "VALIDATION_ERROR",

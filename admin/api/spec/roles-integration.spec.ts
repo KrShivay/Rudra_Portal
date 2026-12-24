@@ -94,11 +94,15 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
 
     // Re-run 0056 down + up after test users exist so backfill is exercised meaningfully.
     const downSql = readFileSync(
-      fileURLToPath(new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url)),
+      fileURLToPath(
+        new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url),
+      ),
       "utf8",
     );
     const upSql = readFileSync(
-      fileURLToPath(new URL("../../../bff/drizzle/0056_roles_responsibilities.sql", import.meta.url)),
+      fileURLToPath(
+        new URL("../../../bff/drizzle/0056_roles_responsibilities.sql", import.meta.url),
+      ),
       "utf8",
     );
     await database.db.execute(sql.raw(downSql));
@@ -126,18 +130,22 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
 
     const adminLogin = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/admin/auth/v1/login",
       headers: { origin, "x-requested-with": "admin" },
       payload: { email: adminUser!.email, password: "FictionalPass!12345" },
     });
     expect(adminLogin.statusCode, adminLogin.body).toBe(200);
     adminCookie = cookieFrom(adminLogin);
     const adminBody = adminLogin.json();
-    expect(adminBody.permissions.some((p: { permission: string }) => p.permission === "admin.roles.manage")).toBe(true);
+    expect(
+      adminBody.permissions.some(
+        (p: { permission: string }) => p.permission === "admin.roles.manage",
+      ),
+    ).toBe(true);
 
     const mgrLogin = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/admin/auth/v1/login",
       headers: { origin, "x-requested-with": "admin" },
       payload: { email: managerUser!.email, password: "FictionalPass!12345" },
     });
@@ -146,7 +154,7 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
 
     const scopedLogin = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/admin/auth/v1/login",
       headers: { origin, "x-requested-with": "admin" },
       payload: { email: scopedUser!.email, password: "FictionalPass!12345" },
     });
@@ -229,10 +237,10 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
     });
     expect(assignRes.statusCode).toBe(200);
 
-    // 5. Verify /v1/me returns merged permissions with scopes
+    // 5. Verify /admin/auth/v1/me returns merged permissions with scopes
     const meRes = await app.inject({
       method: "GET",
-      url: "/v1/me",
+      url: "/admin/auth/v1/me",
       headers: { origin, cookie: scopedCookie },
     });
     expect(meRes.statusCode).toBe(200);
@@ -286,7 +294,9 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
       headers: { origin, cookie: adminCookie },
     });
     expect(empRes.statusCode).toBe(200);
-    expect(empRes.json().employees.map((e: { userId: string }) => e.userId)).toContain(scopedUserId);
+    expect(empRes.json().employees.map((e: { userId: string }) => e.userId)).toContain(
+      scopedUserId,
+    );
 
     const whoCanRes = await app.inject({
       method: "GET",
@@ -328,7 +338,9 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
 
     // 10. Down migration cleanly drops the 5 tables
     const downSql = readFileSync(
-      fileURLToPath(new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url)),
+      fileURLToPath(
+        new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url),
+      ),
       "utf8",
     );
     await database.db.execute(sql.raw(downSql));

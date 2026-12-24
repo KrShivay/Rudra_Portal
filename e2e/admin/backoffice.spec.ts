@@ -128,7 +128,9 @@ test("manager creates, edits and deletes a banner", async ({ page }) => {
   await expect(updated).toHaveCount(0);
 });
 
-test("admin delivers a new user's temporary password without showing it on screen", async ({ page }) => {
+test("admin delivers a new user's temporary password without showing it on screen", async ({
+  page,
+}) => {
   await signIn(page, "admin");
   await page.getByTestId("admin-users-create").click();
   const dialog = page.getByTestId("admin-user-dialog");
@@ -136,7 +138,7 @@ test("admin delivers a new user's temporary password without showing it on scree
   await dialog.getByTestId("admin-user-email").fill(email);
   await dialog.getByTestId("admin-user-name").fill("Fictional test staff");
   const createResponsePromise = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === "/v1/users" && r.request().method() === "POST",
+    (r) => new URL(r.url()).pathname === "/admin/users/v1" && r.request().method() === "POST",
   );
   await dialog.getByTestId("admin-user-dialog-submit").click();
   const createResponse = await createResponsePromise;
@@ -190,7 +192,7 @@ test("a portal session cookie does not authorize the admin API", async ({ page, 
     (await context.cookies(adminApiOrigin())).some(({ name }) => name === portalCookie.name),
   ).toBe(false);
   const response = await context.request
-    .get(new URL("/v1/me", adminApiOrigin()).href, {
+    .get(new URL("/admin/auth/v1/me", adminApiOrigin()).href, {
       headers: { Cookie: `${portalCookie.name}=${portalCookie.value}` },
     })
     .catch(() => {
@@ -237,7 +239,7 @@ test("manager can open Credit requests and use its search filters", async ({ pag
   await page.getByTestId("admin-credit-agent-search").fill(agent);
   const searched = page.waitForResponse((response) => {
     const url = new URL(response.url());
-    return url.pathname === "/v1/credit/requests" && url.searchParams.get("agent") === agent;
+    return url.pathname === "/admin/credit/v1/requests" && url.searchParams.get("agent") === agent;
   });
   await page.getByTestId("credit-requests-filters-submit").click();
   expect((await searched).ok()).toBe(true);

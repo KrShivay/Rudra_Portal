@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyRequest, preHandlerHookHandler } from "fas
 import type { Redis } from "ioredis";
 import { ApplicationError } from "../../platform/errors.js";
 import { setRequestActor } from "../../platform/logger.js";
+import { classifyRouteSurface } from "../../platform/surface.js";
 import type { AppAccess, AppRepository, AppSession } from "./repository.js";
 import { hash, sessionExpired } from "./crypto.js";
 
@@ -53,8 +54,10 @@ export function createAppAuthGuard(
 
 export function rejectAppTokensOutsideApp(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
-    const path = request.url.split("?", 1)[0] ?? "";
-    if (!path.startsWith("/app/") && /^Bearer\s+app_/i.test(request.headers.authorization ?? ""))
+    if (
+      classifyRouteSurface(request.url) !== "app" &&
+      /^Bearer\s+app_/i.test(request.headers.authorization ?? "")
+    )
       throw new ApplicationError(401, "APP_TOKEN_WRONG_SURFACE", "APP_TOKEN_WRONG_SURFACE", {
         reason: "APP_AUTH_TOKEN_WRONG_SURFACE",
       });

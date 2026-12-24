@@ -17,7 +17,7 @@ export function deleteSettlementAccount({
     const controller = new AbortController();
     const result = await portalBaseQuery(
       {
-        url: `/v1/settlement/accounts/${encodeURIComponent(id)}`,
+        url: `/portal/settlement/v1/accounts/${encodeURIComponent(id)}`,
         method: "DELETE",
         body,
         headers: { "Idempotency-Key": key },

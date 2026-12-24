@@ -15,7 +15,9 @@ export function downloadKycDocumentFile(
     getState: QueryContext["getState"],
     extra: ClientOptions,
   ): Promise<Blob> => {
-    const base = partnerId ? `/v1/kyc/partners/${encodeURIComponent(partnerId)}` : "/v1/kyc";
+    const base = partnerId
+      ? `/portal/kyc/v1/partners/${encodeURIComponent(partnerId)}`
+      : "/portal/kyc/v1";
     const result = await portalBaseQuery(
       {
         url: `${base}/documents/${encodeURIComponent(documentId)}`,

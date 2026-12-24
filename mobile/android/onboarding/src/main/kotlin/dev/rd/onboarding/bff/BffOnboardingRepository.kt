@@ -45,7 +45,7 @@ import dev.rd.onboarding.flow.StepUpdate
 import dev.rd.onboarding.flow.Validators
 
 /**
- * Repository backed by the BFF /v1/onboarding API. Server state is the source of truth: after every write
+ * Repository backed by the BFF /sdk/onboarding/v1 API. Server state is the source of truth: after every write
  * the returned application replaces the local copy. Only navigation (history, edit scope, OTP timers,
  * hosted attempt) is kept here. Nothing is persisted, so a process death ends the session.
  */
@@ -203,13 +203,13 @@ internal class BffOnboardingRepository(
         when (step) {
             MOBILE_OTP -> {
                 val id = sessionId ?: return@guarded invalid(StepError.OTP_EXPIRED)
-                val reply = http.postEmpty("v1/onboarding/sessions/$id/otp/resend", MobileChallengeDto.serializer())
+                val reply = http.postEmpty("sdk/onboarding/v1/sessions/$id/otp/resend", MobileChallengeDto.serializer())
                 otp = mobileChallenge(reply)
             }
             EMAIL_OTP -> {
                 val address = pendingEmail ?: return@guarded invalid()
                 val reply = http.post(
-                    "v1/onboarding/application/email-otp", EmailBody.serializer(), EmailBody(address),
+                    "sdk/onboarding/v1/application/email-otp", EmailBody.serializer(), EmailBody(address),
                     ChallengeDto.serializer(),
                 )
                 emailChallengeId = reply.challengeId
@@ -229,7 +229,7 @@ internal class BffOnboardingRepository(
         val id = challenge.sessionRef ?: return null
         if (current != MOBILE_OTP || otp != challenge || sessionId != id) return null
         return try {
-            http.get("v1/onboarding/sessions/$id/otp/delivery", SmsDelivery.serializer(), authorized = false)
+            http.get("sdk/onboarding/v1/sessions/$id/otp/delivery", SmsDelivery.serializer(), authorized = false)
         } catch (error: BffException) {
             when (error.failure) {
                 BffFailure.NETWORK, BffFailure.UNAVAILABLE -> SmsDelivery(SmsDeliveryStatus.QUEUED)
@@ -244,14 +244,14 @@ internal class BffOnboardingRepository(
             when (kind) {
                 LookupKind.POSTAL -> {
                     if (step != ADDRESS || !Validators.isPincode(query)) return@guarded invalid(StepError.INVALID_POSTAL)
-                    val found = http.get("v1/onboarding/lookups/pincodes/$query", PincodeDto.serializer())
+                    val found = http.get("sdk/onboarding/v1/lookups/pincodes/$query", PincodeDto.serializer())
                     postal = PincodeLookup(found.pincode, found.state, found.district, found.tehsils)
                 }
                 LookupKind.IFSC -> {
                     if (step !in setOf(BANK_MANUAL, BANK_PROOF) || !Validators.isIfsc(query)) {
                         return@guarded invalid(StepError.INVALID_IFSC)
                     }
-                    val found = http.get("v1/onboarding/lookups/ifsc/$query", IfscDto.serializer())
+                    val found = http.get("sdk/onboarding/v1/lookups/ifsc/$query", IfscDto.serializer())
                     branch = IfscLookup(found.ifsc, found.bank, found.branch)
                 }
             }
@@ -280,7 +280,7 @@ internal class BffOnboardingRepository(
             if (!subtype.isNullOrBlank()) put("subtype", subtype)
         }
         app = http.upload(
-            "v1/onboarding/application/documents",
+            "sdk/onboarding/v1/application/documents",
             query,
             contentType, bytes, ApplicationDto.serializer(),
         )
@@ -289,11 +289,11 @@ internal class BffOnboardingRepository(
     }
 
     override suspend fun downloadDocument(documentId: String): ByteArray? = runCatching {
-        http.getBytes("v1/onboarding/application/documents/$documentId")
+        http.getBytes("sdk/onboarding/v1/application/documents/$documentId")
     }.getOrNull()
 
     override suspend fun downloadAgreement(documentId: String): ByteArray? = runCatching {
-        http.getBytes("v1/onboarding/application/agreement/$documentId")
+        http.getBytes("sdk/onboarding/v1/application/agreement/$documentId")
     }.getOrNull()
 
     override suspend fun poll(step: OnboardingStep): StepUpdate = guarded(step) {
@@ -302,14 +302,14 @@ internal class BffOnboardingRepository(
             PENNY_DROP -> {
                 val check = details().bankCheck
                 if (check != null && check.status == CheckStatus.PENDING) {
-                    val latest = http.get("v1/onboarding/application/bank-checks/${check.attemptId}", BankCheck.serializer())
+                    val latest = http.get("sdk/onboarding/v1/application/bank-checks/${check.attemptId}", BankCheck.serializer())
                     if (latest.status != CheckStatus.PENDING) reload()
                 }
                 active(step)
             }
             AADHAAR_WALLET, ESIGN -> pollHosted(step)
             APPLICATION_RECEIVED, REKYC_RECEIVED -> {
-                val status = http.get("v1/onboarding/application/status", StatusDto.serializer())
+                val status = http.get("sdk/onboarding/v1/application/status", StatusDto.serializer())
                 if (!status.reviewId.isNullOrBlank()) reviewId = status.reviewId
                 when (status.status) {
                     StatusValue.APPROVED -> StepUpdate.Finished(OnboardingResult.Completed)
@@ -386,7 +386,7 @@ internal class BffOnboardingRepository(
             AGENT_TYPE -> {
                 if (input !is StepInput.Type) return invalid()
                 val reply = http.post(
-                    "v1/onboarding/application", CreateApplicationBody.serializer(),
+                    "sdk/onboarding/v1/application", CreateApplicationBody.serializer(),
                     CreateApplicationBody(input.agentType), TokenDto.serializer(),
                 )
                 // Revoke the creation token before replacing it with the application token.
@@ -403,7 +403,7 @@ internal class BffOnboardingRepository(
             EMAIL -> {
                 if (input !is StepInput.Email || !Validators.isEmail(input.address)) return invalid()
                 val reply = http.post(
-                    "v1/onboarding/application/email-otp", EmailBody.serializer(), EmailBody(input.address),
+                    "sdk/onboarding/v1/application/email-otp", EmailBody.serializer(), EmailBody(input.address),
                     ChallengeDto.serializer(),
                 )
                 pendingEmail = input.address.lowercase()
@@ -414,7 +414,7 @@ internal class BffOnboardingRepository(
                 val challengeId = emailChallengeId ?: return invalid(StepError.OTP_EXPIRED)
                 if (input !is StepInput.Otp || !Validators.isOtp(input.otp)) return invalid(StepError.INVALID_OTP)
                 app = http.post(
-                    "v1/onboarding/application/email-otp/verify", EmailVerifyBody.serializer(),
+                    "sdk/onboarding/v1/application/email-otp/verify", EmailVerifyBody.serializer(),
                     EmailVerifyBody(input.otp, challengeId), ApplicationDto.serializer(),
                 )
                 verifiedEmail = pendingEmail
@@ -504,13 +504,13 @@ internal class BffOnboardingRepository(
     private suspend fun beginVerification(): OtpChallenge {
         val reply = if (!explicitRekyc) {
             http.post(
-                "v1/onboarding/sessions", StartBody.serializer(),
+                "sdk/onboarding/v1/sessions", StartBody.serializer(),
                 StartBody(mobile, pan, if (locale == OnboardingLocale.HI) ApiLocale.HI else ApiLocale.EN),
                 MobileChallengeDto.serializer(), authorized = false,
             )
         } else {
             http.post(
-                "v1/onboarding/rekyc-sessions", RekycBody.serializer(), RekycBody(rekycReference, mobile),
+                "sdk/onboarding/v1/rekyc-sessions", RekycBody.serializer(), RekycBody(rekycReference, mobile),
                 MobileChallengeDto.serializer(), authorized = false,
             )
         }
@@ -521,7 +521,7 @@ internal class BffOnboardingRepository(
     private suspend fun verifyMobile(code: String): StepUpdate {
         val id = sessionId ?: return invalid(StepError.OTP_EXPIRED)
         val reply = http.post(
-            "v1/onboarding/sessions/$id/otp/verify", OtpBody.serializer(), OtpBody(code),
+            "sdk/onboarding/v1/sessions/$id/otp/verify", OtpBody.serializer(), OtpBody(code),
             VerifiedApplicantDto.serializer(), authorized = false,
         )
         sessionId = null
@@ -628,7 +628,7 @@ internal class BffOnboardingRepository(
         write("bank-ocr", OcrBody.serializer(), OcrBody(version(), document.documentId))
         val fields = application().bankOcr?.fields ?: return
         try {
-            val found = http.get("v1/onboarding/lookups/ifsc/${fields.ifsc}", IfscDto.serializer())
+            val found = http.get("sdk/onboarding/v1/lookups/ifsc/${fields.ifsc}", IfscDto.serializer())
             branch = IfscLookup(found.ifsc, found.bank, found.branch)
         } catch (error: BffException) {
             if (error.failure == BffFailure.SESSION_EXPIRED) throw error
@@ -639,9 +639,9 @@ internal class BffOnboardingRepository(
         val attempt = hosted ?: return invalid()
         if (attempt.status != CheckStatus.PENDING) return active(step)
         val refreshed = if (step == ESIGN) {
-            http.get("v1/onboarding/application/esign/${attempt.attemptId}", EsignDto.serializer()).toHostedAttempt()
+            http.get("sdk/onboarding/v1/application/esign/${attempt.attemptId}", EsignDto.serializer()).toHostedAttempt()
         } else {
-            http.get("v1/onboarding/application/wallet/${attempt.attemptId}", WalletDto.serializer()).toHostedAttempt()
+            http.get("sdk/onboarding/v1/application/wallet/${attempt.attemptId}", WalletDto.serializer()).toHostedAttempt()
         }
         if (refreshed.status == CheckStatus.PENDING) {
             hosted = refreshed
@@ -672,18 +672,18 @@ internal class BffOnboardingRepository(
     // ---- Server calls
 
     private suspend fun <B> write(path: String, serializer: kotlinx.serialization.KSerializer<B>, body: B) {
-        app = http.post("v1/onboarding/application/$path", serializer, body, ApplicationDto.serializer(), idempotent = true)
+        app = http.post("sdk/onboarding/v1/application/$path", serializer, body, ApplicationDto.serializer(), idempotent = true)
     }
 
     private suspend fun <T> section(name: String, serializer: kotlinx.serialization.KSerializer<T>, data: T) {
         app = http.put(
-            "v1/onboarding/application/sections/$name", SectionBody.serializer(serializer),
+            "sdk/onboarding/v1/application/sections/$name", SectionBody.serializer(serializer),
             SectionBody(version(), data), ApplicationDto.serializer(),
         )
     }
 
     private suspend fun reload() {
-        app = http.get("v1/onboarding/application", ApplicationDto.serializer())
+        app = http.get("sdk/onboarding/v1/application", ApplicationDto.serializer())
     }
 
     private fun application(): ApplicationDto = app ?: throw BffException(BffFailure.SESSION_EXPIRED, 401)

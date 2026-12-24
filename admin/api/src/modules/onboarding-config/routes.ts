@@ -38,7 +38,6 @@ const issuesProblem = problemSchema.extend({
     .optional(),
 });
 const writeErrors = { ...targetErrors, 409: problemSchema };
-const path = "/onboarding-config";
 const expectedCurrent = z.object({ expectedCurrentVersion: version.nullable() });
 
 function actor(request: FastifyRequest) {
@@ -68,8 +67,9 @@ export function registerOnboardingConfigRoutes(
   }
 
   api.get(
-    path,
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: view,
       schema: { response: { 200: z.array(summary), ...authenticatedErrors } },
     },
@@ -77,7 +77,7 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.get(
-    `${path}/:id`,
+    "/:id",
     {
       preHandler: view,
       schema: { params: idParams, response: { 200: detail, ...targetErrors } },
@@ -86,7 +86,7 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.get(
-    `${path}/diff`,
+    "/diff",
     {
       preHandler: view,
       schema: {
@@ -123,8 +123,9 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.post(
-    path,
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: manage,
       schema: {
         body: z.strictObject({ sourceId: z.uuid().optional() }),
@@ -136,7 +137,7 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.patch(
-    `${path}/:id`,
+    "/:id",
     {
       preHandler: manage,
       bodyLimit: 2 * 1024 * 1024,
@@ -145,7 +146,7 @@ export function registerOnboardingConfigRoutes(
         body: z.strictObject({
           body: z
             .unknown()
-            .describe("Conforms to the body returned by GET /v1/onboarding-config/{id}."),
+            .describe("Conforms to the body returned by GET /admin/onboarding-config/v1/{id}."),
           expectedChecksum: checksum.optional(),
         }),
         response: { 200: summary, ...writeErrors, 413: problemSchema, 422: issuesProblem },
@@ -211,7 +212,7 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.post(
-    `${path}/:id/convert`,
+    "/:id/convert",
     {
       preHandler: manage,
       schema: {
@@ -261,7 +262,7 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.post(
-    `${path}/:id/publish`,
+    "/:id/publish",
     {
       preHandler: publish,
       schema: {
@@ -284,7 +285,7 @@ export function registerOnboardingConfigRoutes(
   );
 
   api.post(
-    `${path}/:id/rollback`,
+    "/:id/rollback",
     {
       preHandler: publish,
       schema: {

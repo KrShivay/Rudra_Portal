@@ -654,7 +654,7 @@ test("admin sites are isolated from portal assets and expose only the loopback A
   const api = read("../nginx/admin-api.conf");
   const proxy = read("../nginx/snippets/admin-api-proxy.conf");
   assert.match(proxy, /proxy_pass http:\/\/127\.0\.0\.1:3301;/);
-  assert.match(api, /location = \/v1\/kyc\/profile \{\s+client_max_body_size 14m;/);
+  assert.match(api, /location = \/kyc\/cases\/v1\/profile \{\s+client_max_body_size 14m;/);
   assert.match(api, /location = \/metrics \{ deny all; \}/);
   assert.match(api, /client_max_body_size 1m;/);
   const launchd = read("../local/launchd/admin-api.plist.tmpl");
@@ -772,4 +772,47 @@ test("frontend releases fail on secret-looking content without printing it", () 
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
+});
+
+test("nginx API path literals match real operations in committed OpenAPI contracts", () => {
+  const bffPaths = Object.keys(JSON.parse(read("../../contracts/bff-api/openapi.json")).paths);
+  const adminPaths = Object.keys(JSON.parse(read("../../contracts/admin-api/openapi.json")).paths);
+  const bffPathSet = new Set(bffPaths);
+  const adminPathSet = new Set(adminPaths);
+  const ignored = new Set(["/", "/metrics"]);
+
+  const checkLocations = (text, pathSet, allPaths, label) => {
+    for (const [, op, path] of text.matchAll(/location\s+(=|\^~)\s+(\S+)\s*\{/g)) {
+      if (ignored.has(path) || path.startsWith("/.well-known/")) continue;
+      if (op === "=") {
+        assert.ok(
+          pathSet.has(path),
+          `${label}: exact nginx location ${path} is not a real OpenAPI operation`,
+        );
+      } else {
+        assert.ok(
+          allPaths.some((p) => p === path || p.startsWith(path + "/")),
+          `${label}: prefix nginx location ${path} matches no OpenAPI operation`,
+        );
+      }
+    }
+  };
+
+  checkLocations(read("../nginx/api.conf"), bffPathSet, bffPaths, "deploy/nginx/api.conf");
+  checkLocations(
+    read("../nginx/admin-api.conf"),
+    adminPathSet,
+    adminPaths,
+    "deploy/nginx/admin-api.conf",
+  );
+  const sandbox = read("../sandbox/web-entrypoint.sh");
+  const apiBlock = /listen \$\{API_PORT\};([\s\S]*?)^\}/m.exec(sandbox)?.[1] ?? "";
+  const adminApiBlock = /listen \$\{ADMIN_API_PORT\};([\s\S]*?)^\}/m.exec(sandbox)?.[1] ?? "";
+  checkLocations(apiBlock, bffPathSet, bffPaths, "deploy/sandbox/web-entrypoint.sh (API)");
+  checkLocations(
+    adminApiBlock,
+    adminPathSet,
+    adminPaths,
+    "deploy/sandbox/web-entrypoint.sh (ADMIN_API)",
+  );
 });

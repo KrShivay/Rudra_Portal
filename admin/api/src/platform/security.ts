@@ -7,8 +7,9 @@ import rateLimit from "@fastify/rate-limit";
 import cookie from "@fastify/cookie";
 import type { Config } from "./config.js";
 import { ApplicationError } from "./errors.js";
+import { classifyAdminRouteSurface } from "./surface.js";
 
-export const bootstrapPath = "/v1/bootstrap";
+export const bootstrapPath = "/admin/auth/v1/bootstrap";
 
 // Uses Redis' configured admin: key prefix.
 export const loginIpLimit = { max: 60, timeWindow: 900_000 };
@@ -46,7 +47,13 @@ export function registerResponseSecurityHeaders(app: FastifyInstance) {
 export async function registerSecurity(app: FastifyInstance, config: Config, redis: Redis) {
   const allowedOrigin = (origin: string | undefined) =>
     Boolean(origin && (origin === config.ADMIN_WEB_ORIGIN || origin === config.KYC_WEB_ORIGIN));
-  const sharedAuthPaths = new Set(["/v1/login", "/v1/logout", "/v1/me", "/v1/password/change"]);
+  const sharedAuthPaths = new Set([
+    "/admin/auth/v1/login",
+    "/admin/auth/v1/logout",
+    "/admin/auth/v1/me",
+    "/admin/auth/v1/password/change",
+  ]);
+  const brandPath = "/admin/config/v1/brand";
   await app.register(helmet, {
     crossOriginResourcePolicy: { policy: "same-site" },
     referrerPolicy: { policy: "no-referrer" },
@@ -77,14 +84,9 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
   // The CORS plugin handles browser preflights before this hook.
   app.addHook("onRequest", async (request) => {
     const path = request.url.split("?", 1)[0]!;
-    if (
-      config.KYC_WEB_ORIGIN &&
-      request.headers.origin === config.KYC_WEB_ORIGIN &&
-      !path.startsWith("/v1/kyc/") &&
-      !path.startsWith("/kyc/i18n/v1/") &&
-      !sharedAuthPaths.has(path) &&
-      path !== "/v1/brand"
-    )
+    const surface = classifyAdminRouteSurface(path);
+    const kycAllowed = surface === "kyc" || sharedAuthPaths.has(path) || path === brandPath;
+    if (config.KYC_WEB_ORIGIN && request.headers.origin === config.KYC_WEB_ORIGIN && !kycAllowed)
       throw new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden", undefined, {
         reason: "STAFF_SURFACE_REQUEST_ORIGIN_DENIED",
       });

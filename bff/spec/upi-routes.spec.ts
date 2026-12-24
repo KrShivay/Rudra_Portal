@@ -129,7 +129,7 @@ async function setup(
         database,
         config: testConfig(),
       } as unknown as Parameters<typeof registerUpiRoutes>[1]),
-    { prefix: "/v1/upi" },
+    { prefix: "/portal/upi/v1" },
   );
   return { core, factors, redis, inserted, deleteKey };
 }
@@ -137,7 +137,7 @@ const headers = { "idempotency-key": key };
 const post = (payload: unknown = { ...input, tpin }, h: Record<string, string> = headers) =>
   app.inject({
     method: "POST",
-    url: "/v1/upi/collections",
+    url: "/portal/upi/v1/collections",
     headers: h,
     payload: payload as object,
   });
@@ -145,28 +145,28 @@ const post = (payload: unknown = { ...input, tpin }, h: Record<string, string> =
 describe("UPI routes", () => {
   it("serves limits, quote, list and read without caching", async () => {
     const { core } = await setup();
-    const limits = await app.inject("/v1/upi/limits");
+    const limits = await app.inject("/portal/upi/v1/limits");
     expect([limits.statusCode, limits.headers["cache-control"]]).toEqual([200, "no-store"]);
     expect(core.getUpiLimits).toHaveBeenCalledWith(agentId, expect.anything());
     const quote = await app.inject({
       method: "POST",
-      url: "/v1/upi/quote",
+      url: "/portal/upi/v1/quote",
       payload: { amount: 100_000, customerMobile: "9876543210" },
     });
     expect([quote.statusCode, quote.json().walletCredit]).toEqual([200, 100_800]);
-    const list = await app.inject("/v1/upi/collections?from=2026-11-21&to=2026-11-21");
+    const list = await app.inject("/portal/upi/v1/collections?from=2026-11-21&to=2026-11-21");
     expect(list.statusCode).toBe(200);
     expect(core.listUpiCollections).toHaveBeenCalledWith(
       agentId,
       { from: "2026-11-21", to: "2026-11-21", limit: 25 },
       expect.anything(),
     );
-    expect((await app.inject(`/v1/upi/collections/${id}`)).json().id).toBe(id);
-    expect((await app.inject("/v1/upi/collections/bad-id")).statusCode).toBe(422);
-    expect((await app.inject("/v1/upi/collections?from=2026-11-21")).statusCode).toBe(422);
+    expect((await app.inject(`/portal/upi/v1/collections/${id}`)).json().id).toBe(id);
+    expect((await app.inject("/portal/upi/v1/collections/bad-id")).statusCode).toBe(422);
+    expect((await app.inject("/portal/upi/v1/collections?from=2026-11-21")).statusCode).toBe(422);
     const badQuote = await app.inject({
       method: "POST",
-      url: "/v1/upi/quote",
+      url: "/portal/upi/v1/quote",
       payload: { amount: 100_000, customerMobile: "5123456789" },
     });
     expect(badQuote.statusCode).toBe(422);
@@ -175,8 +175,8 @@ describe("UPI routes", () => {
   it("refuses every route without the upi entitlement before Core", async () => {
     const { core } = await setup({ entitlements: [{ serviceCode: "upi", enabled: false }] });
     for (const response of [
-      await app.inject("/v1/upi/limits"),
-      await app.inject(`/v1/upi/collections/${id}`),
+      await app.inject("/portal/upi/v1/limits"),
+      await app.inject(`/portal/upi/v1/collections/${id}`),
       await post(),
     ])
       expect([response.statusCode, response.json().code]).toEqual([403, "SERVICE_NOT_ENABLED"]);
@@ -215,7 +215,7 @@ describe("UPI routes", () => {
     expect((await post(input)).json().code).toBe("TPIN_REQUIRED");
     const merchant = (candidate?: string) =>
       app.inject({
-        url: "/v1/upi/dynamic-qr",
+        url: "/portal/upi/v1/dynamic-qr",
         method: "POST",
         headers,
         payload: { amount: input.amount, payable: input.payable, tpin: candidate },
@@ -229,7 +229,7 @@ describe("UPI routes", () => {
     expect(created.statusCode, created.body).toBe(201);
     expect(created.json()).not.toHaveProperty("customerMobile");
     expect(core.createDynamicQr.mock.calls[0]![1]).not.toHaveProperty("tpin");
-    expect((await app.inject(`/v1/upi/dynamic-qr/${id}`)).json()).toMatchObject({
+    expect((await app.inject(`/portal/upi/v1/dynamic-qr/${id}`)).json()).toMatchObject({
       status: "success",
     });
     expect(factors.verifyTpin).toHaveBeenCalledTimes(4);
@@ -237,7 +237,10 @@ describe("UPI routes", () => {
 
   it("cancels with a PII-free audit", async () => {
     const { core, inserted } = await setup();
-    const response = await app.inject({ method: "POST", url: `/v1/upi/collections/${id}/cancel` });
+    const response = await app.inject({
+      method: "POST",
+      url: `/portal/upi/v1/collections/${id}/cancel`,
+    });
     expect([response.statusCode, response.json().status]).toEqual([200, "cancelled"]);
     expect(core.cancelUpiCollection).toHaveBeenCalledWith(agentId, id, expect.anything());
     const text = JSON.stringify(inserted.map(([, value]) => value));
@@ -248,7 +251,7 @@ describe("UPI routes", () => {
   it("blocks writes during setup but not reads, and rate limits per agent", async () => {
     const held = await setup({ required: ["pin_setup"] });
     expect((await post()).json().code).toBe("SETUP_REQUIRED");
-    expect((await app.inject("/v1/upi/limits")).statusCode).toBe(200);
+    expect((await app.inject("/portal/upi/v1/limits")).statusCode).toBe(200);
     expect(held.core.createUpiCollection).not.toHaveBeenCalled();
     await app.close();
     const noTpin = await setup({ required: ["tpin_setup"] });
@@ -257,7 +260,7 @@ describe("UPI routes", () => {
     await app.close();
     const limited = await setup();
     limited.redis.eval.mockResolvedValue(10_000);
-    const response = await app.inject("/v1/upi/limits");
+    const response = await app.inject("/portal/upi/v1/limits");
     expect([response.statusCode, response.headers["retry-after"]]).toEqual([429, "30"]);
     expect((await post()).statusCode).toBe(429);
     expect(limited.core.createUpiCollection).not.toHaveBeenCalled();
@@ -287,14 +290,17 @@ describe("UPI routes", () => {
     core.getUpiCollection.mockRejectedValueOnce(
       new CoreProblemError(404, "UPI_COLLECTION_NOT_FOUND"),
     );
-    expect((await app.inject(`/v1/upi/collections/${id}`)).statusCode).toBe(404);
+    expect((await app.inject(`/portal/upi/v1/collections/${id}`)).statusCode).toBe(404);
     core.cancelUpiCollection.mockRejectedValueOnce(new CoreProblemError(409, "UPI_QR_EXPIRED"));
-    const expired = await app.inject({ method: "POST", url: `/v1/upi/collections/${id}/cancel` });
+    const expired = await app.inject({
+      method: "POST",
+      url: `/portal/upi/v1/collections/${id}/cancel`,
+    });
     expect([expired.statusCode, expired.json().code]).toEqual([409, "UPI_QR_EXPIRED"]);
     core.getUpiLimits.mockRejectedValueOnce(new CoreProblemError(403, "UPI_SERVICE_DISABLED"));
-    expect((await app.inject("/v1/upi/limits")).json().code).toBe("UPI_SERVICE_DISABLED");
+    expect((await app.inject("/portal/upi/v1/limits")).json().code).toBe("UPI_SERVICE_DISABLED");
     core.getUpiCollection.mockRejectedValueOnce(new CoreProblemError(500, "INTERNAL_ERROR"));
-    expect((await app.inject(`/v1/upi/collections/${id}`)).statusCode).toBe(503);
+    expect((await app.inject(`/portal/upi/v1/collections/${id}`)).statusCode).toBe(503);
   });
 
   it("replays a create with the stored client reference and rejects a changed body", async () => {

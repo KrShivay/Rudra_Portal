@@ -17,9 +17,9 @@ import {
 } from "@rd/ui";
 import {
   api,
-  useGetV1UsersQuery,
-  type GetV1MeApiResponse as Profile,
-  type GetV1UsersApiResponse,
+  useGetAdminUsersV1Query,
+  type GetAdminAuthV1MeApiResponse as Profile,
+  type GetAdminUsersV1ApiResponse,
 } from "./api/generated-api";
 import {
   ActionDialog,
@@ -33,7 +33,7 @@ import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { useLocalTable } from "./table-helpers";
 
-type User = GetV1UsersApiResponse[number];
+type User = GetAdminUsersV1ApiResponse[number];
 type Action = { kind: "create" } | { kind: "edit" | "toggle" | "resetPassword"; user: User };
 const roles: Profile["role"][] = [
   "admin",
@@ -51,7 +51,7 @@ const userStatusOptions = [
 
 export function Users({ profile }: { profile: Profile }) {
   const searchId = useId();
-  const query = useGetV1UsersQuery();
+  const query = useGetAdminUsersV1Query();
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
   const [selectedId, setSelectedId] = useState<string>();
@@ -79,7 +79,7 @@ export function Users({ profile }: { profile: Profile }) {
     if (!action) return;
     if (action.kind === "resetPassword") {
       const result = await dispatch(
-        api.endpoints.postV1UsersByIdPasswordReset.initiate(
+        api.endpoints.postAdminUsersV1ByIdPasswordReset.initiate(
           { id: action.user.id },
           { track: false },
         ),
@@ -87,7 +87,7 @@ export function Users({ profile }: { profile: Profile }) {
       setDeliveryState({ userId: action.user.id, delivery: result.delivery });
     } else if (action.kind === "toggle") {
       await dispatch(
-        api.endpoints.patchV1UsersById.initiate(
+        api.endpoints.patchAdminUsersV1ById.initiate(
           {
             id: action.user.id,
             body: { disabled: !action.user.disabledAt },
@@ -107,7 +107,7 @@ export function Users({ profile }: { profile: Profile }) {
       const role = roles.find((value) => value === field(data, "role"));
       if (action.kind === "create" && role) {
         const result = await dispatch(
-          api.endpoints.postV1Users.initiate(
+          api.endpoints.postAdminUsersV1.initiate(
             {
               body: { email: field(data, "email").trim(), name, role },
             },
@@ -117,7 +117,7 @@ export function Users({ profile }: { profile: Profile }) {
         setDeliveryState({ userId: result.user.id, delivery: result.delivery });
       } else if (action.kind === "edit") {
         await dispatch(
-          api.endpoints.patchV1UsersById.initiate(
+          api.endpoints.patchAdminUsersV1ById.initiate(
             {
               id: action.user.id,
               body: { name, ...(role && { role }) },
@@ -465,7 +465,7 @@ export function Users({ profile }: { profile: Profile }) {
           onRetryReset={() => {
             setRetrying(true);
             void dispatch(
-              api.endpoints.postV1UsersByIdPasswordReset.initiate(
+              api.endpoints.postAdminUsersV1ByIdPasswordReset.initiate(
                 { id: deliveryState.userId },
                 { track: false },
               ),

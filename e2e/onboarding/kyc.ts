@@ -47,7 +47,7 @@ export async function withKycStaff(
     });
     contexts.push(request);
     const user = await json<{ id: string; role: string }>(
-      await request.post("/v1/login", { data: { email, password } }),
+      await request.post("/admin/auth/v1/login", { data: { email, password } }),
     );
     expect(user.role).toBe(role);
     return { request, id: user.id };
@@ -63,7 +63,7 @@ export async function withKycStaff(
       async reviewsFor(agentMobile) {
         // The manager report filters the shared queue projection across both officers.
         const { items, nextCursor } = await json<{ items: Review[]; nextCursor: string | null }>(
-          await manager.request.post("/v1/kyc/reports", {
+          await manager.request.post("/kyc/cases/v1/reports", {
             data: {
               agentMobile,
               from,
@@ -76,12 +76,12 @@ export async function withKycStaff(
       },
       async correctProfile(review) {
         const { version } = await json<{ version: number }>(
-          await manager.request.post("/v1/kyc/profile/lookup", {
+          await manager.request.post("/kyc/cases/v1/profile/lookup", {
             data: { agentMobile: review.agentMobile },
           }),
         );
         return json(
-          await manager.request.patch("/v1/kyc/profile", {
+          await manager.request.patch("/kyc/cases/v1/profile", {
             data: {
               agentMobile: review.agentMobile,
               reviewId: review.reviewId,
@@ -97,7 +97,7 @@ export async function withKycStaff(
       async decide(review, rejectDocument) {
         const officer = officers.find(({ id }) => id === review.officer?.id);
         expect(officer, "Review is assigned to a KYC officer fixture").toBeDefined();
-        const path = `/v1/kyc/reviews/${review.reviewId}`;
+        const path = `/kyc/cases/v1/reviews/${review.reviewId}`;
         const detail = await json<{
           version: number;
           documents: ReviewDocument[];

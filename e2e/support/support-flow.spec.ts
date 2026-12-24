@@ -42,7 +42,8 @@ test("an agent files a complaint and exchanges remarks with support", async ({
   await page.getByTestId("support-description-input").fill("The bank credit has not arrived.");
   const submitted = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/v1/support/tickets") && response.request().method() === "POST",
+      response.url().endsWith("/portal/support/v1/tickets") &&
+      response.request().method() === "POST",
   );
   await page.getByTestId("support-ticket-submit").click();
   const response = await submitted;

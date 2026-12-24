@@ -2,6 +2,152 @@
 import { emptyApi as api } from "./base-api";
 const injectedRtkApi = api.injectEndpoints({
   endpoints: (build) => ({
+    getAdminAgentsV1: build.query<GetAdminAgentsV1ApiResponse, GetAdminAgentsV1ApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1`,
+        params: {
+          mobile: queryArg.mobile,
+        },
+      }),
+    }),
+    postAdminAgentsV1: build.mutation<PostAdminAgentsV1ApiResponse, PostAdminAgentsV1ApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminAgentsV1ById: build.query<GetAdminAgentsV1ByIdApiResponse, GetAdminAgentsV1ByIdApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    postAdminAgentsV1ByIdActivate: build.mutation<
+      PostAdminAgentsV1ByIdActivateApiResponse,
+      PostAdminAgentsV1ByIdActivateApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/activate`,
+        method: "POST",
+      }),
+    }),
+    getAdminAgentsV1ByIdAppDevice: build.query<
+      GetAdminAgentsV1ByIdAppDeviceApiResponse,
+      GetAdminAgentsV1ByIdAppDeviceApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/app-device`,
+      }),
+    }),
+    postAdminAgentsV1ByIdAppDeviceRevoke: build.mutation<
+      PostAdminAgentsV1ByIdAppDeviceRevokeApiResponse,
+      PostAdminAgentsV1ByIdAppDeviceRevokeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/app-device/revoke`,
+        method: "POST",
+      }),
+    }),
+    putAdminAgentsV1ByIdEntitlements: build.mutation<
+      PutAdminAgentsV1ByIdEntitlementsApiResponse,
+      PutAdminAgentsV1ByIdEntitlementsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/entitlements`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminAgentsV1ByIdFactorsPinReset: build.mutation<
+      PostAdminAgentsV1ByIdFactorsPinResetApiResponse,
+      PostAdminAgentsV1ByIdFactorsPinResetApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/factors/pin/reset`,
+        method: "POST",
+      }),
+    }),
+    postAdminAgentsV1ByIdFactorsTpinReset: build.mutation<
+      PostAdminAgentsV1ByIdFactorsTpinResetApiResponse,
+      PostAdminAgentsV1ByIdFactorsTpinResetApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/factors/tpin/reset`,
+        method: "POST",
+      }),
+    }),
+    postAdminAgentsV1ByIdIntegrityExemption: build.mutation<
+      PostAdminAgentsV1ByIdIntegrityExemptionApiResponse,
+      PostAdminAgentsV1ByIdIntegrityExemptionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/integrity-exemption`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminAgentsV1ByIdIntegrityExemptionRevoke: build.mutation<
+      PostAdminAgentsV1ByIdIntegrityExemptionRevokeApiResponse,
+      PostAdminAgentsV1ByIdIntegrityExemptionRevokeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/integrity-exemption/revoke`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminAgentsV1ByIdKyc: build.query<
+      GetAdminAgentsV1ByIdKycApiResponse,
+      GetAdminAgentsV1ByIdKycApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/kyc`,
+      }),
+    }),
+    getAdminAgentsV1ByIdKycDocumentsAndDocumentId: build.query<
+      GetAdminAgentsV1ByIdKycDocumentsAndDocumentIdApiResponse,
+      GetAdminAgentsV1ByIdKycDocumentsAndDocumentIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/kyc/documents/${encodeURIComponent(String(queryArg.documentId))}`,
+      }),
+    }),
+    postAdminAgentsV1ByIdMoneyCooldownClear: build.mutation<
+      PostAdminAgentsV1ByIdMoneyCooldownClearApiResponse,
+      PostAdminAgentsV1ByIdMoneyCooldownClearApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/money-cooldown/clear`,
+        method: "POST",
+      }),
+    }),
+    getAdminAgentsV1ByIdMoneySubmissions: build.query<
+      GetAdminAgentsV1ByIdMoneySubmissionsApiResponse,
+      GetAdminAgentsV1ByIdMoneySubmissionsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/money-submissions`,
+      }),
+    }),
+    postAdminAgentsV1ByIdPasswordReset: build.mutation<
+      PostAdminAgentsV1ByIdPasswordResetApiResponse,
+      PostAdminAgentsV1ByIdPasswordResetApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/password/reset`,
+        method: "POST",
+      }),
+    }),
+    putAdminAgentsV1ByIdProofs: build.mutation<
+      PutAdminAgentsV1ByIdProofsApiResponse,
+      PutAdminAgentsV1ByIdProofsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/proofs`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
     listAdminAttendanceEvents: build.query<
       ListAdminAttendanceEventsApiResponse,
       ListAdminAttendanceEventsApiArg
@@ -77,6 +223,182 @@ const injectedRtkApi = api.injectEndpoints({
       query: (queryArg) => ({
         url: `/admin/attendance/v1/geofence/settings`,
         method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    bootstrapAdmin: build.mutation<BootstrapAdminApiResponse, BootstrapAdminApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/auth/v1/bootstrap`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminAuthV1Login: build.mutation<
+      PostAdminAuthV1LoginApiResponse,
+      PostAdminAuthV1LoginApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/auth/v1/login`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminAuthV1Logout: build.mutation<
+      PostAdminAuthV1LogoutApiResponse,
+      PostAdminAuthV1LogoutApiArg
+    >({
+      query: () => ({ url: `/admin/auth/v1/logout`, method: "POST" }),
+    }),
+    getAdminAuthV1Me: build.query<GetAdminAuthV1MeApiResponse, GetAdminAuthV1MeApiArg>({
+      query: () => ({ url: `/admin/auth/v1/me` }),
+    }),
+    postAdminAuthV1PasswordChange: build.mutation<
+      PostAdminAuthV1PasswordChangeApiResponse,
+      PostAdminAuthV1PasswordChangeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/auth/v1/password/change`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminBannersV1: build.query<GetAdminBannersV1ApiResponse, GetAdminBannersV1ApiArg>({
+      query: () => ({ url: `/admin/banners/v1` }),
+    }),
+    postAdminBannersV1: build.mutation<PostAdminBannersV1ApiResponse, PostAdminBannersV1ApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/banners/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    deleteAdminBannersV1ById: build.mutation<
+      DeleteAdminBannersV1ByIdApiResponse,
+      DeleteAdminBannersV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/banners/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "DELETE",
+      }),
+    }),
+    patchAdminBannersV1ById: build.mutation<
+      PatchAdminBannersV1ByIdApiResponse,
+      PatchAdminBannersV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/banners/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    getPublicBrandConfig: build.query<GetPublicBrandConfigApiResponse, GetPublicBrandConfigApiArg>({
+      query: () => ({ url: `/admin/config/v1/brand` }),
+    }),
+    getAdminCreditV1Accounts: build.query<
+      GetAdminCreditV1AccountsApiResponse,
+      GetAdminCreditV1AccountsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/accounts`,
+        params: {
+          search: queryArg.search,
+          active: queryArg.active,
+          pageSize: queryArg.pageSize,
+          cursor: queryArg.cursor,
+        },
+      }),
+    }),
+    postAdminCreditV1Accounts: build.mutation<
+      PostAdminCreditV1AccountsApiResponse,
+      PostAdminCreditV1AccountsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/accounts`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    patchAdminCreditV1AccountsById: build.mutation<
+      PatchAdminCreditV1AccountsByIdApiResponse,
+      PatchAdminCreditV1AccountsByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/accounts/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminCreditV1Requests: build.query<
+      GetAdminCreditV1RequestsApiResponse,
+      GetAdminCreditV1RequestsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/requests`,
+        params: {
+          state: queryArg.state,
+          from: queryArg["from"],
+          to: queryArg.to,
+          agent: queryArg.agent,
+          cursor: queryArg.cursor,
+        },
+      }),
+    }),
+    getAdminCreditV1RequestsById: build.query<
+      GetAdminCreditV1RequestsByIdApiResponse,
+      GetAdminCreditV1RequestsByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/requests/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    postAdminCreditV1RequestsByIdDecision: build.mutation<
+      PostAdminCreditV1RequestsByIdDecisionApiResponse,
+      PostAdminCreditV1RequestsByIdDecisionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/requests/${encodeURIComponent(String(queryArg.id))}/decision`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminCreditV1RequestsByIdSlipUrl: build.mutation<
+      PostAdminCreditV1RequestsByIdSlipUrlApiResponse,
+      PostAdminCreditV1RequestsByIdSlipUrlApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/credit/v1/requests/${encodeURIComponent(String(queryArg.id))}/slip-url`,
+        method: "POST",
+      }),
+    }),
+    getAdminDownloadsV1: build.query<GetAdminDownloadsV1ApiResponse, GetAdminDownloadsV1ApiArg>({
+      query: () => ({ url: `/admin/downloads/v1` }),
+    }),
+    postAdminDownloadsV1: build.mutation<
+      PostAdminDownloadsV1ApiResponse,
+      PostAdminDownloadsV1ApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/downloads/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    deleteAdminDownloadsV1ById: build.mutation<
+      DeleteAdminDownloadsV1ByIdApiResponse,
+      DeleteAdminDownloadsV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/downloads/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "DELETE",
+      }),
+    }),
+    patchAdminDownloadsV1ById: build.mutation<
+      PatchAdminDownloadsV1ByIdApiResponse,
+      PatchAdminDownloadsV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/downloads/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
         body: queryArg.body,
       }),
     }),
@@ -215,6 +537,171 @@ const injectedRtkApi = api.injectEndpoints({
         params: {
           ns: queryArg.ns,
         },
+      }),
+    }),
+    getAdminIibfV1Certificates: build.query<
+      GetAdminIibfV1CertificatesApiResponse,
+      GetAdminIibfV1CertificatesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/iibf/v1/certificates`,
+        params: {
+          status: queryArg.status,
+          page: queryArg.page,
+        },
+      }),
+    }),
+    getAdminIibfV1CertificatesByAgentId: build.query<
+      GetAdminIibfV1CertificatesByAgentIdApiResponse,
+      GetAdminIibfV1CertificatesByAgentIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/iibf/v1/certificates/${encodeURIComponent(String(queryArg.agentId))}`,
+      }),
+    }),
+    postAdminIibfV1CertificatesByAgentIdDecision: build.mutation<
+      PostAdminIibfV1CertificatesByAgentIdDecisionApiResponse,
+      PostAdminIibfV1CertificatesByAgentIdDecisionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/iibf/v1/certificates/${encodeURIComponent(String(queryArg.agentId))}/decision`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminIncidentsV1: build.query<GetAdminIncidentsV1ApiResponse, GetAdminIncidentsV1ApiArg>({
+      query: () => ({ url: `/admin/incidents/v1` }),
+    }),
+    deleteAdminIncidentsV1ByServiceCode: build.mutation<
+      DeleteAdminIncidentsV1ByServiceCodeApiResponse,
+      DeleteAdminIncidentsV1ByServiceCodeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/incidents/v1/${encodeURIComponent(String(queryArg.serviceCode))}`,
+        method: "DELETE",
+      }),
+    }),
+    putAdminIncidentsV1ByServiceCode: build.mutation<
+      PutAdminIncidentsV1ByServiceCodeApiResponse,
+      PutAdminIncidentsV1ByServiceCodeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/incidents/v1/${encodeURIComponent(String(queryArg.serviceCode))}`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminMoneySubmissionsV1ById: build.query<
+      GetAdminMoneySubmissionsV1ByIdApiResponse,
+      GetAdminMoneySubmissionsV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/money-submissions/v1/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    getAdminNoticesV1: build.query<GetAdminNoticesV1ApiResponse, GetAdminNoticesV1ApiArg>({
+      query: () => ({ url: `/admin/notices/v1` }),
+    }),
+    postAdminNoticesV1: build.mutation<PostAdminNoticesV1ApiResponse, PostAdminNoticesV1ApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/notices/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    deleteAdminNoticesV1ById: build.mutation<
+      DeleteAdminNoticesV1ByIdApiResponse,
+      DeleteAdminNoticesV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/notices/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "DELETE",
+      }),
+    }),
+    patchAdminNoticesV1ById: build.mutation<
+      PatchAdminNoticesV1ByIdApiResponse,
+      PatchAdminNoticesV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/notices/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminOnboardingConfigV1: build.query<
+      GetAdminOnboardingConfigV1ApiResponse,
+      GetAdminOnboardingConfigV1ApiArg
+    >({
+      query: () => ({ url: `/admin/onboarding-config/v1` }),
+    }),
+    postAdminOnboardingConfigV1: build.mutation<
+      PostAdminOnboardingConfigV1ApiResponse,
+      PostAdminOnboardingConfigV1ApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminOnboardingConfigV1Diff: build.query<
+      GetAdminOnboardingConfigV1DiffApiResponse,
+      GetAdminOnboardingConfigV1DiffApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1/diff`,
+        params: {
+          fromId: queryArg.fromId,
+          toId: queryArg.toId,
+        },
+      }),
+    }),
+    getAdminOnboardingConfigV1ById: build.query<
+      GetAdminOnboardingConfigV1ByIdApiResponse,
+      GetAdminOnboardingConfigV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    patchAdminOnboardingConfigV1ById: build.mutation<
+      PatchAdminOnboardingConfigV1ByIdApiResponse,
+      PatchAdminOnboardingConfigV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminOnboardingConfigV1ByIdConvert: build.mutation<
+      PostAdminOnboardingConfigV1ByIdConvertApiResponse,
+      PostAdminOnboardingConfigV1ByIdConvertApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1/${encodeURIComponent(String(queryArg.id))}/convert`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminOnboardingConfigV1ByIdPublish: build.mutation<
+      PostAdminOnboardingConfigV1ByIdPublishApiResponse,
+      PostAdminOnboardingConfigV1ByIdPublishApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1/${encodeURIComponent(String(queryArg.id))}/publish`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminOnboardingConfigV1ByIdRollback: build.mutation<
+      PostAdminOnboardingConfigV1ByIdRollbackApiResponse,
+      PostAdminOnboardingConfigV1ByIdRollbackApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/onboarding-config/v1/${encodeURIComponent(String(queryArg.id))}/rollback`,
+        method: "POST",
+        body: queryArg.body,
       }),
     }),
     getAdminRolesV1Permissions: build.query<
@@ -383,343 +870,134 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
-    getV1Agents: build.query<GetV1AgentsApiResponse, GetV1AgentsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/agents`,
-        params: {
-          mobile: queryArg.mobile,
-        },
-      }),
+    getAdminSettingsV1Auth: build.query<
+      GetAdminSettingsV1AuthApiResponse,
+      GetAdminSettingsV1AuthApiArg
+    >({
+      query: () => ({ url: `/admin/settings/v1/auth` }),
     }),
-    postV1Agents: build.mutation<PostV1AgentsApiResponse, PostV1AgentsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/agents`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    getV1AgentsById: build.query<GetV1AgentsByIdApiResponse, GetV1AgentsByIdApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}`,
-      }),
-    }),
-    postV1AgentsByIdActivate: build.mutation<
-      PostV1AgentsByIdActivateApiResponse,
-      PostV1AgentsByIdActivateApiArg
+    putAdminSettingsV1Auth: build.mutation<
+      PutAdminSettingsV1AuthApiResponse,
+      PutAdminSettingsV1AuthApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/activate`,
-        method: "POST",
-      }),
-    }),
-    getV1AgentsByIdAppDevice: build.query<
-      GetV1AgentsByIdAppDeviceApiResponse,
-      GetV1AgentsByIdAppDeviceApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/app-device`,
-      }),
-    }),
-    postV1AgentsByIdAppDeviceRevoke: build.mutation<
-      PostV1AgentsByIdAppDeviceRevokeApiResponse,
-      PostV1AgentsByIdAppDeviceRevokeApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/app-device/revoke`,
-        method: "POST",
-      }),
-    }),
-    putV1AgentsByIdEntitlements: build.mutation<
-      PutV1AgentsByIdEntitlementsApiResponse,
-      PutV1AgentsByIdEntitlementsApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/entitlements`,
+        url: `/admin/settings/v1/auth`,
         method: "PUT",
         body: queryArg.body,
       }),
     }),
-    postV1AgentsByIdFactorsPinReset: build.mutation<
-      PostV1AgentsByIdFactorsPinResetApiResponse,
-      PostV1AgentsByIdFactorsPinResetApiArg
+    getV1SettingsSecurity: build.query<
+      GetV1SettingsSecurityApiResponse,
+      GetV1SettingsSecurityApiArg
+    >({
+      query: () => ({ url: `/admin/settings/v1/security` }),
+    }),
+    putV1SettingsSecurity: build.mutation<
+      PutV1SettingsSecurityApiResponse,
+      PutV1SettingsSecurityApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/factors/pin/reset`,
-        method: "POST",
-      }),
-    }),
-    postV1AgentsByIdFactorsTpinReset: build.mutation<
-      PostV1AgentsByIdFactorsTpinResetApiResponse,
-      PostV1AgentsByIdFactorsTpinResetApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/factors/tpin/reset`,
-        method: "POST",
-      }),
-    }),
-    postV1AgentsByIdIntegrityExemption: build.mutation<
-      PostV1AgentsByIdIntegrityExemptionApiResponse,
-      PostV1AgentsByIdIntegrityExemptionApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/integrity-exemption`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1AgentsByIdIntegrityExemptionRevoke: build.mutation<
-      PostV1AgentsByIdIntegrityExemptionRevokeApiResponse,
-      PostV1AgentsByIdIntegrityExemptionRevokeApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/integrity-exemption/revoke`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    getV1AgentsByIdKyc: build.query<GetV1AgentsByIdKycApiResponse, GetV1AgentsByIdKycApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/kyc`,
-      }),
-    }),
-    getV1AgentsByIdKycDocumentsAndDocumentId: build.query<
-      GetV1AgentsByIdKycDocumentsAndDocumentIdApiResponse,
-      GetV1AgentsByIdKycDocumentsAndDocumentIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/kyc/documents/${encodeURIComponent(String(queryArg.documentId))}`,
-      }),
-    }),
-    postV1AgentsByIdMoneyCooldownClear: build.mutation<
-      PostV1AgentsByIdMoneyCooldownClearApiResponse,
-      PostV1AgentsByIdMoneyCooldownClearApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/money-cooldown/clear`,
-        method: "POST",
-      }),
-    }),
-    getV1AgentsByIdMoneySubmissions: build.query<
-      GetV1AgentsByIdMoneySubmissionsApiResponse,
-      GetV1AgentsByIdMoneySubmissionsApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/money-submissions`,
-      }),
-    }),
-    postV1AgentsByIdPasswordReset: build.mutation<
-      PostV1AgentsByIdPasswordResetApiResponse,
-      PostV1AgentsByIdPasswordResetApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/password/reset`,
-        method: "POST",
-      }),
-    }),
-    putV1AgentsByIdProofs: build.mutation<
-      PutV1AgentsByIdProofsApiResponse,
-      PutV1AgentsByIdProofsApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/agents/${encodeURIComponent(String(queryArg.id))}/proofs`,
+        url: `/admin/settings/v1/security`,
         method: "PUT",
         body: queryArg.body,
       }),
     }),
-    getV1Banners: build.query<GetV1BannersApiResponse, GetV1BannersApiArg>({
-      query: () => ({ url: `/v1/banners` }),
-    }),
-    postV1Banners: build.mutation<PostV1BannersApiResponse, PostV1BannersApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/banners`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    deleteV1BannersById: build.mutation<DeleteV1BannersByIdApiResponse, DeleteV1BannersByIdApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/banners/${encodeURIComponent(String(queryArg.id))}`,
-        method: "DELETE",
-      }),
-    }),
-    patchV1BannersById: build.mutation<PatchV1BannersByIdApiResponse, PatchV1BannersByIdApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/banners/${encodeURIComponent(String(queryArg.id))}`,
-        method: "PATCH",
-        body: queryArg.body,
-      }),
-    }),
-    bootstrapAdmin: build.mutation<BootstrapAdminApiResponse, BootstrapAdminApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/bootstrap`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    getPublicBrandConfig: build.query<GetPublicBrandConfigApiResponse, GetPublicBrandConfigApiArg>({
-      query: () => ({ url: `/v1/brand` }),
-    }),
-    getV1CreditAccounts: build.query<GetV1CreditAccountsApiResponse, GetV1CreditAccountsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/credit/accounts`,
-        params: {
-          search: queryArg.search,
-          active: queryArg.active,
-          pageSize: queryArg.pageSize,
-          cursor: queryArg.cursor,
-        },
-      }),
-    }),
-    postV1CreditAccounts: build.mutation<
-      PostV1CreditAccountsApiResponse,
-      PostV1CreditAccountsApiArg
+    getAdminSupportV1RequestsByRequestId: build.query<
+      GetAdminSupportV1RequestsByRequestIdApiResponse,
+      GetAdminSupportV1RequestsByRequestIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/accounts`,
-        method: "POST",
-        body: queryArg.body,
+        url: `/admin/support/v1/requests/${encodeURIComponent(String(queryArg.requestId))}`,
       }),
     }),
-    patchV1CreditAccountsById: build.mutation<
-      PatchV1CreditAccountsByIdApiResponse,
-      PatchV1CreditAccountsByIdApiArg
+    getAdminSupportV1Tickets: build.query<
+      GetAdminSupportV1TicketsApiResponse,
+      GetAdminSupportV1TicketsApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/credit/accounts/${encodeURIComponent(String(queryArg.id))}`,
-        method: "PATCH",
-        body: queryArg.body,
-      }),
-    }),
-    getV1CreditRequests: build.query<GetV1CreditRequestsApiResponse, GetV1CreditRequestsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/credit/requests`,
-        params: {
-          state: queryArg.state,
-          from: queryArg["from"],
-          to: queryArg.to,
-          agent: queryArg.agent,
-          cursor: queryArg.cursor,
-        },
-      }),
-    }),
-    getV1CreditRequestsById: build.query<
-      GetV1CreditRequestsByIdApiResponse,
-      GetV1CreditRequestsByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/credit/requests/${encodeURIComponent(String(queryArg.id))}`,
-      }),
-    }),
-    postV1CreditRequestsByIdDecision: build.mutation<
-      PostV1CreditRequestsByIdDecisionApiResponse,
-      PostV1CreditRequestsByIdDecisionApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/credit/requests/${encodeURIComponent(String(queryArg.id))}/decision`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1CreditRequestsByIdSlipUrl: build.mutation<
-      PostV1CreditRequestsByIdSlipUrlApiResponse,
-      PostV1CreditRequestsByIdSlipUrlApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/credit/requests/${encodeURIComponent(String(queryArg.id))}/slip-url`,
-        method: "POST",
-      }),
-    }),
-    getV1Downloads: build.query<GetV1DownloadsApiResponse, GetV1DownloadsApiArg>({
-      query: () => ({ url: `/v1/downloads` }),
-    }),
-    postV1Downloads: build.mutation<PostV1DownloadsApiResponse, PostV1DownloadsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/downloads`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    deleteV1DownloadsById: build.mutation<
-      DeleteV1DownloadsByIdApiResponse,
-      DeleteV1DownloadsByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/downloads/${encodeURIComponent(String(queryArg.id))}`,
-        method: "DELETE",
-      }),
-    }),
-    patchV1DownloadsById: build.mutation<
-      PatchV1DownloadsByIdApiResponse,
-      PatchV1DownloadsByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/downloads/${encodeURIComponent(String(queryArg.id))}`,
-        method: "PATCH",
-        body: queryArg.body,
-      }),
-    }),
-    getV1IibfCertificates: build.query<
-      GetV1IibfCertificatesApiResponse,
-      GetV1IibfCertificatesApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/iibf/certificates`,
+        url: `/admin/support/v1/tickets`,
         params: {
           status: queryArg.status,
+          agent: queryArg.agent,
+          from: queryArg["from"],
+          to: queryArg.to,
           page: queryArg.page,
         },
       }),
     }),
-    getV1IibfCertificatesByAgentId: build.query<
-      GetV1IibfCertificatesByAgentIdApiResponse,
-      GetV1IibfCertificatesByAgentIdApiArg
+    getAdminSupportV1TicketsById: build.query<
+      GetAdminSupportV1TicketsByIdApiResponse,
+      GetAdminSupportV1TicketsByIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/iibf/certificates/${encodeURIComponent(String(queryArg.agentId))}`,
+        url: `/admin/support/v1/tickets/${encodeURIComponent(String(queryArg.id))}`,
       }),
     }),
-    postV1IibfCertificatesByAgentIdDecision: build.mutation<
-      PostV1IibfCertificatesByAgentIdDecisionApiResponse,
-      PostV1IibfCertificatesByAgentIdDecisionApiArg
+    postAdminSupportV1TicketsByIdRemarks: build.mutation<
+      PostAdminSupportV1TicketsByIdRemarksApiResponse,
+      PostAdminSupportV1TicketsByIdRemarksApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/iibf/certificates/${encodeURIComponent(String(queryArg.agentId))}/decision`,
+        url: `/admin/support/v1/tickets/${encodeURIComponent(String(queryArg.id))}/remarks`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1Incidents: build.query<GetV1IncidentsApiResponse, GetV1IncidentsApiArg>({
-      query: () => ({ url: `/v1/incidents` }),
-    }),
-    deleteV1IncidentsByServiceCode: build.mutation<
-      DeleteV1IncidentsByServiceCodeApiResponse,
-      DeleteV1IncidentsByServiceCodeApiArg
+    postAdminSupportV1TicketsByIdStatus: build.mutation<
+      PostAdminSupportV1TicketsByIdStatusApiResponse,
+      PostAdminSupportV1TicketsByIdStatusApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/incidents/${encodeURIComponent(String(queryArg.serviceCode))}`,
-        method: "DELETE",
-      }),
-    }),
-    putV1IncidentsByServiceCode: build.mutation<
-      PutV1IncidentsByServiceCodeApiResponse,
-      PutV1IncidentsByServiceCodeApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/incidents/${encodeURIComponent(String(queryArg.serviceCode))}`,
-        method: "PUT",
-        body: queryArg.body,
-      }),
-    }),
-    postV1KycCrmAgents: build.mutation<PostV1KycCrmAgentsApiResponse, PostV1KycCrmAgentsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/kyc/crm/agents`,
+        url: `/admin/support/v1/tickets/${encodeURIComponent(String(queryArg.id))}/status`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycDashboard: build.query<GetV1KycDashboardApiResponse, GetV1KycDashboardApiArg>({
+    getAdminUsersV1: build.query<GetAdminUsersV1ApiResponse, GetAdminUsersV1ApiArg>({
+      query: () => ({ url: `/admin/users/v1` }),
+    }),
+    postAdminUsersV1: build.mutation<PostAdminUsersV1ApiResponse, PostAdminUsersV1ApiArg>({
       query: (queryArg) => ({
-        url: `/v1/kyc/dashboard`,
+        url: `/admin/users/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    patchAdminUsersV1ById: build.mutation<
+      PatchAdminUsersV1ByIdApiResponse,
+      PatchAdminUsersV1ByIdApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/users/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    postAdminUsersV1ByIdPasswordReset: build.mutation<
+      PostAdminUsersV1ByIdPasswordResetApiResponse,
+      PostAdminUsersV1ByIdPasswordResetApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/users/v1/${encodeURIComponent(String(queryArg.id))}/password/reset`,
+        method: "POST",
+      }),
+    }),
+    postKycCasesV1CrmAgents: build.mutation<
+      PostKycCasesV1CrmAgentsApiResponse,
+      PostKycCasesV1CrmAgentsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/crm/agents`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getKycCasesV1Dashboard: build.query<
+      GetKycCasesV1DashboardApiResponse,
+      GetKycCasesV1DashboardApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/dashboard`,
         params: {
           submittedFrom: queryArg.submittedFrom,
           submittedTo: queryArg.submittedTo,
@@ -727,12 +1005,15 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
-    getV1KycOfficers: build.query<GetV1KycOfficersApiResponse, GetV1KycOfficersApiArg>({
-      query: () => ({ url: `/v1/kyc/officers` }),
+    getKycCasesV1Officers: build.query<
+      GetKycCasesV1OfficersApiResponse,
+      GetKycCasesV1OfficersApiArg
+    >({
+      query: () => ({ url: `/kyc/cases/v1/officers` }),
     }),
-    getV1KycOpen: build.query<GetV1KycOpenApiResponse, GetV1KycOpenApiArg>({
+    getKycCasesV1Open: build.query<GetKycCasesV1OpenApiResponse, GetKycCasesV1OpenApiArg>({
       query: (queryArg) => ({
-        url: `/v1/kyc/open`,
+        url: `/kyc/cases/v1/open`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -742,44 +1023,47 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
-    patchV1KycProfile: build.mutation<PatchV1KycProfileApiResponse, PatchV1KycProfileApiArg>({
+    patchKycCasesV1Profile: build.mutation<
+      PatchKycCasesV1ProfileApiResponse,
+      PatchKycCasesV1ProfileApiArg
+    >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile`,
+        url: `/kyc/cases/v1/profile`,
         method: "PATCH",
         body: queryArg.body,
       }),
     }),
-    postV1KycProfileLookup: build.mutation<
-      PostV1KycProfileLookupApiResponse,
-      PostV1KycProfileLookupApiArg
+    postKycCasesV1ProfileLookup: build.mutation<
+      PostKycCasesV1ProfileLookupApiResponse,
+      PostKycCasesV1ProfileLookupApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile/lookup`,
+        url: `/kyc/cases/v1/profile/lookup`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    postV1KycProfileQuickUpload: build.mutation<
-      PostV1KycProfileQuickUploadApiResponse,
-      PostV1KycProfileQuickUploadApiArg
+    postKycCasesV1ProfileQuickUpload: build.mutation<
+      PostKycCasesV1ProfileQuickUploadApiResponse,
+      PostKycCasesV1ProfileQuickUploadApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile/quick-upload`,
+        url: `/kyc/cases/v1/profile/quick-upload`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId: build.query<
-      GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
-      GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg
+    getKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentId: build.query<
+      GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse,
+      GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/profile/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}`,
+        url: `/kyc/cases/v1/profile/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}`,
       }),
     }),
-    getV1KycQueue: build.query<GetV1KycQueueApiResponse, GetV1KycQueueApiArg>({
+    getKycCasesV1Queue: build.query<GetKycCasesV1QueueApiResponse, GetKycCasesV1QueueApiArg>({
       query: (queryArg) => ({
-        url: `/v1/kyc/queue`,
+        url: `/kyc/cases/v1/queue`,
         params: {
           cursor: queryArg.cursor,
           limit: queryArg.limit,
@@ -792,291 +1076,293 @@ const injectedRtkApi = api.injectEndpoints({
         },
       }),
     }),
-    getV1KycQueueCounts: build.query<GetV1KycQueueCountsApiResponse, GetV1KycQueueCountsApiArg>({
-      query: () => ({ url: `/v1/kyc/queue/counts` }),
+    getKycCasesV1QueueCounts: build.query<
+      GetKycCasesV1QueueCountsApiResponse,
+      GetKycCasesV1QueueCountsApiArg
+    >({
+      query: () => ({ url: `/kyc/cases/v1/queue/counts` }),
     }),
-    getV1KycReasons: build.query<GetV1KycReasonsApiResponse, GetV1KycReasonsApiArg>({
-      query: () => ({ url: `/v1/kyc/reasons` }),
+    getKycCasesV1Reasons: build.query<GetKycCasesV1ReasonsApiResponse, GetKycCasesV1ReasonsApiArg>({
+      query: () => ({ url: `/kyc/cases/v1/reasons` }),
     }),
-    postV1KycReports: build.mutation<PostV1KycReportsApiResponse, PostV1KycReportsApiArg>({
+    postKycCasesV1Reports: build.mutation<
+      PostKycCasesV1ReportsApiResponse,
+      PostKycCasesV1ReportsApiArg
+    >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reports`,
+        url: `/kyc/cases/v1/reports`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    getV1KycReviewsByReviewId: build.query<
-      GetV1KycReviewsByReviewIdApiResponse,
-      GetV1KycReviewsByReviewIdApiArg
+    getKycCasesV1ReviewsByReviewId: build.query<
+      GetKycCasesV1ReviewsByReviewIdApiResponse,
+      GetKycCasesV1ReviewsByReviewIdApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}`,
       }),
     }),
-    postV1KycReviewsByReviewIdDecision: build.mutation<
-      PostV1KycReviewsByReviewIdDecisionApiResponse,
-      PostV1KycReviewsByReviewIdDecisionApiArg
+    postKycCasesV1ReviewsByReviewIdDecision: build.mutation<
+      PostKycCasesV1ReviewsByReviewIdDecisionApiResponse,
+      PostKycCasesV1ReviewsByReviewIdDecisionApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/decision`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/decision`,
         method: "POST",
         body: queryArg.body,
       }),
     }),
-    putV1KycReviewsByReviewIdDocumentsAndDocumentIdType: build.mutation<
-      PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse,
-      PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg
+    putKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdType: build.mutation<
+      PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse,
+      PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}/type`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/documents/${encodeURIComponent(String(queryArg.documentId))}/type`,
         method: "PUT",
         body: queryArg.body,
       }),
     }),
-    postV1KycReviewsByReviewIdReassign: build.mutation<
-      PostV1KycReviewsByReviewIdReassignApiResponse,
-      PostV1KycReviewsByReviewIdReassignApiArg
+    postKycCasesV1ReviewsByReviewIdReassign: build.mutation<
+      PostKycCasesV1ReviewsByReviewIdReassignApiResponse,
+      PostKycCasesV1ReviewsByReviewIdReassignApiArg
     >({
       query: (queryArg) => ({
-        url: `/v1/kyc/reviews/${encodeURIComponent(String(queryArg.reviewId))}/reassign`,
+        url: `/kyc/cases/v1/reviews/${encodeURIComponent(String(queryArg.reviewId))}/reassign`,
         method: "POST",
         body: queryArg.body,
-      }),
-    }),
-    postV1Login: build.mutation<PostV1LoginApiResponse, PostV1LoginApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/login`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1Logout: build.mutation<PostV1LogoutApiResponse, PostV1LogoutApiArg>({
-      query: () => ({ url: `/v1/logout`, method: "POST" }),
-    }),
-    getV1Me: build.query<GetV1MeApiResponse, GetV1MeApiArg>({
-      query: () => ({ url: `/v1/me` }),
-    }),
-    getV1MoneySubmissionsById: build.query<
-      GetV1MoneySubmissionsByIdApiResponse,
-      GetV1MoneySubmissionsByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/money-submissions/${encodeURIComponent(String(queryArg.id))}`,
-      }),
-    }),
-    getV1Notices: build.query<GetV1NoticesApiResponse, GetV1NoticesApiArg>({
-      query: () => ({ url: `/v1/notices` }),
-    }),
-    postV1Notices: build.mutation<PostV1NoticesApiResponse, PostV1NoticesApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/notices`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    deleteV1NoticesById: build.mutation<DeleteV1NoticesByIdApiResponse, DeleteV1NoticesByIdApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/notices/${encodeURIComponent(String(queryArg.id))}`,
-        method: "DELETE",
-      }),
-    }),
-    patchV1NoticesById: build.mutation<PatchV1NoticesByIdApiResponse, PatchV1NoticesByIdApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/notices/${encodeURIComponent(String(queryArg.id))}`,
-        method: "PATCH",
-        body: queryArg.body,
-      }),
-    }),
-    getV1OnboardingConfig: build.query<
-      GetV1OnboardingConfigApiResponse,
-      GetV1OnboardingConfigApiArg
-    >({
-      query: () => ({ url: `/v1/onboarding-config` }),
-    }),
-    postV1OnboardingConfig: build.mutation<
-      PostV1OnboardingConfigApiResponse,
-      PostV1OnboardingConfigApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    getV1OnboardingConfigDiff: build.query<
-      GetV1OnboardingConfigDiffApiResponse,
-      GetV1OnboardingConfigDiffApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config/diff`,
-        params: {
-          fromId: queryArg.fromId,
-          toId: queryArg.toId,
-        },
-      }),
-    }),
-    getV1OnboardingConfigById: build.query<
-      GetV1OnboardingConfigByIdApiResponse,
-      GetV1OnboardingConfigByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config/${encodeURIComponent(String(queryArg.id))}`,
-      }),
-    }),
-    patchV1OnboardingConfigById: build.mutation<
-      PatchV1OnboardingConfigByIdApiResponse,
-      PatchV1OnboardingConfigByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config/${encodeURIComponent(String(queryArg.id))}`,
-        method: "PATCH",
-        body: queryArg.body,
-      }),
-    }),
-    postV1OnboardingConfigByIdConvert: build.mutation<
-      PostV1OnboardingConfigByIdConvertApiResponse,
-      PostV1OnboardingConfigByIdConvertApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config/${encodeURIComponent(String(queryArg.id))}/convert`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1OnboardingConfigByIdPublish: build.mutation<
-      PostV1OnboardingConfigByIdPublishApiResponse,
-      PostV1OnboardingConfigByIdPublishApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config/${encodeURIComponent(String(queryArg.id))}/publish`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1OnboardingConfigByIdRollback: build.mutation<
-      PostV1OnboardingConfigByIdRollbackApiResponse,
-      PostV1OnboardingConfigByIdRollbackApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/onboarding-config/${encodeURIComponent(String(queryArg.id))}/rollback`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1PasswordChange: build.mutation<
-      PostV1PasswordChangeApiResponse,
-      PostV1PasswordChangeApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/password/change`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    getV1SettingsAuth: build.query<GetV1SettingsAuthApiResponse, GetV1SettingsAuthApiArg>({
-      query: () => ({ url: `/v1/settings/auth` }),
-    }),
-    putV1SettingsAuth: build.mutation<PutV1SettingsAuthApiResponse, PutV1SettingsAuthApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/settings/auth`,
-        method: "PUT",
-        body: queryArg.body,
-      }),
-    }),
-    getV1SettingsSecurity: build.query<
-      GetV1SettingsSecurityApiResponse,
-      GetV1SettingsSecurityApiArg
-    >({
-      query: () => ({ url: `/v1/settings/security` }),
-    }),
-    putV1SettingsSecurity: build.mutation<
-      PutV1SettingsSecurityApiResponse,
-      PutV1SettingsSecurityApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/settings/security`,
-        method: "PUT",
-        body: queryArg.body,
-      }),
-    }),
-    getV1SupportRequestsByRequestId: build.query<
-      GetV1SupportRequestsByRequestIdApiResponse,
-      GetV1SupportRequestsByRequestIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/support/requests/${encodeURIComponent(String(queryArg.requestId))}`,
-      }),
-    }),
-    getV1SupportTickets: build.query<GetV1SupportTicketsApiResponse, GetV1SupportTicketsApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/support/tickets`,
-        params: {
-          status: queryArg.status,
-          agent: queryArg.agent,
-          from: queryArg["from"],
-          to: queryArg.to,
-          page: queryArg.page,
-        },
-      }),
-    }),
-    getV1SupportTicketsById: build.query<
-      GetV1SupportTicketsByIdApiResponse,
-      GetV1SupportTicketsByIdApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/support/tickets/${encodeURIComponent(String(queryArg.id))}`,
-      }),
-    }),
-    postV1SupportTicketsByIdRemarks: build.mutation<
-      PostV1SupportTicketsByIdRemarksApiResponse,
-      PostV1SupportTicketsByIdRemarksApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/support/tickets/${encodeURIComponent(String(queryArg.id))}/remarks`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    postV1SupportTicketsByIdStatus: build.mutation<
-      PostV1SupportTicketsByIdStatusApiResponse,
-      PostV1SupportTicketsByIdStatusApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/support/tickets/${encodeURIComponent(String(queryArg.id))}/status`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    getV1Users: build.query<GetV1UsersApiResponse, GetV1UsersApiArg>({
-      query: () => ({ url: `/v1/users` }),
-    }),
-    postV1Users: build.mutation<PostV1UsersApiResponse, PostV1UsersApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/users`,
-        method: "POST",
-        body: queryArg.body,
-      }),
-    }),
-    patchV1UsersById: build.mutation<PatchV1UsersByIdApiResponse, PatchV1UsersByIdApiArg>({
-      query: (queryArg) => ({
-        url: `/v1/users/${encodeURIComponent(String(queryArg.id))}`,
-        method: "PATCH",
-        body: queryArg.body,
-      }),
-    }),
-    postV1UsersByIdPasswordReset: build.mutation<
-      PostV1UsersByIdPasswordResetApiResponse,
-      PostV1UsersByIdPasswordResetApiArg
-    >({
-      query: (queryArg) => ({
-        url: `/v1/users/${encodeURIComponent(String(queryArg.id))}/password/reset`,
-        method: "POST",
       }),
     }),
   }),
   overrideExisting: false,
 });
 export { injectedRtkApi as api };
+export type GetAdminAgentsV1ApiResponse = /** status 200 Default Response */ {
+  agentCode: string;
+  id: string;
+  mobileMasked: string;
+  name: string;
+  status: string;
+}[];
+export type GetAdminAgentsV1ApiArg = {
+  /** 10-digit mobile number, 10-character PAN, or 8-digit agent code */
+  mobile: string;
+};
+export type PostAdminAgentsV1ApiResponse = /** status 201 Default Response */ {
+  agent: {
+    agentCode: string;
+    id: string;
+    mobileMasked: string;
+    name: string;
+    status: string;
+  };
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
+};
+export type PostAdminAgentsV1ApiArg = {
+  body: {
+    email?: string;
+    entitlements?: string[];
+    mobile: string;
+    name: string;
+  };
+};
+export type GetAdminAgentsV1ByIdApiResponse = /** status 200 Default Response */ {
+  agentCode: string;
+  createdAt: string;
+  entitlements: string[];
+  id: string;
+  integrityExemption: {
+    createdAt: string;
+    expiresAt: string | null;
+    grantedByEmail: string;
+    id: string;
+    reason: string;
+  } | null;
+  mobile: string;
+  moneyBlockedUntil: string | null;
+  name: string;
+  password: {
+    locked: boolean;
+    lockedUntil: string | null;
+    mustChange: boolean;
+    temporaryExpiresAt: string | null;
+  };
+  pin: {
+    locked: boolean;
+    set: boolean;
+  };
+  proofs: {
+    dob: boolean;
+    pan: boolean;
+  };
+  status: string;
+  tpin: {
+    changedAt: string | null;
+    locked: boolean;
+    set: boolean;
+  };
+};
+export type GetAdminAgentsV1ByIdApiArg = {
+  id: string;
+};
+export type PostAdminAgentsV1ByIdActivateApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PostAdminAgentsV1ByIdActivateApiArg = {
+  id: string;
+};
+export type GetAdminAgentsV1ByIdAppDeviceApiResponse =
+  | /** status 200 Default Response */ {
+      appVersion: string;
+      biometricEnabled: boolean;
+      boundAt: string;
+      id: string;
+      lastSeenAt: string;
+      model: string;
+    }
+  | null;
+export type GetAdminAgentsV1ByIdAppDeviceApiArg = {
+  id: string;
+};
+export type PostAdminAgentsV1ByIdAppDeviceRevokeApiResponse = /** status 200 Default Response */ {
+  revoked: boolean;
+};
+export type PostAdminAgentsV1ByIdAppDeviceRevokeApiArg = {
+  id: string;
+};
+export type PutAdminAgentsV1ByIdEntitlementsApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PutAdminAgentsV1ByIdEntitlementsApiArg = {
+  id: string;
+  body: {
+    services: string[];
+  };
+};
+export type PostAdminAgentsV1ByIdFactorsPinResetApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PostAdminAgentsV1ByIdFactorsPinResetApiArg = {
+  id: string;
+};
+export type PostAdminAgentsV1ByIdFactorsTpinResetApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PostAdminAgentsV1ByIdFactorsTpinResetApiArg = {
+  id: string;
+};
+export type PostAdminAgentsV1ByIdIntegrityExemptionApiResponse =
+  /** status 200 Default Response */ {
+    createdAt: string;
+    expiresAt: string | null;
+    grantedByEmail: string;
+    id: string;
+    reason: string;
+  };
+export type PostAdminAgentsV1ByIdIntegrityExemptionApiArg = {
+  id: string;
+  body: {
+    expiresAt?: string;
+    reason: string;
+  };
+};
+export type PostAdminAgentsV1ByIdIntegrityExemptionRevokeApiResponse =
+  /** status 200 Default Response */ {
+    revoked: boolean;
+  };
+export type PostAdminAgentsV1ByIdIntegrityExemptionRevokeApiArg = {
+  id: string;
+  body: {
+    reason: string;
+  };
+};
+export type GetAdminAgentsV1ByIdKycApiResponse = /** status 200 Default Response */ {
+  captured: {
+    fields: {
+      key: string;
+      label: string;
+      masked: boolean;
+      value: string;
+    }[];
+    key: string;
+    title: string;
+  }[];
+  documents: {
+    contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+    documentId: string;
+    label: string;
+    reason: string | null;
+    sizeBytes: number;
+    status: "accepted" | "pending" | "rejected";
+    type: string;
+    uploadedAt: string;
+  }[];
+};
+export type GetAdminAgentsV1ByIdKycApiArg = {
+  id: string;
+};
+export type GetAdminAgentsV1ByIdKycDocumentsAndDocumentIdApiResponse =
+  /** status 200 Default Response */ {
+    contentBase64: string;
+    contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
+    documentId: string;
+    filename: string;
+    sizeBytes: number;
+  };
+export type GetAdminAgentsV1ByIdKycDocumentsAndDocumentIdApiArg = {
+  id: string;
+  documentId: string;
+};
+export type PostAdminAgentsV1ByIdMoneyCooldownClearApiResponse =
+  /** status 200 Default Response */ {
+    ok: true;
+  };
+export type PostAdminAgentsV1ByIdMoneyCooldownClearApiArg = {
+  id: string;
+};
+export type GetAdminAgentsV1ByIdMoneySubmissionsApiResponse = /** status 200 Default Response */ {
+  agentId: string;
+  createdAt: string;
+  id: string;
+  integrity: {
+    [key: string]: any;
+  } | null;
+  locationCheck: {
+    [key: string]: any;
+  } | null;
+  operationOrService: string;
+  source: "submission" | "standalone";
+  status: string | null;
+}[];
+export type GetAdminAgentsV1ByIdMoneySubmissionsApiArg = {
+  id: string;
+};
+export type PostAdminAgentsV1ByIdPasswordResetApiResponse = /** status 200 Default Response */ {
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
+};
+export type PostAdminAgentsV1ByIdPasswordResetApiArg = {
+  id: string;
+};
+export type PutAdminAgentsV1ByIdProofsApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PutAdminAgentsV1ByIdProofsApiArg = {
+  id: string;
+  body: {
+    dob?: string;
+    pan?: string;
+  };
+};
 export type ListAdminAttendanceEventsApiResponse = /** status 200 Default Response */ {
   items: {
     accuracy: number;
@@ -1280,6 +1566,494 @@ export type UpdateAdminAttendanceGeofenceSettingsApiArg = {
     enabled: boolean;
     outsideAction: "flag" | "reject";
     reason: string;
+  };
+};
+export type BootstrapAdminApiResponse = /** status 201 Default Response */ {
+  email: string;
+  id: string;
+  role: "admin";
+};
+export type BootstrapAdminApiArg = {
+  body: {
+    email: string;
+    name: string;
+    password: string;
+  };
+};
+export type PostAdminAuthV1LoginApiResponse = /** status 200 Default Response */ {
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+};
+export type PostAdminAuthV1LoginApiArg = {
+  body: {
+    email: string;
+    password: string;
+  };
+};
+export type PostAdminAuthV1LogoutApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type PostAdminAuthV1LogoutApiArg = void;
+export type GetAdminAuthV1MeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+};
+export type GetAdminAuthV1MeApiArg = void;
+export type PostAdminAuthV1PasswordChangeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+};
+export type PostAdminAuthV1PasswordChangeApiArg = {
+  body: {
+    currentPassword: string;
+    newPassword: string;
+  };
+};
+export type GetAdminBannersV1ApiResponse = /** status 200 Default Response */ {
+  active: boolean;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  linkRoute: string | null;
+  sortOrder: number;
+  startsAt: string;
+  title: string;
+  updatedAt: string;
+  updatedBy: string;
+}[];
+export type GetAdminBannersV1ApiArg = void;
+export type PostAdminBannersV1ApiResponse = /** status 201 Default Response */ {
+  active: boolean;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  linkRoute: string | null;
+  sortOrder: number;
+  startsAt: string;
+  title: string;
+  updatedAt: string;
+  updatedBy: string;
+};
+export type PostAdminBannersV1ApiArg = {
+  body: {
+    active?: boolean;
+    body: string;
+    endsAt?: string | null;
+    linkRoute?: string | null;
+    sortOrder?: number;
+    startsAt: string;
+    title: string;
+  };
+};
+export type DeleteAdminBannersV1ByIdApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type DeleteAdminBannersV1ByIdApiArg = {
+  id: string;
+};
+export type PatchAdminBannersV1ByIdApiResponse = /** status 200 Default Response */ {
+  active: boolean;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  linkRoute: string | null;
+  sortOrder: number;
+  startsAt: string;
+  title: string;
+  updatedAt: string;
+  updatedBy: string;
+};
+export type PatchAdminBannersV1ByIdApiArg = {
+  id: string;
+  body: {
+    active?: boolean;
+    body?: string;
+    endsAt?: string | null;
+    linkRoute?: string | null;
+    sortOrder?: number;
+    startsAt?: string;
+    title?: string;
+  };
+};
+export type GetPublicBrandConfigApiResponse = /** status 200 Default Response */ {
+  chrome: {
+    navigation: "neutral" | "brand";
+    surfaces: "neutral" | "tinted";
+  };
+  colors?: {
+    dark: {
+      [key: string]: string;
+    };
+    light: {
+      [key: string]: string;
+    };
+  };
+  overrides?: {
+    dark?: {
+      [key: string]: string;
+    };
+    light?: {
+      [key: string]: string;
+    };
+  };
+  palette: string;
+  typography: {
+    font: any;
+  };
+};
+export type GetPublicBrandConfigApiArg = void;
+export type GetAdminCreditV1AccountsApiResponse = /** status 200 Default Response */ {
+  items: {
+    accountLast4: string;
+    accountRef: string;
+    active: boolean;
+    bankName: string;
+    cashBranches: {
+      address: string;
+      city: string;
+      name: string;
+      pinCode: string;
+      state: string;
+    }[];
+    depositDetails: {
+      acceptsCheque: boolean;
+      accountBranch: string;
+      accountHolder: string;
+      accountNumber: string;
+      challanTemplate: ("pnb" | "indian_bank") | null;
+      instructions: string;
+    } | null;
+    id: string;
+    ifsc: string;
+    modes: ("neft" | "rtgs" | "imps" | "cash")[];
+  }[];
+  nextCursor: string | null;
+};
+export type GetAdminCreditV1AccountsApiArg = {
+  search?: string;
+  active?: "true" | "false";
+  pageSize?: number;
+  cursor?: string;
+};
+export type PostAdminCreditV1AccountsApiResponse = /** status 201 Default Response */ {
+  accountLast4: string;
+  accountRef: string;
+  active: boolean;
+  bankName: string;
+  cashBranches: {
+    address: string;
+    city: string;
+    name: string;
+    pinCode: string;
+    state: string;
+  }[];
+  depositDetails: {
+    acceptsCheque: boolean;
+    accountBranch: string;
+    accountHolder: string;
+    accountNumber: string;
+    challanTemplate: ("pnb" | "indian_bank") | null;
+    instructions: string;
+  } | null;
+  id: string;
+  ifsc: string;
+  modes: ("neft" | "rtgs" | "imps" | "cash")[];
+};
+export type PostAdminCreditV1AccountsApiArg = {
+  body: {
+    accountLast4: string;
+    accountRef: string;
+    bankName: string;
+    cashBranches?: {
+      address: string;
+      city: string;
+      name: string;
+      pinCode: string;
+      state: string;
+    }[];
+    depositDetails?: {
+      acceptsCheque: boolean;
+      accountBranch: string;
+      accountHolder: string;
+      accountNumber: string;
+      challanTemplate: ("pnb" | "indian_bank") | null;
+      instructions: string;
+    } | null;
+    ifsc: string;
+    modes: ("neft" | "rtgs" | "imps" | "cash")[];
+  };
+};
+export type PatchAdminCreditV1AccountsByIdApiResponse = /** status 200 Default Response */ {
+  accountLast4: string;
+  accountRef: string;
+  active: boolean;
+  bankName: string;
+  cashBranches: {
+    address: string;
+    city: string;
+    name: string;
+    pinCode: string;
+    state: string;
+  }[];
+  depositDetails: {
+    acceptsCheque: boolean;
+    accountBranch: string;
+    accountHolder: string;
+    accountNumber: string;
+    challanTemplate: ("pnb" | "indian_bank") | null;
+    instructions: string;
+  } | null;
+  id: string;
+  ifsc: string;
+  modes: ("neft" | "rtgs" | "imps" | "cash")[];
+};
+export type PatchAdminCreditV1AccountsByIdApiArg = {
+  id: string;
+  body: {
+    active?: boolean;
+    bankName?: string;
+    cashBranches?: {
+      address: string;
+      city: string;
+      name: string;
+      pinCode: string;
+      state: string;
+    }[];
+    depositDetails?: {
+      acceptsCheque: boolean;
+      accountBranch: string;
+      accountHolder: string;
+      accountNumber: string;
+      challanTemplate: ("pnb" | "indian_bank") | null;
+      instructions: string;
+    } | null;
+    modes?: ("neft" | "rtgs" | "imps" | "cash")[];
+  };
+};
+export type GetAdminCreditV1RequestsApiResponse = /** status 200 Default Response */ {
+  items: {
+    account: {
+      accountLast4: string;
+      bankName: string;
+      id: string;
+    };
+    agent: {
+      id: string;
+      mobileMasked: string;
+      name: string;
+    };
+    amount: number;
+    branch: string | null;
+    createdAt: string;
+    decidedAt: string | null;
+    decidedBy: string | null;
+    decisionStatus: "none" | "queued" | "applied" | "conflict";
+    depositDate: string;
+    hasSlip: boolean;
+    id: string;
+    mode: "neft" | "rtgs" | "imps" | "cash";
+    reason: {
+      code: string;
+    } | null;
+    remarks: string | null;
+    slipContentType: ("image/png" | "image/jpeg" | "application/pdf") | null;
+    state: "pending" | "success" | "failed";
+    updatedAt: string;
+    utr: string | null;
+  }[];
+  nextCursor: string | null;
+};
+export type GetAdminCreditV1RequestsApiArg = {
+  state?: "pending" | "success" | "failed";
+  from: string;
+  to: string;
+  agent?: string;
+  cursor?: string;
+};
+export type GetAdminCreditV1RequestsByIdApiResponse = /** status 200 Default Response */ {
+  account: {
+    accountLast4: string;
+    bankName: string;
+    id: string;
+  };
+  agent: {
+    id: string;
+    mobileMasked: string;
+    name: string;
+  };
+  amount: number;
+  branch: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionStatus: "none" | "queued" | "applied" | "conflict";
+  depositDate: string;
+  geo?: {
+    accuracyM: number;
+    fixAt: string;
+    latitude: number;
+    longitude: number;
+    mock: boolean;
+    precision: "precise" | "approximate";
+  } | null;
+  hasSlip: boolean;
+  id: string;
+  mode: "neft" | "rtgs" | "imps" | "cash";
+  reason: {
+    code: string;
+  } | null;
+  remarks: string | null;
+  slipContentType: ("image/png" | "image/jpeg" | "application/pdf") | null;
+  state: "pending" | "success" | "failed";
+  updatedAt: string;
+  utr: string | null;
+};
+export type GetAdminCreditV1RequestsByIdApiArg = {
+  id: string;
+};
+export type PostAdminCreditV1RequestsByIdDecisionApiResponse = /** status 200 Default Response */ {
+  account: {
+    accountLast4: string;
+    bankName: string;
+    id: string;
+  };
+  agent: {
+    id: string;
+    mobileMasked: string;
+    name: string;
+  };
+  amount: number;
+  branch: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+  decidedBy: string | null;
+  decisionStatus: "none" | "queued" | "applied" | "conflict";
+  depositDate: string;
+  hasSlip: boolean;
+  id: string;
+  mode: "neft" | "rtgs" | "imps" | "cash";
+  reason: {
+    code: string;
+  } | null;
+  remarks: string | null;
+  slipContentType: ("image/png" | "image/jpeg" | "application/pdf") | null;
+  state: "pending" | "success" | "failed";
+  updatedAt: string;
+  utr: string | null;
+};
+export type PostAdminCreditV1RequestsByIdDecisionApiArg = {
+  id: string;
+  body:
+    | {
+        decision: "approve";
+        note?: string;
+      }
+    | {
+        decision: "reject";
+        note?: string;
+        reasonCode: "UTR_NOT_FOUND" | "AMOUNT_MISMATCH" | "DUPLICATE_UTR";
+      };
+};
+export type PostAdminCreditV1RequestsByIdSlipUrlApiResponse = /** status 200 Default Response */ {
+  expiresAt: string;
+  grant: string;
+};
+export type PostAdminCreditV1RequestsByIdSlipUrlApiArg = {
+  id: string;
+};
+export type GetAdminDownloadsV1ApiResponse = /** status 200 Default Response */ {
+  active: boolean;
+  category: string;
+  contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
+  description: string;
+  id: string;
+  service: string | null;
+  size: number;
+  sortOrder: number;
+  title: string;
+}[];
+export type GetAdminDownloadsV1ApiArg = void;
+export type PostAdminDownloadsV1ApiResponse = /** status 201 Default Response */ {
+  active: boolean;
+  category: string;
+  contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
+  description: string;
+  id: string;
+  service: string | null;
+  size: number;
+  sortOrder: number;
+  title: string;
+};
+export type PostAdminDownloadsV1ApiArg = {
+  body: {
+    active: boolean;
+    category: string;
+    description: string;
+    file: {
+      contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
+      /** Base64-encoded file bytes, up to 750 KiB decoded */
+      data: string;
+    };
+    service: string | null;
+    sortOrder: number;
+    title: string;
+  };
+};
+export type DeleteAdminDownloadsV1ByIdApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type DeleteAdminDownloadsV1ByIdApiArg = {
+  id: string;
+};
+export type PatchAdminDownloadsV1ByIdApiResponse = /** status 200 Default Response */ {
+  active: boolean;
+  category: string;
+  contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
+  description: string;
+  id: string;
+  service: string | null;
+  size: number;
+  sortOrder: number;
+  title: string;
+};
+export type PatchAdminDownloadsV1ByIdApiArg = {
+  id: string;
+  body: {
+    active?: boolean;
+    category?: string;
+    description?: string;
+    file?: {
+      contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
+      /** Base64-encoded file bytes, up to 750 KiB decoded */
+      data: string;
+    };
+    service?: string | null;
+    sortOrder?: number;
+    title?: string;
   };
 };
 export type ListAdminI18NLocalesApiResponse = /** status 200 Default Response */ {
@@ -1582,6 +2356,2037 @@ export type GetAdminPublicI18NPackApiResponse = /** status 200 Default Response 
 export type GetAdminPublicI18NPackApiArg = {
   ns?: string;
   locale: string;
+};
+export type GetAdminIibfV1CertificatesApiResponse = /** status 200 Default Response */ {
+  hasMore: boolean;
+  items: {
+    agent: {
+      id: string;
+      mobileMasked: string;
+      name: string;
+    };
+    contentType: "image/png" | "image/jpeg" | "application/pdf";
+    reviewReason: string | null;
+    reviewedAt: string | null;
+    size: number;
+    status: "pending_review" | "approved" | "rejected";
+    uploadedAt: string;
+  }[];
+};
+export type GetAdminIibfV1CertificatesApiArg = {
+  status?: "pending_review" | "approved" | "rejected";
+  page?: number;
+};
+export type GetAdminIibfV1CertificatesByAgentIdApiResponse = /** status 200 Default Response */ {
+  agent: {
+    id: string;
+    mobileMasked: string;
+    name: string;
+  };
+  contentType: "image/png" | "image/jpeg" | "application/pdf";
+  /** Base64-encoded certificate, up to 1 MiB decoded */
+  data: string;
+  reviewReason: string | null;
+  reviewedAt: string | null;
+  size: number;
+  status: "pending_review" | "approved" | "rejected";
+  uploadedAt: string;
+};
+export type GetAdminIibfV1CertificatesByAgentIdApiArg = {
+  agentId: string;
+};
+export type PostAdminIibfV1CertificatesByAgentIdDecisionApiResponse =
+  /** status 200 Default Response */ {
+    agent: {
+      id: string;
+      mobileMasked: string;
+      name: string;
+    };
+    contentType: "image/png" | "image/jpeg" | "application/pdf";
+    reviewReason: string | null;
+    reviewedAt: string | null;
+    size: number;
+    status: "pending_review" | "approved" | "rejected";
+    uploadedAt: string;
+  };
+export type PostAdminIibfV1CertificatesByAgentIdDecisionApiArg = {
+  agentId: string;
+  body:
+    | {
+        decision: "approve";
+      }
+    | {
+        decision: "reject";
+        reason: string;
+      };
+};
+export type GetAdminIncidentsV1ApiResponse = /** status 200 Default Response */ {
+  incident: {
+    endsAt: string | null;
+    message: string | null;
+    startsAt: string;
+    status: "degraded" | "down";
+    updatedAt: string;
+    updatedBy: string;
+  } | null;
+  serviceCode: string;
+  titleKey: string;
+}[];
+export type GetAdminIncidentsV1ApiArg = void;
+export type DeleteAdminIncidentsV1ByServiceCodeApiResponse = unknown;
+export type DeleteAdminIncidentsV1ByServiceCodeApiArg = {
+  serviceCode: string;
+};
+export type PutAdminIncidentsV1ByServiceCodeApiResponse = /** status 200 Default Response */ {
+  endsAt: string | null;
+  message: string | null;
+  serviceCode: string;
+  startsAt: string;
+  status: "degraded" | "down";
+  updatedAt: string;
+  updatedBy: string;
+};
+export type PutAdminIncidentsV1ByServiceCodeApiArg = {
+  serviceCode: string;
+  body: {
+    endsAt?: string | null;
+    message?: string | null;
+    startsAt?: string;
+    status: "degraded" | "down";
+  };
+};
+export type GetAdminMoneySubmissionsV1ByIdApiResponse = /** status 200 Default Response */ {
+  agentId: string;
+  createdAt: string;
+  id: string;
+  integrity: {
+    [key: string]: any;
+  } | null;
+  locationCheck: {
+    [key: string]: any;
+  } | null;
+  operationOrService: string;
+  source: "submission" | "standalone";
+  status: string | null;
+};
+export type GetAdminMoneySubmissionsV1ByIdApiArg = {
+  id: string;
+};
+export type GetAdminNoticesV1ApiResponse = /** status 200 Default Response */ {
+  active: boolean;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  severity: "info" | "warning" | "critical";
+  startsAt: string;
+  title: string;
+  updatedAt: string;
+  updatedBy: string;
+}[];
+export type GetAdminNoticesV1ApiArg = void;
+export type PostAdminNoticesV1ApiResponse = /** status 201 Default Response */ {
+  active: boolean;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  severity: "info" | "warning" | "critical";
+  startsAt: string;
+  title: string;
+  updatedAt: string;
+  updatedBy: string;
+};
+export type PostAdminNoticesV1ApiArg = {
+  body: {
+    active?: boolean;
+    body: string;
+    endsAt?: string | null;
+    severity: "info" | "warning" | "critical";
+    startsAt: string;
+    title: string;
+  };
+};
+export type DeleteAdminNoticesV1ByIdApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type DeleteAdminNoticesV1ByIdApiArg = {
+  id: string;
+};
+export type PatchAdminNoticesV1ByIdApiResponse = /** status 200 Default Response */ {
+  active: boolean;
+  body: string;
+  endsAt: string | null;
+  id: string;
+  severity: "info" | "warning" | "critical";
+  startsAt: string;
+  title: string;
+  updatedAt: string;
+  updatedBy: string;
+};
+export type PatchAdminNoticesV1ByIdApiArg = {
+  id: string;
+  body: {
+    active?: boolean;
+    body?: string;
+    endsAt?: string | null;
+    severity?: "info" | "warning" | "critical";
+    startsAt?: string;
+    title?: string;
+  };
+};
+export type GetAdminOnboardingConfigV1ApiResponse = /** status 200 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+}[];
+export type GetAdminOnboardingConfigV1ApiArg = void;
+export type PostAdminOnboardingConfigV1ApiResponse = /** status 201 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+};
+export type PostAdminOnboardingConfigV1ApiArg = {
+  body: {
+    sourceId?: string;
+  };
+};
+export type GetAdminOnboardingConfigV1DiffApiResponse = /** status 200 Default Response */ {
+  changes: {
+    after?: any;
+    before?: any;
+    path: string;
+  }[];
+  fromVersion: number | null;
+  toChecksum: string;
+  toVersion: number;
+};
+export type GetAdminOnboardingConfigV1DiffApiArg = {
+  /** Defaults to the current published version. */
+  fromId?: string;
+  toId: string;
+};
+export type GetAdminOnboardingConfigV1ByIdApiResponse = /** status 200 Default Response */ {
+  body: {
+    deepLinks: {
+      [key: string]:
+        | "language"
+        | "mobile_pan"
+        | "mobile_otp"
+        | "agent_type"
+        | "email"
+        | "pan"
+        | "pan_declaration"
+        | "personal"
+        | "aadhaar"
+        | "address"
+        | "declarations"
+        | "business"
+        | "documents"
+        | "bank"
+        | "bank_mismatch"
+        | "corrections"
+        | "review"
+        | "esign"
+        | "submit"
+        | "submitted";
+    };
+    documents: {
+      businessProofSubtypes: {
+        code: string;
+        exampleImage?: string;
+        label: {
+          en: string;
+          hi: string;
+        };
+      }[];
+      requiredByAgentType: {
+        agent: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        distributor: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+      };
+    };
+    fields: {
+      "address.city": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.district": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.entryMode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.line1": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.line2": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.pincode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.state": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.tehsil": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.accountNumber": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.accountType": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.holderName": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.ifsc": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.areaType": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.category": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.gstin": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.name": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "declarations.politicallyExposed": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "declarations.selfDeclared": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.dob": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.education": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.email": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.employeeCode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.gender": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.maritalStatus": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.name": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.referralCode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.religion": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+    };
+    formSteps?: {
+      address?: {
+        [key: string]: any;
+      };
+      bank?: {
+        [key: string]: any;
+      };
+      business?: {
+        [key: string]: any;
+      };
+      personal?: {
+        [key: string]: any;
+      };
+    };
+    meta: {
+      minSdkVersion?: string;
+    };
+    schemaVersion?: 1 | 2;
+    steps: {
+      enabled: boolean;
+      id:
+        | "language"
+        | "mobile_pan"
+        | "mobile_otp"
+        | "agent_type"
+        | "email"
+        | "pan"
+        | "pan_declaration"
+        | "personal"
+        | "aadhaar"
+        | "address"
+        | "declarations"
+        | "business"
+        | "documents"
+        | "bank"
+        | "bank_mismatch"
+        | "corrections"
+        | "review"
+        | "esign"
+        | "submit"
+        | "submitted";
+      when?: {
+        agentType: ("agent" | "distributor")[];
+      };
+    }[];
+  };
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+};
+export type GetAdminOnboardingConfigV1ByIdApiArg = {
+  id: string;
+};
+export type PatchAdminOnboardingConfigV1ByIdApiResponse = /** status 200 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+};
+export type PatchAdminOnboardingConfigV1ByIdApiArg = {
+  id: string;
+  body: {
+    /** Conforms to the body returned by GET /admin/onboarding-config/v1/{id}. */
+    body: any;
+    expectedChecksum?: string;
+  };
+};
+export type PostAdminOnboardingConfigV1ByIdConvertApiResponse = /** status 200 Default Response */ {
+  body: {
+    deepLinks: {
+      [key: string]:
+        | "language"
+        | "mobile_pan"
+        | "mobile_otp"
+        | "agent_type"
+        | "email"
+        | "pan"
+        | "pan_declaration"
+        | "personal"
+        | "aadhaar"
+        | "address"
+        | "declarations"
+        | "business"
+        | "documents"
+        | "bank"
+        | "bank_mismatch"
+        | "corrections"
+        | "review"
+        | "esign"
+        | "submit"
+        | "submitted";
+    };
+    documents: {
+      businessProofSubtypes: {
+        code: string;
+        exampleImage?: string;
+        label: {
+          en: string;
+          hi: string;
+        };
+      }[];
+      requiredByAgentType: {
+        agent: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+        distributor: (
+          | "pan_card"
+          | "aadhaar_front"
+          | "aadhaar_back"
+          | "aadhaar_photo"
+          | "business_proof"
+          | "business_goods_photo"
+          | "shop_photo"
+          | "selfie_with_store"
+          | "employee_photo_with_owner"
+          | "bank_proof"
+        )[];
+      };
+    };
+    fields: {
+      "address.city": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.district": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.entryMode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.line1": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.line2": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.pincode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.state": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "address.tehsil": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.accountNumber": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.accountType": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.holderName": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "bank.ifsc": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.areaType": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.category": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.gstin": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "business.name": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "declarations.politicallyExposed": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "declarations.selfDeclared": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.dob": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.education": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.email": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.employeeCode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.gender": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.maritalStatus": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.name": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.referralCode": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+      "personal.religion": {
+        allowOther?: boolean;
+        label: {
+          en: string;
+          hi: string;
+        };
+        masked?: boolean;
+        maxAgeYears?: number;
+        maxLength?: number;
+        minAgeYears?: number;
+        minLength?: number;
+        options?: {
+          code: string;
+          label: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        otherMaxLength?: number;
+        pattern?: string;
+        placeholder?: {
+          en: string;
+          hi: string;
+        };
+        required: boolean;
+        revealSeconds?: number;
+        visible: boolean;
+      };
+    };
+    formSteps?: {
+      address?: {
+        [key: string]: any;
+      };
+      bank?: {
+        [key: string]: any;
+      };
+      business?: {
+        [key: string]: any;
+      };
+      personal?: {
+        [key: string]: any;
+      };
+    };
+    meta: {
+      minSdkVersion?: string;
+    };
+    schemaVersion?: 1 | 2;
+    steps: {
+      enabled: boolean;
+      id:
+        | "language"
+        | "mobile_pan"
+        | "mobile_otp"
+        | "agent_type"
+        | "email"
+        | "pan"
+        | "pan_declaration"
+        | "personal"
+        | "aadhaar"
+        | "address"
+        | "declarations"
+        | "business"
+        | "documents"
+        | "bank"
+        | "bank_mismatch"
+        | "corrections"
+        | "review"
+        | "esign"
+        | "submit"
+        | "submitted";
+      when?: {
+        agentType: ("agent" | "distributor")[];
+      };
+    }[];
+  };
+  changes: {
+    after?: any;
+    before?: any;
+    path: string;
+  }[];
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+};
+export type PostAdminOnboardingConfigV1ByIdConvertApiArg = {
+  id: string;
+  body: {
+    expectedChecksum?: string;
+  };
+};
+export type PostAdminOnboardingConfigV1ByIdPublishApiResponse = /** status 200 Default Response */ {
+  checksum: string;
+  createdAt: string;
+  createdBy: string;
+  id: string;
+  publishedAt: string | null;
+  publishedBy: string | null;
+  status: "draft" | "published" | "retired";
+  version: number;
+};
+export type PostAdminOnboardingConfigV1ByIdPublishApiArg = {
+  id: string;
+  body: {
+    expectedChecksum: string;
+    expectedCurrentVersion: number | null;
+  };
+};
+export type PostAdminOnboardingConfigV1ByIdRollbackApiResponse =
+  /** status 201 Default Response */ {
+    checksum: string;
+    createdAt: string;
+    createdBy: string;
+    id: string;
+    publishedAt: string | null;
+    publishedBy: string | null;
+    status: "draft" | "published" | "retired";
+    version: number;
+  };
+export type PostAdminOnboardingConfigV1ByIdRollbackApiArg = {
+  id: string;
+  body: {
+    expectedCurrentVersion: number | null;
+  };
 };
 export type GetAdminRolesV1PermissionsApiResponse = /** status 200 Default Response */ {
   permissions: {
@@ -10077,666 +12882,96 @@ export type RollbackAdminSdkConfigApiArg = {
     expectedCurrentVersion: number | null;
   };
 };
-export type GetV1AgentsApiResponse = /** status 200 Default Response */ {
-  agentCode: string;
-  id: string;
-  mobileMasked: string;
-  name: string;
-  status: string;
-}[];
-export type GetV1AgentsApiArg = {
-  /** 10-digit mobile number, 10-character PAN, or 8-digit agent code */
-  mobile: string;
+export type GetAdminSettingsV1AuthApiResponse = /** status 200 Default Response */ {
+  /** Null uses the BFF environment default. */
+  passwordResetCoolOffMinutes: number | null;
 };
-export type PostV1AgentsApiResponse = /** status 201 Default Response */ {
-  agent: {
-    agentCode: string;
+export type GetAdminSettingsV1AuthApiArg = void;
+export type PutAdminSettingsV1AuthApiResponse = /** status 200 Default Response */ {
+  passwordResetCoolOffMinutes: number;
+};
+export type PutAdminSettingsV1AuthApiArg = {
+  body: {
+    passwordResetCoolOffMinutes: number;
+  };
+};
+export type GetV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
+  integrityEnforcement: "off" | "log_only" | "enforce";
+  integrityRequireLicensed: boolean;
+  locationMoneyAllowApproximate: boolean;
+  locationMoneyBaselineResetH: number;
+  locationMoneyIndiaBounds: boolean;
+  locationMoneyMaxAccuracyM: number;
+  locationMoneyMaxAgeS: number;
+  locationMoneyMaxSpeedKmh: number;
+  locationMoneyMinTravelKm: number;
+  singleSession: "off" | "web_and_app_each" | "one_total";
+};
+export type GetV1SettingsSecurityApiArg = void;
+export type PutV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
+  integrityEnforcement: "off" | "log_only" | "enforce";
+  integrityRequireLicensed: boolean;
+  locationMoneyAllowApproximate: boolean;
+  locationMoneyBaselineResetH: number;
+  locationMoneyIndiaBounds: boolean;
+  locationMoneyMaxAccuracyM: number;
+  locationMoneyMaxAgeS: number;
+  locationMoneyMaxSpeedKmh: number;
+  locationMoneyMinTravelKm: number;
+  singleSession: "off" | "web_and_app_each" | "one_total";
+};
+export type PutV1SettingsSecurityApiArg = {
+  body: {
+    integrityEnforcement: "off" | "log_only" | "enforce";
+    integrityRequireLicensed: boolean;
+    locationMoneyAllowApproximate: boolean;
+    locationMoneyBaselineResetH: number;
+    locationMoneyIndiaBounds: boolean;
+    locationMoneyMaxAccuracyM: number;
+    locationMoneyMaxAgeS: number;
+    locationMoneyMaxSpeedKmh: number;
+    locationMoneyMinTravelKm: number;
+    reason: string;
+    singleSession: "off" | "web_and_app_each" | "one_total";
+  };
+};
+export type GetAdminSupportV1RequestsByRequestIdApiResponse = /** status 200 Default Response */ {
+  auditEvents: {
+    action: string;
+    actorId: string | null;
+    at: string;
+    geo?: {
+      accuracyM: number;
+      fixAt: string;
+      latitude: number;
+      longitude: number;
+      mock: boolean;
+      precision: "precise" | "approximate";
+    } | null;
     id: string;
-    mobileMasked: string;
-    name: string;
+    meta: {
+      [key: string]: any;
+    };
+    requestId: string;
+    target: string | null;
+  }[];
+  recentDeviceRevocations: {
+    agentId: string;
+    appVersion: string;
+    boundAt: string;
+    id: string;
+    lastSeenAt: string;
+    model: string;
+    revokedAt: string | null;
+    revokedReason: string | null;
     status: string;
-  };
-  delivery: {
-    email: "sent" | "failed" | "none";
-    emailMasked: string | null;
-    sms: "sent" | "failed" | "none";
-    smsMasked: string | null;
-  };
-};
-export type PostV1AgentsApiArg = {
-  body: {
-    email?: string;
-    entitlements?: string[];
-    mobile: string;
-    name: string;
-  };
-};
-export type GetV1AgentsByIdApiResponse = /** status 200 Default Response */ {
-  agentCode: string;
-  createdAt: string;
-  entitlements: string[];
-  id: string;
-  integrityExemption: {
-    createdAt: string;
-    expiresAt: string | null;
-    grantedByEmail: string;
-    id: string;
-    reason: string;
-  } | null;
-  mobile: string;
-  moneyBlockedUntil: string | null;
-  name: string;
-  password: {
-    locked: boolean;
-    lockedUntil: string | null;
-    mustChange: boolean;
-    temporaryExpiresAt: string | null;
-  };
-  pin: {
-    locked: boolean;
-    set: boolean;
-  };
-  proofs: {
-    dob: boolean;
-    pan: boolean;
-  };
-  status: string;
-  tpin: {
-    changedAt: string | null;
-    locked: boolean;
-    set: boolean;
-  };
-};
-export type GetV1AgentsByIdApiArg = {
-  id: string;
-};
-export type PostV1AgentsByIdActivateApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PostV1AgentsByIdActivateApiArg = {
-  id: string;
-};
-export type GetV1AgentsByIdAppDeviceApiResponse =
-  | /** status 200 Default Response */ {
-      appVersion: string;
-      biometricEnabled: boolean;
-      boundAt: string;
-      id: string;
-      lastSeenAt: string;
-      model: string;
-    }
-  | null;
-export type GetV1AgentsByIdAppDeviceApiArg = {
-  id: string;
-};
-export type PostV1AgentsByIdAppDeviceRevokeApiResponse = /** status 200 Default Response */ {
-  revoked: boolean;
-};
-export type PostV1AgentsByIdAppDeviceRevokeApiArg = {
-  id: string;
-};
-export type PutV1AgentsByIdEntitlementsApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PutV1AgentsByIdEntitlementsApiArg = {
-  id: string;
-  body: {
-    services: string[];
-  };
-};
-export type PostV1AgentsByIdFactorsPinResetApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PostV1AgentsByIdFactorsPinResetApiArg = {
-  id: string;
-};
-export type PostV1AgentsByIdFactorsTpinResetApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PostV1AgentsByIdFactorsTpinResetApiArg = {
-  id: string;
-};
-export type PostV1AgentsByIdIntegrityExemptionApiResponse = /** status 200 Default Response */ {
-  createdAt: string;
-  expiresAt: string | null;
-  grantedByEmail: string;
-  id: string;
-  reason: string;
-};
-export type PostV1AgentsByIdIntegrityExemptionApiArg = {
-  id: string;
-  body: {
-    expiresAt?: string;
-    reason: string;
-  };
-};
-export type PostV1AgentsByIdIntegrityExemptionRevokeApiResponse =
-  /** status 200 Default Response */ {
-    revoked: boolean;
-  };
-export type PostV1AgentsByIdIntegrityExemptionRevokeApiArg = {
-  id: string;
-  body: {
-    reason: string;
-  };
-};
-export type GetV1AgentsByIdKycApiResponse = /** status 200 Default Response */ {
-  captured: {
-    fields: {
-      key: string;
-      label: string;
-      masked: boolean;
-      value: string;
-    }[];
-    key: string;
-    title: string;
   }[];
-  documents: {
-    contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
-    documentId: string;
-    label: string;
-    reason: string | null;
-    sizeBytes: number;
-    status: "accepted" | "pending" | "rejected";
-    type: string;
-    uploadedAt: string;
-  }[];
+  requestId: string;
 };
-export type GetV1AgentsByIdKycApiArg = {
-  id: string;
+export type GetAdminSupportV1RequestsByRequestIdApiArg = {
+  requestId: string;
 };
-export type GetV1AgentsByIdKycDocumentsAndDocumentIdApiResponse =
-  /** status 200 Default Response */ {
-    contentBase64: string;
-    contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
-    documentId: string;
-    filename: string;
-    sizeBytes: number;
-  };
-export type GetV1AgentsByIdKycDocumentsAndDocumentIdApiArg = {
-  id: string;
-  documentId: string;
-};
-export type PostV1AgentsByIdMoneyCooldownClearApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PostV1AgentsByIdMoneyCooldownClearApiArg = {
-  id: string;
-};
-export type GetV1AgentsByIdMoneySubmissionsApiResponse = /** status 200 Default Response */ {
-  agentId: string;
-  createdAt: string;
-  id: string;
-  integrity: {
-    [key: string]: any;
-  } | null;
-  locationCheck: {
-    [key: string]: any;
-  } | null;
-  operationOrService: string;
-  source: "submission" | "standalone";
-  status: string | null;
-}[];
-export type GetV1AgentsByIdMoneySubmissionsApiArg = {
-  id: string;
-};
-export type PostV1AgentsByIdPasswordResetApiResponse = /** status 200 Default Response */ {
-  delivery: {
-    email: "sent" | "failed" | "none";
-    emailMasked: string | null;
-    sms: "sent" | "failed" | "none";
-    smsMasked: string | null;
-  };
-};
-export type PostV1AgentsByIdPasswordResetApiArg = {
-  id: string;
-};
-export type PutV1AgentsByIdProofsApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PutV1AgentsByIdProofsApiArg = {
-  id: string;
-  body: {
-    dob?: string;
-    pan?: string;
-  };
-};
-export type GetV1BannersApiResponse = /** status 200 Default Response */ {
-  active: boolean;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  linkRoute: string | null;
-  sortOrder: number;
-  startsAt: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: string;
-}[];
-export type GetV1BannersApiArg = void;
-export type PostV1BannersApiResponse = /** status 201 Default Response */ {
-  active: boolean;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  linkRoute: string | null;
-  sortOrder: number;
-  startsAt: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: string;
-};
-export type PostV1BannersApiArg = {
-  body: {
-    active?: boolean;
-    body: string;
-    endsAt?: string | null;
-    linkRoute?: string | null;
-    sortOrder?: number;
-    startsAt: string;
-    title: string;
-  };
-};
-export type DeleteV1BannersByIdApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type DeleteV1BannersByIdApiArg = {
-  id: string;
-};
-export type PatchV1BannersByIdApiResponse = /** status 200 Default Response */ {
-  active: boolean;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  linkRoute: string | null;
-  sortOrder: number;
-  startsAt: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: string;
-};
-export type PatchV1BannersByIdApiArg = {
-  id: string;
-  body: {
-    active?: boolean;
-    body?: string;
-    endsAt?: string | null;
-    linkRoute?: string | null;
-    sortOrder?: number;
-    startsAt?: string;
-    title?: string;
-  };
-};
-export type BootstrapAdminApiResponse = /** status 201 Default Response */ {
-  email: string;
-  id: string;
-  role: "admin";
-};
-export type BootstrapAdminApiArg = {
-  body: {
-    email: string;
-    name: string;
-    password: string;
-  };
-};
-export type GetPublicBrandConfigApiResponse = /** status 200 Default Response */ {
-  chrome: {
-    navigation: "neutral" | "brand";
-    surfaces: "neutral" | "tinted";
-  };
-  colors?: {
-    dark: {
-      [key: string]: string;
-    };
-    light: {
-      [key: string]: string;
-    };
-  };
-  overrides?: {
-    dark?: {
-      [key: string]: string;
-    };
-    light?: {
-      [key: string]: string;
-    };
-  };
-  palette: string;
-  typography: {
-    font: any;
-  };
-};
-export type GetPublicBrandConfigApiArg = void;
-export type GetV1CreditAccountsApiResponse = /** status 200 Default Response */ {
-  items: {
-    accountLast4: string;
-    accountRef: string;
-    active: boolean;
-    bankName: string;
-    cashBranches: {
-      address: string;
-      city: string;
-      name: string;
-      pinCode: string;
-      state: string;
-    }[];
-    depositDetails: {
-      acceptsCheque: boolean;
-      accountBranch: string;
-      accountHolder: string;
-      accountNumber: string;
-      challanTemplate: ("pnb" | "indian_bank") | null;
-      instructions: string;
-    } | null;
-    id: string;
-    ifsc: string;
-    modes: ("neft" | "rtgs" | "imps" | "cash")[];
-  }[];
-  nextCursor: string | null;
-};
-export type GetV1CreditAccountsApiArg = {
-  search?: string;
-  active?: "true" | "false";
-  pageSize?: number;
-  cursor?: string;
-};
-export type PostV1CreditAccountsApiResponse = /** status 201 Default Response */ {
-  accountLast4: string;
-  accountRef: string;
-  active: boolean;
-  bankName: string;
-  cashBranches: {
-    address: string;
-    city: string;
-    name: string;
-    pinCode: string;
-    state: string;
-  }[];
-  depositDetails: {
-    acceptsCheque: boolean;
-    accountBranch: string;
-    accountHolder: string;
-    accountNumber: string;
-    challanTemplate: ("pnb" | "indian_bank") | null;
-    instructions: string;
-  } | null;
-  id: string;
-  ifsc: string;
-  modes: ("neft" | "rtgs" | "imps" | "cash")[];
-};
-export type PostV1CreditAccountsApiArg = {
-  body: {
-    accountLast4: string;
-    accountRef: string;
-    bankName: string;
-    cashBranches?: {
-      address: string;
-      city: string;
-      name: string;
-      pinCode: string;
-      state: string;
-    }[];
-    depositDetails?: {
-      acceptsCheque: boolean;
-      accountBranch: string;
-      accountHolder: string;
-      accountNumber: string;
-      challanTemplate: ("pnb" | "indian_bank") | null;
-      instructions: string;
-    } | null;
-    ifsc: string;
-    modes: ("neft" | "rtgs" | "imps" | "cash")[];
-  };
-};
-export type PatchV1CreditAccountsByIdApiResponse = /** status 200 Default Response */ {
-  accountLast4: string;
-  accountRef: string;
-  active: boolean;
-  bankName: string;
-  cashBranches: {
-    address: string;
-    city: string;
-    name: string;
-    pinCode: string;
-    state: string;
-  }[];
-  depositDetails: {
-    acceptsCheque: boolean;
-    accountBranch: string;
-    accountHolder: string;
-    accountNumber: string;
-    challanTemplate: ("pnb" | "indian_bank") | null;
-    instructions: string;
-  } | null;
-  id: string;
-  ifsc: string;
-  modes: ("neft" | "rtgs" | "imps" | "cash")[];
-};
-export type PatchV1CreditAccountsByIdApiArg = {
-  id: string;
-  body: {
-    active?: boolean;
-    bankName?: string;
-    cashBranches?: {
-      address: string;
-      city: string;
-      name: string;
-      pinCode: string;
-      state: string;
-    }[];
-    depositDetails?: {
-      acceptsCheque: boolean;
-      accountBranch: string;
-      accountHolder: string;
-      accountNumber: string;
-      challanTemplate: ("pnb" | "indian_bank") | null;
-      instructions: string;
-    } | null;
-    modes?: ("neft" | "rtgs" | "imps" | "cash")[];
-  };
-};
-export type GetV1CreditRequestsApiResponse = /** status 200 Default Response */ {
-  items: {
-    account: {
-      accountLast4: string;
-      bankName: string;
-      id: string;
-    };
-    agent: {
-      id: string;
-      mobileMasked: string;
-      name: string;
-    };
-    amount: number;
-    branch: string | null;
-    createdAt: string;
-    decidedAt: string | null;
-    decidedBy: string | null;
-    decisionStatus: "none" | "queued" | "applied" | "conflict";
-    depositDate: string;
-    hasSlip: boolean;
-    id: string;
-    mode: "neft" | "rtgs" | "imps" | "cash";
-    reason: {
-      code: string;
-    } | null;
-    remarks: string | null;
-    slipContentType: ("image/png" | "image/jpeg" | "application/pdf") | null;
-    state: "pending" | "success" | "failed";
-    updatedAt: string;
-    utr: string | null;
-  }[];
-  nextCursor: string | null;
-};
-export type GetV1CreditRequestsApiArg = {
-  state?: "pending" | "success" | "failed";
-  from: string;
-  to: string;
-  agent?: string;
-  cursor?: string;
-};
-export type GetV1CreditRequestsByIdApiResponse = /** status 200 Default Response */ {
-  account: {
-    accountLast4: string;
-    bankName: string;
-    id: string;
-  };
-  agent: {
-    id: string;
-    mobileMasked: string;
-    name: string;
-  };
-  amount: number;
-  branch: string | null;
-  createdAt: string;
-  decidedAt: string | null;
-  decidedBy: string | null;
-  decisionStatus: "none" | "queued" | "applied" | "conflict";
-  depositDate: string;
-  geo?: {
-    accuracyM: number;
-    fixAt: string;
-    latitude: number;
-    longitude: number;
-    mock: boolean;
-    precision: "precise" | "approximate";
-  } | null;
-  hasSlip: boolean;
-  id: string;
-  mode: "neft" | "rtgs" | "imps" | "cash";
-  reason: {
-    code: string;
-  } | null;
-  remarks: string | null;
-  slipContentType: ("image/png" | "image/jpeg" | "application/pdf") | null;
-  state: "pending" | "success" | "failed";
-  updatedAt: string;
-  utr: string | null;
-};
-export type GetV1CreditRequestsByIdApiArg = {
-  id: string;
-};
-export type PostV1CreditRequestsByIdDecisionApiResponse = /** status 200 Default Response */ {
-  account: {
-    accountLast4: string;
-    bankName: string;
-    id: string;
-  };
-  agent: {
-    id: string;
-    mobileMasked: string;
-    name: string;
-  };
-  amount: number;
-  branch: string | null;
-  createdAt: string;
-  decidedAt: string | null;
-  decidedBy: string | null;
-  decisionStatus: "none" | "queued" | "applied" | "conflict";
-  depositDate: string;
-  hasSlip: boolean;
-  id: string;
-  mode: "neft" | "rtgs" | "imps" | "cash";
-  reason: {
-    code: string;
-  } | null;
-  remarks: string | null;
-  slipContentType: ("image/png" | "image/jpeg" | "application/pdf") | null;
-  state: "pending" | "success" | "failed";
-  updatedAt: string;
-  utr: string | null;
-};
-export type PostV1CreditRequestsByIdDecisionApiArg = {
-  id: string;
-  body:
-    | {
-        decision: "approve";
-        note?: string;
-      }
-    | {
-        decision: "reject";
-        note?: string;
-        reasonCode: "UTR_NOT_FOUND" | "AMOUNT_MISMATCH" | "DUPLICATE_UTR";
-      };
-};
-export type PostV1CreditRequestsByIdSlipUrlApiResponse = /** status 200 Default Response */ {
-  expiresAt: string;
-  grant: string;
-};
-export type PostV1CreditRequestsByIdSlipUrlApiArg = {
-  id: string;
-};
-export type GetV1DownloadsApiResponse = /** status 200 Default Response */ {
-  active: boolean;
-  category: string;
-  contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
-  description: string;
-  id: string;
-  service: string | null;
-  size: number;
-  sortOrder: number;
-  title: string;
-}[];
-export type GetV1DownloadsApiArg = void;
-export type PostV1DownloadsApiResponse = /** status 201 Default Response */ {
-  active: boolean;
-  category: string;
-  contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
-  description: string;
-  id: string;
-  service: string | null;
-  size: number;
-  sortOrder: number;
-  title: string;
-};
-export type PostV1DownloadsApiArg = {
-  body: {
-    active: boolean;
-    category: string;
-    description: string;
-    file: {
-      contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
-      /** Base64-encoded file bytes, up to 750 KiB decoded */
-      data: string;
-    };
-    service: string | null;
-    sortOrder: number;
-    title: string;
-  };
-};
-export type DeleteV1DownloadsByIdApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type DeleteV1DownloadsByIdApiArg = {
-  id: string;
-};
-export type PatchV1DownloadsByIdApiResponse = /** status 200 Default Response */ {
-  active: boolean;
-  category: string;
-  contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
-  description: string;
-  id: string;
-  service: string | null;
-  size: number;
-  sortOrder: number;
-  title: string;
-};
-export type PatchV1DownloadsByIdApiArg = {
-  id: string;
-  body: {
-    active?: boolean;
-    category?: string;
-    description?: string;
-    file?: {
-      contentType: "application/pdf" | "image/png" | "image/jpeg" | "application/zip";
-      /** Base64-encoded file bytes, up to 750 KiB decoded */
-      data: string;
-    };
-    service?: string | null;
-    sortOrder?: number;
-    title?: string;
-  };
-};
-export type GetV1IibfCertificatesApiResponse = /** status 200 Default Response */ {
+export type GetAdminSupportV1TicketsApiResponse = /** status 200 Default Response */ {
   hasMore: boolean;
   items: {
     agent: {
@@ -10744,97 +12979,195 @@ export type GetV1IibfCertificatesApiResponse = /** status 200 Default Response *
       mobileMasked: string;
       name: string;
     };
-    contentType: "image/png" | "image/jpeg" | "application/pdf";
-    reviewReason: string | null;
-    reviewedAt: string | null;
-    size: number;
-    status: "pending_review" | "approved" | "rejected";
-    uploadedAt: string;
+    createdAt: string;
+    id: string;
+    serviceCode: string | null;
+    status: "open" | "in_review" | "resolved";
+    subject: string;
+    transactionRef: string | null;
   }[];
 };
-export type GetV1IibfCertificatesApiArg = {
-  status?: "pending_review" | "approved" | "rejected";
+export type GetAdminSupportV1TicketsApiArg = {
+  status?: "open" | "in_review" | "resolved";
+  agent?: string;
+  from?: string;
+  to?: string;
   page?: number;
 };
-export type GetV1IibfCertificatesByAgentIdApiResponse = /** status 200 Default Response */ {
+export type GetAdminSupportV1TicketsByIdApiResponse = /** status 200 Default Response */ {
   agent: {
     id: string;
     mobileMasked: string;
     name: string;
   };
-  contentType: "image/png" | "image/jpeg" | "application/pdf";
-  /** Base64-encoded certificate, up to 1 MiB decoded */
-  data: string;
-  reviewReason: string | null;
-  reviewedAt: string | null;
-  size: number;
-  status: "pending_review" | "approved" | "rejected";
-  uploadedAt: string;
-};
-export type GetV1IibfCertificatesByAgentIdApiArg = {
-  agentId: string;
-};
-export type PostV1IibfCertificatesByAgentIdDecisionApiResponse =
-  /** status 200 Default Response */ {
-    agent: {
-      id: string;
-      mobileMasked: string;
-      name: string;
-    };
-    contentType: "image/png" | "image/jpeg" | "application/pdf";
-    reviewReason: string | null;
-    reviewedAt: string | null;
-    size: number;
-    status: "pending_review" | "approved" | "rejected";
-    uploadedAt: string;
-  };
-export type PostV1IibfCertificatesByAgentIdDecisionApiArg = {
-  agentId: string;
-  body:
-    | {
-        decision: "approve";
-      }
-    | {
-        decision: "reject";
-        reason: string;
-      };
-};
-export type GetV1IncidentsApiResponse = /** status 200 Default Response */ {
-  incident: {
-    endsAt: string | null;
-    message: string | null;
-    startsAt: string;
-    status: "degraded" | "down";
-    updatedAt: string;
-    updatedBy: string;
+  createdAt: string;
+  description: string;
+  id: string;
+  remarks: {
+    authorKind: "agent" | "staff";
+    createdAt: string;
+    id: number;
+    staffName: string | null;
+    text: string;
+  }[];
+  serviceCode: string | null;
+  status: "open" | "in_review" | "resolved";
+  subject: string;
+  transaction: {
+    amount: number;
+    createdAt: string;
+    status: "pending" | "success" | "failed" | "reversed";
   } | null;
-  serviceCode: string;
-  titleKey: string;
-}[];
-export type GetV1IncidentsApiArg = void;
-export type DeleteV1IncidentsByServiceCodeApiResponse = unknown;
-export type DeleteV1IncidentsByServiceCodeApiArg = {
-  serviceCode: string;
+  transactionRef: string | null;
 };
-export type PutV1IncidentsByServiceCodeApiResponse = /** status 200 Default Response */ {
-  endsAt: string | null;
-  message: string | null;
-  serviceCode: string;
-  startsAt: string;
-  status: "degraded" | "down";
-  updatedAt: string;
-  updatedBy: string;
+export type GetAdminSupportV1TicketsByIdApiArg = {
+  id: string;
 };
-export type PutV1IncidentsByServiceCodeApiArg = {
-  serviceCode: string;
+export type PostAdminSupportV1TicketsByIdRemarksApiResponse = /** status 200 Default Response */ {
+  agent: {
+    id: string;
+    mobileMasked: string;
+    name: string;
+  };
+  createdAt: string;
+  description: string;
+  id: string;
+  remarks: {
+    authorKind: "agent" | "staff";
+    createdAt: string;
+    id: number;
+    staffName: string | null;
+    text: string;
+  }[];
+  serviceCode: string | null;
+  status: "open" | "in_review" | "resolved";
+  subject: string;
+  transaction: {
+    amount: number;
+    createdAt: string;
+    status: "pending" | "success" | "failed" | "reversed";
+  } | null;
+  transactionRef: string | null;
+};
+export type PostAdminSupportV1TicketsByIdRemarksApiArg = {
+  id: string;
   body: {
-    endsAt?: string | null;
-    message?: string | null;
-    startsAt?: string;
-    status: "degraded" | "down";
+    text: string;
   };
 };
-export type PostV1KycCrmAgentsApiResponse = /** status 200 Default Response */ {
+export type PostAdminSupportV1TicketsByIdStatusApiResponse = /** status 200 Default Response */ {
+  agent: {
+    id: string;
+    mobileMasked: string;
+    name: string;
+  };
+  createdAt: string;
+  description: string;
+  id: string;
+  remarks: {
+    authorKind: "agent" | "staff";
+    createdAt: string;
+    id: number;
+    staffName: string | null;
+    text: string;
+  }[];
+  serviceCode: string | null;
+  status: "open" | "in_review" | "resolved";
+  subject: string;
+  transaction: {
+    amount: number;
+    createdAt: string;
+    status: "pending" | "success" | "failed" | "reversed";
+  } | null;
+  transactionRef: string | null;
+};
+export type PostAdminSupportV1TicketsByIdStatusApiArg = {
+  id: string;
+  body: {
+    remark?: string;
+    status: "in_review" | "resolved";
+  };
+};
+export type GetAdminUsersV1ApiResponse = /** status 200 Default Response */ {
+  disabledAt: string | null;
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+  temporaryExpiresAt: string | null;
+}[];
+export type GetAdminUsersV1ApiArg = void;
+export type PostAdminUsersV1ApiResponse = /** status 201 Default Response */ {
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
+  user: {
+    disabledAt: string | null;
+    email: string;
+    grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+    id: string;
+    mustChange: boolean;
+    name: string;
+    permissions?: {
+      permission: string;
+      scopes: string[] | null;
+    }[];
+    role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+    temporaryExpiresAt: string | null;
+  };
+};
+export type PostAdminUsersV1ApiArg = {
+  body: {
+    email: string;
+    grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+    name: string;
+    role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+  };
+};
+export type PatchAdminUsersV1ByIdApiResponse = /** status 200 Default Response */ {
+  disabledAt: string | null;
+  email: string;
+  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+  id: string;
+  mustChange: boolean;
+  name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
+  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+  temporaryExpiresAt: string | null;
+};
+export type PatchAdminUsersV1ByIdApiArg = {
+  id: string;
+  body: {
+    disabled?: boolean;
+    grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
+    name?: string;
+    role?: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
+  };
+};
+export type PostAdminUsersV1ByIdPasswordResetApiResponse = /** status 200 Default Response */ {
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
+};
+export type PostAdminUsersV1ByIdPasswordResetApiArg = {
+  id: string;
+};
+export type PostKycCasesV1CrmAgentsApiResponse = /** status 200 Default Response */ {
   agentCode: string;
   business: {
     district: string;
@@ -10849,14 +13182,14 @@ export type PostV1KycCrmAgentsApiResponse = /** status 200 Default Response */ {
   role: string;
   status: string;
 };
-export type PostV1KycCrmAgentsApiArg = {
+export type PostKycCasesV1CrmAgentsApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
     agentPan?: string;
   };
 };
-export type GetV1KycDashboardApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1DashboardApiResponse = /** status 200 Default Response */ {
   counts: {
     APPROVED: number;
     ASSIGNED: number;
@@ -10876,7 +13209,7 @@ export type GetV1KycDashboardApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycDashboardApiArg = {
+export type GetKycCasesV1DashboardApiArg = {
   /** Inclusive calendar date in dateBasis, applied to submission time */
   submittedFrom: string;
   /** Inclusive calendar date in dateBasis, applied to submission time */
@@ -10884,12 +13217,12 @@ export type GetV1KycDashboardApiArg = {
   /** Calendar date basis; defaults to UTC */
   dateBasis?: "UTC" | "IST";
 };
-export type GetV1KycOfficersApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1OfficersApiResponse = /** status 200 Default Response */ {
   id: string;
   name: string;
 }[];
-export type GetV1KycOfficersApiArg = void;
-export type GetV1KycOpenApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1OfficersApiArg = void;
+export type GetKycCasesV1OpenApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
   items: {
@@ -10913,7 +13246,7 @@ export type GetV1KycOpenApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycOpenApiArg = {
+export type GetKycCasesV1OpenApiArg = {
   cursor?: string;
   limit?: number;
   sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
@@ -10922,7 +13255,7 @@ export type GetV1KycOpenApiArg = {
   /** true lists unassigned open cases only */
   unassigned?: "true" | "false";
 };
-export type PatchV1KycProfileApiResponse = /** status 200 Default Response */ {
+export type PatchKycCasesV1ProfileApiResponse = /** status 200 Default Response */ {
   agentId: string;
   agentMobile: string;
   agentName: string;
@@ -10934,7 +13267,7 @@ export type PatchV1KycProfileApiResponse = /** status 200 Default Response */ {
   submittedAt: string;
   version: number;
 };
-export type PatchV1KycProfileApiArg = {
+export type PatchKycCasesV1ProfileApiArg = {
   body: {
     agentMobile: string;
     clientRef: string;
@@ -10959,7 +13292,7 @@ export type PatchV1KycProfileApiArg = {
     reviewId: string;
   };
 };
-export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response */ {
+export type PostKycCasesV1ProfileLookupApiResponse = /** status 200 Default Response */ {
   agentMobile: string;
   agentName: string;
   documents: {
@@ -11002,14 +13335,14 @@ export type PostV1KycProfileLookupApiResponse = /** status 200 Default Response 
   status: "pending" | "approved" | "rejected";
   version: number;
 };
-export type PostV1KycProfileLookupApiArg = {
+export type PostKycCasesV1ProfileLookupApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
     agentPan?: string;
   };
 };
-export type PostV1KycProfileQuickUploadApiResponse = /** status 200 Default Response */ {
+export type PostKycCasesV1ProfileQuickUploadApiResponse = /** status 200 Default Response */ {
   agentId: string;
   agentMobile: string;
   agentName: string;
@@ -11023,7 +13356,7 @@ export type PostV1KycProfileQuickUploadApiResponse = /** status 200 Default Resp
   submittedAt: string;
   version: number;
 };
-export type PostV1KycProfileQuickUploadApiArg = {
+export type PostKycCasesV1ProfileQuickUploadApiArg = {
   body: {
     agentMobile: string;
     clientRef: string;
@@ -11037,13 +13370,13 @@ export type PostV1KycProfileQuickUploadApiArg = {
     remarks: string;
   };
 };
-export type GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
+export type GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiResponse =
   /** status 200 Default Response */ Blob;
-export type GetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
+export type GetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdApiArg = {
   reviewId: string;
   documentId: string;
 };
-export type GetV1KycQueueApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1QueueApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
   items: {
@@ -11067,7 +13400,7 @@ export type GetV1KycQueueApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycQueueApiArg = {
+export type GetKycCasesV1QueueApiArg = {
   cursor?: string;
   limit?: number;
   sort?: "submitted_desc" | "submitted_asc" | "status_asc" | "status_desc";
@@ -11082,7 +13415,7 @@ export type GetV1KycQueueApiArg = {
   /** true lists open cases only; false also lists the officer's decided cases */
   actionable?: "true" | "false";
 };
-export type GetV1KycQueueCountsApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1QueueCountsApiResponse = /** status 200 Default Response */ {
   counts: {
     APPROVED: number;
     ASSIGNED: number;
@@ -11092,8 +13425,8 @@ export type GetV1KycQueueCountsApiResponse = /** status 200 Default Response */ 
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type GetV1KycQueueCountsApiArg = void;
-export type GetV1KycReasonsApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1QueueCountsApiArg = void;
+export type GetKycCasesV1ReasonsApiResponse = /** status 200 Default Response */ {
   items: {
     code:
       | "DOCUMENT_UNREADABLE"
@@ -11104,8 +13437,8 @@ export type GetV1KycReasonsApiResponse = /** status 200 Default Response */ {
     label: string;
   }[];
 };
-export type GetV1KycReasonsApiArg = void;
-export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1ReasonsApiArg = void;
+export type PostKycCasesV1ReportsApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
   items: {
@@ -11129,7 +13462,7 @@ export type PostV1KycReportsApiResponse = /** status 200 Default Response */ {
   /** More Core review pages remain in the current scan */
   syncPending: boolean;
 };
-export type PostV1KycReportsApiArg = {
+export type PostKycCasesV1ReportsApiArg = {
   body: {
     agentCode?: string;
     agentMobile?: string;
@@ -11144,7 +13477,7 @@ export type PostV1KycReportsApiArg = {
     until: string;
   };
 };
-export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Response */ {
+export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default Response */ {
   addressEntryMode?: "lookup" | "manual";
   agentId: string;
   agentMobile: string;
@@ -11264,22 +13597,23 @@ export type GetV1KycReviewsByReviewIdApiResponse = /** status 200 Default Respon
   submittedAt: string;
   version: number;
 };
-export type GetV1KycReviewsByReviewIdApiArg = {
+export type GetKycCasesV1ReviewsByReviewIdApiArg = {
   reviewId: string;
 };
-export type PostV1KycReviewsByReviewIdDecisionApiResponse = /** status 200 Default Response */ {
-  agentId: string;
-  agentMobile: string;
-  agentName: string;
-  agentPanMasked?: string | null;
-  decidedAt: string | null;
-  documentCount: number;
-  reviewId: string;
-  status: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
-  submittedAt: string;
-  version: number;
-};
-export type PostV1KycReviewsByReviewIdDecisionApiArg = {
+export type PostKycCasesV1ReviewsByReviewIdDecisionApiResponse =
+  /** status 200 Default Response */ {
+    agentId: string;
+    agentMobile: string;
+    agentName: string;
+    agentPanMasked?: string | null;
+    decidedAt: string | null;
+    documentCount: number;
+    reviewId: string;
+    status: "PENDING" | "ASSIGNED" | "APPROVED" | "REJECTED";
+    submittedAt: string;
+    version: number;
+  };
+export type PostKycCasesV1ReviewsByReviewIdDecisionApiArg = {
   reviewId: string;
   body: {
     clientRef: string;
@@ -11312,7 +13646,7 @@ export type PostV1KycReviewsByReviewIdDecisionApiArg = {
     remark: string;
   };
 };
-export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
+export type PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
   /** status 200 Default Response */ {
     document: {
       contentType: "application/pdf" | "image/jpeg" | "image/png" | "image/webp";
@@ -11335,7 +13669,7 @@ export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse =
     };
     version: number;
   };
-export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg = {
+export type PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg = {
   reviewId: string;
   documentId: string;
   body: {
@@ -11344,2295 +13678,26 @@ export type PutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeApiArg = {
     type: string;
   };
 };
-export type PostV1KycReviewsByReviewIdReassignApiResponse = /** status 200 Default Response */ {
-  assignment: {
-    actorId: string | null;
-    at: string;
-    officerId: string;
-    previousOfficerId: string | null;
-    reason: string;
+export type PostKycCasesV1ReviewsByReviewIdReassignApiResponse =
+  /** status 200 Default Response */ {
+    assignment: {
+      actorId: string | null;
+      at: string;
+      officerId: string;
+      previousOfficerId: string | null;
+      reason: string;
+    };
+    officer: {
+      id: string;
+      name: string;
+    };
   };
-  officer: {
-    id: string;
-    name: string;
-  };
-};
-export type PostV1KycReviewsByReviewIdReassignApiArg = {
+export type PostKycCasesV1ReviewsByReviewIdReassignApiArg = {
   reviewId: string;
   body: {
     officerId: string;
     reason: string;
   };
-};
-export type PostV1LoginApiResponse = /** status 200 Default Response */ {
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-};
-export type PostV1LoginApiArg = {
-  body: {
-    email: string;
-    password: string;
-  };
-};
-export type PostV1LogoutApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type PostV1LogoutApiArg = void;
-export type GetV1MeApiResponse = /** status 200 Default Response */ {
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-};
-export type GetV1MeApiArg = void;
-export type GetV1MoneySubmissionsByIdApiResponse = /** status 200 Default Response */ {
-  agentId: string;
-  createdAt: string;
-  id: string;
-  integrity: {
-    [key: string]: any;
-  } | null;
-  locationCheck: {
-    [key: string]: any;
-  } | null;
-  operationOrService: string;
-  source: "submission" | "standalone";
-  status: string | null;
-};
-export type GetV1MoneySubmissionsByIdApiArg = {
-  id: string;
-};
-export type GetV1NoticesApiResponse = /** status 200 Default Response */ {
-  active: boolean;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  severity: "info" | "warning" | "critical";
-  startsAt: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: string;
-}[];
-export type GetV1NoticesApiArg = void;
-export type PostV1NoticesApiResponse = /** status 201 Default Response */ {
-  active: boolean;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  severity: "info" | "warning" | "critical";
-  startsAt: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: string;
-};
-export type PostV1NoticesApiArg = {
-  body: {
-    active?: boolean;
-    body: string;
-    endsAt?: string | null;
-    severity: "info" | "warning" | "critical";
-    startsAt: string;
-    title: string;
-  };
-};
-export type DeleteV1NoticesByIdApiResponse = /** status 200 Default Response */ {
-  ok: true;
-};
-export type DeleteV1NoticesByIdApiArg = {
-  id: string;
-};
-export type PatchV1NoticesByIdApiResponse = /** status 200 Default Response */ {
-  active: boolean;
-  body: string;
-  endsAt: string | null;
-  id: string;
-  severity: "info" | "warning" | "critical";
-  startsAt: string;
-  title: string;
-  updatedAt: string;
-  updatedBy: string;
-};
-export type PatchV1NoticesByIdApiArg = {
-  id: string;
-  body: {
-    active?: boolean;
-    body?: string;
-    endsAt?: string | null;
-    severity?: "info" | "warning" | "critical";
-    startsAt?: string;
-    title?: string;
-  };
-};
-export type GetV1OnboardingConfigApiResponse = /** status 200 Default Response */ {
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-}[];
-export type GetV1OnboardingConfigApiArg = void;
-export type PostV1OnboardingConfigApiResponse = /** status 201 Default Response */ {
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-};
-export type PostV1OnboardingConfigApiArg = {
-  body: {
-    sourceId?: string;
-  };
-};
-export type GetV1OnboardingConfigDiffApiResponse = /** status 200 Default Response */ {
-  changes: {
-    after?: any;
-    before?: any;
-    path: string;
-  }[];
-  fromVersion: number | null;
-  toChecksum: string;
-  toVersion: number;
-};
-export type GetV1OnboardingConfigDiffApiArg = {
-  /** Defaults to the current published version. */
-  fromId?: string;
-  toId: string;
-};
-export type GetV1OnboardingConfigByIdApiResponse = /** status 200 Default Response */ {
-  body: {
-    deepLinks: {
-      [key: string]:
-        | "language"
-        | "mobile_pan"
-        | "mobile_otp"
-        | "agent_type"
-        | "email"
-        | "pan"
-        | "pan_declaration"
-        | "personal"
-        | "aadhaar"
-        | "address"
-        | "declarations"
-        | "business"
-        | "documents"
-        | "bank"
-        | "bank_mismatch"
-        | "corrections"
-        | "review"
-        | "esign"
-        | "submit"
-        | "submitted";
-    };
-    documents: {
-      businessProofSubtypes: {
-        code: string;
-        exampleImage?: string;
-        label: {
-          en: string;
-          hi: string;
-        };
-      }[];
-      requiredByAgentType: {
-        agent: (
-          | "pan_card"
-          | "aadhaar_front"
-          | "aadhaar_back"
-          | "aadhaar_photo"
-          | "business_proof"
-          | "business_goods_photo"
-          | "shop_photo"
-          | "selfie_with_store"
-          | "employee_photo_with_owner"
-          | "bank_proof"
-        )[];
-        distributor: (
-          | "pan_card"
-          | "aadhaar_front"
-          | "aadhaar_back"
-          | "aadhaar_photo"
-          | "business_proof"
-          | "business_goods_photo"
-          | "shop_photo"
-          | "selfie_with_store"
-          | "employee_photo_with_owner"
-          | "bank_proof"
-        )[];
-      };
-    };
-    fields: {
-      "address.city": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.district": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.entryMode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.line1": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.line2": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.pincode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.state": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.tehsil": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.accountNumber": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.accountType": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.holderName": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.ifsc": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.areaType": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.category": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.gstin": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.name": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "declarations.politicallyExposed": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "declarations.selfDeclared": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.dob": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.education": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.email": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.employeeCode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.gender": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.maritalStatus": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.name": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.referralCode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.religion": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-    };
-    formSteps?: {
-      address?: {
-        [key: string]: any;
-      };
-      bank?: {
-        [key: string]: any;
-      };
-      business?: {
-        [key: string]: any;
-      };
-      personal?: {
-        [key: string]: any;
-      };
-    };
-    meta: {
-      minSdkVersion?: string;
-    };
-    schemaVersion?: 1 | 2;
-    steps: {
-      enabled: boolean;
-      id:
-        | "language"
-        | "mobile_pan"
-        | "mobile_otp"
-        | "agent_type"
-        | "email"
-        | "pan"
-        | "pan_declaration"
-        | "personal"
-        | "aadhaar"
-        | "address"
-        | "declarations"
-        | "business"
-        | "documents"
-        | "bank"
-        | "bank_mismatch"
-        | "corrections"
-        | "review"
-        | "esign"
-        | "submit"
-        | "submitted";
-      when?: {
-        agentType: ("agent" | "distributor")[];
-      };
-    }[];
-  };
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-};
-export type GetV1OnboardingConfigByIdApiArg = {
-  id: string;
-};
-export type PatchV1OnboardingConfigByIdApiResponse = /** status 200 Default Response */ {
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-};
-export type PatchV1OnboardingConfigByIdApiArg = {
-  id: string;
-  body: {
-    /** Conforms to the body returned by GET /v1/onboarding-config/{id}. */
-    body: any;
-    expectedChecksum?: string;
-  };
-};
-export type PostV1OnboardingConfigByIdConvertApiResponse = /** status 200 Default Response */ {
-  body: {
-    deepLinks: {
-      [key: string]:
-        | "language"
-        | "mobile_pan"
-        | "mobile_otp"
-        | "agent_type"
-        | "email"
-        | "pan"
-        | "pan_declaration"
-        | "personal"
-        | "aadhaar"
-        | "address"
-        | "declarations"
-        | "business"
-        | "documents"
-        | "bank"
-        | "bank_mismatch"
-        | "corrections"
-        | "review"
-        | "esign"
-        | "submit"
-        | "submitted";
-    };
-    documents: {
-      businessProofSubtypes: {
-        code: string;
-        exampleImage?: string;
-        label: {
-          en: string;
-          hi: string;
-        };
-      }[];
-      requiredByAgentType: {
-        agent: (
-          | "pan_card"
-          | "aadhaar_front"
-          | "aadhaar_back"
-          | "aadhaar_photo"
-          | "business_proof"
-          | "business_goods_photo"
-          | "shop_photo"
-          | "selfie_with_store"
-          | "employee_photo_with_owner"
-          | "bank_proof"
-        )[];
-        distributor: (
-          | "pan_card"
-          | "aadhaar_front"
-          | "aadhaar_back"
-          | "aadhaar_photo"
-          | "business_proof"
-          | "business_goods_photo"
-          | "shop_photo"
-          | "selfie_with_store"
-          | "employee_photo_with_owner"
-          | "bank_proof"
-        )[];
-      };
-    };
-    fields: {
-      "address.city": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.district": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.entryMode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.line1": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.line2": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.pincode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.state": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "address.tehsil": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.accountNumber": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.accountType": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.holderName": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "bank.ifsc": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.areaType": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.category": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.gstin": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "business.name": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "declarations.politicallyExposed": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "declarations.selfDeclared": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.dob": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.education": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.email": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.employeeCode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.gender": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.maritalStatus": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.name": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.referralCode": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-      "personal.religion": {
-        allowOther?: boolean;
-        label: {
-          en: string;
-          hi: string;
-        };
-        masked?: boolean;
-        maxAgeYears?: number;
-        maxLength?: number;
-        minAgeYears?: number;
-        minLength?: number;
-        options?: {
-          code: string;
-          label: {
-            en: string;
-            hi: string;
-          };
-        }[];
-        otherMaxLength?: number;
-        pattern?: string;
-        placeholder?: {
-          en: string;
-          hi: string;
-        };
-        required: boolean;
-        revealSeconds?: number;
-        visible: boolean;
-      };
-    };
-    formSteps?: {
-      address?: {
-        [key: string]: any;
-      };
-      bank?: {
-        [key: string]: any;
-      };
-      business?: {
-        [key: string]: any;
-      };
-      personal?: {
-        [key: string]: any;
-      };
-    };
-    meta: {
-      minSdkVersion?: string;
-    };
-    schemaVersion?: 1 | 2;
-    steps: {
-      enabled: boolean;
-      id:
-        | "language"
-        | "mobile_pan"
-        | "mobile_otp"
-        | "agent_type"
-        | "email"
-        | "pan"
-        | "pan_declaration"
-        | "personal"
-        | "aadhaar"
-        | "address"
-        | "declarations"
-        | "business"
-        | "documents"
-        | "bank"
-        | "bank_mismatch"
-        | "corrections"
-        | "review"
-        | "esign"
-        | "submit"
-        | "submitted";
-      when?: {
-        agentType: ("agent" | "distributor")[];
-      };
-    }[];
-  };
-  changes: {
-    after?: any;
-    before?: any;
-    path: string;
-  }[];
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-};
-export type PostV1OnboardingConfigByIdConvertApiArg = {
-  id: string;
-  body: {
-    expectedChecksum?: string;
-  };
-};
-export type PostV1OnboardingConfigByIdPublishApiResponse = /** status 200 Default Response */ {
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-};
-export type PostV1OnboardingConfigByIdPublishApiArg = {
-  id: string;
-  body: {
-    expectedChecksum: string;
-    expectedCurrentVersion: number | null;
-  };
-};
-export type PostV1OnboardingConfigByIdRollbackApiResponse = /** status 201 Default Response */ {
-  checksum: string;
-  createdAt: string;
-  createdBy: string;
-  id: string;
-  publishedAt: string | null;
-  publishedBy: string | null;
-  status: "draft" | "published" | "retired";
-  version: number;
-};
-export type PostV1OnboardingConfigByIdRollbackApiArg = {
-  id: string;
-  body: {
-    expectedCurrentVersion: number | null;
-  };
-};
-export type PostV1PasswordChangeApiResponse = /** status 200 Default Response */ {
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-};
-export type PostV1PasswordChangeApiArg = {
-  body: {
-    currentPassword: string;
-    newPassword: string;
-  };
-};
-export type GetV1SettingsAuthApiResponse = /** status 200 Default Response */ {
-  /** Null uses the BFF environment default. */
-  passwordResetCoolOffMinutes: number | null;
-};
-export type GetV1SettingsAuthApiArg = void;
-export type PutV1SettingsAuthApiResponse = /** status 200 Default Response */ {
-  passwordResetCoolOffMinutes: number;
-};
-export type PutV1SettingsAuthApiArg = {
-  body: {
-    passwordResetCoolOffMinutes: number;
-  };
-};
-export type GetV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
-  integrityEnforcement: "off" | "log_only" | "enforce";
-  integrityRequireLicensed: boolean;
-  locationMoneyAllowApproximate: boolean;
-  locationMoneyBaselineResetH: number;
-  locationMoneyIndiaBounds: boolean;
-  locationMoneyMaxAccuracyM: number;
-  locationMoneyMaxAgeS: number;
-  locationMoneyMaxSpeedKmh: number;
-  locationMoneyMinTravelKm: number;
-  singleSession: "off" | "web_and_app_each" | "one_total";
-};
-export type GetV1SettingsSecurityApiArg = void;
-export type PutV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
-  integrityEnforcement: "off" | "log_only" | "enforce";
-  integrityRequireLicensed: boolean;
-  locationMoneyAllowApproximate: boolean;
-  locationMoneyBaselineResetH: number;
-  locationMoneyIndiaBounds: boolean;
-  locationMoneyMaxAccuracyM: number;
-  locationMoneyMaxAgeS: number;
-  locationMoneyMaxSpeedKmh: number;
-  locationMoneyMinTravelKm: number;
-  singleSession: "off" | "web_and_app_each" | "one_total";
-};
-export type PutV1SettingsSecurityApiArg = {
-  body: {
-    integrityEnforcement: "off" | "log_only" | "enforce";
-    integrityRequireLicensed: boolean;
-    locationMoneyAllowApproximate: boolean;
-    locationMoneyBaselineResetH: number;
-    locationMoneyIndiaBounds: boolean;
-    locationMoneyMaxAccuracyM: number;
-    locationMoneyMaxAgeS: number;
-    locationMoneyMaxSpeedKmh: number;
-    locationMoneyMinTravelKm: number;
-    reason: string;
-    singleSession: "off" | "web_and_app_each" | "one_total";
-  };
-};
-export type GetV1SupportRequestsByRequestIdApiResponse = /** status 200 Default Response */ {
-  auditEvents: {
-    action: string;
-    actorId: string | null;
-    at: string;
-    geo?: {
-      accuracyM: number;
-      fixAt: string;
-      latitude: number;
-      longitude: number;
-      mock: boolean;
-      precision: "precise" | "approximate";
-    } | null;
-    id: string;
-    meta: {
-      [key: string]: any;
-    };
-    requestId: string;
-    target: string | null;
-  }[];
-  recentDeviceRevocations: {
-    agentId: string;
-    appVersion: string;
-    boundAt: string;
-    id: string;
-    lastSeenAt: string;
-    model: string;
-    revokedAt: string | null;
-    revokedReason: string | null;
-    status: string;
-  }[];
-  requestId: string;
-};
-export type GetV1SupportRequestsByRequestIdApiArg = {
-  requestId: string;
-};
-export type GetV1SupportTicketsApiResponse = /** status 200 Default Response */ {
-  hasMore: boolean;
-  items: {
-    agent: {
-      id: string;
-      mobileMasked: string;
-      name: string;
-    };
-    createdAt: string;
-    id: string;
-    serviceCode: string | null;
-    status: "open" | "in_review" | "resolved";
-    subject: string;
-    transactionRef: string | null;
-  }[];
-};
-export type GetV1SupportTicketsApiArg = {
-  status?: "open" | "in_review" | "resolved";
-  agent?: string;
-  from?: string;
-  to?: string;
-  page?: number;
-};
-export type GetV1SupportTicketsByIdApiResponse = /** status 200 Default Response */ {
-  agent: {
-    id: string;
-    mobileMasked: string;
-    name: string;
-  };
-  createdAt: string;
-  description: string;
-  id: string;
-  remarks: {
-    authorKind: "agent" | "staff";
-    createdAt: string;
-    id: number;
-    staffName: string | null;
-    text: string;
-  }[];
-  serviceCode: string | null;
-  status: "open" | "in_review" | "resolved";
-  subject: string;
-  transaction: {
-    amount: number;
-    createdAt: string;
-    status: "pending" | "success" | "failed" | "reversed";
-  } | null;
-  transactionRef: string | null;
-};
-export type GetV1SupportTicketsByIdApiArg = {
-  id: string;
-};
-export type PostV1SupportTicketsByIdRemarksApiResponse = /** status 200 Default Response */ {
-  agent: {
-    id: string;
-    mobileMasked: string;
-    name: string;
-  };
-  createdAt: string;
-  description: string;
-  id: string;
-  remarks: {
-    authorKind: "agent" | "staff";
-    createdAt: string;
-    id: number;
-    staffName: string | null;
-    text: string;
-  }[];
-  serviceCode: string | null;
-  status: "open" | "in_review" | "resolved";
-  subject: string;
-  transaction: {
-    amount: number;
-    createdAt: string;
-    status: "pending" | "success" | "failed" | "reversed";
-  } | null;
-  transactionRef: string | null;
-};
-export type PostV1SupportTicketsByIdRemarksApiArg = {
-  id: string;
-  body: {
-    text: string;
-  };
-};
-export type PostV1SupportTicketsByIdStatusApiResponse = /** status 200 Default Response */ {
-  agent: {
-    id: string;
-    mobileMasked: string;
-    name: string;
-  };
-  createdAt: string;
-  description: string;
-  id: string;
-  remarks: {
-    authorKind: "agent" | "staff";
-    createdAt: string;
-    id: number;
-    staffName: string | null;
-    text: string;
-  }[];
-  serviceCode: string | null;
-  status: "open" | "in_review" | "resolved";
-  subject: string;
-  transaction: {
-    amount: number;
-    createdAt: string;
-    status: "pending" | "success" | "failed" | "reversed";
-  } | null;
-  transactionRef: string | null;
-};
-export type PostV1SupportTicketsByIdStatusApiArg = {
-  id: string;
-  body: {
-    remark?: string;
-    status: "in_review" | "resolved";
-  };
-};
-export type GetV1UsersApiResponse = /** status 200 Default Response */ {
-  disabledAt: string | null;
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-  temporaryExpiresAt: string | null;
-}[];
-export type GetV1UsersApiArg = void;
-export type PostV1UsersApiResponse = /** status 201 Default Response */ {
-  delivery: {
-    email: "sent" | "failed" | "none";
-    emailMasked: string | null;
-    sms: "sent" | "failed" | "none";
-    smsMasked: string | null;
-  };
-  user: {
-    disabledAt: string | null;
-    email: string;
-    grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-    id: string;
-    mustChange: boolean;
-    name: string;
-    permissions?: {
-      permission: string;
-      scopes: string[] | null;
-    }[];
-    role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-    temporaryExpiresAt: string | null;
-  };
-};
-export type PostV1UsersApiArg = {
-  body: {
-    email: string;
-    grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-    name: string;
-    role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-  };
-};
-export type PatchV1UsersByIdApiResponse = /** status 200 Default Response */ {
-  disabledAt: string | null;
-  email: string;
-  grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-  id: string;
-  mustChange: boolean;
-  name: string;
-  permissions?: {
-    permission: string;
-    scopes: string[] | null;
-  }[];
-  role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-  temporaryExpiresAt: string | null;
-};
-export type PatchV1UsersByIdApiArg = {
-  id: string;
-  body: {
-    disabled?: boolean;
-    grants?: ("kyc_crm_agent" | "kyc_profile_edit" | "kyc_document_verification")[];
-    name?: string;
-    role?: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
-  };
-};
-export type PostV1UsersByIdPasswordResetApiResponse = /** status 200 Default Response */ {
-  delivery: {
-    email: "sent" | "failed" | "none";
-    emailMasked: string | null;
-    sms: "sent" | "failed" | "none";
-    smsMasked: string | null;
-  };
-};
-export type PostV1UsersByIdPasswordResetApiArg = {
-  id: string;
 };
 export type AdminFieldErrors = {
   [key: string]: string;
@@ -13649,6 +13714,23 @@ export type AdminProblem = {
   type: string;
 };
 export const {
+  useGetAdminAgentsV1Query,
+  usePostAdminAgentsV1Mutation,
+  useGetAdminAgentsV1ByIdQuery,
+  usePostAdminAgentsV1ByIdActivateMutation,
+  useGetAdminAgentsV1ByIdAppDeviceQuery,
+  usePostAdminAgentsV1ByIdAppDeviceRevokeMutation,
+  usePutAdminAgentsV1ByIdEntitlementsMutation,
+  usePostAdminAgentsV1ByIdFactorsPinResetMutation,
+  usePostAdminAgentsV1ByIdFactorsTpinResetMutation,
+  usePostAdminAgentsV1ByIdIntegrityExemptionMutation,
+  usePostAdminAgentsV1ByIdIntegrityExemptionRevokeMutation,
+  useGetAdminAgentsV1ByIdKycQuery,
+  useGetAdminAgentsV1ByIdKycDocumentsAndDocumentIdQuery,
+  usePostAdminAgentsV1ByIdMoneyCooldownClearMutation,
+  useGetAdminAgentsV1ByIdMoneySubmissionsQuery,
+  usePostAdminAgentsV1ByIdPasswordResetMutation,
+  usePutAdminAgentsV1ByIdProofsMutation,
   useListAdminAttendanceEventsQuery,
   useGetAdminAttendanceEventQuery,
   useCorrectAdminAttendanceEventMutation,
@@ -13657,6 +13739,27 @@ export const {
   useUpdateAdminAttendanceGeofencePointMutation,
   useGetAdminAttendanceGeofenceSettingsQuery,
   useUpdateAdminAttendanceGeofenceSettingsMutation,
+  useBootstrapAdminMutation,
+  usePostAdminAuthV1LoginMutation,
+  usePostAdminAuthV1LogoutMutation,
+  useGetAdminAuthV1MeQuery,
+  usePostAdminAuthV1PasswordChangeMutation,
+  useGetAdminBannersV1Query,
+  usePostAdminBannersV1Mutation,
+  useDeleteAdminBannersV1ByIdMutation,
+  usePatchAdminBannersV1ByIdMutation,
+  useGetPublicBrandConfigQuery,
+  useGetAdminCreditV1AccountsQuery,
+  usePostAdminCreditV1AccountsMutation,
+  usePatchAdminCreditV1AccountsByIdMutation,
+  useGetAdminCreditV1RequestsQuery,
+  useGetAdminCreditV1RequestsByIdQuery,
+  usePostAdminCreditV1RequestsByIdDecisionMutation,
+  usePostAdminCreditV1RequestsByIdSlipUrlMutation,
+  useGetAdminDownloadsV1Query,
+  usePostAdminDownloadsV1Mutation,
+  useDeleteAdminDownloadsV1ByIdMutation,
+  usePatchAdminDownloadsV1ByIdMutation,
   useListAdminI18NLocalesQuery,
   useCreateAdminI18NLocaleMutation,
   useGetAdminI18NLocaleQuery,
@@ -13674,6 +13777,25 @@ export const {
   useValidateAdminI18NPackMutation,
   useListAdminPublicI18NLocalesQuery,
   useGetAdminPublicI18NPackQuery,
+  useGetAdminIibfV1CertificatesQuery,
+  useGetAdminIibfV1CertificatesByAgentIdQuery,
+  usePostAdminIibfV1CertificatesByAgentIdDecisionMutation,
+  useGetAdminIncidentsV1Query,
+  useDeleteAdminIncidentsV1ByServiceCodeMutation,
+  usePutAdminIncidentsV1ByServiceCodeMutation,
+  useGetAdminMoneySubmissionsV1ByIdQuery,
+  useGetAdminNoticesV1Query,
+  usePostAdminNoticesV1Mutation,
+  useDeleteAdminNoticesV1ByIdMutation,
+  usePatchAdminNoticesV1ByIdMutation,
+  useGetAdminOnboardingConfigV1Query,
+  usePostAdminOnboardingConfigV1Mutation,
+  useGetAdminOnboardingConfigV1DiffQuery,
+  useGetAdminOnboardingConfigV1ByIdQuery,
+  usePatchAdminOnboardingConfigV1ByIdMutation,
+  usePostAdminOnboardingConfigV1ByIdConvertMutation,
+  usePostAdminOnboardingConfigV1ByIdPublishMutation,
+  usePostAdminOnboardingConfigV1ByIdRollbackMutation,
   useGetAdminRolesV1PermissionsQuery,
   useGetAdminRolesV1ResponsibilitiesQuery,
   usePostAdminRolesV1ResponsibilitiesMutation,
@@ -13693,90 +13815,33 @@ export const {
   useUpdateAdminSdkConfigMutation,
   usePublishAdminSdkConfigMutation,
   useRollbackAdminSdkConfigMutation,
-  useGetV1AgentsQuery,
-  usePostV1AgentsMutation,
-  useGetV1AgentsByIdQuery,
-  usePostV1AgentsByIdActivateMutation,
-  useGetV1AgentsByIdAppDeviceQuery,
-  usePostV1AgentsByIdAppDeviceRevokeMutation,
-  usePutV1AgentsByIdEntitlementsMutation,
-  usePostV1AgentsByIdFactorsPinResetMutation,
-  usePostV1AgentsByIdFactorsTpinResetMutation,
-  usePostV1AgentsByIdIntegrityExemptionMutation,
-  usePostV1AgentsByIdIntegrityExemptionRevokeMutation,
-  useGetV1AgentsByIdKycQuery,
-  useGetV1AgentsByIdKycDocumentsAndDocumentIdQuery,
-  usePostV1AgentsByIdMoneyCooldownClearMutation,
-  useGetV1AgentsByIdMoneySubmissionsQuery,
-  usePostV1AgentsByIdPasswordResetMutation,
-  usePutV1AgentsByIdProofsMutation,
-  useGetV1BannersQuery,
-  usePostV1BannersMutation,
-  useDeleteV1BannersByIdMutation,
-  usePatchV1BannersByIdMutation,
-  useBootstrapAdminMutation,
-  useGetPublicBrandConfigQuery,
-  useGetV1CreditAccountsQuery,
-  usePostV1CreditAccountsMutation,
-  usePatchV1CreditAccountsByIdMutation,
-  useGetV1CreditRequestsQuery,
-  useGetV1CreditRequestsByIdQuery,
-  usePostV1CreditRequestsByIdDecisionMutation,
-  usePostV1CreditRequestsByIdSlipUrlMutation,
-  useGetV1DownloadsQuery,
-  usePostV1DownloadsMutation,
-  useDeleteV1DownloadsByIdMutation,
-  usePatchV1DownloadsByIdMutation,
-  useGetV1IibfCertificatesQuery,
-  useGetV1IibfCertificatesByAgentIdQuery,
-  usePostV1IibfCertificatesByAgentIdDecisionMutation,
-  useGetV1IncidentsQuery,
-  useDeleteV1IncidentsByServiceCodeMutation,
-  usePutV1IncidentsByServiceCodeMutation,
-  usePostV1KycCrmAgentsMutation,
-  useGetV1KycDashboardQuery,
-  useGetV1KycOfficersQuery,
-  useGetV1KycOpenQuery,
-  usePatchV1KycProfileMutation,
-  usePostV1KycProfileLookupMutation,
-  usePostV1KycProfileQuickUploadMutation,
-  useGetV1KycProfileReviewsByReviewIdDocumentsAndDocumentIdQuery,
-  useGetV1KycQueueQuery,
-  useGetV1KycQueueCountsQuery,
-  useGetV1KycReasonsQuery,
-  usePostV1KycReportsMutation,
-  useGetV1KycReviewsByReviewIdQuery,
-  usePostV1KycReviewsByReviewIdDecisionMutation,
-  usePutV1KycReviewsByReviewIdDocumentsAndDocumentIdTypeMutation,
-  usePostV1KycReviewsByReviewIdReassignMutation,
-  usePostV1LoginMutation,
-  usePostV1LogoutMutation,
-  useGetV1MeQuery,
-  useGetV1MoneySubmissionsByIdQuery,
-  useGetV1NoticesQuery,
-  usePostV1NoticesMutation,
-  useDeleteV1NoticesByIdMutation,
-  usePatchV1NoticesByIdMutation,
-  useGetV1OnboardingConfigQuery,
-  usePostV1OnboardingConfigMutation,
-  useGetV1OnboardingConfigDiffQuery,
-  useGetV1OnboardingConfigByIdQuery,
-  usePatchV1OnboardingConfigByIdMutation,
-  usePostV1OnboardingConfigByIdConvertMutation,
-  usePostV1OnboardingConfigByIdPublishMutation,
-  usePostV1OnboardingConfigByIdRollbackMutation,
-  usePostV1PasswordChangeMutation,
-  useGetV1SettingsAuthQuery,
-  usePutV1SettingsAuthMutation,
+  useGetAdminSettingsV1AuthQuery,
+  usePutAdminSettingsV1AuthMutation,
   useGetV1SettingsSecurityQuery,
   usePutV1SettingsSecurityMutation,
-  useGetV1SupportRequestsByRequestIdQuery,
-  useGetV1SupportTicketsQuery,
-  useGetV1SupportTicketsByIdQuery,
-  usePostV1SupportTicketsByIdRemarksMutation,
-  usePostV1SupportTicketsByIdStatusMutation,
-  useGetV1UsersQuery,
-  usePostV1UsersMutation,
-  usePatchV1UsersByIdMutation,
-  usePostV1UsersByIdPasswordResetMutation,
+  useGetAdminSupportV1RequestsByRequestIdQuery,
+  useGetAdminSupportV1TicketsQuery,
+  useGetAdminSupportV1TicketsByIdQuery,
+  usePostAdminSupportV1TicketsByIdRemarksMutation,
+  usePostAdminSupportV1TicketsByIdStatusMutation,
+  useGetAdminUsersV1Query,
+  usePostAdminUsersV1Mutation,
+  usePatchAdminUsersV1ByIdMutation,
+  usePostAdminUsersV1ByIdPasswordResetMutation,
+  usePostKycCasesV1CrmAgentsMutation,
+  useGetKycCasesV1DashboardQuery,
+  useGetKycCasesV1OfficersQuery,
+  useGetKycCasesV1OpenQuery,
+  usePatchKycCasesV1ProfileMutation,
+  usePostKycCasesV1ProfileLookupMutation,
+  usePostKycCasesV1ProfileQuickUploadMutation,
+  useGetKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentIdQuery,
+  useGetKycCasesV1QueueQuery,
+  useGetKycCasesV1QueueCountsQuery,
+  useGetKycCasesV1ReasonsQuery,
+  usePostKycCasesV1ReportsMutation,
+  useGetKycCasesV1ReviewsByReviewIdQuery,
+  usePostKycCasesV1ReviewsByReviewIdDecisionMutation,
+  usePutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeMutation,
+  usePostKycCasesV1ReviewsByReviewIdReassignMutation,
 } = injectedRtkApi;

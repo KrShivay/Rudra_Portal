@@ -14,7 +14,7 @@ export function createDeviceBooking({ "idempotency-key": key, body }: CreateDevi
     const controller = new AbortController();
     const result = await portalBaseQuery(
       {
-        url: "/v1/devices/bookings",
+        url: "/portal/devices/v1/bookings",
         method: "POST",
         body,
         headers: { "Idempotency-Key": key },

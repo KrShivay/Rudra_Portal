@@ -103,7 +103,7 @@ the decrypted admin environment using the normal deployment procedure and
 restart `admin-api`. With an empty back-office user table, send one HTTPS request.
 
 ```sh
-curl --fail-with-body --request POST 'https://<admin-api-host>/v1/bootstrap' \
+curl --fail-with-body --request POST 'https://<admin-api-host>/admin/auth/v1/bootstrap' \
   --header 'Authorization: Bearer <bootstrap-token>' \
   --header 'Content-Type: application/json' \
   --data '{"email":"<admin-email>","name":"<admin-name>","password":"<12–128 character password>"}'

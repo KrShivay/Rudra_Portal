@@ -33,7 +33,7 @@ const validTpin = "135790";
 const existing = "700012340001";
 const cooling = "700012340002";
 const newAccount = "123456789012";
-const accountsPath = `${apiUrl}/v1/settlement/accounts`;
+const accountsPath = `${apiUrl}/portal/settlement/v1/accounts`;
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
   server.resetHandlers();
@@ -49,7 +49,7 @@ function Transactions() {
 
 async function open(tab = "payout", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const login = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [`/settlement?tab=${tab}`],
@@ -253,7 +253,7 @@ it.each([
     const quote = vi.fn(() => new HttpResponse(null, { status: 500 }));
     await open("payout", [
       accountsOverride([readyAccount], used),
-      http.post(`${apiUrl}/v1/settlement/quote`, quote),
+      http.post(`${apiUrl}/portal/settlement/v1/quote`, quote),
     ]);
     await pickAccount();
     expect(screen.getByLabelText("Amount (₹)")).toHaveValue("");
@@ -304,7 +304,7 @@ it("shows Quote expired at zero and replaces an expired quote before enabling TP
   try {
     let quotes = 0;
     await open("payout", [
-      http.post(`${apiUrl}/v1/settlement/quote`, () =>
+      http.post(`${apiUrl}/portal/settlement/v1/quote`, () =>
         HttpResponse.json({
           quoteRef: crypto.randomUUID(),
           amount: 20_000,
@@ -368,8 +368,12 @@ it("takes a pending payout to success and then reversal through SSE", async () =
     reversedAt: null,
   };
   await open("payout", [
-    http.post(`${apiUrl}/v1/transactions`, () => HttpResponse.json(detail, { status: 201 })),
-    http.get(`${apiUrl}/v1/transactions/${id}`, () => HttpResponse.json(detail)),
+    http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
+      HttpResponse.json(detail, { status: 201 }),
+    ),
+    http.get(`${apiUrl}/portal/transactions/v1/transactions/${id}`, () =>
+      HttpResponse.json(detail),
+    ),
   ]);
   await reviewPayout();
   fireEvent.click(await screen.findByRole("button", { name: "Continue to TPIN" }));
@@ -526,7 +530,7 @@ it("hides the quote countdown when adding an account and shows Fee updated on si
   try {
     let quotes = 0;
     await open("accounts", [
-      http.post(`${apiUrl}/v1/settlement/quote`, () =>
+      http.post(`${apiUrl}/portal/settlement/v1/quote`, () =>
         HttpResponse.json({
           quoteRef: crypto.randomUUID(),
           amount: 0,
@@ -608,8 +612,10 @@ it("surfaces a polling failure notice in Payout pending and recovers via Check s
   };
   let statusCalls = 0;
   await open("payout", [
-    http.post(`${apiUrl}/v1/transactions`, () => HttpResponse.json(detail, { status: 201 })),
-    http.get(`${apiUrl}/v1/transactions/${id}`, () => {
+    http.post(`${apiUrl}/portal/transactions/v1/transactions`, () =>
+      HttpResponse.json(detail, { status: 201 }),
+    ),
+    http.get(`${apiUrl}/portal/transactions/v1/transactions/${id}`, () => {
       statusCalls++;
       if (statusCalls === 1) return HttpResponse.error();
       if (statusCalls === 2) return HttpResponse.json(detail);
@@ -683,7 +689,7 @@ it("shows all Add account field errors on empty submit and focuses first field",
 
 it("maps server fieldErrors onto Payout amount and focuses it", async () => {
   await open("payout", [
-    http.post(`${apiUrl}/v1/settlement/quote`, () =>
+    http.post(`${apiUrl}/portal/settlement/v1/quote`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",

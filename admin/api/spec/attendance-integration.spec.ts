@@ -12,11 +12,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createDatabase } from "../src/platform/db.js";
-import {
-  attendanceEvents,
-  auditLog,
-  backofficeUsers,
-} from "../src/platform/db-schema.js";
+import { attendanceEvents, auditLog, backofficeUsers } from "../src/platform/db-schema.js";
 import { createRedis } from "../src/platform/redis.js";
 import { testConfig } from "./helpers.js";
 
@@ -140,7 +136,7 @@ describe.skipIf(!available)("Admin Attendance & Geofence Integration (Postgres +
     const login = async (email: string) => {
       const res = await app.inject({
         method: "POST",
-        url: "/v1/login",
+        url: "/admin/auth/v1/login",
         headers: { origin, "x-requested-with": "admin" },
         payload: { email, password: "FictionalPass!12345" },
       });

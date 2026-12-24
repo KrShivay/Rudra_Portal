@@ -60,7 +60,7 @@ it("accepts a session-bound grant in the POST body and serves a sandboxed attach
   const cookie = `${sessionCookie}=${"a".repeat(43)}`;
   const issue = await app.inject({
     method: "POST",
-    url: "/v1/credit/requests/80938c3b-933f-414b-a259-1484619a44b1/slip-url",
+    url: "/admin/credit/v1/requests/80938c3b-933f-414b-a259-1484619a44b1/slip-url",
     headers: { ...csrf, cookie },
   });
   expect(issue.statusCode).toBe(200);
@@ -73,7 +73,7 @@ it("accepts a session-bound grant in the POST body and serves a sandboxed attach
   const view = (session?: string, payload: object = { grant }) =>
     app.inject({
       method: "POST",
-      url: "/v1/credit/slips/view",
+      url: "/admin/credit/v1/slips/view",
       headers: { ...csrf, ...(session ? { cookie: session } : {}) },
       payload,
     });
@@ -91,7 +91,7 @@ it("accepts a session-bound grant in the POST body and serves a sandboxed attach
   expect((await view()).statusCode).toBe(401);
   expect((await view(`${sessionCookie}=${"b".repeat(43)}`)).statusCode).toBe(404);
   expect((await view(cookie, {})).statusCode).toBe(422);
-  const legacy = await app.inject({ url: `/v1/credit/slips/${grant}`, headers: { cookie } });
+  const legacy = await app.inject({ url: `/admin/credit/v1/slips/${grant}`, headers: { cookie } });
   expect(legacy.statusCode).toBe(404);
   expect((await view(cookie)).statusCode).toBe(200);
   grants.delete(key); // Simulate Redis removing the grant at expiry.

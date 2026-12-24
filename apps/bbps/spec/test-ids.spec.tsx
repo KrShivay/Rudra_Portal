@@ -31,7 +31,7 @@ afterAll(() => server.close());
 
 it("exposes stable test IDs on the bill payment flow", async () => {
   server.use(...createHandlers(apiUrl));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: ["/bbps"],
     future: { v7_relativeSplatPath: true },

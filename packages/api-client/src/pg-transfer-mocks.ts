@@ -238,7 +238,7 @@ export function pgTransferMocks(
     return senders.get(key) ?? { status: "registration_required" };
   };
   const read = <T>(path: string, run: (request: Request, id: string) => T | Response) =>
-    http.get(url("/pg" + path), ({ request, params }) => {
+    http.get(url("/portal/pg/v1" + path), ({ request, params }) => {
       const denied = guard();
       if (denied) return denied;
       const result = run(request, String(params.id ?? ""));
@@ -249,7 +249,7 @@ export function pgTransferMocks(
     run: (input: B) => R | Response,
     method: "post" | "put" = "post",
   ) =>
-    http[method](url("/pg" + path), async ({ request }) => {
+    http[method](url("/portal/pg/v1" + path), async ({ request }) => {
       const denied = guard(true);
       if (denied) return denied;
       const result = run((await request.json()) as B);
@@ -260,7 +260,7 @@ export function pgTransferMocks(
     run: (input: B) => R | Response,
     replay: (result: R) => R = (result) => result,
   ) =>
-    http.post(url("/pg" + path), async ({ request }) => {
+    http.post(url("/portal/pg/v1" + path), async ({ request }) => {
       const denied = guard(true);
       if (denied) return denied;
       const input = (await request.json()) as B;
@@ -684,7 +684,7 @@ export function pgTransferMocks(
       (_request, id) => currentTopUp(id) ?? problem(404, "PG_PAYMENT_NOT_FOUND"),
     ),
     read("/credit/accounts", () => creditAccounts),
-    http.post(url("/pg/credit/slips"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/credit/slips"), async ({ request }) => {
       const denied = guard(true);
       if (denied) return denied;
       if (!["image/jpeg", "image/png"].includes(request.headers.get("content-type") ?? ""))

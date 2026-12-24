@@ -110,141 +110,681 @@ const hasGrant =
 
 const ROUTE_CASES: readonly RouteCase[] = [
   // auth/settings & security-settings
-  { method: "GET", url: "/v1/settings/auth", permission: "admin.auth-settings.read", oldAllowed: oneOf("admin") },
-  { method: "PUT", url: "/v1/settings/auth", permission: "admin.auth-settings.edit", oldAllowed: oneOf("admin") },
-  { method: "GET", url: "/v1/settings/security", permission: "admin.security-settings.read", oldAllowed: oneOf("admin") },
-  { method: "PUT", url: "/v1/settings/security", permission: "admin.security-settings.edit", oldAllowed: oneOf("admin") },
-
-  // users
-  { method: "GET", url: "/v1/users", permission: "admin.users.read", oldAllowed: oneOf("admin") },
-  { method: "POST", url: "/v1/users", permission: "admin.users.manage", oldAllowed: oneOf("admin") },
-  { method: "PATCH", url: `/v1/users/${id}`, permission: "admin.users.manage", oldAllowed: oneOf("admin") },
-
-  // credit
-  { method: "GET", url: "/v1/credit/accounts", permission: "admin.credit-accounts.manage", oldAllowed: oneOf("admin") },
-  { method: "POST", url: "/v1/credit/accounts", permission: "admin.credit-accounts.manage", oldAllowed: oneOf("admin") },
-  { method: "PATCH", url: `/v1/credit/accounts/${id}`, permission: "admin.credit-accounts.manage", oldAllowed: oneOf("admin") },
-  { method: "GET", url: "/v1/credit/requests", permission: "admin.credit-requests.read", oldAllowed: oneOf("manager", "officer", "support") },
-  { method: "GET", url: `/v1/credit/requests/${id}`, permission: "admin.credit-requests.read", oldAllowed: oneOf("manager", "officer", "support") },
-  { method: "POST", url: `/v1/credit/requests/${id}/decision`, permission: "admin.credit-requests.decide", oldAllowed: oneOf("manager") },
-  { method: "POST", url: `/v1/credit/requests/${id}/slip-url`, permission: "admin.credit-requests.read", oldAllowed: oneOf("manager", "officer", "support") },
-  { method: "POST", url: "/v1/credit/slips/view", permission: "admin.credit-requests.read", oldAllowed: oneOf("manager", "officer", "support") },
-
-  // agents
-  { method: "GET", url: "/v1/agents", permission: "admin.agents.read", oldAllowed: oneOf("admin", "manager", "officer", "support") },
-  { method: "GET", url: "/v1/agents/lookup", permission: "admin.agents.read", oldAllowed: oneOf("admin", "manager", "officer", "support") },
-  { method: "GET", url: `/v1/agents/${id}`, permission: "admin.agents.read", oldAllowed: oneOf("admin", "manager", "officer", "support") },
-  { method: "POST", url: `/v1/agents/${id}/factors/pin/reset`, permission: "admin.agents.credentials.reset", oldAllowed: oneOf("manager", "support") },
-  { method: "POST", url: `/v1/agents/${id}/factors/tpin/reset`, permission: "admin.agents.credentials.reset", oldAllowed: oneOf("manager", "support") },
-  { method: "POST", url: "/v1/agents", permission: "admin.agents.manage", oldAllowed: oneOf("manager") },
-  { method: "POST", url: `/v1/agents/${id}/activate`, permission: "admin.agents.manage", oldAllowed: oneOf("manager") },
-  { method: "PUT", url: `/v1/agents/${id}/entitlements`, permission: "admin.agents.manage", oldAllowed: oneOf("manager") },
-  { method: "PUT", url: `/v1/agents/${id}/proofs`, permission: "admin.agents.proofs.edit", oldAllowed: oneOf("manager", "officer") },
-  { method: "POST", url: `/v1/agents/${id}/app-device/revoke`, permission: "admin.agents.credentials.reset", oldAllowed: oneOf("manager", "support") },
-  { method: "POST", url: `/v1/agents/${id}/money-cooldown/clear`, permission: "admin.agents.credentials.reset", oldAllowed: oneOf("manager", "support") },
-  { method: "POST", url: `/v1/agents/${id}/password/reset`, permission: "admin.agents.credentials.reset", oldAllowed: oneOf("manager", "support") },
-  { method: "POST", url: `/v1/agents/${id}/integrity-exemption`, permission: "admin.agents.integrity-exemption.manage", oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/v1/agents/${id}/integrity-exemption/revoke`, permission: "admin.agents.integrity-exemption.manage", oldAllowed: oneOf("admin") },
-  { method: "GET", url: `/v1/agents/${id}/money-submissions`, permission: "admin.agents.read", oldAllowed: oneOf("admin", "manager", "officer", "support") },
-  { method: "GET", url: `/v1/money-submissions/${id}`, permission: "admin.agents.read", oldAllowed: oneOf("admin", "manager", "officer", "support") },
-
-  // agents/kyc
-  { method: "GET", url: `/v1/agents/${id}/kyc`, permission: "admin.agents.kyc.read", oldAllowed: oneOf("manager", "officer") },
-  { method: "GET", url: `/v1/agents/${id}/kyc/documents/${id}`, permission: "admin.agents.kyc.read", oldAllowed: oneOf("manager", "officer") },
-
-  // iibf
-  { method: "GET", url: "/v1/iibf/certificates", permission: "admin.iibf.read", oldAllowed: oneOf("manager", "officer") },
-  { method: "GET", url: `/v1/iibf/certificates/${id}`, permission: "admin.iibf.read", oldAllowed: oneOf("manager", "officer") },
-  { method: "POST", url: `/v1/iibf/certificates/${id}/decision`, permission: "admin.iibf.review", oldAllowed: oneOf("manager", "officer") },
-
-  // content
-  { method: "GET", url: "/v1/banners", permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "POST", url: "/v1/banners", permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "PATCH", url: `/v1/banners/${id}`, permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "DELETE", url: `/v1/banners/${id}`, permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "GET", url: "/v1/notices", permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "POST", url: "/v1/notices", permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "PATCH", url: `/v1/notices/${id}`, permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-  { method: "DELETE", url: `/v1/notices/${id}`, permission: "admin.content.manage", oldAllowed: oneOf("manager") },
-
-  // incidents
-  { method: "GET", url: "/v1/incidents", permission: "admin.incidents.manage", oldAllowed: oneOf("manager", "support") },
-  { method: "PUT", url: "/v1/incidents/dmt", permission: "admin.incidents.manage", oldAllowed: oneOf("manager", "support") },
-  { method: "DELETE", url: "/v1/incidents/dmt", permission: "admin.incidents.manage", oldAllowed: oneOf("manager", "support") },
-
-  // downloads
-  { method: "GET", url: "/v1/downloads", permission: "admin.downloads.manage", oldAllowed: oneOf("admin", "manager") },
-  { method: "POST", url: "/v1/downloads", permission: "admin.downloads.manage", oldAllowed: oneOf("admin", "manager") },
-  { method: "PATCH", url: `/v1/downloads/${id}`, permission: "admin.downloads.manage", oldAllowed: oneOf("admin", "manager") },
-  { method: "DELETE", url: `/v1/downloads/${id}`, permission: "admin.downloads.manage", oldAllowed: oneOf("admin", "manager") },
-
-  // support
-  { method: "GET", url: "/v1/support/tickets", permission: "support.tickets.read", oldAllowed: oneOf("manager", "officer", "support") },
-  { method: "GET", url: `/v1/support/tickets/${id}`, permission: "support.tickets.read", oldAllowed: oneOf("manager", "officer", "support") },
-  { method: "GET", url: "/v1/support/requests/req-1", permission: "support.tickets.read", oldAllowed: oneOf("manager", "officer", "support") },
-  { method: "POST", url: `/v1/support/tickets/${id}/status`, permission: "support.tickets.reply", oldAllowed: oneOf("manager", "support") },
-  { method: "POST", url: `/v1/support/tickets/${id}/remarks`, permission: "support.tickets.reply", oldAllowed: oneOf("manager", "support") },
-
-  // onboarding-config
-  { method: "GET", url: "/v1/onboarding-config", permission: "admin.onboarding-config.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: `/v1/onboarding-config/${id}`, permission: "admin.onboarding-config.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: "/v1/onboarding-config/diff", permission: "admin.onboarding-config.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "POST", url: "/v1/onboarding-config", permission: "admin.onboarding-config.edit", oldAllowed: oneOf("admin") },
-  { method: "PATCH", url: `/v1/onboarding-config/${id}`, permission: "admin.onboarding-config.edit", oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/v1/onboarding-config/${id}/publish`, permission: "admin.onboarding-config.publish", oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/v1/onboarding-config/${id}/rollback`, permission: "admin.onboarding-config.publish", oldAllowed: oneOf("admin") },
-
-  // sdk-config
-  { method: "GET", url: "/admin/sdk-config/v1/configs", permission: "admin.sdk-config.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: "/admin/sdk-config/v1/configs/diff", permission: "admin.sdk-config.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: `/admin/sdk-config/v1/configs/${id}`, permission: "admin.sdk-config.read", scope: id, oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "POST", url: "/admin/sdk-config/v1/configs", permission: "admin.sdk-config.edit", oldAllowed: oneOf("admin") },
-  { method: "PATCH", url: `/admin/sdk-config/v1/configs/${id}`, permission: "admin.sdk-config.edit", scope: id, oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/admin/sdk-config/v1/configs/${id}/publish`, permission: "admin.sdk-config.publish", scope: id, oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/admin/sdk-config/v1/configs/${id}/rollback`, permission: "admin.sdk-config.publish", scope: id, oldAllowed: oneOf("admin") },
-
-  // i18n
-  { method: "GET", url: "/admin/i18n/v1/locales", permission: "admin.i18n.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: "/admin/i18n/v1/locales/hi", permission: "admin.i18n.read", scope: "hi", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "POST", url: "/admin/i18n/v1/locales", permission: "admin.i18n.publish", oldAllowed: oneOf("admin") },
-  { method: "PATCH", url: "/admin/i18n/v1/locales/hi", permission: "admin.i18n.publish", scope: "hi", oldAllowed: oneOf("admin") },
-  { method: "GET", url: "/admin/i18n/v1/locales/hi/completeness", permission: "admin.i18n.read", scope: "hi", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: "/admin/i18n/v1/locales/hi/export", permission: "admin.i18n.read", scope: "hi", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: "/admin/i18n/v1/packs", permission: "admin.i18n.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: "/admin/i18n/v1/packs/diff", permission: "admin.i18n.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "GET", url: `/admin/i18n/v1/packs/${id}`, permission: "admin.i18n.read", scope: id, oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "POST", url: "/admin/i18n/v1/packs", permission: "admin.i18n.translate", oldAllowed: oneOf("admin") },
-  { method: "PATCH", url: `/admin/i18n/v1/packs/${id}`, permission: "admin.i18n.translate", scope: id, oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/admin/i18n/v1/packs/${id}/validate`, permission: "admin.i18n.read", scope: id, oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "POST", url: "/admin/i18n/v1/packs/validate-preview", permission: "admin.i18n.read", oldAllowed: oneOf("admin", "manager", "kyc_manager") },
-  { method: "POST", url: `/admin/i18n/v1/packs/${id}/publish`, permission: "admin.i18n.publish", scope: id, oldAllowed: oneOf("admin") },
-  { method: "POST", url: `/admin/i18n/v1/packs/${id}/retire`, permission: "admin.i18n.publish", scope: id, oldAllowed: oneOf("admin") },
-
-  // kyc
-  { method: "GET", url: "/v1/kyc/queue", permission: "kyc.cases.mine", kycOrigin: true, oldAllowed: oneOf("kyc_officer") },
-  { method: "GET", url: "/v1/kyc/queue/counts", permission: "kyc.cases.mine", kycOrigin: true, oldAllowed: oneOf("kyc_officer") },
-  { method: "GET", url: "/v1/kyc/open", permission: "kyc.cases.manage", kycOrigin: true, oldAllowed: oneOf("kyc_manager") },
-  { method: "GET", url: "/v1/kyc/dashboard", permission: "kyc.cases.manage", kycOrigin: true, oldAllowed: oneOf("kyc_manager") },
-  { method: "GET", url: "/v1/kyc/officers", permission: "kyc.cases.manage", kycOrigin: true, oldAllowed: oneOf("kyc_manager") },
-  { method: "GET", url: "/v1/kyc/reasons", permission: "kyc.cases.read", kycOrigin: true, oldAllowed: oneOf("kyc_officer", "kyc_manager") },
-  { method: "GET", url: `/v1/kyc/reviews/${id}`, permission: "kyc.cases.read", kycOrigin: true, oldAllowed: oneOf("kyc_officer", "kyc_manager") },
-  { method: "GET", url: `/v1/kyc/reviews/${id}/documents/${id}`, permission: "kyc.cases.read", kycOrigin: true, oldAllowed: oneOf("kyc_officer", "kyc_manager") },
+  {
+    method: "GET",
+    url: "/admin/settings/v1/auth",
+    permission: "admin.auth-settings.read",
+    oldAllowed: oneOf("admin"),
+  },
   {
     method: "PUT",
-    url: `/v1/kyc/reviews/${id}/documents/${id}/type`,
+    url: "/admin/settings/v1/auth",
+    permission: "admin.auth-settings.edit",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "GET",
+    url: "/admin/settings/v1/security",
+    permission: "admin.security-settings.read",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PUT",
+    url: "/admin/settings/v1/security",
+    permission: "admin.security-settings.edit",
+    oldAllowed: oneOf("admin"),
+  },
+
+  // users
+  {
+    method: "GET",
+    url: "/admin/users/v1",
+    permission: "admin.users.read",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: "/admin/users/v1",
+    permission: "admin.users.manage",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/users/v1/${id}`,
+    permission: "admin.users.manage",
+    oldAllowed: oneOf("admin"),
+  },
+
+  // credit
+  {
+    method: "GET",
+    url: "/admin/credit/v1/accounts",
+    permission: "admin.credit-accounts.manage",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: "/admin/credit/v1/accounts",
+    permission: "admin.credit-accounts.manage",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/credit/v1/accounts/${id}`,
+    permission: "admin.credit-accounts.manage",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "GET",
+    url: "/admin/credit/v1/requests",
+    permission: "admin.credit-requests.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+  {
+    method: "GET",
+    url: `/admin/credit/v1/requests/${id}`,
+    permission: "admin.credit-requests.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/credit/v1/requests/${id}/decision`,
+    permission: "admin.credit-requests.decide",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "POST",
+    url: `/admin/credit/v1/requests/${id}/slip-url`,
+    permission: "admin.credit-requests.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+  {
+    method: "POST",
+    url: "/admin/credit/v1/slips/view",
+    permission: "admin.credit-requests.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+
+  // agents
+  {
+    method: "GET",
+    url: "/admin/agents/v1",
+    permission: "admin.agents.read",
+    oldAllowed: oneOf("admin", "manager", "officer", "support"),
+  },
+  {
+    method: "GET",
+    url: "/admin/agents/v1/lookup",
+    permission: "admin.agents.read",
+    oldAllowed: oneOf("admin", "manager", "officer", "support"),
+  },
+  {
+    method: "GET",
+    url: `/admin/agents/v1/${id}`,
+    permission: "admin.agents.read",
+    oldAllowed: oneOf("admin", "manager", "officer", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/factors/pin/reset`,
+    permission: "admin.agents.credentials.reset",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/factors/tpin/reset`,
+    permission: "admin.agents.credentials.reset",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "POST",
+    url: "/admin/agents/v1",
+    permission: "admin.agents.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/activate`,
+    permission: "admin.agents.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "PUT",
+    url: `/admin/agents/v1/${id}/entitlements`,
+    permission: "admin.agents.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "PUT",
+    url: `/admin/agents/v1/${id}/proofs`,
+    permission: "admin.agents.proofs.edit",
+    oldAllowed: oneOf("manager", "officer"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/app-device/revoke`,
+    permission: "admin.agents.credentials.reset",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/money-cooldown/clear`,
+    permission: "admin.agents.credentials.reset",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/password/reset`,
+    permission: "admin.agents.credentials.reset",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/integrity-exemption`,
+    permission: "admin.agents.integrity-exemption.manage",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/agents/v1/${id}/integrity-exemption/revoke`,
+    permission: "admin.agents.integrity-exemption.manage",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "GET",
+    url: `/admin/agents/v1/${id}/money-submissions`,
+    permission: "admin.agents.read",
+    oldAllowed: oneOf("admin", "manager", "officer", "support"),
+  },
+  {
+    method: "GET",
+    url: `/admin/money-submissions/v1/${id}`,
+    permission: "admin.agents.read",
+    oldAllowed: oneOf("admin", "manager", "officer", "support"),
+  },
+
+  // agents/kyc
+  {
+    method: "GET",
+    url: `/admin/agents/v1/${id}/kyc`,
+    permission: "admin.agents.kyc.read",
+    oldAllowed: oneOf("manager", "officer"),
+  },
+  {
+    method: "GET",
+    url: `/admin/agents/v1/${id}/kyc/documents/${id}`,
+    permission: "admin.agents.kyc.read",
+    oldAllowed: oneOf("manager", "officer"),
+  },
+
+  // iibf
+  {
+    method: "GET",
+    url: "/admin/iibf/v1/certificates",
+    permission: "admin.iibf.read",
+    oldAllowed: oneOf("manager", "officer"),
+  },
+  {
+    method: "GET",
+    url: `/admin/iibf/v1/certificates/${id}`,
+    permission: "admin.iibf.read",
+    oldAllowed: oneOf("manager", "officer"),
+  },
+  {
+    method: "POST",
+    url: `/admin/iibf/v1/certificates/${id}/decision`,
+    permission: "admin.iibf.review",
+    oldAllowed: oneOf("manager", "officer"),
+  },
+
+  // content
+  {
+    method: "GET",
+    url: "/admin/banners/v1",
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/banners/v1",
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/banners/v1/${id}`,
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "DELETE",
+    url: `/admin/banners/v1/${id}`,
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/notices/v1",
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/notices/v1",
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/notices/v1/${id}`,
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+  {
+    method: "DELETE",
+    url: `/admin/notices/v1/${id}`,
+    permission: "admin.content.manage",
+    oldAllowed: oneOf("manager"),
+  },
+
+  // incidents
+  {
+    method: "GET",
+    url: "/admin/incidents/v1",
+    permission: "admin.incidents.manage",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "PUT",
+    url: "/admin/incidents/v1/dmt",
+    permission: "admin.incidents.manage",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "DELETE",
+    url: "/admin/incidents/v1/dmt",
+    permission: "admin.incidents.manage",
+    oldAllowed: oneOf("manager", "support"),
+  },
+
+  // downloads
+  {
+    method: "GET",
+    url: "/admin/downloads/v1",
+    permission: "admin.downloads.manage",
+    oldAllowed: oneOf("admin", "manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/downloads/v1",
+    permission: "admin.downloads.manage",
+    oldAllowed: oneOf("admin", "manager"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/downloads/v1/${id}`,
+    permission: "admin.downloads.manage",
+    oldAllowed: oneOf("admin", "manager"),
+  },
+  {
+    method: "DELETE",
+    url: `/admin/downloads/v1/${id}`,
+    permission: "admin.downloads.manage",
+    oldAllowed: oneOf("admin", "manager"),
+  },
+
+  // support
+  {
+    method: "GET",
+    url: "/admin/support/v1/tickets",
+    permission: "support.tickets.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+  {
+    method: "GET",
+    url: `/admin/support/v1/tickets/${id}`,
+    permission: "support.tickets.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+  {
+    method: "GET",
+    url: "/admin/support/v1/requests/req-1",
+    permission: "support.tickets.read",
+    oldAllowed: oneOf("manager", "officer", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/support/v1/tickets/${id}/status`,
+    permission: "support.tickets.reply",
+    oldAllowed: oneOf("manager", "support"),
+  },
+  {
+    method: "POST",
+    url: `/admin/support/v1/tickets/${id}/remarks`,
+    permission: "support.tickets.reply",
+    oldAllowed: oneOf("manager", "support"),
+  },
+
+  // onboarding-config
+  {
+    method: "GET",
+    url: "/admin/onboarding-config/v1",
+    permission: "admin.onboarding-config.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: `/admin/onboarding-config/v1/${id}`,
+    permission: "admin.onboarding-config.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/onboarding-config/v1/diff",
+    permission: "admin.onboarding-config.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/onboarding-config/v1",
+    permission: "admin.onboarding-config.edit",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/onboarding-config/v1/${id}`,
+    permission: "admin.onboarding-config.edit",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/onboarding-config/v1/${id}/publish`,
+    permission: "admin.onboarding-config.publish",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/onboarding-config/v1/${id}/rollback`,
+    permission: "admin.onboarding-config.publish",
+    oldAllowed: oneOf("admin"),
+  },
+
+  // sdk-config
+  {
+    method: "GET",
+    url: "/admin/sdk-config/v1/configs",
+    permission: "admin.sdk-config.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/sdk-config/v1/configs/diff",
+    permission: "admin.sdk-config.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: `/admin/sdk-config/v1/configs/${id}`,
+    permission: "admin.sdk-config.read",
+    scope: id,
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/sdk-config/v1/configs",
+    permission: "admin.sdk-config.edit",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/sdk-config/v1/configs/${id}`,
+    permission: "admin.sdk-config.edit",
+    scope: id,
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/sdk-config/v1/configs/${id}/publish`,
+    permission: "admin.sdk-config.publish",
+    scope: id,
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/sdk-config/v1/configs/${id}/rollback`,
+    permission: "admin.sdk-config.publish",
+    scope: id,
+    oldAllowed: oneOf("admin"),
+  },
+
+  // i18n
+  {
+    method: "GET",
+    url: "/admin/i18n/v1/locales",
+    permission: "admin.i18n.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/i18n/v1/locales/hi",
+    permission: "admin.i18n.read",
+    scope: "hi",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/i18n/v1/locales",
+    permission: "admin.i18n.publish",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PATCH",
+    url: "/admin/i18n/v1/locales/hi",
+    permission: "admin.i18n.publish",
+    scope: "hi",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "GET",
+    url: "/admin/i18n/v1/locales/hi/completeness",
+    permission: "admin.i18n.read",
+    scope: "hi",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/i18n/v1/locales/hi/export",
+    permission: "admin.i18n.read",
+    scope: "hi",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/i18n/v1/packs",
+    permission: "admin.i18n.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/admin/i18n/v1/packs/diff",
+    permission: "admin.i18n.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: `/admin/i18n/v1/packs/${id}`,
+    permission: "admin.i18n.read",
+    scope: id,
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/i18n/v1/packs",
+    permission: "admin.i18n.translate",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PATCH",
+    url: `/admin/i18n/v1/packs/${id}`,
+    permission: "admin.i18n.translate",
+    scope: id,
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/i18n/v1/packs/${id}/validate`,
+    permission: "admin.i18n.read",
+    scope: id,
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/admin/i18n/v1/packs/validate-preview",
+    permission: "admin.i18n.read",
+    oldAllowed: oneOf("admin", "manager", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: `/admin/i18n/v1/packs/${id}/publish`,
+    permission: "admin.i18n.publish",
+    scope: id,
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "POST",
+    url: `/admin/i18n/v1/packs/${id}/retire`,
+    permission: "admin.i18n.publish",
+    scope: id,
+    oldAllowed: oneOf("admin"),
+  },
+
+  // kyc
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/queue",
+    permission: "kyc.cases.mine",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer"),
+  },
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/queue/counts",
+    permission: "kyc.cases.mine",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer"),
+  },
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/open",
+    permission: "kyc.cases.manage",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/dashboard",
+    permission: "kyc.cases.manage",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/officers",
+    permission: "kyc.cases.manage",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/reasons",
+    permission: "kyc.cases.read",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: `/kyc/cases/v1/reviews/${id}`,
+    permission: "kyc.cases.read",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer", "kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: `/kyc/cases/v1/reviews/${id}/documents/${id}`,
+    permission: "kyc.cases.read",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer", "kyc_manager"),
+  },
+  {
+    method: "PUT",
+    url: `/kyc/cases/v1/reviews/${id}/documents/${id}/type`,
     permission: "kyc.documents.verify",
     kycOrigin: true,
     oldAllowed: hasGrant("kyc_document_verification", "kyc_officer", "kyc_manager"),
   },
-  { method: "POST", url: `/v1/kyc/reviews/${id}/decision`, permission: "kyc.cases.decide", kycOrigin: true, oldAllowed: oneOf("kyc_officer") },
-  { method: "POST", url: `/v1/kyc/reviews/${id}/reassign`, permission: "kyc.cases.manage", kycOrigin: true, oldAllowed: oneOf("kyc_manager") },
-  { method: "POST", url: "/v1/kyc/reports", permission: "kyc.cases.read", kycOrigin: true, oldAllowed: oneOf("kyc_officer", "kyc_manager") },
-  { method: "POST", url: "/v1/kyc/reports/export", permission: "kyc.cases.manage", kycOrigin: true, oldAllowed: oneOf("kyc_manager") },
-  { method: "GET", url: "/v1/kyc/profile/reviews/r1/documents/d1", permission: "kyc.profile.edit", kycOrigin: true, oldAllowed: hasGrant("kyc_profile_edit") },
-  { method: "POST", url: "/v1/kyc/crm/agents", permission: "kyc.crm.read", kycOrigin: true, oldAllowed: hasGrant("kyc_crm_agent") },
-  { method: "POST", url: "/v1/kyc/profile/lookup", permission: "kyc.profile.edit", kycOrigin: true, oldAllowed: hasGrant("kyc_profile_edit") },
-  { method: "PATCH", url: "/v1/kyc/profile", permission: "kyc.profile.edit", kycOrigin: true, oldAllowed: hasGrant("kyc_profile_edit") },
-  { method: "POST", url: "/v1/kyc/profile/quick-upload", permission: "kyc.profile.edit", kycOrigin: true, oldAllowed: hasGrant("kyc_profile_edit") },
+  {
+    method: "POST",
+    url: `/kyc/cases/v1/reviews/${id}/decision`,
+    permission: "kyc.cases.decide",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer"),
+  },
+  {
+    method: "POST",
+    url: `/kyc/cases/v1/reviews/${id}/reassign`,
+    permission: "kyc.cases.manage",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/kyc/cases/v1/reports",
+    permission: "kyc.cases.read",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_officer", "kyc_manager"),
+  },
+  {
+    method: "POST",
+    url: "/kyc/cases/v1/reports/export",
+    permission: "kyc.cases.manage",
+    kycOrigin: true,
+    oldAllowed: oneOf("kyc_manager"),
+  },
+  {
+    method: "GET",
+    url: "/kyc/cases/v1/profile/reviews/r1/documents/d1",
+    permission: "kyc.profile.edit",
+    kycOrigin: true,
+    oldAllowed: hasGrant("kyc_profile_edit"),
+  },
+  {
+    method: "POST",
+    url: "/kyc/cases/v1/crm/agents",
+    permission: "kyc.crm.read",
+    kycOrigin: true,
+    oldAllowed: hasGrant("kyc_crm_agent"),
+  },
+  {
+    method: "POST",
+    url: "/kyc/cases/v1/profile/lookup",
+    permission: "kyc.profile.edit",
+    kycOrigin: true,
+    oldAllowed: hasGrant("kyc_profile_edit"),
+  },
+  {
+    method: "PATCH",
+    url: "/kyc/cases/v1/profile",
+    permission: "kyc.profile.edit",
+    kycOrigin: true,
+    oldAllowed: hasGrant("kyc_profile_edit"),
+  },
+  {
+    method: "POST",
+    url: "/kyc/cases/v1/profile/quick-upload",
+    permission: "kyc.profile.edit",
+    kycOrigin: true,
+    oldAllowed: hasGrant("kyc_profile_edit"),
+  },
 ];
 
 describe("guard equivalence: system roles and grants", () => {
@@ -267,7 +807,9 @@ describe("guard equivalence: system roles and grants", () => {
         });
 
         if (res.statusCode === 404) {
-          expect(res.json().reason, `route exists ${route.method} ${route.url}`).not.toBe("ROUTE_NOT_FOUND");
+          expect(res.json().reason, `route exists ${route.method} ${route.url}`).not.toBe(
+            "ROUTE_NOT_FOUND",
+          );
         }
         const actualAllowed = res.statusCode !== 401 && res.statusCode !== 403;
         const permAllowed = hasPermission(permissions, route.permission, route.scope);

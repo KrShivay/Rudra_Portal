@@ -483,7 +483,7 @@ export function createHandlers(
           ? enabledServices.filter((code) => code !== "settlement")
           : enabledServices;
   const retriedKeys = new Set<string>();
-  const url = (path: string) => baseUrl.replace(/\/$/, "") + "/v1" + path;
+  const url = (path: string) => baseUrl.replace(/\/$/, "") + path;
   const problem = (status: number, error: string, attemptsLeft?: number, extra?: object) => {
     const message = problemMessages.get(error) ?? "Something went wrong. Please try again.";
     return HttpResponse.json(
@@ -572,7 +572,7 @@ export function createHandlers(
     return HttpResponse.json({ state: "active" });
   };
   return [
-    http.get(url("/support/tickets"), ({ request }) => {
+    http.get(url("/portal/support/v1/tickets"), ({ request }) => {
       const denied =
         failure() ??
         session("active") ??
@@ -586,7 +586,7 @@ export function createHandlers(
         hasMore: page < 10_000 && supportTickets.length > page * 20,
       });
     }),
-    http.post(url("/support/tickets"), async ({ request }) => {
+    http.post(url("/portal/support/v1/tickets"), async ({ request }) => {
       const denied =
         failure() ??
         session("active") ??
@@ -616,7 +616,7 @@ export function createHandlers(
       return HttpResponse.json(ticket, { status: 201 });
     }),
     http.get(
-      url("/captcha"),
+      url("/portal/auth/v1/captcha"),
       () =>
         failure() ??
         HttpResponse.json({
@@ -627,7 +627,7 @@ export function createHandlers(
           expiresIn: 300,
         }),
     ),
-    http.post(url("/login"), () => {
+    http.post(url("/portal/auth/v1/login"), () => {
       const denied = failure();
       if (denied) return denied;
       if (scenario === "invalid-credentials") return problem(401, "INVALID_CREDENTIALS");
@@ -645,7 +645,7 @@ export function createHandlers(
       return HttpResponse.json({ state: "active" });
     }),
     http.get(
-      url("/me"),
+      url("/portal/auth/v1/me"),
       () =>
         failure() ??
         session("active") ??
@@ -660,7 +660,7 @@ export function createHandlers(
           moneyBlockedUntil,
         }),
     ),
-    http.get(url("/home"), async () => {
+    http.get(url("/portal/dashboard/v1/home"), async () => {
       const denied = session("active");
       if (denied) return denied;
       if (homeScenario === "loading") await delay(5000);
@@ -691,14 +691,14 @@ export function createHandlers(
       );
     }),
     http.get(
-      url("/dashboard/summary"),
+      url("/portal/dashboard/v1/dashboard/summary"),
       () =>
         session("active") ??
         HttpResponse.json(dashboardSummaryFixture(new Date(), homeScenario === "empty"), {
           headers: { "Cache-Control": "no-store" },
         }),
     ),
-    http.get(url("/wallet"), async () => {
+    http.get(url("/portal/wallet/v1/wallet"), async () => {
       const denied = session("active");
       if (denied) return denied;
       if (homeScenario === "loading") await delay(5000);
@@ -716,7 +716,7 @@ export function createHandlers(
             },
       );
     }),
-    http.get(url("/wallet/statement"), ({ request }) => {
+    http.get(url("/portal/wallet/v1/wallet/statement"), ({ request }) => {
       const denied = session("active");
       if (denied) return denied;
       if (statementScenario === "server-error" && statementFailures++ < 2)
@@ -781,7 +781,7 @@ export function createHandlers(
       );
     }),
     http.get(
-      url("/profile"),
+      url("/portal/dashboard/v1/profile"),
       () =>
         session("active") ??
         HttpResponse.json({
@@ -800,7 +800,7 @@ export function createHandlers(
           moneyBlockedUntil,
         } satisfies GetProfileApiResponse),
     ),
-    http.post(url("/logout"), () => {
+    http.post(url("/portal/auth/v1/logout"), () => {
       setAuthState("anonymous");
       return HttpResponse.json(ok);
     }),
@@ -832,7 +832,7 @@ export function createHandlers(
         (entitled.includes("recharge") ? null : problem(403, "SERVICE_NOT_ENABLED")),
       problem,
     ),
-    http.get(url("/transactions"), ({ request }) => {
+    http.get(url("/portal/transactions/v1/transactions"), ({ request }) => {
       const denied = session("active");
       if (denied) return denied;
       const query = new URL(request.url).searchParams;
@@ -859,7 +859,7 @@ export function createHandlers(
         nextCursor: items.length > offset + 25 ? String(offset + 25) : null,
       });
     }),
-    http.get(url("/transactions/:id"), ({ params }) => {
+    http.get(url("/portal/transactions/v1/transactions/:id"), ({ params }) => {
       const denied = session("active");
       if (denied) return denied;
       const view = [...transactions.values()].find((item) => item.id === params.id);
@@ -882,7 +882,7 @@ export function createHandlers(
           })
         : problem(404, "TRANSACTION_NOT_FOUND");
     }),
-    http.post(url("/transactions"), async ({ request }) => {
+    http.post(url("/portal/transactions/v1/transactions"), async ({ request }) => {
       const denied = session("active");
       if (denied) return denied;
       const key = request.headers.get("Idempotency-Key");
@@ -1028,8 +1028,11 @@ export function createHandlers(
         },
       );
     }),
-    http.get(url("/2fa"), () => failure() ?? session("pending") ?? HttpResponse.json({ methods })),
-    http.post(url("/2fa/otp"), () => {
+    http.get(
+      url("/portal/auth/v1/2fa"),
+      () => failure() ?? session("pending") ?? HttpResponse.json({ methods }),
+    ),
+    http.post(url("/portal/auth/v1/2fa/otp"), () => {
       const denied = failure() ?? session("pending");
       if (denied) return denied;
       const remaining = auth.factorOtp?.challenge.sendsLeft ?? 3;
@@ -1042,10 +1045,12 @@ export function createHandlers(
       return HttpResponse.json(auth.factorOtp.challenge);
     }),
     ...(["otp", "pin"] as const).map((factor) =>
-      http.post(url(`/2fa/${factor}/verify`), ({ request }) => verify(request, factor)),
+      http.post(url(`/portal/auth/v1/2fa/${factor}/verify`), ({ request }) =>
+        verify(request, factor),
+      ),
     ),
     ...(["pin", "tpin"] as const).map((kind) =>
-      http.post(url(`/${kind}/setup`), () => {
+      http.post(url(`/portal/auth/v1/${kind}/setup`), () => {
         const denied = failure() ?? session("active");
         if (denied) return denied;
         auth.required = auth.required.filter((item) => item !== `${kind}_setup`);
@@ -1053,7 +1058,7 @@ export function createHandlers(
         return HttpResponse.json(ok);
       }),
     ),
-    http.post(url("/password/change"), async ({ request }) => {
+    http.post(url("/portal/auth/v1/password/change"), async ({ request }) => {
       const denied = failure() ?? session("active");
       if (denied) return denied;
       const { currentPassword, newPassword } =
@@ -1064,7 +1069,7 @@ export function createHandlers(
       persistAuth();
       return HttpResponse.json(ok);
     }),
-    http.post(url("/pin/change"), async ({ request }) => {
+    http.post(url("/portal/auth/v1/pin/change"), async ({ request }) => {
       const denied = failure() ?? session("active");
       if (denied) return denied;
       const { currentPin, newPin } = (await request.json()) as ChangePinApiArg["body"];
@@ -1074,7 +1079,7 @@ export function createHandlers(
       pin = newPin;
       return HttpResponse.json(ok);
     }),
-    http.post(url("/tpin/change/otp"), () => {
+    http.post(url("/portal/auth/v1/tpin/change/otp"), () => {
       const denied = failure() ?? session("active");
       if (denied) return denied;
       if (!tpinSendsLeft) return problem(429, "OTP_LIMIT_REACHED");
@@ -1087,7 +1092,7 @@ export function createHandlers(
         resendIn: tpinSendsLeft > 0 ? resendCooldown : null,
       });
     }),
-    http.post(url("/tpin/change"), async ({ request }) => {
+    http.post(url("/portal/auth/v1/tpin/change"), async ({ request }) => {
       const denied = failure() ?? session("active");
       if (denied) return denied;
       if (auth.required.includes("tpin_setup")) return problem(403, "TPIN_SETUP_REQUIRED");
@@ -1107,7 +1112,7 @@ export function createHandlers(
       return HttpResponse.json(ok);
     }),
     ...(["password", "pin"] as const).flatMap((kind) => [
-      http.post(url(`/recovery/${kind}`), () => {
+      http.post(url(`/portal/auth/v1/recovery/${kind}`), () => {
         const denied =
           failure() ??
           (kind === "pin"
@@ -1122,7 +1127,7 @@ export function createHandlers(
         recoveryOtps[kind] = otp;
         return HttpResponse.json(otp.challenge);
       }),
-      http.post(url(`/recovery/${kind}/verify`), async ({ request }) => {
+      http.post(url(`/portal/auth/v1/recovery/${kind}/verify`), async ({ request }) => {
         const denied = failure() ?? (kind === "pin" ? session("pending") : null);
         if (denied) return denied;
         if (scenario === "otp-expired") return problem(422, "OTP_EXPIRED");
@@ -1134,7 +1139,7 @@ export function createHandlers(
         if (body.code !== code) return problem(422, "OTP_INVALID");
         return HttpResponse.json({ resetToken: "a".repeat(43), expiresIn: 180 });
       }),
-      http.post(url(`/recovery/${kind}/reset`), async ({ request }) => {
+      http.post(url(`/portal/auth/v1/recovery/${kind}/reset`), async ({ request }) => {
         const denied = failure() ?? (kind === "pin" ? session("pending") : null);
         if (denied) return denied;
         const body = (await request.json()) as {

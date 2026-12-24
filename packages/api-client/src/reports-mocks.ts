@@ -620,7 +620,7 @@ export function reportsHandlers(
   return [
     ...(includeDynamicQr
       ? [
-          http.get(url("/upi/dynamic-qr/:id"), ({ params }) => {
+          http.get(url("/portal/upi/v1/dynamic-qr/:id"), ({ params }) => {
             const row = reportFixtures("upi", now, true).find(
               (item) => item.id === params.id && item.kind === "dynamic_qr",
             );
@@ -635,7 +635,7 @@ export function reportsHandlers(
           }),
         ]
       : []),
-    ...(["/reports", "/reports/export"] as const).map((path) =>
+    ...(["/portal/reports/v1/reports", "/portal/reports/v1/reports/export"] as const).map((path) =>
       http.get(url(path), ({ request }) => {
         if (scenario === "server-error") return problem(500, "INTERNAL_ERROR");
         const denied = authorize();
@@ -710,7 +710,7 @@ export function reportsHandlers(
               sort === "amount" ? a.amount - b.amount : a.createdAt.localeCompare(b.createdAt);
             return direction * (difference || a.id.localeCompare(b.id));
           });
-        if (path === "/reports/export") {
+        if (path === "/portal/reports/v1/reports/export") {
           if (matching.length > 5000) return problem(422, "VALIDATION_ERROR");
           const csv = [
             "id,amount",

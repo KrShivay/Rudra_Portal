@@ -57,10 +57,10 @@ function Feedback() {
 async function open(path = "/recharge", handlers: HttpHandler[] = [], scenario?: AuthMockScenario) {
   server.use(
     ...handlers,
-    http.get(apiUrl + "/v1/recharge/suggestions", () => HttpResponse.json({ popular: [] })),
+    http.get(apiUrl + "/portal/recharge/v1/suggestions", () => HttpResponse.json({ popular: [] })),
     ...createHandlers(apiUrl, scenario),
   );
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [path],
     future: { v7_relativeSplatPath: true },
@@ -134,7 +134,7 @@ async function showTpin(amount: string) {
 it("debounces mobile lookup and keeps an edited operator and circle", async () => {
   const requested = vi.fn();
   await open("/recharge", [
-    http.post(apiUrl + "/v1/recharge/lookup", async ({ request }) => {
+    http.post(apiUrl + "/portal/recharge/v1/lookup", async ({ request }) => {
       expect(new URL(request.url).search).toBe("");
       requested(await request.json());
       return HttpResponse.json({ operatorCode: "EXAMPLE", circleCode: "KA" });
@@ -158,7 +158,7 @@ it("filters plans by category and text, then submits the selected ID and amount"
   const create = vi.fn();
   const date = new Date().toISOString();
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", async ({ request }) => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", async ({ request }) => {
       create(await request.json(), request.headers.get("Idempotency-Key"));
       return HttpResponse.json(
         {
@@ -308,8 +308,10 @@ it("updates the open pending dialog from a transaction event", async () => {
   };
   const load = vi.fn();
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", () => HttpResponse.json(pending, { status: 201 })),
-    http.get(apiUrl + `/v1/transactions/${id}`, () => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", () =>
+      HttpResponse.json(pending, { status: 201 }),
+    ),
+    http.get(apiUrl + `/portal/transactions/v1/transactions/${id}`, () => {
       load();
       return HttpResponse.json(pending);
     }),
@@ -378,11 +380,11 @@ it("redirects history, requests today's IST report and opens an invoice", async 
   };
   const requested = vi.fn();
   const { router } = await open("/recharge/history", [
-    http.get(apiUrl + "/v1/reports", ({ request }) => {
+    http.get(apiUrl + "/portal/reports/v1/reports", ({ request }) => {
       requested(Object.fromEntries(new URL(request.url).searchParams));
       return HttpResponse.json({ items: [item], nextCursor: null });
     }),
-    http.get(apiUrl + `/v1/transactions/${id}`, () =>
+    http.get(apiUrl + `/portal/transactions/v1/transactions/${id}`, () =>
       HttpResponse.json({
         ...item,
         receipt: {
@@ -435,7 +437,7 @@ it("uses the store error bus for a failed catalogue and retries without an inlin
   let attempts = 0;
   try {
     await open("/recharge", [
-      http.get(apiUrl + "/v1/recharge/operators", () => {
+      http.get(apiUrl + "/portal/recharge/v1/operators", () => {
         if (++attempts === 1)
           return HttpResponse.json({ detail: "Catalogue connection lost" }, { status: 500 });
         return HttpResponse.json({ items: [{ code: "EXAMPLE", name: "Example Wireless" }] });
@@ -462,7 +464,7 @@ it("uses the store error bus for a failed catalogue and retries without an inlin
 it("toasts a retryable payment error once and retries with the same key", async () => {
   const keys: Array<string | null> = [];
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", ({ request }) => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", ({ request }) => {
       keys.push(request.headers.get("Idempotency-Key"));
       return HttpResponse.json(
         keys.length === 1
@@ -492,7 +494,7 @@ it("toasts a retryable payment error once and retries with the same key", async 
 
 it("returns to the amount field for a server validation error", async () => {
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", () =>
+    http.post(apiUrl + "/portal/transactions/v1/transactions", () =>
       HttpResponse.json(
         {
           code: "AMOUNT_NOT_ALLOWED",
@@ -515,7 +517,7 @@ it("returns to the amount field for a server validation error", async () => {
 it("shows pending after the shared retry limit when the transaction is still processing", async () => {
   const requested = vi.fn();
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", ({ request }) => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", ({ request }) => {
       requested(request.headers.get("Idempotency-Key"));
       return HttpResponse.json(
         { code: "REQUEST_IN_PROGRESS" },
@@ -541,7 +543,7 @@ it("shows pending after the shared retry limit when the transaction is still pro
 
 it("keeps detected operator and circle out of the duplicate service overview", async () => {
   await open("/recharge", [
-    http.post(apiUrl + "/v1/recharge/lookup", () =>
+    http.post(apiUrl + "/portal/recharge/v1/lookup", () =>
       HttpResponse.json({ operatorCode: "EXAMPLE", circleCode: "KA" }),
     ),
   ]);
@@ -561,7 +563,7 @@ it("shows unknown-status guidance on an unresolved network submission and clears
   let attempt = 0;
   const date = new Date().toISOString();
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", ({ request }) => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", ({ request }) => {
       keys.push(request.headers.get("Idempotency-Key"));
       attempt++;
       if (attempt === 1) return HttpResponse.error();
@@ -617,8 +619,10 @@ it("surfaces a polling failure notice in Recharge pending and recovers via Check
   };
   let statusCalls = 0;
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", () => HttpResponse.json(pending, { status: 201 })),
-    http.get(apiUrl + `/v1/transactions/${id}`, () => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", () =>
+      HttpResponse.json(pending, { status: 201 }),
+    ),
+    http.get(apiUrl + `/portal/transactions/v1/transactions/${id}`, () => {
       statusCalls++;
       if (statusCalls === 1) return HttpResponse.error();
       if (statusCalls === 2) return HttpResponse.json(pending);
@@ -652,7 +656,7 @@ it("surfaces a polling failure notice in Recharge pending and recovers via Check
 
 it("shows suggestions, pre-selects the matching plan once, and keeps breakdown on Confirm only", async () => {
   await open("/recharge", [
-    http.get(apiUrl + "/v1/recharge/suggestions", () =>
+    http.get(apiUrl + "/portal/recharge/v1/suggestions", () =>
       HttpResponse.json({
         last: {
           amount: 5900,
@@ -687,7 +691,7 @@ it("shows suggestions, pre-selects the matching plan once, and keeps breakdown o
 
 it("shows all required field errors on empty submit, focuses first field, and maps server fieldErrors", async () => {
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", () =>
+    http.post(apiUrl + "/portal/transactions/v1/transactions", () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -715,7 +719,7 @@ it("shows all required field errors on empty submit, focuses first field, and ma
 it("completes an OTT subscription recharge with plans and email", async () => {
   const submit = vi.fn();
   await open("/recharge", [
-    http.post(apiUrl + "/v1/transactions", async ({ request }) => {
+    http.post(apiUrl + "/portal/transactions/v1/transactions", async ({ request }) => {
       submit(await request.json());
       const now = new Date().toISOString();
       return HttpResponse.json(

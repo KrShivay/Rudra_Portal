@@ -6,10 +6,10 @@ test("real BFF is ready and the ready fixture passes the password step", async (
   if (process.env.E2E_TARGET !== "test-server")
     expect(process.env.E2E_FIXTURES_PROVISIONED).toBe("true");
   expect((await request.get(`${apiUrl()}/readyz`)).ok()).toBeTruthy();
-  const challenge = await request.get(`${apiUrl()}/v1/captcha`);
+  const challenge = await request.get(`${apiUrl()}/portal/auth/v1/captcha`);
   expect(challenge.ok()).toBeTruthy();
   const captcha = await challenge.json();
-  const response = await request.post(`${apiUrl()}/v1/login`, {
+  const response = await request.post(`${apiUrl()}/portal/auth/v1/login`, {
     headers: geoHeaders({
       Origin: baseUrl(),
       "X-Requested-With": "portal",

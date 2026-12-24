@@ -33,13 +33,13 @@ const bookingWithStock = {
 };
 
 const baseHandlers = [
-  http.get(`${apiUrl}/v1/devices/catalogue`, () => HttpResponse.json({ items: [rd] })),
-  http.get(`${apiUrl}/v1/devices/bookings`, () =>
+  http.get(`${apiUrl}/portal/devices/v1/catalogue`, () => HttpResponse.json({ items: [rd] })),
+  http.get(`${apiUrl}/portal/devices/v1/bookings`, () =>
     HttpResponse.json({ items: [bookingWithStock], nextCursor: null }),
   ),
 ];
 
-const distributorMe = http.get(`${apiUrl}/v1/me`, () =>
+const distributorMe = http.get(`${apiUrl}/portal/auth/v1/me`, () =>
   HttpResponse.json({
     id: "00000000-0000-4000-8000-000000000001",
     code: "10000001",
@@ -74,7 +74,7 @@ it("pages device subscriptions and shows empty state", async () => {
     requireActive: true,
     handlers: [
       ...baseHandlers,
-      http.get(`${apiUrl}/v1/devices/subscriptions`, ({ request }) => {
+      http.get(`${apiUrl}/portal/devices/v1/subscriptions`, ({ request }) => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         if (!cursor) {
           return HttpResponse.json({
@@ -129,7 +129,7 @@ it("shows empty subscription state when there are no subscriptions", async () =>
     requireActive: true,
     handlers: [
       ...baseHandlers,
-      http.get(`${apiUrl}/v1/devices/subscriptions`, () =>
+      http.get(`${apiUrl}/portal/devices/v1/subscriptions`, () =>
         HttpResponse.json({ items: [], nextCursor: null }),
       ),
     ],
@@ -160,13 +160,13 @@ it("validates dispatch fields, requires 6-digit TPIN, and handles pending recove
     handlers: [
       distributorMe,
       ...baseHandlers,
-      http.get(`${apiUrl}/v1/devices/dispatches`, () =>
+      http.get(`${apiUrl}/portal/devices/v1/dispatches`, () =>
         HttpResponse.json({ items: [], nextCursor: null }),
       ),
-      http.post(`${apiUrl}/v1/devices/dispatch-recipients/lookup`, () =>
+      http.post(`${apiUrl}/portal/devices/v1/dispatch-recipients/lookup`, () =>
         HttpResponse.json({ id: "sub-agent-1", name: "Asha Subagent" }),
       ),
-      http.post(`${apiUrl}/v1/devices/dispatches`, ({ request }) => {
+      http.post(`${apiUrl}/portal/devices/v1/dispatches`, ({ request }) => {
         submitCount += 1;
         capturedKey = request.headers.get("Idempotency-Key");
         return HttpResponse.json(
@@ -178,7 +178,7 @@ it("validates dispatch fields, requires 6-digit TPIN, and handles pending recove
           { status: 202 },
         );
       }),
-      http.get(`${apiUrl}/v1/devices/dispatches/by-key/:key`, () =>
+      http.get(`${apiUrl}/portal/devices/v1/dispatches/by-key/:key`, () =>
         HttpResponse.json({ dispatch: recordedReceipt }),
       ),
     ],
@@ -259,13 +259,13 @@ it("handles explicit recorded dispatch response directly", async () => {
     handlers: [
       distributorMe,
       ...baseHandlers,
-      http.get(`${apiUrl}/v1/devices/dispatches`, () =>
+      http.get(`${apiUrl}/portal/devices/v1/dispatches`, () =>
         HttpResponse.json({ items: [], nextCursor: null }),
       ),
-      http.post(`${apiUrl}/v1/devices/dispatch-recipients/lookup`, () =>
+      http.post(`${apiUrl}/portal/devices/v1/dispatch-recipients/lookup`, () =>
         HttpResponse.json({ id: "sub-agent-1", name: "Asha Subagent" }),
       ),
-      http.post(`${apiUrl}/v1/devices/dispatches`, () =>
+      http.post(`${apiUrl}/portal/devices/v1/dispatches`, () =>
         HttpResponse.json(recordedReceipt, { status: 201 }),
       ),
     ],

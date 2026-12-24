@@ -286,7 +286,7 @@ export function createSettlementMocks(problem: Problem) {
     ) {
       return [
         http.get(
-          url("/settlement/accounts"),
+          url("/portal/settlement/v1/accounts"),
           () =>
             authorize() ??
             HttpResponse.json({
@@ -300,7 +300,7 @@ export function createSettlementMocks(problem: Problem) {
               limits: { ...limits, dailyUsedPaise: dailyUsedPaise() },
             } satisfies ListSettlementAccountsApiResponse),
         ),
-        http.post(url("/settlement/accounts"), async ({ request }) => {
+        http.post(url("/portal/settlement/v1/accounts"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const { accountNumber, ifsc, verificationRef, holderName, sendOtp, otp } =
@@ -387,7 +387,7 @@ export function createSettlementMocks(problem: Problem) {
           added.set(binding, account);
           return HttpResponse.json({ ...account, otpFlag }, { status: 201 });
         }),
-        http.post(url("/settlement/slips"), async ({ request }) => {
+        http.post(url("/portal/settlement/v1/slips"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const type = request.headers.get("content-type");
@@ -399,7 +399,7 @@ export function createSettlementMocks(problem: Problem) {
           slips.set(slipId, null);
           return HttpResponse.json({ slipId }, { status: 201 });
         }),
-        http.post(url("/settlement/accounts/manual"), async ({ request }) => {
+        http.post(url("/portal/settlement/v1/accounts/manual"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const { accountNumber, ifsc, holderName, bankName, slipId, tpin } =
@@ -436,7 +436,7 @@ export function createSettlementMocks(problem: Problem) {
           return HttpResponse.json(account, { status: 201 });
         }),
         http.get(
-          url("/settlement/banks"),
+          url("/portal/settlement/v1/banks"),
           () =>
             authorize() ??
             HttpResponse.json({
@@ -446,7 +446,7 @@ export function createSettlementMocks(problem: Problem) {
             }),
         ),
         http.get(
-          url("/settlement/banks/:bankId/states"),
+          url("/portal/settlement/v1/banks/:bankId/states"),
           ({ params }) =>
             authorize() ??
             HttpResponse.json({
@@ -456,7 +456,7 @@ export function createSettlementMocks(problem: Problem) {
             }),
         ),
         http.get(
-          url("/settlement/banks/:bankId/states/:stateId/districts"),
+          url("/portal/settlement/v1/banks/:bankId/states/:stateId/districts"),
           ({ params }) =>
             authorize() ??
             HttpResponse.json({
@@ -467,7 +467,7 @@ export function createSettlementMocks(problem: Problem) {
             }),
         ),
         http.get(
-          url("/settlement/banks/:bankId/states/:stateId/districts/:districtId/branches"),
+          url("/portal/settlement/v1/banks/:bankId/states/:stateId/districts/:districtId/branches"),
           ({ params }) =>
             authorize() ??
             HttpResponse.json({
@@ -479,7 +479,7 @@ export function createSettlementMocks(problem: Problem) {
                   : [],
             }),
         ),
-        http.delete(url("/settlement/accounts/:id"), async ({ request, params }) => {
+        http.delete(url("/portal/settlement/v1/accounts/:id"), async ({ request, params }) => {
           const denied = authorize();
           if (denied) return denied;
           const key = request.headers.get("Idempotency-Key");
@@ -497,7 +497,7 @@ export function createSettlementMocks(problem: Problem) {
           account.deletedAt ??= timestamp(Date.now());
           return new HttpResponse(null, { status: 204 });
         }),
-        http.post(url("/settlement/quote"), async ({ request }) => {
+        http.post(url("/portal/settlement/v1/quote"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const body = (await request.json()) as QuoteSettlementApiArg["body"];
@@ -514,7 +514,7 @@ export function createSettlementMocks(problem: Problem) {
           if (body.kind === "payout") quotes.set(quote.quoteRef, { body, quote });
           return HttpResponse.json(quote);
         }),
-        http.get(url("/settlement/ifsc/:ifsc"), ({ params }) => {
+        http.get(url("/portal/settlement/v1/ifsc/:ifsc"), ({ params }) => {
           const denied = authorize();
           if (denied) return denied;
           const ifsc = String(params.ifsc);

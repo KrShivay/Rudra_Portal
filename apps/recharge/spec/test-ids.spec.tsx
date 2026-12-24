@@ -32,10 +32,10 @@ afterAll(() => server.close());
 
 it("exposes stable test IDs on the recharge flow", async () => {
   server.use(
-    http.get(apiUrl + "/v1/recharge/suggestions", () => HttpResponse.json({ popular: [] })),
+    http.get(apiUrl + "/portal/recharge/v1/suggestions", () => HttpResponse.json({ popular: [] })),
     ...createHandlers(apiUrl),
   );
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: ["/recharge"],
     future: { v7_relativeSplatPath: true },

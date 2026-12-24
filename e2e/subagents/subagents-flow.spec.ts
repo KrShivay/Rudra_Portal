@@ -168,7 +168,7 @@ test("other roles do not see sub-agents", async ({ page, credentials }) => {
 
   await page.goto("/subagents");
   await expect(page.getByTestId("subagents-forbidden")).toBeVisible();
-  for (const path of ["/v1/subagents", "/v1/subagents/states"]) {
+  for (const path of ["/portal/subagents/v1", "/portal/subagents/v1/states"]) {
     const response = await page.request.get(`${apiUrl()}${path}`, { headers: geoHeaders() });
     expect(response.status()).toBe(403);
     expect((await response.json()).code).toBe("SUBAGENT_NOT_MANAGER");

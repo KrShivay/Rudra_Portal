@@ -1,7 +1,7 @@
 import { configureStore, createReducer, createAction } from "@reduxjs/toolkit";
 import { useDispatch, useSelector } from "react-redux";
 import { emptyApi, passwordRequired, sessionEnded } from "./api/base-api";
-import type { GetV1MeApiResponse as Profile } from "./api/generated-api";
+import type { GetAdminAuthV1MeApiResponse as Profile } from "./api/generated-api";
 
 export const signedIn = createAction<Profile>("session/signedIn");
 const session = createReducer({ profile: undefined as Profile | null | undefined }, (builder) =>

@@ -32,7 +32,7 @@ afterAll(() => server.close());
 
 async function open(path = "/cms", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const login = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(
     [
@@ -105,7 +105,7 @@ it("renders loan and mobile fields from Core, then collects a fixed due and open
 it("locks the submitted collection and retries the same details and key with a fresh TPIN", async () => {
   const attempts: { key: string | null; body: unknown }[] = [];
   await open("/cms", [
-    http.post(`${apiUrl}/v1/cms/payments`, async ({ request }) => {
+    http.post(`${apiUrl}/portal/cms/v1/payments`, async ({ request }) => {
       attempts.push({
         key: request.headers.get("Idempotency-Key"),
         body: await request.clone().json(),
@@ -197,8 +197,10 @@ it("surfaces a polling failure alert on a pending CMS payment and recovers via C
   };
   let calls = 0;
   await open("/cms", [
-    http.post(`${apiUrl}/v1/cms/payments`, () => HttpResponse.json(pending, { status: 201 })),
-    http.get(`${apiUrl}/v1/cms/payments/${id}`, () => {
+    http.post(`${apiUrl}/portal/cms/v1/payments`, () =>
+      HttpResponse.json(pending, { status: 201 }),
+    ),
+    http.get(`${apiUrl}/portal/cms/v1/payments/${id}`, () => {
       calls++;
       if (calls === 1) return HttpResponse.error();
       if (calls === 2) return HttpResponse.json(pending);
@@ -267,7 +269,7 @@ it("renders stacked cards instead of a table for CMS Today under 600px", async (
   try {
     const createdAt = "2026-04-02T10:00:00.000Z";
     await open("/cms?tab=today", [
-      http.get(`${apiUrl}/v1/cms/payments`, () =>
+      http.get(`${apiUrl}/portal/cms/v1/payments`, () =>
         HttpResponse.json({
           items: [
             {
@@ -302,7 +304,7 @@ it("renders stacked cards instead of a table for CMS Today under 600px", async (
 
 it("shows required field error on empty submit, focuses first invalid field, and maps server fieldErrors", async () => {
   await open("/cms", [
-    http.post(`${apiUrl}/v1/cms/fetch`, () =>
+    http.post(`${apiUrl}/portal/cms/v1/fetch`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -332,7 +334,7 @@ it("shows required field error on empty submit, focuses first invalid field, and
   expect(document.activeElement).toBe(loanInput);
 });
 
-const pickupBase = `${apiUrl}/v1/cms`;
+const pickupBase = `${apiUrl}/portal/cms/v1`;
 const pickupId = "c574747c-e29c-4bec-8e90-44786ed179b4";
 const employeeFixture = {
   code: "1234567",

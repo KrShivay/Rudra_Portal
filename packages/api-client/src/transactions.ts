@@ -23,7 +23,7 @@ export function createTransaction({
     const controller = new AbortController();
     const result = await portalBaseQuery(
       {
-        url: "/v1/transactions",
+        url: "/portal/transactions/v1/transactions",
         method: "POST",
         body,
         headers: { "Idempotency-Key": idempotencyKey },

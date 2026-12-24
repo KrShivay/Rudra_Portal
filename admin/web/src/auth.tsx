@@ -98,7 +98,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
       try {
         const profile = mustChange
           ? await dispatch(
-              api.endpoints.postV1PasswordChange.initiate(
+              api.endpoints.postAdminAuthV1PasswordChange.initiate(
                 {
                   body: {
                     currentPassword: password,
@@ -109,7 +109,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
               ),
             ).unwrap()
           : await dispatch(
-              api.endpoints.postV1Login.initiate(
+              api.endpoints.postAdminAuthV1Login.initiate(
                 {
                   body: { email: email.trim(), password },
                 },

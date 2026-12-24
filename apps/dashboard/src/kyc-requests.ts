@@ -36,7 +36,11 @@ function post<T>(url: string, endpoint: string, body: unknown) {
 }
 
 export const startKycOtp = ({ body }: StartAgentKycOtpApiArg) =>
-  post<StartAgentKycOtpApiResponse>("/v1/kyc/otp", "startAgentKycOtp", body);
+  post<StartAgentKycOtpApiResponse>("/portal/kyc/v1/otp", "startAgentKycOtp", body);
 
 export const submitKycBiometric = ({ body }: SubmitAgentKycBiometricApiArg) =>
-  post<SubmitAgentKycBiometricApiResponse>("/v1/kyc/biometric", "submitAgentKycBiometric", body);
+  post<SubmitAgentKycBiometricApiResponse>(
+    "/portal/kyc/v1/biometric",
+    "submitAgentKycBiometric",
+    body,
+  );

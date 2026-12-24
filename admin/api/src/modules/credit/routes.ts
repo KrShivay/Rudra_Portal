@@ -47,7 +47,7 @@ export function registerCreditRoutes(
   const review = auth.requirePermission("admin.credit-requests.decide");
 
   api.get(
-    "/credit/accounts",
+    "/accounts",
     {
       preHandler: manage,
       schema: {
@@ -58,7 +58,7 @@ export function registerCreditRoutes(
     async (request) => repository.listAccounts(request.query),
   );
   api.post(
-    "/credit/accounts",
+    "/accounts",
     {
       bodyLimit: accountBodyLimit,
       preHandler: manage,
@@ -82,7 +82,7 @@ export function registerCreditRoutes(
     },
   );
   api.patch(
-    "/credit/accounts/:id",
+    "/accounts/:id",
     {
       bodyLimit: accountBodyLimit,
       preHandler: manage,
@@ -100,7 +100,7 @@ export function registerCreditRoutes(
       ),
   );
   api.get(
-    "/credit/requests",
+    "/requests",
     {
       preHandler: read,
       schema: {
@@ -111,7 +111,7 @@ export function registerCreditRoutes(
     async (request) => repository.listRequests(request.query),
   );
   api.get(
-    "/credit/requests/:id",
+    "/requests/:id",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: requestDetail, ...targetErrors } },
@@ -119,7 +119,7 @@ export function registerCreditRoutes(
     async (request) => repository.getRequest(request.params.id),
   );
   api.post(
-    "/credit/requests/:id/decision",
+    "/requests/:id/decision",
     {
       preHandler: review,
       schema: {
@@ -136,7 +136,7 @@ export function registerCreditRoutes(
       ),
   );
   api.post(
-    "/credit/requests/:id/slip-url",
+    "/requests/:id/slip-url",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: slipGrantResponse, ...targetErrors } },
@@ -160,7 +160,7 @@ export function registerCreditRoutes(
     },
   );
   api.post(
-    "/credit/slips/view",
+    "/slips/view",
     {
       preHandler: read,
       schema: {

@@ -182,7 +182,7 @@ internal class ConfigRepository(
     }
 
     companion object {
-        const val CONFIG_PATH = "v1/onboarding/config"
+        const val CONFIG_PATH = "sdk/onboarding/v1/config"
         const val SEED_ASSET_NAME = "onboarding_config_seed.json"
         private const val CACHE_DIR_NAME = "rd-onboarding-config"
         private const val CACHE_BODY_FILE = "config.json"

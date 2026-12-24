@@ -98,7 +98,7 @@ describe.skipIf(!available)("Admin SDK Config Integration (Postgres + Redis)", (
 
     const loginRes = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/admin/auth/v1/login",
       payload: { email: "sdk-admin@backoffice.example", password: "FictionalAdminPass!123" },
       headers: { origin: config.ADMIN_WEB_ORIGIN, "x-requested-with": "admin" },
     });
@@ -141,7 +141,7 @@ describe.skipIf(!available)("Admin SDK Config Integration (Postgres + Redis)", (
     return fetchEtag();
   }
 
-  it("enforces AA contrast on brand publish, invalidates /v1/brand immediately, and supports rollback", async () => {
+  it("enforces AA contrast on brand publish, invalidates /admin/config/v1/brand immediately, and supports rollback", async () => {
     const createV1 = await adminInject("POST", "/admin/sdk-config/v1/configs", {
       kind: "brand",
       key: "rudrapay-default",
@@ -156,7 +156,7 @@ describe.skipIf(!available)("Admin SDK Config Integration (Postgres + Redis)", (
     });
     expect(pubV1.statusCode).toBe(200);
 
-    const adminBrand1 = await app.inject({ method: "GET", url: "/v1/brand" });
+    const adminBrand1 = await app.inject({ method: "GET", url: "/admin/config/v1/brand" });
     expect(adminBrand1.statusCode).toBe(200);
     expect(adminBrand1.headers.etag).toBe(`"${v1.checksum}"`);
 
@@ -207,7 +207,8 @@ describe.skipIf(!available)("Admin SDK Config Integration (Postgres + Redis)", (
 
     const newAdminEtag = await waitForEtagChange(
       async () =>
-        (await app.inject({ method: "GET", url: "/v1/brand" })).headers.etag as string | undefined,
+        (await app.inject({ method: "GET", url: "/admin/config/v1/brand" })).headers.etag as
+          string | undefined,
       `"${v1.checksum}"`,
     );
     expect(newAdminEtag).toBe(`"${v2Updated.checksum}"`);
@@ -222,7 +223,8 @@ describe.skipIf(!available)("Admin SDK Config Integration (Postgres + Redis)", (
 
     const rolledBackEtag = await waitForEtagChange(
       async () =>
-        (await app.inject({ method: "GET", url: "/v1/brand" })).headers.etag as string | undefined,
+        (await app.inject({ method: "GET", url: "/admin/config/v1/brand" })).headers.etag as
+          string | undefined,
       `"${v2Updated.checksum}"`,
     );
     expect(rolledBackEtag).toBe(`"${v1.checksum}"`);

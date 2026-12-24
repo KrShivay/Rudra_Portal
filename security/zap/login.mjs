@@ -112,10 +112,10 @@ const fail = (message) => {
 async function agentSession(env) {
   const headers = { origin: origins.portal, "x-requested-with": "portal" };
   const cookies = jar();
-  const captcha = await send(`${origins.api}/v1/captcha`, { headers });
+  const captcha = await send(`${origins.api}/portal/auth/v1/captcha`, { headers });
   const match = /^(\d+) \+ (\d+)$/.exec(captcha.json?.challenge ?? "");
   if (captcha.status !== 200 || !match) fail("Agent captcha was not issued as a sum");
-  const login = await send(`${origins.api}/v1/login`, {
+  const login = await send(`${origins.api}/portal/auth/v1/login`, {
     method: "POST",
     headers,
     body: {
@@ -128,7 +128,7 @@ async function agentSession(env) {
   // A 403 with a session cookie means the second factor is still pending.
   if (login.status !== 200 && login.status !== 403) fail(`Agent login failed (${login.status})`);
   if (login.status === 403 || (!cookies.has("__Host-sid") && !cookies.has("sid"))) {
-    const verify = await send(`${origins.api}/v1/2fa/pin/verify`, {
+    const verify = await send(`${origins.api}/portal/auth/v1/2fa/pin/verify`, {
       method: "POST",
       headers: { ...headers, cookie: cookies.header() },
       body: { code: env.TEST_FIXTURE_PIN || fail("Missing TEST_FIXTURE_PIN") },
@@ -136,7 +136,9 @@ async function agentSession(env) {
     if (verify.status !== 200) fail(`Agent PIN verification failed (${verify.status})`);
     cookies.add(verify.setCookie);
   }
-  const me = await send(`${origins.api}/v1/me`, { headers: { cookie: cookies.header() } });
+  const me = await send(`${origins.api}/portal/auth/v1/me`, {
+    headers: { cookie: cookies.header() },
+  });
   if (me.status !== 200) fail(`Agent session check failed (${me.status})`);
   return cookies.header();
 }
@@ -144,7 +146,7 @@ async function agentSession(env) {
 async function staffSession(env) {
   const headers = { origin: origins.admin, "x-requested-with": "admin" };
   const cookies = jar();
-  const login = await send(`${origins.adminApi}/v1/login`, {
+  const login = await send(`${origins.adminApi}/admin/auth/v1/login`, {
     method: "POST",
     headers,
     body: {
@@ -154,7 +156,9 @@ async function staffSession(env) {
   });
   if (login.status !== 200) fail(`Staff login failed (${login.status})`);
   cookies.add(login.setCookie);
-  const me = await send(`${origins.adminApi}/v1/me`, { headers: { cookie: cookies.header() } });
+  const me = await send(`${origins.adminApi}/admin/auth/v1/me`, {
+    headers: { cookie: cookies.header() },
+  });
   if (me.status !== 200) fail(`Staff session check failed (${me.status})`);
   return cookies.header();
 }

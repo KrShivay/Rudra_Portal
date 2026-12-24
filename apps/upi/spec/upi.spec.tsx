@@ -31,7 +31,7 @@ afterAll(() => server.close());
 
 async function open(tab = "", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const login = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(
     [
@@ -88,7 +88,7 @@ async function generate(mobile?: string, amount?: string) {
   await enterTpin();
 }
 
-const collectionUrl = `${apiUrl}/v1/upi/collections`;
+const collectionUrl = `${apiUrl}/portal/upi/v1/collections`;
 // The next poll of a QR created for 9876543210 and ₹500 answers with this later state.
 const later = (patch: object | (() => object)) =>
   http.get(`${collectionUrl}/:id`, ({ params }) => {
@@ -402,7 +402,7 @@ it("pages through today's Dynamic QR history and retries the current cursor", as
   const requests: URLSearchParams[] = [];
   let failed = false;
   await open("history", [
-    http.get(`${apiUrl}/v1/upi/dynamic-qr`, ({ request }) => {
+    http.get(`${apiUrl}/portal/upi/v1/dynamic-qr`, ({ request }) => {
       const params = new URL(request.url).searchParams;
       requests.push(params);
       if (!params.has("cursor")) {
@@ -470,7 +470,7 @@ it.each(["failed", "expired", "cancelled", "late_refunded", "late_credited"])(
 it("does not fetch collections without the UPI entitlement", async () => {
   let collections = 0;
   await open("history", [
-    http.get(`${apiUrl}/v1/me`, () =>
+    http.get(`${apiUrl}/portal/auth/v1/me`, () =>
       HttpResponse.json({
         id: "agent-1",
         name: "Fictional Agent",
@@ -629,7 +629,7 @@ it("hides the QR and shows expired state with New QR when the timer hits zero", 
 
 it("maps server fieldErrors onto the matching field and focuses it", async () => {
   await open("", [
-    http.post(`${apiUrl}/v1/upi/quote`, () =>
+    http.post(`${apiUrl}/portal/upi/v1/quote`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -652,7 +652,7 @@ it(
   "creates a merchant QR without mobile, polls expiry, and retries with a fresh key and TPIN",
   { timeout: 12_000 },
   async () => {
-    const url = `${apiUrl}/v1/upi/dynamic-qr`;
+    const url = `${apiUrl}/portal/upi/v1/dynamic-qr`;
     const keys: (string | null)[] = [];
     let reads = 0;
     await open("dynamic", [
@@ -713,7 +713,7 @@ it(
 );
 
 it("routes Dynamic QR history receipts to the merchant status endpoint by kind", async () => {
-  const url = `${apiUrl}/v1/upi/dynamic-qr`;
+  const url = `${apiUrl}/portal/upi/v1/dynamic-qr`;
   const now = new Date().toISOString();
   const row = {
     id: "merchant-paid",
@@ -773,7 +773,7 @@ it("prefills an AePS handoff amount and applies withdrawal limits and customer c
 });
 
 it("reuses the merchant QR key after an uncertain response and asks for a fresh TPIN", async () => {
-  const url = `${apiUrl}/v1/upi/dynamic-qr`;
+  const url = `${apiUrl}/portal/upi/v1/dynamic-qr`;
   const keys: (string | null)[] = [];
   const pins: string[] = [];
   await open("dynamic", [

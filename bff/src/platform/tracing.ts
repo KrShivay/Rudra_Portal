@@ -94,9 +94,12 @@ export function startTracing(
     instrumentations: [
       new HttpInstrumentation({
         ignoreIncomingRequestHook: ({ url }) =>
-          ["/healthz", "/readyz", "/metrics", "/v1/transactions/events"].includes(
-            url?.split("?", 1)[0] ?? "",
-          ),
+          [
+            "/healthz",
+            "/readyz",
+            "/metrics",
+            "/portal/transactions/v1/transactions/events",
+          ].includes(url?.split("?", 1)[0] ?? ""),
         requireParentforOutgoingSpans: true,
         requestHook(span, request) {
           const method = request.method ?? "";

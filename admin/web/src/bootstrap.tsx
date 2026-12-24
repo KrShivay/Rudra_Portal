@@ -39,7 +39,7 @@ async function start() {
   }
   const releaseId =
     "releaseId" in config && typeof config.releaseId === "string" ? config.releaseId : undefined;
-  void refreshBrandConfig({ url: `${url.origin}/v1/brand` });
+  void refreshBrandConfig({ url: `${url.origin}/admin/config/v1/brand` });
   root.render(
     <Provider store={createAdminStore(url.origin)}>
       <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>

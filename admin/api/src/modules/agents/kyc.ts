@@ -137,7 +137,7 @@ export function registerAgentKycRoutes(
   }
 
   api.get(
-    "/agents/:id/kyc",
+    "/:id/kyc",
     {
       preHandler: read,
       schema: {
@@ -154,7 +154,7 @@ export function registerAgentKycRoutes(
   );
 
   api.get(
-    "/agents/:id/kyc/documents/:documentId",
+    "/:id/kyc/documents/:documentId",
     {
       preHandler: read,
       schema: {

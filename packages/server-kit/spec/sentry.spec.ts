@@ -19,7 +19,7 @@ describe("initSentry without a DSN", () => {
         requestId: "req-12345678",
         code: "INTERNAL_ERROR",
         reason: "UNHANDLED_EXCEPTION",
-        route: "/v1/test",
+        route: "/portal/auth/v1/me",
       }),
     ).not.toThrow();
   });
@@ -100,7 +100,7 @@ describe("Sentry PII scrubbing (BFF event shape)", () => {
         {
           type: "http",
           category: "http",
-          message: `POST /v1/login cookie=${cookieVal}`,
+          message: `POST /portal/auth/v1/login cookie=${cookieVal}`,
           data: {
             url: `https://core.internal/v1/tx?token=${bearerToken}`,
             method: "POST",
@@ -168,7 +168,7 @@ describe("Sentry PII scrubbing (BFF event shape)", () => {
       type: undefined,
       user: { id: "staff-1", ip_address: "203.0.113.99" },
       request: {
-        url: `https://admin.example.com/v1/agents?mobile=${mobile}`,
+        url: `https://admin.example.com/admin/agents/v1?mobile=${mobile}`,
         query_string: `mobile=${mobile}`,
         headers: { authorization: `Bearer ${token}`, cookie },
         cookies: { "__Host-sid": "admin_secret_cookie" },
@@ -178,7 +178,7 @@ describe("Sentry PII scrubbing (BFF event shape)", () => {
         requestId: "req-12345678",
         code: "INTERNAL_ERROR",
         reason: "UNHANDLED_EXCEPTION",
-        route: "/v1/agents",
+        route: "/admin/agents/v1",
       },
       extra: { mobile, otp, pin, tpin, aadhaar, token, cookie },
       breadcrumbs: [
@@ -202,7 +202,7 @@ describe("Sentry PII scrubbing (BFF event shape)", () => {
       requestId: "req-12345678",
       code: "INTERNAL_ERROR",
       reason: "UNHANDLED_EXCEPTION",
-      route: "/v1/agents",
+      route: "/admin/agents/v1",
     });
 
     for (const secret of [

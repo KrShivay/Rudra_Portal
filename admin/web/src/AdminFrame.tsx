@@ -41,7 +41,7 @@ import {
   type BackofficeNavGroup,
 } from "@rd/ui";
 import { useLocation, useNavigate } from "react-router-dom";
-import type { GetV1MeApiResponse as Profile } from "./api/generated-api";
+import type { GetAdminAuthV1MeApiResponse as Profile } from "./api/generated-api";
 import { agentSearchHtmlPattern } from "./agents";
 import { languagesPath } from "./i18n/access";
 import {

@@ -124,7 +124,7 @@ async function setup(
         database,
         config: testConfig(),
       } as unknown as Parameters<typeof registerDeviceRoutes>[1]),
-    { prefix: "/v1/devices" },
+    { prefix: "/portal/devices/v1" },
   );
   return { core, factors, redis, inserted };
 }
@@ -132,27 +132,34 @@ const post = (
   payload: unknown = body,
   headers: Record<string, string> = { "idempotency-key": key },
 ) =>
-  app.inject({ method: "POST", url: "/v1/devices/bookings", headers, payload: payload as object });
+  app.inject({
+    method: "POST",
+    url: "/portal/devices/v1/bookings",
+    headers,
+    payload: payload as object,
+  });
 
 describe("device routes", () => {
   it("reads the catalogue and bookings for AePS agents without caching", async () => {
     const { core } = await setup();
-    const catalogue = await app.inject("/v1/devices/catalogue");
+    const catalogue = await app.inject("/portal/devices/v1/catalogue");
     expect(catalogue.statusCode).toBe(200);
     expect(catalogue.headers["cache-control"]).toBe("no-store");
-    expect((await app.inject("/v1/devices/bookings?limit=5")).statusCode).toBe(200);
+    expect((await app.inject("/portal/devices/v1/bookings?limit=5")).statusCode).toBe(200);
     expect(core.listDeviceBookings).toHaveBeenCalledWith(agentId, { limit: 5 }, expect.anything());
-    expect((await app.inject(`/v1/devices/bookings/${booking.id}`)).json().id).toBe(booking.id);
-    expect((await app.inject("/v1/devices/bookings/bad id")).statusCode).toBe(422);
+    expect((await app.inject(`/portal/devices/v1/bookings/${booking.id}`)).json().id).toBe(
+      booking.id,
+    );
+    expect((await app.inject("/portal/devices/v1/bookings/bad id")).statusCode).toBe(422);
   });
 
   it("lists subscription status for agents and gates dispatch by distributor role", async () => {
     const { core } = await setup();
-    expect((await app.inject("/v1/devices/subscriptions")).json()).toEqual({
+    expect((await app.inject("/portal/devices/v1/subscriptions")).json()).toEqual({
       items: [],
       nextCursor: null,
     });
-    const denied = await app.inject("/v1/devices/dispatches");
+    const denied = await app.inject("/portal/devices/v1/dispatches");
     expect([denied.statusCode, denied.json().code]).toEqual([403, "DEVICE_DISPATCH_FORBIDDEN"]);
     expect(core.listDeviceDispatches).not.toHaveBeenCalled();
   });
@@ -161,13 +168,13 @@ describe("device routes", () => {
     const { core, factors } = await setup({ role: "distributor" });
     const lookup = await app.inject({
       method: "POST",
-      url: "/v1/devices/dispatch-recipients/lookup",
+      url: "/portal/devices/v1/dispatch-recipients/lookup",
       payload: { mobile: "9999000001" },
     });
     expect(lookup.json()).toEqual({ id: agentId, name: "Fixture Recipient" });
     const bad = await app.inject({
       method: "POST",
-      url: "/v1/devices/dispatches",
+      url: "/portal/devices/v1/dispatches",
       headers: { "idempotency-key": key },
       payload: {
         bookingId: booking.id,
@@ -212,7 +219,7 @@ describe("device routes", () => {
     const send = (tpin?: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/devices/dispatches",
+        url: "/portal/devices/v1/dispatches",
         headers: { "idempotency-key": key },
         payload: { ...input, tpin },
       });
@@ -222,7 +229,7 @@ describe("device routes", () => {
       requestId: expect.any(String),
     });
     core.getDeviceDispatch.mockResolvedValueOnce(dispatch);
-    const found = await app.inject(`/v1/devices/dispatches/by-key/${key}`);
+    const found = await app.inject(`/portal/devices/v1/dispatches/by-key/${key}`);
     expect(found.json().dispatch).toMatchObject(dispatch);
     factors.verifyTpin.mockRejectedValueOnce(
       new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", { reason: "TEST_TPIN_REQUIRED" }),
@@ -246,7 +253,7 @@ describe("device routes", () => {
 
   it("requires the AePS entitlement", async () => {
     const { core } = await setup({ aeps: false });
-    for (const response of [await app.inject("/v1/devices/catalogue"), await post()])
+    for (const response of [await app.inject("/portal/devices/v1/catalogue"), await post()])
       expect([response.statusCode, response.json().code]).toEqual([403, "SERVICE_NOT_ENABLED"]);
     expect(core.listDeviceCatalogue).not.toHaveBeenCalled();
   });
@@ -284,7 +291,7 @@ describe("device routes", () => {
   it("blocks writes during setup and the money cooldown, and rate limits", async () => {
     const setupResult = await setup({ required: ["tpin_setup"] });
     expect((await post()).json().code).toBe("TPIN_SETUP_REQUIRED");
-    expect((await app.inject("/v1/devices/catalogue")).statusCode).toBe(200);
+    expect((await app.inject("/portal/devices/v1/catalogue")).statusCode).toBe(200);
     await app.close();
     await setup({ blockedUntil: new Date(Date.now() + 60_000) });
     const blocked = await post();
@@ -293,7 +300,7 @@ describe("device routes", () => {
     await app.close();
     const limited = await setup();
     limited.redis.eval.mockResolvedValue(10_000);
-    const response = await app.inject("/v1/devices/catalogue");
+    const response = await app.inject("/portal/devices/v1/catalogue");
     expect([response.statusCode, response.headers["retry-after"]]).toEqual([429, "30"]);
     expect(setupResult.core.createDeviceBooking).not.toHaveBeenCalled();
   });
@@ -313,7 +320,7 @@ describe("device routes", () => {
     core.getDeviceBooking.mockRejectedValueOnce(
       new CoreProblemError(404, "DEVICE_BOOKING_NOT_FOUND"),
     );
-    expect((await app.inject(`/v1/devices/bookings/${booking.id}`)).statusCode).toBe(404);
+    expect((await app.inject(`/portal/devices/v1/bookings/${booking.id}`)).statusCode).toBe(404);
   });
 
   it("replays a stored key with the stored client reference and rejects a changed body", async () => {

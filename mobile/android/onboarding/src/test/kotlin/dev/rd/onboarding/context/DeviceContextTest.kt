@@ -233,7 +233,7 @@ class DeviceContextTest {
                 ),
             )
             client.post(
-                "v1/onboarding/sessions",
+                "sdk/onboarding/v1/sessions",
                 StartBody.serializer(),
                 StartBody("9876543210", "ABCDE1234F", ApiLocale.EN),
                 MobileChallengeDto.serializer(),
@@ -253,7 +253,7 @@ class DeviceContextTest {
 
             // 2. GET -> headers only, empty body
             server.enqueue(MockResponse().setBody("""{"challengeId":"c2","expiresIn":300,"sendsLeft":3}"""))
-            client.get("v1/onboarding/application/status", ChallengeDto.serializer())
+            client.get("sdk/onboarding/v1/application/status", ChallengeDto.serializer())
             val getReq = server.takeRequest()
             assertEquals("abc_123-XYZ", getReq.getHeader(DeviceContextHeaders.DEVICE_ID))
             assertEquals(0L, getReq.bodySize)
@@ -262,7 +262,7 @@ class DeviceContextTest {
             server.enqueue(MockResponse().setBody("""{"challengeId":"c3","expiresIn":300,"sendsLeft":3}"""))
             val rawBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
             client.upload(
-                "v1/onboarding/application/documents",
+                "sdk/onboarding/v1/application/documents",
                 mapOf("type" to "PAN", "expectedVersion" to "1"),
                 "image/jpeg",
                 rawBytes,
@@ -279,7 +279,7 @@ class DeviceContextTest {
             )
             val err = runCatching {
                 client.post(
-                    "v1/onboarding/application/email-otp",
+                    "sdk/onboarding/v1/application/email-otp",
                     EmailBody.serializer(),
                     EmailBody("a@b.test"),
                     ChallengeDto.serializer(),

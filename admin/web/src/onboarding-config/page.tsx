@@ -13,16 +13,16 @@ import {
 } from "@rd/ui";
 import {
   api,
-  useGetV1OnboardingConfigQuery,
-  useGetV1OnboardingConfigByIdQuery,
-  useGetV1OnboardingConfigDiffQuery,
-  useGetV1UsersQuery,
-  usePatchV1OnboardingConfigByIdMutation,
-  usePostV1OnboardingConfigMutation,
-  usePostV1OnboardingConfigByIdConvertMutation,
-  usePostV1OnboardingConfigByIdPublishMutation,
-  usePostV1OnboardingConfigByIdRollbackMutation,
-  type GetV1OnboardingConfigApiResponse,
+  useGetAdminOnboardingConfigV1Query,
+  useGetAdminOnboardingConfigV1ByIdQuery,
+  useGetAdminOnboardingConfigV1DiffQuery,
+  useGetAdminUsersV1Query,
+  usePatchAdminOnboardingConfigV1ByIdMutation,
+  usePostAdminOnboardingConfigV1Mutation,
+  usePostAdminOnboardingConfigV1ByIdConvertMutation,
+  usePostAdminOnboardingConfigV1ByIdPublishMutation,
+  usePostAdminOnboardingConfigV1ByIdRollbackMutation,
+  type GetAdminOnboardingConfigV1ApiResponse,
 } from "../api/generated-api";
 import { ActionDialog, formatIstDateTime, QueryError, useSubmission } from "../forms";
 import { describeError } from "../messages";
@@ -33,7 +33,7 @@ import type { OnboardingConfig } from "@rd/server-kit/onboarding-config";
 import { OnboardingEditor } from "./editor";
 import { PublishDialog } from "./publish-dialog";
 
-type Version = GetV1OnboardingConfigApiResponse[number];
+type Version = GetAdminOnboardingConfigV1ApiResponse[number];
 type StaffInfo = { name: string; email: string };
 type Action = { kind: "publish" | "rollback"; item: Version; current?: Version };
 const status = { draft: "pending", published: "success", retired: "neutral" } as const;
@@ -82,8 +82,8 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
   const [selected, setSelected] = useState<string>();
   const [action, setAction] = useState<Action>();
   const [notice, setNotice] = useState("");
-  const versions = useGetV1OnboardingConfigQuery();
-  const usersQuery = useGetV1UsersQuery(undefined, { skip: !canManage });
+  const versions = useGetAdminOnboardingConfigV1Query();
+  const usersQuery = useGetAdminUsersV1Query(undefined, { skip: !canManage });
   const staffMap = useMemo(() => {
     const map = new Map<string, StaffInfo>();
     for (const user of usersQuery.data ?? []) {
@@ -111,22 +111,22 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
         .join(" ");
     },
   });
-  const detail = useGetV1OnboardingConfigByIdQuery(
+  const detail = useGetAdminOnboardingConfigV1ByIdQuery(
     { id: selected ?? "" },
     {
       skip: !selected,
       refetchOnMountOrArgChange: true,
     },
   );
-  const diff = useGetV1OnboardingConfigDiffQuery(
+  const diff = useGetAdminOnboardingConfigV1DiffQuery(
     { toId: action?.item.id ?? "" },
     { skip: action?.kind !== "publish", refetchOnMountOrArgChange: true },
   );
-  const [create] = usePostV1OnboardingConfigMutation();
-  const [update] = usePatchV1OnboardingConfigByIdMutation();
-  const [convertDraft] = usePostV1OnboardingConfigByIdConvertMutation();
-  const [publish] = usePostV1OnboardingConfigByIdPublishMutation();
-  const [rollback] = usePostV1OnboardingConfigByIdRollbackMutation();
+  const [create] = usePostAdminOnboardingConfigV1Mutation();
+  const [update] = usePatchAdminOnboardingConfigV1ByIdMutation();
+  const [convertDraft] = usePostAdminOnboardingConfigV1ByIdConvertMutation();
+  const [publish] = usePostAdminOnboardingConfigV1ByIdPublishMutation();
+  const [rollback] = usePostAdminOnboardingConfigV1ByIdRollbackMutation();
   const dispatch = useAdminDispatch();
   const creation = useSubmission();
   const current = versions.data?.find((item) => item.status === "published");
@@ -214,7 +214,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                     }).unwrap();
                     dispatch(
                       api.util.updateQueryData(
-                        "getV1OnboardingConfigById",
+                        "getAdminOnboardingConfigV1ById",
                         { id: opened.id },
                         (cached) => {
                           cached.body = body;
@@ -235,7 +235,7 @@ export default function OnboardingConfigPage({ canManage }: { canManage: boolean
                     }).unwrap();
                     dispatch(
                       api.util.updateQueryData(
-                        "getV1OnboardingConfigById",
+                        "getAdminOnboardingConfigV1ById",
                         { id: opened.id },
                         (cached) => {
                           cached.body = result.body;

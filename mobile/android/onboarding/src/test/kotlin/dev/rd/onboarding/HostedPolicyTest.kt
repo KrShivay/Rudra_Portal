@@ -56,12 +56,12 @@ class HostedPolicyTest {
     @Test
     fun classifyWebNavigationInterceptsReturnUrlAllowsAllowlistAndBlocksEverythingElse() {
         val policy = effectiveOriginPolicy(setOf("https://esign.example"), emptySet())
-        val returnUrl = "https://api.v2.localhost:8443/v1/onboarding/return/esign"
+        val returnUrl = "https://portal.v2.localhost:8443/onboarding/return/esign"
 
         assertEquals(
             WebNavigationDecision.RETURN_TO_APP,
             classifyWebNavigation(
-                "https://api.v2.localhost:8443/v1/onboarding/return/esign?attemptId=att-1&outcome=success",
+                "https://portal.v2.localhost:8443/onboarding/return/esign?attemptId=att-1&outcome=success",
                 returnUrl,
                 policy,
             ),
@@ -86,11 +86,11 @@ class HostedPolicyTest {
 
     @Test
     fun matchesReturnUrlRequiresSameHttpsOriginAndPath() {
-        val expected = "https://api.v2.localhost:8443/v1/onboarding/return/wallet"
+        val expected = "https://portal.v2.localhost:8443/onboarding/return/wallet"
         assertTrue(matchesReturnUrl("$expected?attemptId=a1&outcome=success", expected))
-        assertFalse(matchesReturnUrl("https://api.v2.localhost:8443/v1/onboarding/return/esign", expected))
-        assertFalse(matchesReturnUrl("https://api.v2.localhost/v1/onboarding/return/wallet", expected))
-        assertFalse(matchesReturnUrl("http://api.v2.localhost:8443/v1/onboarding/return/wallet", expected))
+        assertFalse(matchesReturnUrl("https://portal.v2.localhost:8443/onboarding/return/esign", expected))
+        assertFalse(matchesReturnUrl("https://portal.v2.localhost/onboarding/return/wallet", expected))
+        assertFalse(matchesReturnUrl("http://portal.v2.localhost:8443/onboarding/return/wallet", expected))
     }
 
     @Test

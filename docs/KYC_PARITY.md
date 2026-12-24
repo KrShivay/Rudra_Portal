@@ -36,10 +36,10 @@ Rule: follow legacy flows, fields and validation; only UI/design follow Rudra.
 
 Per the project rules (Standing Product Rules) and `docs/P7_KYC_ONBOARDING.md` (23 Nov & 2 Dec 2026):
 
-1. **Own sign-in page & RBAC (`P7_KYC_ONBOARDING.md:14,20`):** Rudra uses its own email/password login (`POST /v1/login`) with forced password change (`POST /v1/password-change`), two roles (`kyc_officer`, `kyc_manager`), and three grants (`kyc_crm_agent`, `kyc_profile_edit`, `kyc_document_verification`) managed in `admin-api`. Legacy Microsoft SSO (`microsoft/signin`), browser geolocation gate at login, and `getManagerAccessPageData` tab-string arrays are intentionally replaced.
+1. **Own sign-in page & RBAC (`P7_KYC_ONBOARDING.md:14,20`):** Rudra uses its own email/password login (`POST /admin/auth/v1/login`) with forced password change (`POST /admin/auth/v1/password/change`), two roles (`kyc_officer`, `kyc_manager`), and three grants (`kyc_crm_agent`, `kyc_profile_edit`, `kyc_document_verification`) managed in `admin-api`. Legacy Microsoft SSO (`microsoft/signin`), browser geolocation gate at login, and `getManagerAccessPageData` tab-string arrays are intentionally replaced.
 2. **No silent profile edits (`P7_KYC_ONBOARDING.md:29`):** Every staff edit in `ProfileEdit` requires a `reasonCode` + `reason`, is audited, and opens a **new pending KYC review** (`409 KYC_REVIEW_OPEN` if one is already pending). Approved records never mutate silently.
 3. **No late image edits on completed cases (`P7_KYC_ONBOARDING.md:22`):** Completed cases (`APPROVED`/`REJECTED`) are read-only; document classification (`Change document type`) works only on open cases (`PENDING`/`ASSIGNED`).
-4. **Manager-only CSV export (`P7_KYC_ONBOARDING.md:23`):** Rudra adds audited CSV export (`POST /v1/kyc/reports/export`, max 10,000 rows, 7-day range, no Aadhaar/PAN) on `/manager/report`, which legacy lacked.
+4. **Manager-only CSV export (`P7_KYC_ONBOARDING.md:23`):** Rudra adds audited CSV export (`POST /kyc/cases/v1/reports/export`, max 10,000 rows, 7-day range, no Aadhaar/PAN) on `/manager/report`, which legacy lacked.
 5. **Merchant CRM & Loan Profile dropped (`P7_KYC_ONBOARDING.md:28`):** `/merchantCrmData` and `LoanProfile` (`getLoanProfile`) are intentionally out of scope.
 6. **Field errors & message catalogue (`the project rules:32-33`):** Field errors belong inline on each field (`fieldErrors` from `admin-api`); all user-facing messages live in `kyc/web/src/messages.ts`. APIs are English-only; no DB deletes; outside providers simulated.
 7. **PAN lookup (`P7_KYC_ONBOARDING.md:29`):** Rudra adds PAN search alongside 10-digit mobile across queue, report, CRM, and profile edit (`POST /v1/agents/lookup`), exposing only `agentPanMasked` in summaries/details.
@@ -71,7 +71,7 @@ Per the project rules (Standing Product Rules) and `docs/P7_KYC_ONBOARDING.md` (
      - **USER DATA:** `Agent User Data` (`/agentCrmData`), `Merchant User Data` (`/merchantCrmData`).
      - **Back to Home:** external link to `${homeUrl}manager/login`.
 - **Rudra:**
-  - `App.tsx:47-120` restores session via `GET /v1/me` or shows `AuthForm` (`POST /v1/login` email + password; forced `POST /v1/password-change` if `mustChange`).
+  - `App.tsx:47-120` restores session via `GET /admin/auth/v1/me` or shows `AuthForm` (`POST /admin/auth/v1/login` email + password; forced `POST /admin/auth/v1/password/change` if `mustChange`).
   - Role `kyc_officer` sees `My queue` (`/officer/queue`) and `My report` (`/officer/report`).
   - Role `kyc_manager` sees `Dashboard` (`/manager/dashboard`), `Open cases` (`/manager/open`), `Report` (`/manager/report`), and `Officers activity` (`/manager/officers`).
   - Grants (`kyc_crm_agent`, `kyc_profile_edit`, `kyc_document_verification`) appear under the `Tools` menu in `Frame.tsx:102-112`.
@@ -341,8 +341,8 @@ Per the project rules (Standing Product Rules) and `docs/P7_KYC_ONBOARDING.md` (
 | Screen / Step                                    | Legacy                                                                                                                           | Rudra                                                                                                  | Severity | Notes                                                                                                                    |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | -------- | ------------------------------------------------------------------------------------------------------------------------ |
 | `/update-agent` standalone quick-upload          | Dedicated form (`Contact Number`, `Image Type` [`EMPLOYEE`/`BANK`/`panCardImage`], `Image`, `Remarks`, `UpdateAgent.jsx:59-195`) | **No Rudra equivalent**                                                                                | High     | Decide whether `/update-agent` is merged into `ProfileEdit` (with `kyc_profile_edit` + new review) or needs its own tool |
-| Lookup by SMID / agent code                      | Searches by `SMID` (`UpdateAgentKyc.jsx:491-512`)                                                                                | Searches by `Mobile or PAN` (`ProfileEdit.tsx:311-369`)                                                | Medium   | Rudra uses 8-digit numeric agent code (`the project rules:30`); `ProfileEdit` lookup does not accept 8-digit agent code  |
-| Immediate document upload vs bundled replacement | Uploads each image immediately (`uploadAgentDetails`)                                                                            | Stages replacements (max 5 MiB each, 10 MiB total) and submits all in `PATCH /v1/kyc/profile`          | Medium   | Different UX step; functionally equivalent once submitted                                                                |
+| Lookup by SMID / agent code                      | Searches by `SMID` (`UpdateAgentKyc.jsx:491-512`)                                                                                | Searches by `Mobile or PAN` (`ProfileEdit.tsx:311-369`)                                                | Medium   | Rudra uses 8-digit numeric agent code (the project plan:30`); `ProfileEdit` lookup does not accept 8-digit agent code         |
+| Immediate document upload vs bundled replacement | Uploads each image immediately (`uploadAgentDetails`)                                                                            | Stages replacements (max 5 MiB each, 10 MiB total) and submits all in `PATCH /kyc/cases/v1/profile`    | Medium   | Different UX step; functionally equivalent once submitted                                                                |
 | Reason code + reason & new pending review        | No reason field; mutates directly                                                                                                | Required `Reason code` + `Correction reason`; opens new pending review (`409 KYC_REVIEW_OPEN` if open) | —        | **Intentional difference** (P7 decision, 23 Nov 2026)                                                                    |
 
 ---
@@ -411,9 +411,9 @@ Per the project rules (Standing Product Rules) and `docs/P7_KYC_ONBOARDING.md` (
 
 ## 9. Contract Impact (Core, `admin-api`, Simulator)
 
-1. **`GET /v1/kyc/dashboard` (`admin/api`):** Already accepts `submittedFrom`/`submittedTo` up to 31 days (`routes.ts:364`); no Core change needed to expose the date picker in `kyc/web`.
-2. **Per-officer activity drill-down (`admin/api`):** `POST /v1/kyc/reports` currently filters by `officerId` only when the caller is `kyc_officer` (`routes.ts:390`). Add optional `officerId` to `reportInput`/`filtersSchema` for `kyc_manager` so managers can drill down from `Dashboard` → `Employee Overview` (or `/manager/report?officerId=...`).
-3. **8-digit agent code lookup (`admin-api` + Core contract):** `ProfileEdit` / `Agent CRM` / `Queue` / `Reports` accept 10-digit mobile or PAN; per `the project rules:30` (8-digit numeric agent code), `POST /v1/agents/lookup` and `admin-api` `profileSubject` can optionally accept `agentCode` (`^\d{8}$`) if legacy `SMID` search parity is required.
+1. **`GET /kyc/cases/v1/dashboard` (`admin/api`):** Already accepts `submittedFrom`/`submittedTo` up to 31 days (`routes.ts:364`); no Core change needed to expose the date picker in `kyc/web`.
+2. **Per-officer activity drill-down (`admin/api`):** `POST /kyc/cases/v1/reports` currently filters by `officerId` only when the caller is `kyc_officer` (`routes.ts:390`). Add optional `officerId` to `reportInput`/`filtersSchema` for `kyc_manager` so managers can drill down from `Dashboard` → `Employee Overview` (or `/manager/report?officerId=...`).
+3. **8-digit agent code lookup (`admin-api` + Core contract):** `ProfileEdit` / `Agent CRM` / `Queue` / `Reports` accept 10-digit mobile or PAN; per the project plan:30` (8-digit numeric agent code), `POST /v1/agents/lookup` and `admin-api` `profileSubject` can optionally accept `agentCode` (`^\d{8}$`) if legacy `SMID` search parity is required.
 4. **`/update-agent` (`UpdateAgent.jsx`) & 3 extra document types (`Core contract`):** Only needed if the owner decides to keep `/update-agent` as a separate quick-upload flow or add `Aadhar_Photo`, `Photo_business_goods_image`, `Employee_photo_with_business_owner` to Core's document type enum.
 
 ---
@@ -423,7 +423,7 @@ Per the project rules (Standing Product Rules) and `docs/P7_KYC_ONBOARDING.md` (
 Each work package is sized for one agent and touches disjoint or cleanly layered files:
 
 1. **WP-K1: Manager Dashboard Date Filter & Officer Drill-Down (`admin/api` + `kyc/web`)**
-   - Add optional `officerId` filter for managers on `POST /v1/kyc/reports` (`admin/api/src/modules/kyc/{schemas,routes,repository}.ts`).
+   - Add optional `officerId` filter for managers on `POST /kyc/cases/v1/reports` (`admin/api/src/modules/kyc/{schemas,routes,repository}.ts`).
    - Add `From`/`To` date pickers, officer search, clickable stat cards, and `View activity` drill-down on `Worklists.tsx` (`Dashboard`).
    - _Dependencies:_ None.
 2. **WP-K2: Reports Filter Persistence & Officer Stat Card Links (`kyc/web`)**

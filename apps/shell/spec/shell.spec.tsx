@@ -32,16 +32,16 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
     ) => selector(useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot)),
   };
 });
-const walletUrl = "http://localhost:3001/v1/wallet";
-const homeUrl = "http://localhost:3001/v1/home";
-const summaryUrl = "http://localhost:3001/v1/dashboard/summary";
+const walletUrl = "http://localhost:3001/portal/wallet/v1/wallet";
+const homeUrl = "http://localhost:3001/portal/dashboard/v1/home";
+const summaryUrl = "http://localhost:3001/portal/dashboard/v1/dashboard/summary";
 const wallet = { currency: "INR", balance: 125_000, held: 25_000, available: 100_000 };
 const home: GetHomeApiResponse = { banners: [], notices: [], tiles: [], recentTransactions: [] };
 const server = setupServer(
   http.get(walletUrl, () => HttpResponse.json(wallet)),
   http.get(homeUrl, () => HttpResponse.json(home)),
   http.get(summaryUrl, () => HttpResponse.json({ serviceMix: [] })),
-  http.get("http://localhost:3001/v1/me", () =>
+  http.get("http://localhost:3001/portal/auth/v1/me", () =>
     HttpResponse.json({
       id: "fixture",
       mobile: "9000000001",
@@ -332,7 +332,7 @@ it.each([
   ["agent", false],
 ])("shows the Sub-agents link only to distributors (%s)", async (role, visible) => {
   server.use(
-    http.get("http://localhost:3001/v1/me", () =>
+    http.get("http://localhost:3001/portal/auth/v1/me", () =>
       HttpResponse.json({
         id: "fixture",
         mobile: "9000000001",
@@ -573,8 +573,8 @@ const accountItems = [
 it("offers profile and security pages in the account menu and logs out", async () => {
   const logout = vi.fn(() => HttpResponse.json({ status: "ok" }));
   server.use(
-    http.post("http://localhost:3001/v1/logout", logout),
-    http.get("http://localhost:3001/v1/captcha", () =>
+    http.post("http://localhost:3001/portal/auth/v1/logout", logout),
+    http.get("http://localhost:3001/portal/auth/v1/captcha", () =>
       HttpResponse.json({
         id: "fixture",
         image:
@@ -764,7 +764,7 @@ it("requires a full ID and opens the matching Reports invoice", async () => {
           { status: 404 },
         ),
   );
-  server.use(http.get("http://localhost:3001/v1/transactions/:id", lookup));
+  server.use(http.get("http://localhost:3001/portal/transactions/v1/transactions/:id", lookup));
   fixture(runtimeWithServices());
   fireEvent.click(await screen.findByRole("button", { name: "Search" }));
   fireEvent.click(screen.getByRole("option", { name: "Find transaction by ID" }));
@@ -892,10 +892,10 @@ it("shows API outcome dialogs with signed-in support details and skips inline er
 it("opens the three legal documents from the login footer without a session", async () => {
   const visited: string[] = [];
   server.use(
-    http.get("http://localhost:3001/v1/me", () =>
+    http.get("http://localhost:3001/portal/auth/v1/me", () =>
       HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
     ),
-    http.get("http://localhost:3001/v1/captcha", () =>
+    http.get("http://localhost:3001/portal/auth/v1/captcha", () =>
       HttpResponse.json({
         id: "captcha-fixture",
         image:
@@ -904,7 +904,7 @@ it("opens the three legal documents from the login footer without a session", as
         expiresIn: 300,
       }),
     ),
-    http.get("http://localhost:3001/v1/support/tickets", () => {
+    http.get("http://localhost:3001/portal/support/v1/tickets", () => {
       visited.push("tickets");
       return HttpResponse.json({ items: [], hasMore: false });
     }),
@@ -930,7 +930,7 @@ it("opens the three legal documents from the login footer without a session", as
 });
 
 it("validates a complaint, submits it and refreshes the agent's status list", async () => {
-  const url = "http://localhost:3001/v1/support/tickets";
+  const url = "http://localhost:3001/portal/support/v1/tickets";
   const reference = "4cd458d0-f353-4d26-914c-33fdd4054a6d";
   const ticket = {
     reference,
@@ -1017,7 +1017,7 @@ it("validates a complaint, submits it and refreshes the agent's status list", as
 });
 
 it("preserves a complaint draft if the submission fails", async () => {
-  const url = "http://localhost:3001/v1/support/tickets";
+  const url = "http://localhost:3001/portal/support/v1/tickets";
   server.use(
     http.get(url, () => HttpResponse.json({ items: [], hasMore: false })),
     http.post(url, () =>
@@ -1135,7 +1135,7 @@ it("shows both service reasons in mobile navigation and search", async () => {
 });
 
 it("prefills service and transaction ID from Reports, saves the verified reference and opens the remarks thread", async () => {
-  const url = "http://localhost:3001/v1/support/tickets";
+  const url = "http://localhost:3001/portal/support/v1/tickets";
   const submit = vi.fn();
   const append = vi.fn();
   const transaction = {
@@ -1171,7 +1171,7 @@ it("prefills service and transaction ID from Reports, saves the verified referen
   };
   server.use(
     http.get(
-      `http://localhost:3001/v1/support/transactions/settlement/${transaction.transactionRef}`,
+      `http://localhost:3001/portal/support/v1/transactions/settlement/${transaction.transactionRef}`,
       () => HttpResponse.json(transaction),
     ),
     http.get(url, () => HttpResponse.json({ items: [ticket], hasMore: false })),
@@ -1251,7 +1251,7 @@ it("retains the reference as general complaint context for credit requests", asy
 
 it("ignores unsupported complaint context and arbitrary description URL parameters", async () => {
   server.use(
-    http.get("http://localhost:3001/v1/support/tickets", () =>
+    http.get("http://localhost:3001/portal/support/v1/tickets", () =>
       HttpResponse.json({ items: [], hasMore: false }),
     ),
   );
@@ -1506,8 +1506,8 @@ it("falls back to favourites then catalogue order in shell when summary errors",
 it("asks before signing out while a leave guard is active and ignores Escape and backdrop", async () => {
   const logout = vi.fn(() => HttpResponse.json({ status: "ok" }));
   server.use(
-    http.post("http://localhost:3001/v1/logout", logout),
-    http.get("http://localhost:3001/v1/captcha", () =>
+    http.post("http://localhost:3001/portal/auth/v1/logout", logout),
+    http.get("http://localhost:3001/portal/auth/v1/captcha", () =>
       HttpResponse.json({
         id: "fixture",
         image:
@@ -1583,7 +1583,7 @@ it("asks before signing out while a leave guard is active and ignores Escape and
 });
 
 it("shows all complaint field errors on empty submit, focuses subject, and maps server fieldErrors", async () => {
-  const url = "http://localhost:3001/v1/support/tickets";
+  const url = "http://localhost:3001/portal/support/v1/tickets";
   server.use(
     http.get(url, () => HttpResponse.json({ items: [], hasMore: false })),
     http.post(url, () =>

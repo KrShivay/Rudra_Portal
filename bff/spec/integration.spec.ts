@@ -47,7 +47,7 @@ describe.skipIf(!dockerAvailable)("Postgres 16 + Redis 7 integration", () => {
     app
       .withTypeProvider<ZodTypeProvider>()
       .post(
-        "/test-validation",
+        "/portal/test-validation",
         { schema: { body: z.object({ count: z.number() }) } },
         async () => ({ ok: true }),
       );
@@ -70,7 +70,12 @@ describe.skipIf(!dockerAvailable)("Postgres 16 + Redis 7 integration", () => {
   it("maps schema failures to 422 problem+json", async () => {
     const response = await app.inject({
       method: "POST",
-      url: "/test-validation",
+      url: "/portal/test-validation",
+      headers: {
+        origin: testConfig().PORTAL_ORIGIN,
+        "x-requested-with": "portal",
+        "x-geo": `28.6139,77.209,10,${Date.now()},precise,real`,
+      },
       payload: { count: "invalid" },
     });
     expect(response.statusCode).toBe(422);

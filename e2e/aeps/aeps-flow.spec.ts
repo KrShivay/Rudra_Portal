@@ -139,7 +139,8 @@ async function transact(
   const [response] = await Promise.all([
     page.waitForResponse(
       (res) =>
-        res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+        res.request().method() === "POST" &&
+        new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
     ),
     tpin.getByTestId("aeps-transaction-tpin-confirm").click(),
   ]);
@@ -193,7 +194,7 @@ test("opens AePS behind the daily agent authentication gate", async () => {
     page.waitForResponse(
       (res) =>
         res.request().method() === "POST" &&
-        new URL(res.url()).pathname === "/v1/aeps/authenticate",
+        new URL(res.url()).pathname === "/portal/aeps/v1/authenticate",
     ),
     dialog.getByTestId("aeps-auth-submit").click(),
   ]);
@@ -277,7 +278,7 @@ test("lists today's transactions and opens an invoice from the report", async ()
       const url = new URL(res.url());
       return (
         res.request().method() === "GET" &&
-        url.pathname === "/v1/reports" &&
+        url.pathname === "/portal/reports/v1/reports" &&
         url.searchParams.get("service") === "aeps" &&
         url.searchParams.get("from") === url.searchParams.get("to") &&
         res.ok()

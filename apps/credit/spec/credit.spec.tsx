@@ -33,7 +33,7 @@ vi.mock("use-sync-external-store/shim/with-selector", async () => {
 });
 
 const apiUrl = "http://localhost:3001";
-const url = apiUrl + "/v1/credit";
+const url = apiUrl + "/portal/credit/v1";
 const config = { apiUrl, remotes: {}, flags: {} };
 const server = setupServer();
 
@@ -70,7 +70,7 @@ async function open(
   events = false,
 ) {
   server.use(...handlers, ...createHandlers(apiUrl, scenario));
-  const login = await fetch(apiUrl + "/v1/login", { method: "POST" });
+  const login = await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [path],
@@ -478,7 +478,7 @@ it("opens Today from the result, keeps the tab in the URL and shows the full UTR
   const router = await open("/credit", undefined, [
     http.post(url + "/requests", () => HttpResponse.json(request, { status: 201 })),
     http.get(url + "/requests/" + requestId, () => HttpResponse.json(request)),
-    http.get(apiUrl + "/v1/reports", ({ request: outgoing }) => {
+    http.get(apiUrl + "/portal/reports/v1/reports", ({ request: outgoing }) => {
       const search = new URL(outgoing.url).searchParams;
       expect(search.get("service")).toBe("credit");
       expect(search.get("from")).toBe(istToday());
@@ -524,7 +524,7 @@ it("redirects the old route and only cancels on confirmation, with failures on t
   const unsubscribe = subscribeApiErrors(notify);
   try {
     const router = await open("/credit/requests", undefined, [
-      http.get(apiUrl + "/v1/reports", () =>
+      http.get(apiUrl + "/portal/reports/v1/reports", () =>
         HttpResponse.json({
           service: "credit",
           items: [{ ...reportRow, state }],
@@ -579,7 +579,7 @@ it("shows a retry state if the company accounts cannot load", async () => {
   expect(await main().findByText("Company accounts unavailable")).toBeVisible();
   expect(main().queryByText("Accounts API failed.")).toBeNull();
   server.resetHandlers(...createHandlers(apiUrl));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   click("Retry");
   expect(await main().findByText(bank)).toBeVisible();
 });
@@ -771,7 +771,7 @@ it("prefills a pending edit, locks money fields, and retries the same patch with
   const attempts: { key: string | null; body: unknown }[] = [];
   let detail = request;
   await open("/credit?tab=today", undefined, [
-    http.get(apiUrl + "/v1/reports", () =>
+    http.get(apiUrl + "/portal/reports/v1/reports", () =>
       HttpResponse.json({
         service: "credit",
         items: [{ ...reportRow, state: "pending" }],

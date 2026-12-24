@@ -2,6 +2,7 @@ import type { onRequestHookHandler } from "fastify";
 import { captureGeoSchema } from "../core/contract/capture-context.js";
 import { ApplicationError } from "./errors.js";
 import { getRequestGeo, runWithRequestGeo, type RequestGeo } from "./request-geo.js";
+import { classifyRouteSurface } from "./surface.js";
 
 const coordinate = /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i;
 const integer = /^\d+$/;
@@ -40,22 +41,24 @@ export function parseGeoHeader(raw: unknown, now = Date.now()) {
   return parseGeoHeaderWithMeta(raw, now)?.geo;
 }
 
-// /v1/transactions/events is a read-only SSE stream; the session already has a saved fix.
+// /portal/transactions/v1/transactions/events is a read-only SSE stream; the session already has a saved fix.
 const openRoutes = new Set([
-  "/v1/captcha",
+  "/portal/auth/v1/captcha",
   "/app/auth/v1/captcha",
-  "/v1/onboarding",
-  "/v1/transactions/events",
+  "/portal/transactions/v1/transactions/events",
 ]);
-const openNamespaces = ["/v1/onboarding/", "/v1/legal/", "/app/legal/"];
+const openNamespaces = ["/portal/legal/", "/app/legal/"];
 
 export function requiresLocation(method: string, route: string | undefined) {
-  if (!route || method === "OPTIONS" || openRoutes.has(route)) return false;
-  if (method === "POST" && route === "/sdk/attendance/v1/events") return true;
-  return (
-    (route.startsWith("/v1/") || route.startsWith("/app/")) &&
-    !openNamespaces.some((prefix) => route.startsWith(prefix))
-  );
+  if (method === "OPTIONS") return false;
+  const surface = classifyRouteSurface(route);
+  if (surface === "unknown") return true;
+  if (!route || openRoutes.has(route)) return false;
+  if (surface === "sdk") return method === "POST" && route === "/sdk/attendance/v1/events";
+  if (surface === "portal" || surface === "app") {
+    return !openNamespaces.some((prefix) => route.startsWith(prefix));
+  }
+  return false;
 }
 
 const moneyOperations = new Set(

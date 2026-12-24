@@ -9,15 +9,15 @@ import { formatDateTime } from "@rd/ui";
 import { App } from "../src/App";
 import { readBranchCsv } from "../src/branch-csv";
 import type {
-  GetV1CreditRequestsByIdApiResponse,
-  GetV1CreditAccountsApiResponse,
-  GetV1MeApiResponse,
-  GetV1UsersApiResponse,
+  GetAdminCreditV1RequestsByIdApiResponse,
+  GetAdminCreditV1AccountsApiResponse,
+  GetAdminAuthV1MeApiResponse,
+  GetAdminUsersV1ApiResponse,
 } from "../src/api/generated-api";
 import { createAdminStore } from "../src/store";
 
 const origin = "https://admin-api.v2.localhost:8443";
-const me = (role: GetV1MeApiResponse["role"], mustChange = false) => ({
+const me = (role: GetAdminAuthV1MeApiResponse["role"], mustChange = false) => ({
   id: "e40a32d5-84cb-43eb-9fb0-851c68801818",
   email: `${role}@backoffice.example`,
   name: "Fictional Staff",
@@ -41,12 +41,12 @@ const agent = {
 const problem = (status: number, code: string, headers?: HeadersInit) =>
   HttpResponse.json({ code }, { status, headers });
 const server = setupServer(
-  http.get(origin + "/v1/me", () => problem(401, "UNAUTHENTICATED")),
-  http.get(origin + "/v1/users", () => HttpResponse.json([])),
-  http.get(origin + "/v1/banners", () => HttpResponse.json([])),
-  http.get(origin + "/v1/agents/:id", () => HttpResponse.json(agent)),
-  http.get(origin + "/v1/agents/:id/app-device", () => HttpResponse.json(null)),
-  http.get(origin + "/v1/agents/:id/money-submissions", () => HttpResponse.json([])),
+  http.get(origin + "/admin/auth/v1/me", () => problem(401, "UNAUTHENTICATED")),
+  http.get(origin + "/admin/users/v1", () => HttpResponse.json([])),
+  http.get(origin + "/admin/banners/v1", () => HttpResponse.json([])),
+  http.get(origin + "/admin/agents/v1/:id", () => HttpResponse.json(agent)),
+  http.get(origin + "/admin/agents/v1/:id/app-device", () => HttpResponse.json(null)),
+  http.get(origin + "/admin/agents/v1/:id/money-submissions", () => HttpResponse.json([])),
   http.get(origin + "/admin/i18n/v1/public/locales", () => HttpResponse.json([])),
   http.get(origin + "/admin/i18n/v1/public/packs/:locale", () =>
     HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
@@ -81,7 +81,7 @@ const fill = (name: string, value: string) =>
     target: { value },
   });
 
-const bankAccount: GetV1CreditAccountsApiResponse["items"][number] = {
+const bankAccount: GetAdminCreditV1AccountsApiResponse["items"][number] = {
   id: "e40a32d5-84cb-43eb-9fb0-851c68801819",
   bankName: "Fictional Bank",
   accountLast4: "0042",
@@ -94,11 +94,11 @@ const bankAccount: GetV1CreditAccountsApiResponse["items"][number] = {
 };
 
 it("lets an admin save zero as the password reset cooling-off period", async () => {
-  const path = origin + "/v1/settings/auth";
+  const path = origin + "/admin/settings/v1/auth";
   let stored = 1440;
   const save = vi.fn();
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
     http.get(path, () => HttpResponse.json({ passwordResetCoolOffMinutes: stored })),
     http.put(path, async ({ request }) => {
       const body = (await request.json()) as { passwordResetCoolOffMinutes: number };
@@ -125,8 +125,8 @@ it("pages through bank accounts and starts a new list when searching by IFSC", a
   }));
   const list = vi.fn();
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/credit/accounts", ({ request }) => {
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/credit/v1/accounts", ({ request }) => {
       const params = new URL(request.url).searchParams;
       list(Object.fromEntries(params));
       const search = params.get("search");
@@ -189,14 +189,14 @@ it("edits deposit instructions and imports a branch CSV with a quoted address", 
   const save = vi.fn();
   let saved = false;
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/credit/accounts", () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/credit/v1/accounts", () =>
       HttpResponse.json({
         items: [saved ? { ...account, depositDetails: settings, cashBranches: branches } : account],
         nextCursor: null,
       }),
     ),
-    http.patch(origin + `/v1/credit/accounts/${account.id}`, async ({ request }) => {
+    http.patch(origin + `/admin/credit/v1/accounts/${account.id}`, async ({ request }) => {
       const body = await request.json();
       save(body);
       saved = true;
@@ -252,13 +252,13 @@ it("rejects malformed branch CSV without returning a partial list", async () => 
 it("signs in with credentials and forces a password change before showing the workspace", async () => {
   const password = "Fictional password 123";
   server.use(
-    http.post(origin + "/v1/login", async ({ request }) => {
+    http.post(origin + "/admin/auth/v1/login", async ({ request }) => {
       expect(request.credentials).toBe("include");
       expect(request.headers.get("X-Requested-With")).toBe("admin");
       expect(await request.json()).toEqual({ email: "admin@backoffice.example", password });
       return HttpResponse.json(me("admin", true));
     }),
-    http.post(origin + "/v1/password/change", async ({ request }) => {
+    http.post(origin + "/admin/auth/v1/password/change", async ({ request }) => {
       const body = (await request.json()) as { newPassword: string };
       if (body.newPassword === "distributor2026!")
         return HttpResponse.json({ code: "WEAK_PASSWORD" }, { status: 422 });
@@ -373,7 +373,7 @@ const roleCases = [
 it.each(roleCases)(
   "shows only the %s navigation and permitted agent actions",
   async (role, links, actions) => {
-    server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me(role))));
+    server.use(http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me(role))));
     open(`/agents/${agent.id}`);
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
     expect(
@@ -409,10 +409,10 @@ const appDevice = {
   lastSeenAt: "2026-11-19T00:00:00.000Z",
   biometricEnabled: true,
 };
-const appDevicePath = origin + "/v1/agents/:id/app-device";
+const appDevicePath = origin + "/admin/agents/v1/:id/app-device";
 
 it("shows no app device when the agent has no binding", async () => {
-  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))));
+  server.use(http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))));
   open(`/agents/${agent.id}`);
   expect(await screen.findByRole("heading", { name: "App device" })).toBeVisible();
   expect(await screen.findByText("No app device bound")).toBeVisible();
@@ -421,7 +421,7 @@ it("shows no app device when the agent has no binding", async () => {
 
 it("shows device details to an officer and hides the revoke action", async () => {
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("officer"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("officer"))),
     http.get(appDevicePath, () => HttpResponse.json(appDevice)),
   );
   open(`/agents/${agent.id}`);
@@ -436,7 +436,7 @@ it("confirms device revocation, shows the outcome and refreshes the binding", as
   let revoked = false;
   const revoke = vi.fn();
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
     http.get(appDevicePath, () => HttpResponse.json(revoked ? null : appDevice)),
     http.post(appDevicePath + "/revoke", ({ params }) => {
       revoke(params.id);
@@ -463,12 +463,12 @@ it("shows the temporary password delivery result and offers a new reset on failu
     temporaryExpiresAt: "2020-01-01T00:00:00.000Z",
   };
   const self = { ...me("admin"), disabledAt: null, temporaryExpiresAt: null };
-  let users: GetV1UsersApiResponse = [self];
+  let users: GetAdminUsersV1ApiResponse = [self];
   let resetCalls = 0;
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/users", () => HttpResponse.json(users)),
-    http.post(origin + "/v1/users", () => {
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/users/v1", () => HttpResponse.json(users)),
+    http.post(origin + "/admin/users/v1", () => {
       users = [self, user];
       return HttpResponse.json(
         {
@@ -483,7 +483,7 @@ it("shows the temporary password delivery result and offers a new reset on failu
         { status: 201 },
       );
     }),
-    http.post(origin + `/v1/users/${user.id}/password/reset`, () => {
+    http.post(origin + `/admin/users/v1/${user.id}/password/reset`, () => {
       resetCalls += 1;
       return HttpResponse.json({
         delivery: {
@@ -542,7 +542,9 @@ it("shows the temporary password delivery result and offers a new reset on failu
     "Sent by email.",
   );
   fireEvent.click(button("Close"));
-  await waitFor(() => expect(screen.queryByTestId("admin-temp-password-delivery-dialog")).toBeNull());
+  await waitFor(() =>
+    expect(screen.queryByTestId("admin-temp-password-delivery-dialog")).toBeNull(),
+  );
   expect(await screen.findByText("Expired")).toBeVisible();
   expect(screen.getByText(formatDateTime(user.temporaryExpiresAt))).toHaveAttribute(
     "dateTime",
@@ -551,7 +553,7 @@ it("shows the temporary password delivery result and offers a new reset on failu
 });
 
 it("keeps the create action and uses the small primary toolbar search for managers", async () => {
-  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))));
+  server.use(http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))));
   open("/agents");
   expect(await screen.findByRole("button", { name: "Create agent" })).toHaveClass(
     "MuiButton-contained",
@@ -565,14 +567,14 @@ it("keeps the create action and uses the small primary toolbar search for manage
 it("searches by mobile, PAN, and agent code and opens the agent's factor and proof detail", async () => {
   const temporaryExpiresAt = "2020-01-01T00:00:00.000Z";
   server.use(
-    http.get(origin + "/v1/agents/:id", () =>
+    http.get(origin + "/admin/agents/v1/:id", () =>
       HttpResponse.json({
         ...agent,
         password: { ...agent.password, mustChange: true, temporaryExpiresAt },
       }),
     ),
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
-    http.get(origin + "/v1/agents", ({ request }) => {
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/agents/v1", ({ request }) => {
       const search = new URL(request.url).searchParams.get("mobile");
       expect([agent.mobile, "ABCDE1234F", agent.agentCode]).toContain(search);
       return HttpResponse.json([
@@ -634,8 +636,8 @@ it("validates banner fields locally and displays server validation on the affect
     HttpResponse.json({ code: "VALIDATION_ERROR", invalidFields: ["endsAt"] }, { status: 422 }),
   );
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
-    http.post(origin + "/v1/banners", create),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))),
+    http.post(origin + "/admin/banners/v1", create),
   );
   open("/banners");
   fireEvent.click(await screen.findByRole("button", { name: "Create banner" }));
@@ -672,8 +674,8 @@ it("validates banner fields locally and displays server validation on the affect
 
 it("returns to sign in when a protected call returns 401", async () => {
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/users", () => problem(401, "UNAUTHENTICATED")),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/users/v1", () => problem(401, "UNAUTHENTICATED")),
   );
   open("/users");
   expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
@@ -682,7 +684,9 @@ it("returns to sign in when a protected call returns 401", async () => {
 
 it("shows a plain-English login error with Retry-After", async () => {
   server.use(
-    http.post(origin + "/v1/login", () => problem(429, "RATE_LIMITED", { "Retry-After": "24" })),
+    http.post(origin + "/admin/auth/v1/login", () =>
+      problem(429, "RATE_LIMITED", { "Retry-After": "24" }),
+    ),
   );
   open("/login");
   await screen.findByRole("heading", { name: "Sign in" });
@@ -712,8 +716,8 @@ it("lists service incidents, sets a service down with a message, and clears it t
   );
   const deleteIncident = vi.fn(() => new HttpResponse(null, { status: 204 }));
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
-    http.get(origin + "/v1/incidents", () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/incidents/v1", () =>
       HttpResponse.json([
         { serviceCode: "recharge", titleKey: "services.recharge", incident: null },
         {
@@ -730,8 +734,8 @@ it("lists service incidents, sets a service down with a message, and clears it t
         },
       ]),
     ),
-    http.put(origin + "/v1/incidents/recharge", putIncident),
-    http.delete(origin + "/v1/incidents/bbps", deleteIncident),
+    http.put(origin + "/admin/incidents/v1/recharge", putIncident),
+    http.delete(origin + "/admin/incidents/v1/bbps", deleteIncident),
   );
 
   open("/incidents");
@@ -767,7 +771,7 @@ it("lists service incidents, sets a service down with a message, and clears it t
   await waitFor(() => expect(deleteIncident).toHaveBeenCalledTimes(1));
 });
 
-const credit: GetV1CreditRequestsByIdApiResponse = {
+const credit: GetAdminCreditV1RequestsByIdApiResponse = {
   id: "eaadd247-ea7c-47bd-b677-1dcddabe1e2d",
   account: {
     bankName: "Fictional Bank",
@@ -791,7 +795,7 @@ const credit: GetV1CreditRequestsByIdApiResponse = {
   updatedAt: "2026-11-18T00:00:00.000Z",
   utr: "FICTION123456",
 };
-const creditListUrl = origin + "/v1/credit/requests";
+const creditListUrl = origin + "/admin/credit/v1/requests";
 const creditUrl = creditListUrl + "/" + credit.id;
 
 it.each([
@@ -807,7 +811,7 @@ it.each([
   async (state, code, decisionStatus, stateLabel, reasonLabel, decisionLabel) => {
     const item = { ...credit, state, reason: code ? { code } : null, decisionStatus };
     server.use(
-      http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+      http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))),
       http.get(creditListUrl, () => HttpResponse.json({ items: [item], nextCursor: null })),
       http.get(creditUrl, () => HttpResponse.json(item)),
     );
@@ -829,9 +833,9 @@ it.each([
   },
 );
 
-async function openCredit(role: GetV1MeApiResponse["role"], getDetail = () => credit) {
+async function openCredit(role: GetAdminAuthV1MeApiResponse["role"], getDetail = () => credit) {
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me(role))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me(role))),
     http.get(creditListUrl, () => HttpResponse.json({ items: [credit], nextCursor: null })),
     http.get(creditUrl, () => HttpResponse.json(getDetail())),
   );
@@ -860,8 +864,8 @@ it("posts the slip grant in JSON and draws the attachment on the preview canvas"
       http.post(creditUrl + "/slip-url", () =>
         HttpResponse.json({ grant, expiresAt: new Date(Date.now() + 300_000).toISOString() }),
       ),
-      http.post(origin + "/v1/credit/slips/view", async ({ request }) => {
-        expect(request.url).toBe(origin + "/v1/credit/slips/view");
+      http.post(origin + "/admin/credit/v1/slips/view", async ({ request }) => {
+        expect(request.url).toBe(origin + "/admin/credit/v1/slips/view");
         expect(request.credentials).toBe("include");
         expect(request.headers.get("X-Requested-With")).toBe("admin");
         expect(await request.json()).toEqual({ grant });
@@ -910,7 +914,7 @@ it("views and downloads a PDF slip using one fetch", async () => {
         expiresAt: new Date(Date.now() + 300_000).toISOString(),
       }),
     ),
-    http.post(origin + "/v1/credit/slips/view", () => {
+    http.post(origin + "/admin/credit/v1/slips/view", () => {
       fetches();
       return new HttpResponse("%PDF-1.4", { headers: { "Content-Type": "application/pdf" } });
     }),
@@ -943,7 +947,7 @@ it.each(["officer", "support"] as const)(
 );
 
 it("keeps credit requests out of the admin workspace", async () => {
-  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))));
+  server.use(http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))));
   open("/credit/requests");
   expect(await screen.findByRole("heading", { name: "Users" })).toBeVisible();
   const nav = await screen.findByRole("navigation", { name: "Main navigation" });
@@ -1015,9 +1019,9 @@ it("requires a rejection reason before sending the decision", async () => {
 
 it("finds an agent by agent code from the command search", async () => {
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
     http.get(creditListUrl, () => HttpResponse.json({ items: [], nextCursor: null })),
-    http.get(origin + "/v1/agents", ({ request }) => {
+    http.get(origin + "/admin/agents/v1", ({ request }) => {
       expect(new URL(request.url).searchParams.get("mobile")).toBe(agent.agentCode);
       return HttpResponse.json([
         {
@@ -1057,7 +1061,7 @@ it("opens navigation in a drawer on narrow screens", async () => {
   }));
   try {
     server.use(
-      http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+      http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))),
       http.get(creditListUrl, () => HttpResponse.json({ items: [], nextCursor: null })),
     );
     open("/credit/requests");
@@ -1089,11 +1093,11 @@ it("replies to a complaint and moves it to resolved", async () => {
   };
   let body: unknown;
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
-    http.get(origin + "/v1/support/tickets", () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/support/v1/tickets", () =>
       HttpResponse.json({ items: [ticket], hasMore: false }),
     ),
-    http.get(origin + "/v1/support/tickets/:id", () =>
+    http.get(origin + "/admin/support/v1/tickets/:id", () =>
       HttpResponse.json({
         ...ticket,
         description: "Money is missing",
@@ -1101,7 +1105,7 @@ it("replies to a complaint and moves it to resolved", async () => {
         remarks: [],
       }),
     ),
-    http.post(origin + "/v1/support/tickets/:id/status", async ({ request }) => {
+    http.post(origin + "/admin/support/v1/tickets/:id/status", async ({ request }) => {
       body = await request.json();
       return HttpResponse.json({
         ...ticket,
@@ -1150,17 +1154,17 @@ it.each([true, false])(
       Object.assign(URL, { createObjectURL: vi.fn(() => "blob:cert"), revokeObjectURL: vi.fn() }),
     );
     server.use(
-      http.get(origin + "/v1/me", () => HttpResponse.json(me("officer"))),
-      http.get(origin + "/v1/iibf/certificates", () =>
+      http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("officer"))),
+      http.get(origin + "/admin/iibf/v1/certificates", () =>
         HttpResponse.json({ items: [summary], hasMore: false }),
       ),
-      http.get(origin + "/v1/iibf/certificates/:agentId", () =>
+      http.get(origin + "/admin/iibf/v1/certificates/:agentId", () =>
         HttpResponse.json({
           ...summary,
           data: btoa(valid ? "%PDF-1.4" : "<html>Incorrect file</html>"),
         }),
       ),
-      http.post(origin + "/v1/iibf/certificates/:agentId/decision", async ({ request }) => {
+      http.post(origin + "/admin/iibf/v1/certificates/:agentId/decision", async ({ request }) => {
         body = await request.json();
         return HttpResponse.json({ ...summary, status: "rejected", reviewReason: "Blurred" });
       }),
@@ -1222,11 +1226,11 @@ it("opens an IIBF image in the full viewer", async () => {
     reviewedAt: null,
   };
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("officer"))),
-    http.get(origin + "/v1/iibf/certificates", () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("officer"))),
+    http.get(origin + "/admin/iibf/v1/certificates", () =>
       HttpResponse.json({ items: [summary], hasMore: false }),
     ),
-    http.get(origin + "/v1/iibf/certificates/:agentId", () =>
+    http.get(origin + "/admin/iibf/v1/certificates/:agentId", () =>
       HttpResponse.json({ ...summary, data: btoa("test") }),
     ),
   );
@@ -1251,8 +1255,8 @@ it("shows the KYC record on demand with dynamic sections and documents", async (
   let kycReads = 0;
   let fileReads = 0;
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("officer"))),
-    http.get(origin + "/v1/agents/:id/kyc", () => {
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("officer"))),
+    http.get(origin + "/admin/agents/v1/:id/kyc", () => {
       kycReads += 1;
       return HttpResponse.json({
         captured: [
@@ -1276,7 +1280,7 @@ it("shows the KYC record on demand with dynamic sections and documents", async (
         ],
       });
     }),
-    http.get(origin + "/v1/agents/:id/kyc/documents/:documentId", () => {
+    http.get(origin + "/admin/agents/v1/:id/kyc/documents/:documentId", () => {
       fileReads += 1;
       return HttpResponse.json({
         documentId,
@@ -1308,7 +1312,7 @@ it("shows the KYC record on demand with dynamic sections and documents", async (
 it("sends X-Request-ID, X-Requested-With, and X-Client headers", async () => {
   let seen: Headers | undefined;
   server.use(
-    http.get(origin + "/v1/me", ({ request }) => {
+    http.get(origin + "/admin/auth/v1/me", ({ request }) => {
       seen = request.headers;
       return HttpResponse.json(me("admin"));
     }),
@@ -1323,9 +1327,9 @@ it("sends X-Request-ID, X-Requested-With, and X-Client headers", async () => {
 it("collapses and expands the shell sidebar, highlights the active item, and shows env badge", async () => {
   window.localStorage.removeItem("rd-backoffice-sidebar-collapsed");
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))),
     http.get(creditListUrl, () => HttpResponse.json({ items: [], nextCursor: null })),
-    http.get(origin + "/v1/support/tickets", () =>
+    http.get(origin + "/admin/support/v1/tickets", () =>
       HttpResponse.json({ items: [], hasMore: false }),
     ),
   );
@@ -1363,12 +1367,12 @@ it("filters credit requests via KPI StatCard and steps prev/next in DetailDrawer
   };
   const requestedStates: (string | null)[] = [];
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))),
     http.get(creditListUrl, ({ request }) => {
       requestedStates.push(new URL(request.url).searchParams.get("state"));
       return HttpResponse.json({ items: [credit, second], nextCursor: null });
     }),
-    http.get(origin + "/v1/credit/requests/:id", ({ params }) =>
+    http.get(origin + "/admin/credit/v1/requests/:id", ({ params }) =>
       HttpResponse.json(params.id === second.id ? second : credit),
     ),
   );
@@ -1398,7 +1402,7 @@ it("filters credit requests via KPI StatCard and steps prev/next in DetailDrawer
 
 it("opens a credit request directly via deep link query parameter", async () => {
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
     http.get(creditListUrl, () => HttpResponse.json({ items: [credit], nextCursor: null })),
     http.get(creditUrl, () => HttpResponse.json(credit)),
   );
@@ -1423,11 +1427,11 @@ it("steps prev/next through complaints in DetailDrawer", async () => {
     subject: "Payout pending",
   };
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("support"))),
-    http.get(origin + "/v1/support/tickets", () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("support"))),
+    http.get(origin + "/admin/support/v1/tickets", () =>
       HttpResponse.json({ items: [first, second], hasMore: false }),
     ),
-    http.get(origin + "/v1/support/tickets/:id", ({ params }) =>
+    http.get(origin + "/admin/support/v1/tickets/:id", ({ params }) =>
       HttpResponse.json({
         ...(params.id === second.id ? second : first),
         description: params.id === second.id ? "Second description" : "First description",
@@ -1447,12 +1451,14 @@ it("steps prev/next through complaints in DetailDrawer", async () => {
 it("shows AgentDetail entitlements as chips and separates destructive resets with confirmation", async () => {
   const pinReset = vi.fn();
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))),
-    http.get(origin + "/v1/agents/" + agent.id, () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))),
+    http.get(origin + "/admin/agents/v1/" + agent.id, () =>
       HttpResponse.json({ ...agent, entitlements: ["aeps", "bbps", "wallet"] }),
     ),
-    http.get(origin + "/v1/agents/" + agent.id + "/app-device", () => HttpResponse.json(null)),
-    http.post(origin + "/v1/agents/" + agent.id + "/factors/pin/reset", () => {
+    http.get(origin + "/admin/agents/v1/" + agent.id + "/app-device", () =>
+      HttpResponse.json(null),
+    ),
+    http.post(origin + "/admin/agents/v1/" + agent.id + "/factors/pin/reset", () => {
       pinReset();
       return HttpResponse.json({ ok: true });
     }),
@@ -1471,7 +1477,7 @@ it("shows AgentDetail entitlements as chips and separates destructive resets wit
 });
 
 it("filters Users and opens user details in DetailDrawer with prev/next stepping", async () => {
-  const users: GetV1UsersApiResponse = [
+  const users: GetAdminUsersV1ApiResponse = [
     {
       id: "00000000-0000-4000-8000-000000000010",
       email: "active@backoffice.example",
@@ -1492,8 +1498,8 @@ it("filters Users and opens user details in DetailDrawer with prev/next stepping
     },
   ];
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/users", () => HttpResponse.json(users)),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/users/v1", () => HttpResponse.json(users)),
   );
 
   open("/users");
@@ -1514,7 +1520,7 @@ it("filters Users and opens user details in DetailDrawer with prev/next stepping
 });
 
 it("places Add bank account in PageHeader and opens bank account DetailDrawer", async () => {
-  const accounts: GetV1CreditAccountsApiResponse = {
+  const accounts: GetAdminCreditV1AccountsApiResponse = {
     items: [
       {
         id: "11111111-1111-4111-8111-111111111111",
@@ -1538,8 +1544,8 @@ it("places Add bank account in PageHeader and opens bank account DetailDrawer", 
     nextCursor: null,
   };
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/credit/accounts", () => HttpResponse.json(accounts)),
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/credit/v1/accounts", () => HttpResponse.json(accounts)),
   );
 
   open("/credit/accounts");
@@ -1554,8 +1560,8 @@ it("places Add bank account in PageHeader and opens bank account DetailDrawer", 
 
 it("filters Downloads and opens download details in DetailDrawer", async () => {
   server.use(
-    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-    http.get(origin + "/v1/downloads", () =>
+    http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/admin/downloads/v1", () =>
       HttpResponse.json([
         {
           id: "22222222-2222-4222-8222-222222222222",
@@ -1595,7 +1601,7 @@ it("filters Downloads and opens download details in DetailDrawer", async () => {
 
 it("validates all sign-in fields at once, focuses first field, and maps server fieldErrors", async () => {
   server.use(
-    http.post(origin + "/v1/login", () =>
+    http.post(origin + "/admin/auth/v1/login", () =>
       HttpResponse.json(
         { code: "VALIDATION_ERROR", fieldErrors: { password: "Password expired" } },
         { status: 422 },
@@ -1628,7 +1634,7 @@ it("validates all sign-in fields at once, focuses first field, and maps server f
 });
 
 it("checks every dialog field at once, focuses the first bad one and clears it on edit", async () => {
-  server.use(http.get(origin + "/v1/me", () => HttpResponse.json(me("manager"))));
+  server.use(http.get(origin + "/admin/auth/v1/me", () => HttpResponse.json(me("manager"))));
   open("/agents");
   fireEvent.click(await screen.findByRole("button", { name: "Create agent" }));
   fireEvent.click(await screen.findByTestId("admin-agent-create-dialog-submit"));

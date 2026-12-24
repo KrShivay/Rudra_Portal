@@ -181,7 +181,7 @@ it("masks the number from the IST report row and opens the matching invoice", as
   const item = { id, service: "recharge", amount: 20_000, state: "success", createdAt } as const;
   await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json<GetHomeApiResponse>({
           tiles: [],
           banners: [],
@@ -189,7 +189,7 @@ it("masks the number from the IST report row and opens the matching invoice", as
           recentTransactions: [item],
         }),
       ),
-      http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+      http.get(`${apiUrl}/portal/reports/v1/reports`, ({ request }) => {
         const params = new URL(request.url).searchParams;
         expect(params.get("service")).toBe("recharge");
         expect(params.get("from")).toBe("2026-11-19");
@@ -212,7 +212,7 @@ it("masks the number from the IST report row and opens the matching invoice", as
 it("navigates to a dedicated remote tile and keeps the coming-soon dialog for dashboard tiles", async () => {
   const { router } = await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json<GetHomeApiResponse>({
           tiles: [
             {
@@ -261,7 +261,7 @@ it("navigates to a dedicated remote tile and keeps the coming-soon dialog for da
 it("renders recent transactions without status filter tabs", async () => {
   await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json({
           tiles: [],
           banners: [],
@@ -336,7 +336,7 @@ it("shows named loading states for the wallet and dashboard sections", async () 
   await open(Component, {
     home: "loading",
     handlers: [
-      http.get(`${apiUrl}/v1/dashboard/summary`, async () => {
+      http.get(`${apiUrl}/portal/dashboard/v1/dashboard/summary`, async () => {
         await delay(5000);
         return HttpResponse.json({});
       }),
@@ -406,9 +406,13 @@ it("recovers from a home server error with retry", async () => {
 it("retries a failed summary from a chart panel while home stays usable", async () => {
   await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/dashboard/summary`, () => HttpResponse.json({}, { status: 500 }), {
-        once: true,
-      }),
+      http.get(
+        `${apiUrl}/portal/dashboard/v1/dashboard/summary`,
+        () => HttpResponse.json({}, { status: 500 }),
+        {
+          once: true,
+        },
+      ),
     ],
   });
   const volume = within(screen.getByRole("region", { name: "Volume, last 7 days" }));
@@ -486,7 +490,7 @@ it("shows the IST cooldown and keeps service tiles visible and disabled", async 
 it("shows an incident status note on tiles when degraded or down and omits it when operational or null", async () => {
   await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json({
           tiles: [
             {
@@ -538,7 +542,7 @@ it("pins favourites in pinned order, orders most-used below, updates shortcuts, 
   localStorage.setItem("rd-service-favourites:other-agent", JSON.stringify(["cms"]));
   const { router } = await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json<GetHomeApiResponse>({
           tiles: [
             {
@@ -583,7 +587,7 @@ it("pins favourites in pinned order, orders most-used below, updates shortcuts, 
           recentTransactions: [],
         }),
       ),
-      http.get(`${apiUrl}/v1/dashboard/summary`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/dashboard/summary`, () =>
         HttpResponse.json({
           asOf: "2026-11-28T06:00:00Z",
           today: {
@@ -755,7 +759,7 @@ it("orders by favourites while summary loads, applies most-used once on settle, 
 
   const { router } = await open(DashboardProbe, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json<GetHomeApiResponse>({
           tiles: launcherTiles,
           banners: [],
@@ -763,7 +767,7 @@ it("orders by favourites while summary loads, applies most-used once on settle, 
           recentTransactions: [],
         }),
       ),
-      http.get(`${apiUrl}/v1/dashboard/summary`, async () => {
+      http.get(`${apiUrl}/portal/dashboard/v1/dashboard/summary`, async () => {
         summaryCalls += 1;
         if (summaryCalls === 1) {
           await firstPending;
@@ -831,7 +835,7 @@ it("falls back to favourites then catalogue order when summary errors", async ()
   );
   await open(Component, {
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json<GetHomeApiResponse>({
           tiles: launcherTiles,
           banners: [],
@@ -839,7 +843,9 @@ it("falls back to favourites then catalogue order when summary errors", async ()
           recentTransactions: [],
         }),
       ),
-      http.get(`${apiUrl}/v1/dashboard/summary`, () => HttpResponse.json({}, { status: 500 })),
+      http.get(`${apiUrl}/portal/dashboard/v1/dashboard/summary`, () =>
+        HttpResponse.json({}, { status: 500 }),
+      ),
     ],
   });
 

@@ -103,8 +103,8 @@ export function cmsHandlers(
     };
   }
   return [
-    http.get(url("/cms/billers"), () => guard() ?? HttpResponse.json({ items: billers })),
-    http.post(url("/cms/fetch"), async ({ request }) => {
+    http.get(url("/portal/cms/v1/billers"), () => guard() ?? HttpResponse.json({ items: billers })),
+    http.post(url("/portal/cms/v1/fetch"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const { billerId, fields } = (await request.json()) as FetchCmsReferenceApiArg["body"];
@@ -137,14 +137,14 @@ export function cmsHandlers(
       fetches.set(fetched.fetchRef, fetched);
       return HttpResponse.json(fetched);
     }),
-    http.post(url("/cms/quote"), async ({ request }) => {
+    http.post(url("/portal/cms/v1/quote"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const { fetchRef, amount } = (await request.json()) as QuoteCmsPaymentApiArg["body"];
       const result = quote(fetchRef, amount);
       return result instanceof Response ? result : HttpResponse.json(result.value);
     }),
-    http.post(url("/cms/payments"), async ({ request }) => {
+    http.post(url("/portal/cms/v1/payments"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const { fetchRef, amount, expectedTotal, tpin } =
@@ -192,7 +192,7 @@ export function cmsHandlers(
       attempts.set(key, { fetchRef, payment });
       return HttpResponse.json(payment, { status: 201 });
     }),
-    http.get(url("/cms/payments/:id"), ({ params }) => {
+    http.get(url("/portal/cms/v1/payments/:id"), ({ params }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const payment =
@@ -204,7 +204,7 @@ export function cmsHandlers(
           })
         : problem(404, "CMS_PAYMENT_NOT_FOUND");
     }),
-    http.get(url("/cms/payments"), ({ request }) => {
+    http.get(url("/portal/cms/v1/payments"), ({ request }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const query = new URL(request.url).searchParams;

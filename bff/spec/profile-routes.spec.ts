@@ -8,7 +8,7 @@ import { ApplicationError, mapError } from "../src/platform/errors.js";
 import { sessionCookie } from "../src/platform/session.js";
 import { registerResponseSecurityHeaders } from "../src/platform/security.js";
 
-const base = "/v1/me/profile";
+const base = "/portal/profile/v1/me/profile";
 const headers = { cookie: `${sessionCookie}=fixture-agent` };
 const pdf = Buffer.concat([slipSignatures["application/pdf"], Buffer.from("1.4\n%%EOF")]);
 const emptyIibf = {
@@ -67,7 +67,7 @@ async function fixture() {
           return { session: { agentId: id } };
         },
       }),
-    { prefix: "/v1" },
+    { prefix: "/portal/profile/v1" },
   );
   return { repository, redis };
 }

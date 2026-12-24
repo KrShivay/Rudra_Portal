@@ -65,8 +65,11 @@ export function profileHandlers(
   });
 
   return [
-    http.get(url("/me/profile/details"), () => denied() ?? HttpResponse.json(details)),
-    http.put(url("/me/profile/details"), async ({ request }) => {
+    http.get(
+      url("/portal/profile/v1/me/profile/details"),
+      () => denied() ?? HttpResponse.json(details),
+    ),
+    http.put(url("/portal/profile/v1/me/profile/details"), async ({ request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const body = (await request.json()) as {
@@ -97,15 +100,18 @@ export function profileHandlers(
       return HttpResponse.json(details);
     }),
     http.get(
-      url("/me/profile/postal/:pinCode"),
+      url("/portal/profile/v1/me/profile/postal/:pinCode"),
       ({ params }) =>
         denied() ??
         (params.pinCode === "110001"
           ? HttpResponse.json({ pinCode: "110001", offices })
           : problem(404, "NOT_FOUND")),
     ),
-    http.get(url("/me/profile/iibf"), () => denied() ?? HttpResponse.json(certificate)),
-    http.get(url("/me/profile/iibf/file"), () => {
+    http.get(
+      url("/portal/profile/v1/me/profile/iibf"),
+      () => denied() ?? HttpResponse.json(certificate),
+    ),
+    http.get(url("/portal/profile/v1/me/profile/iibf/file"), () => {
       const blocked = denied();
       if (blocked) return blocked;
       if (!certificateBytes || !certificate.contentType) return problem(404, "NOT_FOUND");
@@ -118,7 +124,7 @@ export function profileHandlers(
         },
       });
     }),
-    http.post(url("/me/profile/iibf"), async ({ request }) => {
+    http.post(url("/portal/profile/v1/me/profile/iibf"), async ({ request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const type = request.headers.get("Content-Type")?.split(";")[0] ?? "";
@@ -138,9 +144,15 @@ export function profileHandlers(
       };
       return HttpResponse.json(certificate, { status: 201 });
     }),
-    http.get(url("/me/profile/referrals"), () => denied() ?? HttpResponse.json(referrals)),
-    http.get(url("/me/profile/terms"), () => denied() ?? HttpResponse.json(terms())),
-    http.post(url("/me/profile/terms"), async ({ request }) => {
+    http.get(
+      url("/portal/profile/v1/me/profile/referrals"),
+      () => denied() ?? HttpResponse.json(referrals),
+    ),
+    http.get(
+      url("/portal/profile/v1/me/profile/terms"),
+      () => denied() ?? HttpResponse.json(terms()),
+    ),
+    http.post(url("/portal/profile/v1/me/profile/terms"), async ({ request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const body = (await request.json()) as { document: string; version: string };

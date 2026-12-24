@@ -133,7 +133,7 @@ it("returns stable field codes and localized problem details for an invalid logi
   try {
     const response = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/portal/auth/v1/login",
       headers: {
         origin: config.PORTAL_ORIGIN,
         "x-requested-with": "portal",

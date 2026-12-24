@@ -160,11 +160,13 @@ it("enforces policy before applicant work and saves a row after both allowed and
     count,
   } as unknown as OnboardingDependencies;
   try {
-    await app.register((api) => registerOnboardingRoutes(api, deps), { prefix: "/v1/onboarding" });
+    await app.register((api) => registerOnboardingRoutes(api, deps), {
+      prefix: "/sdk/onboarding/v1",
+    });
     const payload = { mobile: "9999000001", pan: "ABCDE0123A", agentType: "agent", locale: "en" };
     const allowed = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/sessions",
+      url: "/sdk/onboarding/v1/sessions",
       payload: { ...payload, context: deviceContext },
     });
     expect(allowed.statusCode).toBe(200);
@@ -172,7 +174,7 @@ it("enforces policy before applicant work and saves a row after both allowed and
     expect(start.mock.calls[0]).not.toHaveProperty("0.context");
     const invalid = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/sessions",
+      url: "/sdk/onboarding/v1/sessions",
       payload: { ...payload, pan: "ABCDE01234", context: deviceContext },
     });
     expect(invalid.statusCode).toBe(422);
@@ -186,7 +188,7 @@ it("enforces policy before applicant work and saves a row after both allowed and
     audit.mockRejectedValueOnce(new Error("fictional audit error with private input"));
     const denied = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/application/pan-check",
+      url: "/sdk/onboarding/v1/application/pan-check",
       payload: { context: { geo: { ...deviceContext.geo, mock: true } } },
     });
     expect(denied).toMatchObject({ statusCode: 403 });
@@ -200,7 +202,7 @@ it("enforces policy before applicant work and saves a row after both allowed and
     expect(authorize).not.toHaveBeenCalled();
     const mismatch = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/sessions",
+      url: "/sdk/onboarding/v1/sessions",
       headers: contextHeaders,
       payload: {
         ...payload,
@@ -218,7 +220,7 @@ it("enforces policy before applicant work and saves a row after both allowed and
     ] as const) {
       const rejected = await app.inject({
         method: url.includes("sections") ? "PUT" : "POST",
-        url: "/v1/onboarding" + url,
+        url: "/sdk/onboarding/v1" + url,
         payload: body,
       });
       expect(rejected.statusCode).toBe(422);
@@ -229,13 +231,13 @@ it("enforces policy before applicant work and saves a row after both allowed and
     }
     const noBody = await app.inject({
       method: "POST",
-      url: `/v1/onboarding/sessions/${sessionId}/otp/resend`,
+      url: `/sdk/onboarding/v1/sessions/${sessionId}/otp/resend`,
     });
     expect(noBody.statusCode, noBody.body).toBe(200);
     expect(recordRequestContext).toHaveBeenCalledTimes(7);
     expect(recordRequestContext).toHaveBeenCalledWith(
       expect.objectContaining({
-        route: "/v1/onboarding/sessions/:id/otp/resend",
+        route: "/sdk/onboarding/v1/sessions/:id/otp/resend",
         sessionId,
         androidId: undefined,
       }),

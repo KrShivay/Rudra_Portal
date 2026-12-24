@@ -11,7 +11,7 @@ export function revokeSessions(body: RevokeSessionsApiArg["body"]) {
   ): Promise<void> => {
     const controller = new AbortController();
     const result = await portalBaseQuery(
-      { url: "/v1/me/sessions/revoke", method: "POST", body },
+      { url: "/portal/auth/v1/me/sessions/revoke", method: "POST", body },
       {
         dispatch,
         getState,

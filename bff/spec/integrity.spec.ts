@@ -9,7 +9,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { loadConfig } from "../src/platform/config.js";
 import { computeRequestHash, rawBodyHashHook, sha256Hex } from "../src/platform/integrity/hash.js";
 import { GoogleIntegrityVerifier } from "../src/platform/integrity/google.js";
-import { createIntegrityEnforcer, evaluateIntegrityPolicy } from "../src/platform/integrity/policy.js";
+import {
+  createIntegrityEnforcer,
+  evaluateIntegrityPolicy,
+} from "../src/platform/integrity/policy.js";
 import {
   flushPendingSessionGeoSave,
   getRequestIntegrity,
@@ -23,15 +26,15 @@ import {
   SimulatedIntegrityVerifier,
   signSimulatedIntegrityToken,
 } from "../src/platform/integrity/simulated.js";
-import {
-  defaultSecuritySettings,
-  type IntegrityVerdict,
-} from "../src/platform/integrity/types.js";
+import { defaultSecuritySettings, type IntegrityVerdict } from "../src/platform/integrity/types.js";
 import {
   IntegrityTokenInvalidError,
   IntegrityUnavailableError,
 } from "../src/platform/integrity/verifier.js";
-import { createMoneyLocationEnforcer, evaluateMoneyLocation } from "../src/platform/location-check.js";
+import {
+  createMoneyLocationEnforcer,
+  evaluateMoneyLocation,
+} from "../src/platform/location-check.js";
 
 const vectorsPath = resolve(
   import.meta.dirname,
@@ -95,10 +98,7 @@ describe("Integrity requestHash vectors", () => {
 describe("Integrity config guards", () => {
   beforeAll(() => {
     mkdirSync(saDir, { recursive: true });
-    writeFileSync(
-      saFile,
-      JSON.stringify({ client_email: "fcm@example.com", private_key: "key" }),
-    );
+    writeFileSync(saFile, JSON.stringify({ client_email: "fcm@example.com", private_key: "key" }));
   });
   afterAll(() => {
     rmSync(saDir, { recursive: true, force: true });
@@ -510,7 +510,10 @@ describe("owner decisions 23 Dec 2026", () => {
       db: undefined,
       redis: { set: async () => "OK" } as never,
       verifier: new SimulatedIntegrityVerifier("k"),
-      settingsStore: settingsStore({ integrityEnforcement: "enforce", integrityOnUnavailable: "allow" }),
+      settingsStore: settingsStore({
+        integrityEnforcement: "enforce",
+        integrityOnUnavailable: "allow",
+      }),
     });
     await expect(
       runWithRequestChecks(() =>
@@ -534,7 +537,7 @@ describe("owner decisions 23 Dec 2026", () => {
       precision: "approximate" as const,
       mock: false,
     };
-    for (const url of ["/app/dmt/v1/transfers", "/v1/dmt/transfers"]) {
+    for (const url of ["/app/dmt/v1/transfers", "/portal/dmt/v1/transfers"]) {
       const summary = await runWithRequestChecks(
         () =>
           new Promise<ReturnType<typeof getRequestLocationCheck>>((resolveCheck, reject) =>
@@ -688,7 +691,11 @@ describe("PI-1 server review fixes", () => {
       verifier.verify({ token: "tok-2" }),
     ]);
     expect(authCalls).toBe(1);
-    expect(results.every((r) => r.status === "rejected" && r.reason instanceof IntegrityUnavailableError)).toBe(true);
+    expect(
+      results.every(
+        (r) => r.status === "rejected" && r.reason instanceof IntegrityUnavailableError,
+      ),
+    ).toBe(true);
   });
 
   it("handles exemption lookup DB errors according to enforcement mode (Finding 5)", async () => {
@@ -713,7 +720,10 @@ describe("PI-1 server review fixes", () => {
       await (logOnly as unknown as (r: FastifyRequest) => Promise<void>)(reqWithAgent);
       return getRequestIntegrity();
     });
-    expect(logOnlyRecord).toMatchObject({ result: "unavailable", reason: "EXEMPTION_LOOKUP_FAILED" });
+    expect(logOnlyRecord).toMatchObject({
+      result: "unavailable",
+      reason: "EXEMPTION_LOOKUP_FAILED",
+    });
 
     const enforce = createIntegrityEnforcer({
       config: { INTEGRITY_CERT_SHA256: "", INTEGRITY_MODE: "simulated" } as never,

@@ -53,7 +53,7 @@ afterAll(async () => {
 });
 
 const id = randomUUID();
-const url = "/v1/onboarding-config";
+const url = "/admin/onboarding-config/v1";
 function inject(method: InjectOptions["method"], path: string, payload?: object, session = true) {
   return app.inject({
     method,

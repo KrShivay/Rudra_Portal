@@ -68,22 +68,22 @@ describe("X-Geo", () => {
   it.each([
     ["GET", "/healthz", false],
     ["GET", "/readyz", false],
-    ["GET", "/config.json", false],
-    ["GET", "/assets/runtime.js", false],
-    ["GET", "/v1/legal/privacy", false],
-    ["GET", "/v1/captcha", false],
+    ["GET", "/config.json", true],
+    ["GET", "/assets/runtime.js", true],
+    ["GET", "/portal/legal/privacy", false],
+    ["GET", "/portal/auth/v1/captcha", false],
     ["GET", "/app/auth/v1/captcha", false],
-    ["GET", "/v1/onboarding/config", false],
-    ["POST", "/v1/onboarding/application", false],
+    ["GET", "/sdk/onboarding/v1/config", false],
+    ["POST", "/sdk/onboarding/v1/application", false],
     ["GET", "/_sim/app/sms", false],
-    ["OPTIONS", "/v1/me", false],
-    ["GET", undefined, false],
-    ["POST", "/v1/login", true],
-    ["POST", "/v1/2fa/otp/verify", true],
-    ["POST", "/v1/recovery/password", true],
-    ["GET", "/v1/kyc/status", true],
-    ["HEAD", "/v1/me", true],
-    ["GET", "/v1/transactions/events", false],
+    ["OPTIONS", "/portal/auth/v1/me", false],
+    ["GET", undefined, true],
+    ["POST", "/portal/auth/v1/login", true],
+    ["POST", "/portal/auth/v1/2fa/otp/verify", true],
+    ["POST", "/portal/auth/v1/recovery/password", true],
+    ["GET", "/portal/kyc/v1/record", true],
+    ["HEAD", "/portal/auth/v1/me", true],
+    ["GET", "/portal/transactions/v1/transactions/events", false],
     ["POST", "/app/auth/v1/login", true],
     ["POST", "/app/auth/v1/unlock", true],
     ["GET", "/app/transactions/v1/transactions", true],
@@ -99,25 +99,28 @@ describe("X-Geo", () => {
       const problem = mapError(error, request.id);
       return reply.code(problem.status).send(problem);
     });
-    app.get("/v1/me", async () => ({ mock: getRequestGeo()?.mock }));
+    app.get("/portal/auth/v1/me", async () => ({ mock: getRequestGeo()?.mock }));
     app.post(
-      "/v1/transactions",
+      "/portal/transactions/v1/transactions",
       { schema: { operationId: "payCms", headers: z.object({ "idempotency-key": z.string() }) } },
       async () => ({ ok: true }),
     );
     try {
       const fix = header(Date.now());
       const results = await Promise.all([
-        app.inject("/v1/me"),
-        app.inject({ url: "/v1/me", headers: { "x-geo": "invalid" } }),
-        app.inject({ url: "/v1/me", headers: { "x-geo": header(Date.now() - 301_000) } }),
+        app.inject("/portal/auth/v1/me"),
+        app.inject({ url: "/portal/auth/v1/me", headers: { "x-geo": "invalid" } }),
+        app.inject({
+          url: "/portal/auth/v1/me",
+          headers: { "x-geo": header(Date.now() - 301_000) },
+        }),
         app.inject({
           method: "POST",
-          url: "/v1/transactions",
+          url: "/portal/transactions/v1/transactions",
           headers: { "x-geo": fix + ",mock" },
         }),
-        app.inject({ url: "/v1/me", headers: { "x-geo": fix + ",mock" } }),
-        app.inject({ url: "/v1/me", headers: { "x-geo": fix } }),
+        app.inject({ url: "/portal/auth/v1/me", headers: { "x-geo": fix + ",mock" } }),
+        app.inject({ url: "/portal/auth/v1/me", headers: { "x-geo": fix } }),
       ]);
       expect(results.map((result) => result.statusCode)).toEqual([428, 428, 428, 403, 200, 200]);
       expect(results.slice(0, 4).map((result) => result.json().code)).toEqual([
@@ -141,13 +144,15 @@ describe("X-Geo", () => {
     const app = Fastify();
     app.setValidatorCompiler(() => () => true);
     app.addHook("onRequest", enforceLocation(300));
-    app.get("/v1/transactions/events", async () => ({ geo: getRequestGeo() ?? null }));
+    app.get("/portal/transactions/v1/transactions/events", async () => ({
+      geo: getRequestGeo() ?? null,
+    }));
     try {
-      const noGeo = await app.inject("/v1/transactions/events");
+      const noGeo = await app.inject("/portal/transactions/v1/transactions/events");
       expect(noGeo.statusCode).toBe(200);
       expect(noGeo.json()).toEqual({ geo: null });
       const withQuery = await app.inject(
-        "/v1/transactions/events?geo=" + encodeURIComponent(header(Date.now())),
+        "/portal/transactions/v1/transactions/events?geo=" + encodeURIComponent(header(Date.now())),
       );
       expect(withQuery.statusCode).toBe(200);
       expect(withQuery.json()).toEqual({ geo: null });
@@ -186,7 +191,7 @@ describe("X-Geo", () => {
           }
         }
       }
-      const sse = spec.paths?.["/v1/transactions/events"]?.get;
+      const sse = spec.paths?.["/portal/transactions/v1/transactions/events"]?.get;
       expect(sse).toBeDefined();
       expect(sse?.parameters?.some((p) => "name" in p && p.name === "geo")).toBe(false);
     } finally {

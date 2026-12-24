@@ -56,10 +56,14 @@ it("retries a refund list error and follows a cursor", async () => {
   await open(RefundsPage, {
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/refunds`, () => HttpResponse.json({}, { status: 500 }), {
-        once: true,
-      }),
-      http.get(`${apiUrl}/v1/refunds`, ({ request }) => {
+      http.get(
+        `${apiUrl}/portal/transactions/v1/refunds`,
+        () => HttpResponse.json({}, { status: 500 }),
+        {
+          once: true,
+        },
+      ),
+      http.get(`${apiUrl}/portal/transactions/v1/refunds`, ({ request }) => {
         const cursor = new URL(request.url).searchParams.get("cursor");
         requests.push(cursor);
         return HttpResponse.json(
@@ -83,7 +87,7 @@ it("shows commission and charge slabs and uses the selected IST earnings window"
   await open(CommissionPage, {
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/commission/earnings`, ({ request }) => {
+      http.get(`${apiUrl}/portal/commission/v1/commission/earnings`, ({ request }) => {
         const filters = new URL(request.url).searchParams;
         const range = { from: filters.get("from")!, to: filters.get("to")! };
         requests.push(range);

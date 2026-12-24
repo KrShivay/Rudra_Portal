@@ -144,14 +144,14 @@ export function deviceHandlers(
   }: GetDeviceBookingApiResponse): ListDeviceBookingsApiResponse["items"][number] => booking;
   return [
     http.get(
-      url("/devices/catalogue"),
+      url("/portal/devices/v1/catalogue"),
       () => authorize() ?? HttpResponse.json({ items: catalogue }),
     ),
     http.get(
-      url("/devices/bookings"),
+      url("/portal/devices/v1/bookings"),
       () => authorize() ?? HttpResponse.json({ items: bookings.map(summary), nextCursor: null }),
     ),
-    http.get(url("/devices/bookings/:id"), ({ params }) => {
+    http.get(url("/portal/devices/v1/bookings/:id"), ({ params }) => {
       const denied = authorize();
       if (denied) return denied;
       const booking = bookings.find(({ id }) => id === params.id);
@@ -162,7 +162,7 @@ export function deviceHandlers(
           })
         : problem(404, "DEVICE_BOOKING_NOT_FOUND");
     }),
-    http.post(url("/devices/bookings"), async ({ request }) => {
+    http.post(url("/portal/devices/v1/bookings"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const {

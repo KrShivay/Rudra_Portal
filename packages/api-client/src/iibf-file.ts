@@ -13,7 +13,7 @@ export function downloadIibfCertificate(controller: AbortController, expectedTyp
   ): Promise<Blob> => {
     const result = await portalBaseQuery(
       {
-        url: "/v1/me/profile/iibf/file",
+        url: "/portal/profile/v1/me/profile/iibf/file",
         redirect: "error",
         responseHandler: (response) => (response.ok ? response.blob() : response.json()),
       },

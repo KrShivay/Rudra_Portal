@@ -68,11 +68,11 @@ class GeoHeaderInterceptorTest {
             geoProvider = { currentFix },
         )
 
-        client.get("/v1/me")
+        client.get("/portal/auth/v1/me")
         assertNull(server.takeRequest().getHeader("X-Geo"))
 
         currentFix = GeoFix(12.9716, 77.5946, 15, 1700000000000L, "precise", mock = true)
-        client.get("/v1/me")
+        client.get("/portal/auth/v1/me")
         assertEquals(
             "12.9716,77.5946,15,1700000000000,precise,mock",
             server.takeRequest().getHeader("X-Geo"),

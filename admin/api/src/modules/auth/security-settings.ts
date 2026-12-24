@@ -10,7 +10,7 @@ import { problemSchema } from "../../platform/errors.js";
 import { authenticatedErrors } from "../../platform/schemas.js";
 import type { AuthService } from "./routes.js";
 
-const path = "/settings/security";
+const path = "/security";
 
 const securitySettingsSchema = z.strictObject({
   integrityEnforcement: z.enum(["off", "log_only", "enforce"]),

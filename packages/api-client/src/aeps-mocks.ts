@@ -144,8 +144,8 @@ export function createAepsMocks() {
       problem: (status: number, code: string) => Response,
     ) {
       return [
-        http.get(url("/aeps/limits"), () => denied() ?? HttpResponse.json(limits)),
-        http.post(url("/aeps/intents"), async ({ request }) => {
+        http.get(url("/portal/aeps/v1/limits"), () => denied() ?? HttpResponse.json(limits)),
+        http.post(url("/portal/aeps/v1/intents"), async ({ request }) => {
           const rejected = denied();
           if (rejected) return rejected;
           const input = (await request.json()) as StartAepsIntentApiArg["body"];
@@ -164,7 +164,7 @@ export function createAepsMocks() {
             ...flags(input.kind, input.iin),
           });
         }),
-        http.post(url("/aeps/intents/:intentId/proofs"), async ({ request, params }) => {
+        http.post(url("/portal/aeps/v1/intents/:intentId/proofs"), async ({ request, params }) => {
           const rejected = denied();
           if (rejected) return rejected;
           const intent = intents.get(String(params.intentId));
@@ -185,7 +185,7 @@ export function createAepsMocks() {
           }
           return HttpResponse.json({ accepted: true });
         }),
-        http.get(url("/aeps/banks"), () => {
+        http.get(url("/portal/aeps/v1/banks"), () => {
           const rejected = denied();
           if (rejected) return rejected;
           const lastFive = [...recent].reverse().slice(0, 5);
@@ -195,7 +195,7 @@ export function createAepsMocks() {
           } satisfies ListAepsBanksApiResponse);
         }),
         http.get(
-          url("/aeps/authentication"),
+          url("/portal/aeps/v1/authentication"),
           () =>
             denied() ??
             HttpResponse.json<GetAepsAuthenticationApiResponse>(
@@ -204,7 +204,7 @@ export function createAepsMocks() {
                 : { authenticated: false, validUntil: null },
             ),
         ),
-        http.post(url("/aeps/authenticate"), async ({ request }) => {
+        http.post(url("/portal/aeps/v1/authenticate"), async ({ request }) => {
           const rejected = denied();
           if (rejected) return rejected;
           const raw = await request.text();

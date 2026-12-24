@@ -32,7 +32,7 @@ afterAll(() => server.close());
 
 async function open(path = "/network", overrides: RequestHandler[] = []) {
   server.use(...overrides, ...createHandlers(apiUrl));
-  const login = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const login = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(login.ok).toBe(true);
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [path],
@@ -106,7 +106,7 @@ it("sends credit to a consented agent and opens the invoice", async () => {
 it("locks the submitted transfer and retries the same details and key with a fresh TPIN", async () => {
   const attempts: { key: string | null; body: unknown }[] = [];
   await open("/network", [
-    http.post(`${apiUrl}/v1/network/transfers`, async ({ request }) => {
+    http.post(`${apiUrl}/portal/network/v1/transfers`, async ({ request }) => {
       attempts.push({
         key: request.headers.get("Idempotency-Key"),
         body: await request.clone().json(),
@@ -198,8 +198,10 @@ it("surfaces a polling failure alert on a pending network transfer and recovers 
   };
   let calls = 0;
   await open("/network?tab=inter_network", [
-    http.post(`${apiUrl}/v1/network/transfers`, () => HttpResponse.json(pending, { status: 201 })),
-    http.get(`${apiUrl}/v1/network/transfers/${id}`, () => {
+    http.post(`${apiUrl}/portal/network/v1/transfers`, () =>
+      HttpResponse.json(pending, { status: 201 }),
+    ),
+    http.get(`${apiUrl}/portal/network/v1/transfers/${id}`, () => {
       calls++;
       if (calls === 1) return HttpResponse.error();
       if (calls === 2) return HttpResponse.json(pending);
@@ -262,7 +264,7 @@ it("hides the empty aside on step 0, shows inline errors with format hints, and 
 
 it("maps server fieldErrors onto the matching field and focuses it", async () => {
   await open("/network", [
-    http.post(`${apiUrl}/v1/network/quote`, () =>
+    http.post(`${apiUrl}/portal/network/v1/quote`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -326,14 +328,14 @@ it("polls the original reversal key after Core leaves the submit unconfirmed", a
   const id = crypto.randomUUID();
   let firstKey: string | null = null;
   await openReversal([
-    http.post(`${apiUrl}/v1/network/reversals`, ({ request }) => {
+    http.post(`${apiUrl}/portal/network/v1/reversals`, ({ request }) => {
       firstKey = request.headers.get("idempotency-key");
       return HttpResponse.json(
         { status: "pending", message: "Network reversal is processing.", requestId: "req-test" },
         { status: 202 },
       );
     }),
-    http.get(`${apiUrl}/v1/network/reversals/by-key/:key`, ({ params }) => {
+    http.get(`${apiUrl}/portal/network/v1/reversals/by-key/:key`, ({ params }) => {
       tracked.push(String(params.key));
       if (tracked.length === 1) return HttpResponse.json({ transfer: null });
       return HttpResponse.json({

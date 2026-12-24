@@ -16,7 +16,7 @@ export const submitRegistrationStep = ({
 }: SubmitRegistrationStepApiArg) =>
   write<RegistrationSubmitResult>(
     "submitRegistrationStep",
-    `/v1/registration/${encodeURIComponent(option)}`,
+    `/portal/registration/v1/${encodeURIComponent(option)}`,
     "POST",
     key,
     body,

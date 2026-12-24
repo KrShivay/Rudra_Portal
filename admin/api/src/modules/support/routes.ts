@@ -25,7 +25,7 @@ export function registerSupportRoutes(
   const act = auth.requirePermission("support.tickets.reply");
 
   api.get(
-    "/support/tickets",
+    "/tickets",
     {
       preHandler: read,
       schema: {
@@ -36,7 +36,7 @@ export function registerSupportRoutes(
     async (request) => repository.list(request.query),
   );
   api.get(
-    "/support/tickets/:id",
+    "/tickets/:id",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: ticketView, ...targetErrors } },
@@ -44,7 +44,7 @@ export function registerSupportRoutes(
     async (request) => repository.get(request.params.id),
   );
   api.get(
-    "/support/requests/:requestId",
+    "/requests/:requestId",
     {
       preHandler: read,
       schema: {
@@ -59,7 +59,7 @@ export function registerSupportRoutes(
       ),
   );
   api.post(
-    "/support/tickets/:id/status",
+    "/tickets/:id/status",
     {
       preHandler: act,
       schema: {
@@ -77,7 +77,7 @@ export function registerSupportRoutes(
       ),
   );
   api.post(
-    "/support/tickets/:id/remarks",
+    "/tickets/:id/remarks",
     {
       preHandler: act,
       bodyLimit: 16 * 1024,

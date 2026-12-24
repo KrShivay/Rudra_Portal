@@ -24,7 +24,9 @@ test("reads a seeded wallet reversal and commission from the dashboard", async (
   await expect(
     page.getByTestId("home-header").getByRole("heading", { name: "Home", exact: true, level: 1 }),
   ).toBeVisible();
-  const profile = await page.request.get(`${apiUrl()}/v1/me`, { headers: geoHeaders() });
+  const profile = await page.request.get(`${apiUrl()}/portal/auth/v1/me`, {
+    headers: geoHeaders(),
+  });
   expect(profile.ok()).toBe(true);
   const { id: agentId } = await profile.json();
   const seed = await request.post("http://127.0.0.1:3201/_sim/dashboard/seed", {
@@ -35,7 +37,7 @@ test("reads a seeded wallet reversal and commission from the dashboard", async (
   const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
   await expect
     .poll(async () => {
-      const response = await page.request.get(`${apiUrl()}/v1/refunds`, {
+      const response = await page.request.get(`${apiUrl()}/portal/transactions/v1/refunds`, {
         headers: geoHeaders(),
         params: { from: today, to: today, status: "reversed" },
       });

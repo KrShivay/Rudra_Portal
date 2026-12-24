@@ -93,8 +93,9 @@ export function registerAgentRoutes(
   const adminOnly = auth.requirePermission("admin.agents.integrity-exemption.manage");
 
   api.get(
-    "/agents",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: read,
       schema: {
         querystring: z.object({
@@ -114,7 +115,7 @@ export function registerAgentRoutes(
   );
 
   api.get(
-    "/agents/:id",
+    "/:id",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: detail, ...targetErrors } },
@@ -123,7 +124,7 @@ export function registerAgentRoutes(
   );
 
   api.get(
-    "/agents/:id/app-device",
+    "/:id/app-device",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: appDevice.nullable(), ...targetErrors } },
@@ -132,7 +133,7 @@ export function registerAgentRoutes(
   );
 
   api.post(
-    "/agents/:id/app-device/revoke",
+    "/:id/app-device/revoke",
     {
       preHandler: support,
       schema: {
@@ -145,8 +146,9 @@ export function registerAgentRoutes(
   );
 
   api.post(
-    "/agents",
+    "/",
     {
+      prefixTrailingSlash: "no-slash",
       preHandler: manager,
       schema: {
         body: z.object({
@@ -170,7 +172,7 @@ export function registerAgentRoutes(
   );
 
   api.post(
-    "/agents/:id/activate",
+    "/:id/activate",
     {
       preHandler: manager,
       schema: {
@@ -185,7 +187,7 @@ export function registerAgentRoutes(
   );
 
   api.put(
-    "/agents/:id/entitlements",
+    "/:id/entitlements",
     {
       preHandler: manager,
       schema: {
@@ -205,7 +207,7 @@ export function registerAgentRoutes(
   );
 
   api.put(
-    "/agents/:id/proofs",
+    "/:id/proofs",
     {
       preHandler: auth.requirePermission("admin.agents.proofs.edit"),
       schema: {
@@ -228,7 +230,7 @@ export function registerAgentRoutes(
 
   for (const kind of ["pin", "tpin"] as const) {
     api.post(
-      `/agents/:id/factors/${kind}/reset`,
+      `/:id/factors/${kind}/reset`,
       {
         preHandler: support,
         schema: { params: idParams, response: { 200: okSchema, ...targetErrors } },
@@ -245,7 +247,7 @@ export function registerAgentRoutes(
   }
 
   api.post(
-    "/agents/:id/password/reset",
+    "/:id/password/reset",
     {
       preHandler: support,
       schema: { params: idParams, response: { 200: deliveryResponse, ...targetErrors } },
@@ -255,7 +257,7 @@ export function registerAgentRoutes(
   );
 
   api.post(
-    "/agents/:id/money-cooldown/clear",
+    "/:id/money-cooldown/clear",
     {
       preHandler: support,
       schema: { params: idParams, response: { 200: okSchema, ...targetErrors } },
@@ -267,7 +269,7 @@ export function registerAgentRoutes(
   );
 
   api.post(
-    "/agents/:id/integrity-exemption",
+    "/:id/integrity-exemption",
     {
       preHandler: adminOnly,
       schema: {
@@ -288,7 +290,7 @@ export function registerAgentRoutes(
   );
 
   api.post(
-    "/agents/:id/integrity-exemption/revoke",
+    "/:id/integrity-exemption/revoke",
     {
       preHandler: adminOnly,
       schema: {
@@ -306,16 +308,25 @@ export function registerAgentRoutes(
   );
 
   api.get(
-    "/agents/:id/money-submissions",
+    "/:id/money-submissions",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: z.array(moneySubmission), ...targetErrors } },
     },
     async (request) => service.listMoneySubmissions(request.params.id),
   );
+}
+
+export function registerMoneySubmissionRoutes(
+  app: FastifyInstance,
+  service: ReturnType<typeof createAgentService>,
+  auth: AuthService,
+) {
+  const api = app.withTypeProvider<ZodTypeProvider>();
+  const read = auth.requirePermission("admin.agents.read");
 
   api.get(
-    "/money-submissions/:id",
+    "/:id",
     {
       preHandler: read,
       schema: { params: idParams, response: { 200: moneySubmission, ...targetErrors } },

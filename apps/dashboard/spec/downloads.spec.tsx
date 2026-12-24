@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { apiUrl, open } from "./harness";
 import { Component as Downloads } from "../src/DownloadsPage";
 
-const fileUrl = `${apiUrl}/v1/downloads/10000000-0000-4000-8000-000000000001/file`;
+const fileUrl = `${apiUrl}/portal/downloads/v1/10000000-0000-4000-8000-000000000001/file`;
 
 afterEach(() => {
   vi.restoreAllMocks();

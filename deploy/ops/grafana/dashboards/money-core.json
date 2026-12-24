@@ -62,7 +62,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(bff_http_request_duration_seconds_bucket{method=\"POST\",route=~\"/v1/(transactions|credit/requests)\"}[$__rate_interval])))",
+          "expr": "histogram_quantile(0.95, sum by (le, route) (rate(bff_http_request_duration_seconds_bucket{method=\"POST\",route=~\"/portal/(transactions/v1/transactions|credit/v1/requests)\"}[$__rate_interval])))",
           "legendFormat": "{{route}}",
           "datasource": {
             "type": "prometheus",

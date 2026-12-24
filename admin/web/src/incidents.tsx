@@ -11,14 +11,18 @@ import {
   StatusFilters,
   Typography,
 } from "@rd/ui";
-import { api, useGetV1IncidentsQuery, type GetV1IncidentsApiResponse } from "./api/generated-api";
+import {
+  api,
+  useGetAdminIncidentsV1Query,
+  type GetAdminIncidentsV1ApiResponse,
+} from "./api/generated-api";
 import { ActionDialog, field, formatIstDateTime, toLocalDateInput } from "./forms";
 import { describeError, messages as m } from "./messages";
 import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { useLocalTable } from "./table-helpers";
 
-type Item = GetV1IncidentsApiResponse[number];
+type Item = GetAdminIncidentsV1ApiResponse[number];
 type IncidentStatus = "operational" | "degraded" | "down";
 type Action = { kind: "edit"; item: Item } | { kind: "confirmClear"; item: Item };
 
@@ -65,7 +69,7 @@ const fieldMessages = {
 
 export function Incidents() {
   const searchId = useId();
-  const query = useGetV1IncidentsQuery();
+  const query = useGetAdminIncidentsV1Query();
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
   const [selectedCode, setSelectedCode] = useState<string>();
@@ -94,7 +98,7 @@ export function Incidents() {
     const options = { track: false };
     if (action.kind === "confirmClear") {
       await dispatch(
-        api.endpoints.deleteV1IncidentsByServiceCode.initiate(
+        api.endpoints.deleteAdminIncidentsV1ByServiceCode.initiate(
           { serviceCode: action.item.serviceCode },
           options,
         ),
@@ -125,7 +129,7 @@ export function Incidents() {
     if (invalidFields.length) throw { data: { code: "VALIDATION_ERROR", invalidFields } };
 
     await dispatch(
-      api.endpoints.putV1IncidentsByServiceCode.initiate(
+      api.endpoints.putAdminIncidentsV1ByServiceCode.initiate(
         {
           serviceCode: action.item.serviceCode,
           body: {

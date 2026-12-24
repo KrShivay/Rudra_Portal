@@ -22,8 +22,11 @@ export async function registerDownloadRoutes(
   const api = app.withTypeProvider<ZodTypeProvider>();
 
   api.get(
-    "/downloads",
-    { schema: { operationId: "listDownloads", response: { 200: downloadList, ...errors } } },
+    "/",
+    {
+      prefixTrailingSlash: "no-slash",
+      schema: { operationId: "listDownloads", response: { 200: downloadList, ...errors } },
+    },
     async (request) => {
       const { profile } = await current(request.cookies[sessionCookie]);
       const groups = new Map<string, z.infer<typeof downloadItem>[]>();
@@ -36,7 +39,7 @@ export async function registerDownloadRoutes(
   );
 
   api.post(
-    "/downloads/:id/file",
+    "/:id/file",
     {
       schema: {
         operationId: "downloadFile",

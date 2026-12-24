@@ -17,7 +17,7 @@ async function startMocks(config: AppConfig, autoLogin: boolean) {
       quiet: true,
     });
     if (autoLogin) {
-      await fetch(config.apiUrl.replace(/\/$/, "") + "/v1/login", { method: "POST" });
+      await fetch(config.apiUrl.replace(/\/$/, "") + "/portal/auth/v1/login", { method: "POST" });
     }
   }
 }

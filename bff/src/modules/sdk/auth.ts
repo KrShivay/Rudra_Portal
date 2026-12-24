@@ -7,6 +7,7 @@ import { z } from "zod";
 import type { AuditWriter } from "../auth/service.js";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { classifyRouteSurface } from "../../platform/surface.js";
 import { sdkClients } from "./schema.js";
 import type { SdkClientRecord, SdkSession } from "./types.js";
 
@@ -48,11 +49,13 @@ function parseBasicAuthHeader(
   return { clientId, secret };
 }
 
-// Keep SDK bearer tokens out of /v1 portal/onboarding routes.
+// Keep SDK bearer tokens out of portal, app, and onboarding routes.
 export function rejectSdkTokensOutsideSdk(app: FastifyInstance) {
   app.addHook("onRequest", async (request) => {
-    const path = request.url.split("?")[0] ?? "";
-    if (sdkAuthorization.test(request.headers.authorization ?? "") && !path.startsWith("/sdk/")) {
+    if (
+      sdkAuthorization.test(request.headers.authorization ?? "") &&
+      classifyRouteSurface(request.url) !== "sdk"
+    ) {
       throw new ApplicationError(401, "SDK_TOKEN_WRONG_SURFACE", "Wrong credential type", {
         reason: "SDK_BEARER_WRONG_SURFACE",
       });

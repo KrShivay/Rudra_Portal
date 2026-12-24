@@ -491,8 +491,8 @@ export function pgHandlers(
 
   return [
     ...transfers.handlers,
-    http.get(url("/pg/config"), () => guard() ?? HttpResponse.json(config)),
-    http.post(url("/pg/bin"), async ({ request }) => {
+    http.get(url("/portal/pg/v1/config"), () => guard() ?? HttpResponse.json(config)),
+    http.post(url("/portal/pg/v1/bin"), async ({ request }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const { bin } = (await request.json()) as { bin: string };
@@ -501,7 +501,7 @@ export function pgHandlers(
         ? HttpResponse.json(card)
         : fieldProblem(422, "PG_BIN_UNSUPPORTED", "bin", "This card BIN is unsupported.");
     }),
-    http.post(url("/pg/quote"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/quote"), async ({ request }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const body = (await request.json()) as QuotePgApiArg["body"];
@@ -510,7 +510,7 @@ export function pgHandlers(
       const quote = quoteFor(body);
       return quote ? HttpResponse.json(quote) : problem(422, "AMOUNT_OUT_OF_RANGE");
     }),
-    http.post(url("/pg/sessions"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/sessions"), async ({ request }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const { tpin, ...input } = (await request.json()) as CreatePgSessionApiArg["body"];
@@ -586,7 +586,7 @@ export function pgHandlers(
         { status: prior ? 200 : 201 },
       );
     }),
-    http.get(url("/pg/payments/:id"), ({ params }) => {
+    http.get(url("/portal/pg/v1/payments/:id"), ({ params }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const payment = payments.get(String(params.id));
@@ -595,7 +595,7 @@ export function pgHandlers(
         ? HttpResponse.json({ ...item, message: mockOutcomeMessage("pg", item.status) })
         : problem(404, "PG_PAYMENT_NOT_FOUND");
     }),
-    http.get(url("/pg/payments"), ({ request }) => {
+    http.get(url("/portal/pg/v1/payments"), ({ request }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const query = new URL(request.url).searchParams;
@@ -624,7 +624,7 @@ export function pgHandlers(
         nextCursor: after + limit < rows.length ? (items.at(-1)?.id ?? null) : null,
       });
     }),
-    http.post(url("/pg/accounts/ifsc"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/accounts/ifsc"), async ({ request }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const { ifsc } = (await request.json()) as { ifsc: string };
@@ -632,10 +632,10 @@ export function pgHandlers(
         ? HttpResponse.json({ ifsc, bankName: banks[ifsc] })
         : fieldProblem(422, "PG_IFSC_NOT_FOUND", "ifsc", "This IFSC was not found.");
     }),
-    http.post(url("/pg/accounts/penny-drop"), ({ request }) => verifyBank(request)),
-    http.get(url("/pg/accounts"), () => listAccounts()),
-    http.post(url("/pg/accounts"), ({ request }) => addAccount(request)),
-    http.post(url("/pg/customers/lookup"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/accounts/penny-drop"), ({ request }) => verifyBank(request)),
+    http.get(url("/portal/pg/v1/accounts"), () => listAccounts()),
+    http.post(url("/portal/pg/v1/accounts"), ({ request }) => addAccount(request)),
+    http.post(url("/portal/pg/v1/customers/lookup"), async ({ request }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const { mobile } = (await request.json()) as { mobile: string };
@@ -654,7 +654,7 @@ export function pgHandlers(
       saveCustomers();
       return HttpResponse.json(customer);
     }),
-    http.post(url("/pg/customers/:customerId/otp"), async ({ request, params }) => {
+    http.post(url("/portal/pg/v1/customers/:customerId/otp"), async ({ request, params }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const customerId = String(params.customerId);
@@ -697,26 +697,29 @@ export function pgHandlers(
         message: notices.otpSent,
       });
     }),
-    http.post(url("/pg/customers/:customerId/otp/verify"), async ({ request, params }) => {
-      const rejected = guard(true);
-      if (rejected) return rejected;
-      const customer = customers.get(String(params.customerId));
-      if (!customer) return problem(404, "PG_CUSTOMER_NOT_FOUND");
-      const body = (await request.json()) as { otpRef: string; otp: string };
-      const item = otp.get(body.otpRef);
-      if (!item || item.customerId !== customer.id || item.closed || item.expires <= Date.now())
-        return problem(409, "PG_OTP_EXPIRED");
-      if (item.attempts >= 3) return problem(429, "PG_OTP_LIMIT");
-      if (body.otp !== "123456") {
-        if (!item.verified) item.attempts++;
-        return fieldProblem(422, "OTP_INVALID", "otp", "Enter the correct customer OTP.");
-      }
-      if (!item.verified && item.input.purpose === "onboarding") customer.status = "kyc_required";
-      item.verified = true;
-      saveCustomers();
-      return HttpResponse.json({ customer, otpRef: item.id, message: notices.otpVerified });
-    }),
-    http.post(url("/pg/customers/:customerId/digilocker/start"), ({ params }) => {
+    http.post(
+      url("/portal/pg/v1/customers/:customerId/otp/verify"),
+      async ({ request, params }) => {
+        const rejected = guard(true);
+        if (rejected) return rejected;
+        const customer = customers.get(String(params.customerId));
+        if (!customer) return problem(404, "PG_CUSTOMER_NOT_FOUND");
+        const body = (await request.json()) as { otpRef: string; otp: string };
+        const item = otp.get(body.otpRef);
+        if (!item || item.customerId !== customer.id || item.closed || item.expires <= Date.now())
+          return problem(409, "PG_OTP_EXPIRED");
+        if (item.attempts >= 3) return problem(429, "PG_OTP_LIMIT");
+        if (body.otp !== "123456") {
+          if (!item.verified) item.attempts++;
+          return fieldProblem(422, "OTP_INVALID", "otp", "Enter the correct customer OTP.");
+        }
+        if (!item.verified && item.input.purpose === "onboarding") customer.status = "kyc_required";
+        item.verified = true;
+        saveCustomers();
+        return HttpResponse.json({ customer, otpRef: item.id, message: notices.otpVerified });
+      },
+    ),
+    http.post(url("/portal/pg/v1/customers/:customerId/digilocker/start"), ({ params }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const customer = customers.get(String(params.customerId));
@@ -734,13 +737,13 @@ export function pgHandlers(
         expiresAt: iso(Date.now() + 600_000),
       });
     }),
-    http.get(url("/pg/customers/:customerId/digilocker/status"), ({ params }) => {
+    http.get(url("/portal/pg/v1/customers/:customerId/digilocker/status"), ({ params }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const customer = customers.get(String(params.customerId));
       return customer ? HttpResponse.json(customer) : problem(404, "PG_CUSTOMER_NOT_FOUND");
     }),
-    http.put(url("/pg/customers/:customerId/profile"), async ({ request, params }) => {
+    http.put(url("/portal/pg/v1/customers/:customerId/profile"), async ({ request, params }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const customer = customers.get(String(params.customerId));
@@ -752,26 +755,27 @@ export function pgHandlers(
       saveCustomers();
       return HttpResponse.json({ ...customer, message: notices.emailUpdated });
     }),
-    http.get(url("/pg/customers/:customerId/accounts"), ({ params }) =>
+    http.get(url("/portal/pg/v1/customers/:customerId/accounts"), ({ params }) =>
       listAccounts(String(params.customerId)),
     ),
-    http.post(url("/pg/customers/:customerId/accounts/penny-drop"), ({ request, params }) =>
-      verifyBank(request, String(params.customerId)),
+    http.post(
+      url("/portal/pg/v1/customers/:customerId/accounts/penny-drop"),
+      ({ request, params }) => verifyBank(request, String(params.customerId)),
     ),
-    http.post(url("/pg/customers/:customerId/accounts"), ({ request, params }) =>
+    http.post(url("/portal/pg/v1/customers/:customerId/accounts"), ({ request, params }) =>
       addAccount(request, String(params.customerId)),
     ),
     http.get(
-      url("/pg/wallet"),
+      url("/portal/pg/v1/wallet"),
       () => guard() ?? HttpResponse.json({ balance: balance(), currency: "INR" }),
     ),
-    http.post(url("/pg/settlement/charges"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/settlement/charges"), async ({ request }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const result = settlementQuote((await request.json()) as QuotePgSettlementApiArg["body"]);
       return result instanceof Response ? result : HttpResponse.json(result);
     }),
-    http.post(url("/pg/settlements"), async ({ request }) => {
+    http.post(url("/portal/pg/v1/settlements"), async ({ request }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const { tpin, expectedCharges, ...input } =
@@ -808,7 +812,7 @@ export function pgHandlers(
       storage?.setItem(payoutKey, JSON.stringify([...payouts]));
       return HttpResponse.json(payout, { status: 201 });
     }),
-    http.get(url("/pg/stats"), ({ request }) => {
+    http.get(url("/portal/pg/v1/stats"), ({ request }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const period = new URL(request.url).searchParams.get("period");
@@ -834,8 +838,8 @@ export function pgHandlers(
       );
       return HttpResponse.json({ period, from, to, totals });
     }),
-    http.get(url("/pg/reports"), () => guard() ?? HttpResponse.json({ items: reports })),
-    http.get(url("/pg/reports/:reportId"), ({ request, params }) => {
+    http.get(url("/portal/pg/v1/reports"), () => guard() ?? HttpResponse.json({ items: reports })),
+    http.get(url("/portal/pg/v1/reports/:reportId"), ({ request, params }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const id = String(params.reportId);
@@ -863,7 +867,7 @@ export function pgHandlers(
         }),
       });
     }),
-    http.get(url("/pg/reports/:reportId/export"), ({ request, params }) => {
+    http.get(url("/portal/pg/v1/reports/:reportId/export"), ({ request, params }) => {
       const rejected = guard();
       if (rejected) return rejected;
       const id = String(params.reportId);
@@ -879,7 +883,7 @@ export function pgHandlers(
         },
       });
     }),
-    http.post(url("/pg/accounts/:id/verify"), async ({ request, params }) => {
+    http.post(url("/portal/pg/v1/accounts/:id/verify"), async ({ request, params }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const { otp } = (await request.json()) as VerifyPgAccountApiArg["body"];
@@ -898,7 +902,7 @@ export function pgHandlers(
       accounts.set(account.id, updated);
       return HttpResponse.json(updated);
     }),
-    http.put(url("/pg/accounts/:id/status"), async ({ request, params }) => {
+    http.put(url("/portal/pg/v1/accounts/:id/status"), async ({ request, params }) => {
       const rejected = guard(true);
       if (rejected) return rejected;
       const { status, tpin } = (await request.json()) as SetPgAccountStatusApiArg["body"];

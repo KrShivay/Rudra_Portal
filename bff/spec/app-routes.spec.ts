@@ -646,8 +646,8 @@ describe("app service routes", () => {
     const { app, headers, cookie, cookieFor, agentId, getWallet } = await fixture();
     const otherCookie = await cookieFor(randomUUID());
     for (const [portalPath, appPath] of [
-      ["/v1/wallet", walletPath],
-      ["/v1/profile", "/app/dashboard/v1/profile"],
+      ["/portal/wallet/v1/wallet", walletPath],
+      ["/portal/dashboard/v1/profile", "/app/dashboard/v1/profile"],
     ]) {
       const portal = await app.inject({ url: portalPath, headers: { cookie } });
       expect(portal.statusCode).toBe(200);
@@ -683,7 +683,7 @@ describe("app service routes", () => {
       const method = payload ? "POST" : "GET";
       const portal = await app.inject({
         method,
-        url: `/v1/${domain}${suffix}`,
+        url: `/portal/${domain}/v1${suffix}`,
         headers: { cookie, ...portalWriteHeaders },
         ...(payload && { payload }),
       });
@@ -703,7 +703,7 @@ describe("app service routes", () => {
     const { app, headers, cookie, disableEntitlement } = await fixture();
     disableEntitlement();
     const suffix = "/operators?kind=prepaid";
-    const portal = await app.inject({ url: "/v1/recharge" + suffix, headers: { cookie } });
+    const portal = await app.inject({ url: "/portal/recharge/v1" + suffix, headers: { cookie } });
     const mobile = await app.inject({ url: "/app/recharge/v1" + suffix, headers });
     for (const response of [portal, mobile]) {
       expect(response.statusCode).toBe(403);
@@ -713,7 +713,7 @@ describe("app service routes", () => {
 
   it.each(moneyReads)("shares the %s read response with the portal", async (domain, suffix) => {
     const { app, headers, cookie } = await fixture();
-    const portal = await app.inject({ url: `/v1/${domain}${suffix}`, headers: { cookie } });
+    const portal = await app.inject({ url: `/portal/${domain}/v1${suffix}`, headers: { cookie } });
     const mobile = await app.inject({ url: `/app/${domain}/v1${suffix}`, headers });
     expect(portal.statusCode).toBe(200);
     expect(mobile.statusCode).toBe(200);
@@ -724,7 +724,7 @@ describe("app service routes", () => {
     const { app, headers, cookie, disableEntitlement, lockPassword } = await fixture();
     disableEntitlement();
     const read = async () => [
-      await app.inject({ url: `/v1/${domain}${suffix}`, headers: { cookie } }),
+      await app.inject({ url: `/portal/${domain}/v1${suffix}`, headers: { cookie } }),
       await app.inject({ url: `/app/${domain}/v1${suffix}`, headers }),
     ];
     if (domain === "credit") {
@@ -925,7 +925,7 @@ describe("app service routes", () => {
           ...("payload" in read && { payload: read.payload }),
         });
       const portalHeaders = { ...f.portalWriteHeaders, cookie: f.cookie };
-      const portal = await fetch(`/v1/${read.domain}`, portalHeaders);
+      const portal = await fetch(`/portal/${read.domain}/v1`, portalHeaders);
       const native = await fetch(`/app/${read.domain}/v1`, f.headers);
       expect(portal.statusCode, portal.body).toBe(200);
       expect(native.statusCode, native.body).toBe(200);
@@ -933,7 +933,7 @@ describe("app service routes", () => {
       expect(native.json()).toEqual(read.body);
       f.disableEntitlement();
       for (const response of [
-        await fetch(`/v1/${read.domain}`, portalHeaders),
+        await fetch(`/portal/${read.domain}/v1`, portalHeaders),
         await fetch(`/app/${read.domain}/v1`, f.headers),
       ]) {
         expect(response.statusCode).toBe(403);
@@ -1040,9 +1040,7 @@ describe("app service routes", () => {
     const submit = (candidate?: string, portal = false) =>
       f.app.inject({
         method: "POST",
-        url:
-          (portal ? (domain === "transactions" ? "/v1" : `/v1/${domain}`) : `/app/${domain}/v1`) +
-          path,
+        url: `/${portal ? "portal" : "app"}/${domain}/v1` + path,
         headers: {
           ...(portal ? { ...f.portalWriteHeaders, cookie: f.cookie } : f.headers),
           "idempotency-key": key,
@@ -1089,7 +1087,7 @@ describe("app service routes", () => {
       const submit = (tpin?: string) =>
         f.app.inject({
           method: "PUT",
-          url: (portal ? "/v1/pg" : "/app/pg/v1") + `/accounts/${id}/status`,
+          url: (portal ? "/portal/pg/v1" : "/app/pg/v1") + `/accounts/${id}/status`,
           headers: {
             ...(portal ? { ...f.portalWriteHeaders, cookie: f.cookie } : f.headers),
             "idempotency-key": key,
@@ -1145,7 +1143,7 @@ describe("app service routes", () => {
       });
       const portal = await f.app.inject({
         method: "POST",
-        url: `/v1/${domain}${path}`,
+        url: `/portal/${domain}/v1${path}`,
         headers: { ...f.portalWriteHeaders, cookie: f.cookie },
         payload: body,
       });
@@ -1206,7 +1204,8 @@ describe("app service routes", () => {
   it("skips web PIN setup for the app and enforces TPIN and password setup", async () => {
     const { app, headers, cookie, setRequired } = await fixture();
     const appRequest = () => app.inject({ url: walletPath, headers });
-    const portalRequest = () => app.inject({ url: "/v1/wallet", headers: { cookie } });
+    const portalRequest = () =>
+      app.inject({ url: "/portal/wallet/v1/wallet", headers: { cookie } });
     setRequired("pin_setup");
     expect((await appRequest()).statusCode).toBe(200);
     expect((await portalRequest()).json()).toMatchObject({
@@ -1246,7 +1245,7 @@ describe("app service routes", () => {
     const stream = "/transactions/events";
     // The parameterized transaction details route can match this URL, but there is no SSE route.
     expect(app.hasRoute({ method: "GET", url: "/app/transactions/v1" + stream })).toBe(false);
-    expect(app.hasRoute({ method: "GET", url: "/v1" + stream })).toBe(true);
+    expect(app.hasRoute({ method: "GET", url: "/portal/transactions/v1" + stream })).toBe(true);
     const upload = await app.inject({
       method: "POST",
       url: "/app/profile/v1/me/profile/iibf",
@@ -1265,15 +1264,15 @@ describe("app service routes", () => {
     const { app, headers, cookie, disableEntitlement } = await fixture();
     const bookingId = "booking-1";
     for (const [portalPath, appPath] of [
-      ["/v1/commission/plan", "/app/commission/v1/commission/plan"],
+      ["/portal/commission/v1/commission/plan", "/app/commission/v1/commission/plan"],
       [
-        "/v1/commission/earnings?from=2026-01-01&to=2026-01-01",
+        "/portal/commission/v1/commission/earnings?from=2026-01-01&to=2026-01-01",
         "/app/commission/v1/commission/earnings?from=2026-01-01&to=2026-01-01",
       ],
-      ["/v1/devices/catalogue", "/app/devices/v1/catalogue"],
-      ["/v1/devices/bookings", "/app/devices/v1/bookings"],
-      ["/v1/devices/subscriptions", "/app/devices/v1/subscriptions"],
-      [`/v1/devices/bookings/${bookingId}`, `/app/devices/v1/bookings/${bookingId}`],
+      ["/portal/devices/v1/catalogue", "/app/devices/v1/catalogue"],
+      ["/portal/devices/v1/bookings", "/app/devices/v1/bookings"],
+      ["/portal/devices/v1/subscriptions", "/app/devices/v1/subscriptions"],
+      [`/portal/devices/v1/bookings/${bookingId}`, `/app/devices/v1/bookings/${bookingId}`],
     ]) {
       const portal = await app.inject({ url: portalPath, headers: { cookie } });
       const mobile = await app.inject({ url: appPath, headers });

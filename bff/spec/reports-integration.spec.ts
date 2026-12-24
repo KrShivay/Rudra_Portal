@@ -411,7 +411,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     session = cookie,
   ) {
     const response = await app.inject({
-      url: "/v1/reports",
+      url: "/portal/reports/v1/reports",
       query: { service, from: "2026-11-19", to: "2026-11-19", ...filters },
       headers: { cookie: session },
     });
@@ -478,7 +478,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
 
   it("exports the full authorized result set with the same filters and order", async () => {
     const response = await app.inject({
-      url: "/v1/reports/export",
+      url: "/portal/reports/v1/reports/export",
       query: {
         service: "recharge",
         from: "2026-11-19",
@@ -586,7 +586,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
 
   it("rejects services the agent is not entitled to", async () => {
     const response = await app.inject({
-      url: "/v1/reports",
+      url: "/portal/reports/v1/reports",
       query: { service: "aeps", from: "2026-11-19", to: "2026-11-19" },
       headers: { cookie: otherCookie },
     });
@@ -651,7 +651,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     );
 
     const exported = await app.inject({
-      url: "/v1/reports/export",
+      url: "/portal/reports/v1/reports/export",
       query: { service: "upi", from: "2026-11-19", to: "2026-11-19" },
       headers: { cookie },
     });
@@ -682,14 +682,14 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     const start = (proof?: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/cms/depositions",
+        url: "/portal/cms/v1/depositions",
         headers: postHeaders,
         payload: { ...input, tpin: proof },
       });
     losePickupReply = true;
     expect((await start(tpin)).statusCode).toBe(202);
     const tracked = await app.inject({
-      url: `/v1/cms/depositions/by-key/${key}`,
+      url: `/portal/cms/v1/depositions/by-key/${key}`,
       headers: { cookie },
     });
     const { deposition } = tracked.json();
@@ -705,7 +705,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     });
     const result = await app.inject({
       method: "POST",
-      url: `/v1/cms/depositions/${deposition.id}/verify`,
+      url: `/portal/cms/v1/depositions/${deposition.id}/verify`,
       headers: postHeaders,
       payload: { challengeId: deposition.challenge.challengeId, attemptsLeft: 3, otp: "123456" },
     });
@@ -751,7 +751,7 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     await sim`update pg_payments set destination=${sim.json(destination)} where id=${pgCardSuccessId}`;
     expect((await report("pg", { search: "PG-REF-1" })).page.items[0]).toMatchObject(destination);
     const pgCsv = await app.inject({
-      url: "/v1/reports/export",
+      url: "/portal/reports/v1/reports/export",
       query: { service: "pg", from: "2026-11-19", to: "2026-11-19" },
       headers: { cookie },
     });

@@ -213,10 +213,10 @@ Each `/readyz` returns 200 when the service can reach Postgres and Redis. `/heal
 **5. Try the API.** Writes need the CSRF header and the configured origin (`PORTAL_ORIGIN` in `bff/.env`, `http://localhost:3000` by default):
 
 ```sh
-curl -s http://127.0.0.1:3001/v1/captcha        # returns {id, image, length: 5, expiresIn}; enter the 5 digits in the login body
+curl -s http://127.0.0.1:3001/portal/auth/v1/captcha        # returns {id, image, length: 5, expiresIn}; enter the 5 digits in the login body
 ```
 
-Then call `POST /v1/login` (with `-H 'Origin: http://localhost:3000' -H 'X-Requested-With: portal'`), `GET /v1/2fa` and `POST /v1/2fa/pin/verify` with a cookie jar (`-c jar -b jar`). For the back-office API on port 3301 use `-H 'Origin: https://admin.v2.localhost:8443' -H 'X-Requested-With: admin'` (the `ADMIN_WEB_ORIGIN` in `admin/api/.env`). Seeded staff first get `mustChange: true` from `/v1/me`, and other routes return `403 PASSWORD_CHANGE_REQUIRED` until `POST /v1/password/change`. The request bodies are in the [API reference](API.md#sign-in-flow) and the [BFF contract](../contracts/bff-api/openapi.json).
+Then call `POST /portal/auth/v1/login` (with `-H 'Origin: http://localhost:3000' -H 'X-Requested-With: portal'`), `GET /portal/auth/v1/2fa` and `POST /portal/auth/v1/2fa/pin/verify` with a cookie jar (`-c jar -b jar`). For the back-office API on port 3301 use `-H 'Origin: https://admin.v2.localhost:8443' -H 'X-Requested-With: admin'` (the `ADMIN_WEB_ORIGIN` in `admin/api/.env`). Seeded staff first get `mustChange: true` from `/admin/auth/v1/me`, and other routes return `403 PASSWORD_CHANGE_REQUIRED` until `POST /admin/auth/v1/password/change`. The request bodies are in the [API reference](API.md#sign-in-flow) and the [BFF contract](../contracts/bff-api/openapi.json).
 
 Stop the containers with `docker compose -f docker-compose.dev.yml down`. Data stays in Docker volumes. Add `-v` to delete it.
 
@@ -389,11 +389,11 @@ cd mobile/android
 ./gradlew :onboarding:testDebugUnitTest :onboarding-demo:assembleDebug :onboarding:assembleRelease :onboarding:lint
 ```
 
-| Output           | Path                                                          |
-| ---------------- | ------------------------------------------------------------- |
+| Output           | Path                                                                |
+| ---------------- | ------------------------------------------------------------------- |
 | Demo APK         | `onboarding-demo/build/outputs/apk/debug/onboarding-demo-debug.apk` |
-| Release AAR      | `onboarding/build/outputs/aar/onboarding-release.aar`         |
-| Unit test report | `onboarding/build/reports/tests/testDebugUnitTest/index.html` |
+| Release AAR      | `onboarding/build/outputs/aar/onboarding-release.aar`               |
+| Unit test report | `onboarding/build/reports/tests/testDebugUnitTest/index.html`       |
 
 The demo app's "Fake backend" switch needs no server. Use code `123456` for every challenge and Aadhaar `234567890124`. The "Local deploy" switch talks to the BFF of the local HTTPS deployment. `pnpm test:onboarding:emulator` runs the device journey on a connected device or emulator. How a host app embeds the SDK, the result types and the device setup are in the [SDK README](../mobile/android/onboarding/README.md).
 
@@ -405,7 +405,7 @@ No servers exist yet. The plan is one web/app server (nginx, two BFF instances, 
 2. Create an age key for the operators and the server, put the public key in `.sops.yaml`, and write the encrypted environment files in `deploy/secrets/` (see [Secrets](#secrets)).
 3. Run `pnpm deploy:check`, then deploy the BFF with `bash deploy/scripts/deploy-bff.sh` and the portal frontends with `bash deploy/scripts/deploy-frontend.sh` (both take `--dry-run`; `DEPLOY_HOST` must be set). The server decrypts the config, migrates, switches the release and restarts the two BFF ports one at a time, checking `/readyz`. There is no script for the back-office API, back-office web and KYC web yet: follow "Back-office service" in the runbook (package with `deploy/scripts/package-bff.mjs`, write each web app's `config.json`).
 4. After any migration that adds tables, run `deploy/sql/runtime-grants.sql` and `deploy/sql/admin-runtime-grants.sql`. Install `audit-partitions.timer` for the monthly audit partitions. After releases that need it, run `pnpm --filter @rd/bff db:reseal-slips` (see the runbook).
-5. Create the first admin through `POST /v1/bootstrap` with a one-time token (see the [back-office API README](../admin/api/README.md#first-admin)).
+5. Create the first admin through `POST /admin/auth/v1/bootstrap` with a one-time token (see the [back-office API README](../admin/api/README.md#first-admin)).
 6. Production must never run the Core simulator or enable test auth. Core is reached over mutual TLS.
 
 The runbook also covers rollback, secret rotation, test-server auth, backups and logs.
@@ -560,4 +560,4 @@ Load tests (`load:peak`, `load:soak`) and ZAP active scans were not run in this 
 | [Encrypted environment](../deploy/secrets/README.md)                                    | Every runtime setting and how secrets are managed        |
 | [Authentication threat model](THREAT_MODEL_AUTH.md) and [ASVS L2 checklist](ASVS_L2.md) | Security review                                          |
 | [UX brief](UX_REVAMP.md) and [fintech UI brief](UX_FINTECH.md)                          | Visual and interaction rules                             |
-| [Android SDK README](../mobile/android/onboarding/README.md)                              | Embedding the SDK                                        |
+| [Android SDK README](../mobile/android/onboarding/README.md)                            | Embedding the SDK                                        |

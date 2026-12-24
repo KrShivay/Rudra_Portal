@@ -28,7 +28,11 @@ it("identifies a failed mobile lookup honestly, retries it and limits empty clai
       />
     ),
     {
-      handlers: [http.get(`${apiUrl}/v1/reports`, () => HttpResponse.json({}, { status: 500 }))],
+      handlers: [
+        http.get(`${apiUrl}/portal/reports/v1/reports`, () =>
+          HttpResponse.json({}, { status: 500 }),
+        ),
+      ],
     },
   );
   const list = await screen.findByRole("list", { name: "Recent transactions" });
@@ -49,7 +53,7 @@ it.each(["bc", "aeps"] as const)(
   async (service) => {
     await open(() => <TransactionDetails id={item.id} refundId="refund-one" onClose={vi.fn()} />, {
       handlers: [
-        http.get(`${apiUrl}/v1/transactions/:id`, () =>
+        http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, () =>
           HttpResponse.json({
             ...item,
             service,
@@ -75,7 +79,7 @@ it.each(["bc", "aeps"] as const)(
       url: `/reports?service=${service}&period=today`,
       requireActive: true,
       handlers: [
-        http.get(`${apiUrl}/v1/reports`, () =>
+        http.get(`${apiUrl}/portal/reports/v1/reports`, () =>
           HttpResponse.json({
             items: [{ ...item, service }],
             nextCursor: null,
@@ -94,10 +98,14 @@ it.each(["bc", "aeps"] as const)(
 it("recovers missing mobile customer details after retry", async () => {
   await open(() => <RecentTransactions compact items={[item]} />, {
     handlers: [
-      http.get(`${apiUrl}/v1/reports`, () => HttpResponse.json({}, { status: 503 }), {
-        once: true,
-      }),
-      http.get(`${apiUrl}/v1/reports`, () =>
+      http.get(
+        `${apiUrl}/portal/reports/v1/reports`,
+        () => HttpResponse.json({}, { status: 503 }),
+        {
+          once: true,
+        },
+      ),
+      http.get(`${apiUrl}/portal/reports/v1/reports`, () =>
         HttpResponse.json({
           items: [{ ...item, accountNumber: "1234567890" }],
           nextCursor: null,
@@ -118,7 +126,7 @@ it("follows a refund to its original transaction and back, including browser nav
     url: "/refunds?refundId=refund-one",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/refunds/refund-one`, () =>
+      http.get(`${apiUrl}/portal/transactions/v1/refunds/refund-one`, () =>
         HttpResponse.json({
           id: "refund-one",
           service: item.service,
@@ -131,7 +139,7 @@ it("follows a refund to its original transaction and back, including browser nav
           originalTransaction: item,
         }),
       ),
-      http.get(`${apiUrl}/v1/transactions/${item.id}`, () =>
+      http.get(`${apiUrl}/portal/transactions/v1/transactions/${item.id}`, () =>
         HttpResponse.json({
           ...item,
           updatedAt: item.createdAt,
@@ -172,7 +180,7 @@ it.each(["bc", "aeps"] as const)(
 it("shows relatedRefundReference as a link when present", async () => {
   await open(() => <TransactionDetails id={item.id} refundId="core-rev-99" onClose={vi.fn()} />, {
     handlers: [
-      http.get(`${apiUrl}/v1/transactions/:id`, () =>
+      http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, () =>
         HttpResponse.json({
           ...item,
           service: "recharge",

@@ -19,11 +19,11 @@ import {
 } from "@rd/ui";
 import { useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  useGetV1SupportTicketsByIdQuery,
-  useGetV1SupportTicketsQuery,
-  usePostV1SupportTicketsByIdStatusMutation,
-  usePostV1SupportTicketsByIdRemarksMutation,
-  type GetV1SupportTicketsApiArg,
+  useGetAdminSupportV1TicketsByIdQuery,
+  useGetAdminSupportV1TicketsQuery,
+  usePostAdminSupportV1TicketsByIdStatusMutation,
+  usePostAdminSupportV1TicketsByIdRemarksMutation,
+  type GetAdminSupportV1TicketsApiArg,
 } from "./api/generated-api";
 import { field, formatIstDateTime, QueryError, useSubmission } from "./forms";
 import { complaintMessages, describeError, messages as m } from "./messages";
@@ -66,9 +66,9 @@ function TicketDrawer({
   hasNext: boolean;
 }) {
   const formId = useId();
-  const query = useGetV1SupportTicketsByIdQuery({ id: id ?? "" }, { skip: !id });
-  const [update] = usePostV1SupportTicketsByIdStatusMutation();
-  const [addRemark] = usePostV1SupportTicketsByIdRemarksMutation();
+  const query = useGetAdminSupportV1TicketsByIdQuery({ id: id ?? "" }, { skip: !id });
+  const [update] = usePostAdminSupportV1TicketsByIdStatusMutation();
+  const [addRemark] = usePostAdminSupportV1TicketsByIdRemarksMutation();
   const { language } = useLanguage();
   const msg = complaintMessages[language];
   const [invalidId, setInvalidId] = useState<string>();
@@ -292,7 +292,7 @@ function TicketDrawer({
 export function SupportTickets({ canAct }: { canAct: boolean }) {
   const { language } = useLanguage();
   const msg = complaintMessages[language];
-  const [filters, setFilters] = useState<Omit<GetV1SupportTicketsApiArg, "page">>({});
+  const [filters, setFilters] = useState<Omit<GetAdminSupportV1TicketsApiArg, "page">>({});
   const [page, setPage] = useState(1);
   const [formKey, setFormKey] = useState(0);
   const [localSelected, setLocalSelected] = useState<string>();
@@ -302,7 +302,7 @@ export function SupportTickets({ canAct }: { canAct: boolean }) {
   const queryTicketId = searchParams.get("ticketId") ?? undefined;
   const selected = localSelected ?? queryTicketId;
 
-  const query = useGetV1SupportTicketsQuery(
+  const query = useGetAdminSupportV1TicketsQuery(
     { ...filters, page },
     { refetchOnMountOrArgChange: true },
   );

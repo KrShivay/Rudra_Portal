@@ -43,7 +43,7 @@ async function setup(
         core: core as CoreClient,
         database: database as never,
       }),
-    { prefix: "/v1" },
+    { prefix: "/portal/wallet/v1" },
   );
   return app;
 }
@@ -58,7 +58,10 @@ describe("wallet routes", () => {
       asOf: "2026-01-01T00:00:00Z",
     });
     const app = await setup({ getWallet });
-    const response = await app.inject({ url: "/v1/wallet", headers: { traceparent: "trace" } });
+    const response = await app.inject({
+      url: "/portal/wallet/v1/wallet",
+      headers: { traceparent: "trace" },
+    });
     expect(response.statusCode).toBe(200);
     expect(response.json()).not.toHaveProperty("agentId");
     expect(getWallet).toHaveBeenCalledWith(
@@ -74,7 +77,7 @@ describe("wallet routes", () => {
       .mockRejectedValueOnce(new CoreProblemError(404, "WALLET_NOT_FOUND"));
     const app = await setup({ getWallet });
     const unavailable = await app.inject({
-      url: "/v1/wallet",
+      url: "/portal/wallet/v1/wallet",
       headers: { "Accept-Language": "hi-IN" },
     });
     expect(unavailable.statusCode).toBe(503);
@@ -83,7 +86,7 @@ describe("wallet routes", () => {
       code: "SERVICE_UNAVAILABLE",
       detail: "यह सेवा कुछ समय के लिए उपलब्ध नहीं है। कृपया बाद में फिर कोशिश करें।",
     });
-    const missing = await app.inject("/v1/wallet");
+    const missing = await app.inject("/portal/wallet/v1/wallet");
     expect(missing.statusCode).toBe(404);
     expect(missing.json().code).toBe("WALLET_NOT_FOUND");
     await app.close();
@@ -105,7 +108,7 @@ describe("wallet routes", () => {
     });
     const app = await setup({ getStatement });
     const response = await app.inject(
-      "/v1/wallet/statement?from=2026-01-01T00%3A00%3A00Z&to=2026-01-02T00%3A00%3A00Z",
+      "/portal/wallet/v1/wallet/statement?from=2026-01-01T00%3A00%3A00Z&to=2026-01-02T00%3A00%3A00Z",
     );
     expect(response.statusCode).toBe(200);
     expect(response.json().items[0]).not.toHaveProperty("transactionId");
@@ -143,7 +146,7 @@ describe("wallet routes", () => {
         sort,
         direction,
       };
-      const url = "/v1/wallet/statement";
+      const url = "/portal/wallet/v1/wallet/statement";
       const first = await app.inject({ url, query });
       expect(first.statusCode, first.body).toBe(200);
       expect(first.json().items.map(({ id }: { id: string }) => id)).toEqual(expected.slice(0, 2));
@@ -194,7 +197,7 @@ describe("wallet routes", () => {
       { id: txnUuid, coreId: "core-txn-1", service: "recharge" },
     ]);
     const response = await app.inject(
-      "/v1/wallet/statement?from=2026-01-01T00%3A00%3A00Z&to=2026-01-02T00%3A00%3A00Z",
+      "/portal/wallet/v1/wallet/statement?from=2026-01-01T00%3A00%3A00Z&to=2026-01-02T00%3A00%3A00Z",
     );
     expect(response.statusCode).toBe(200);
     expect(response.json().items).toEqual([

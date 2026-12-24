@@ -156,7 +156,13 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
   function makePair(device: Device, tokenHash: string, familyId: string = randomUUID()) {
     const app = { agentId, deviceId: device.id, generation, familyId };
     insertToken(app, tokenHash);
-    return { status: "ok" as const, app, agentCode, biometricOffer: !device.biometricPublicKey, revokedFamilies: 0 };
+    return {
+      status: "ok" as const,
+      app,
+      agentCode,
+      biometricOffer: !device.biometricPublicKey,
+      revokedFamilies: 0,
+    };
   }
   const repository: AppRepository = {
     async rotateSession() {
@@ -457,7 +463,7 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
 describe("agent app auth", () => {
   it("keeps the App, portal and SDK credentials on their own surfaces and skips portal CSRF on App writes", async () => {
     const f = await fixture();
-    for (const path of ["/v1/me", "/sdk/config/v1", "/admin/agents", "/app"]) {
+    for (const path of ["/portal/auth/v1/me", "/sdk/config/v1", "/admin/agents", "/unknown"]) {
       const response = await f.app.inject({
         url: path,
         headers: bearer(`app_${randomBytes(32).toString("base64url")}`),
@@ -472,11 +478,13 @@ describe("agent app auth", () => {
     expect(sdk.json().code).toBe("SDK_TOKEN_WRONG_SURFACE");
     const portal = await createSessionStore(f.redis, f.config).create(f.agentId, "active");
     const cookie = `${sessionCookieName(f.config)}=${portal.id}`;
-    expect((await f.app.inject({ url: "/v1/me", headers: { cookie } })).statusCode).toBe(200);
+    expect(
+      (await f.app.inject({ url: "/portal/auth/v1/me", headers: { cookie } })).statusCode,
+    ).toBe(200);
     const response = await f.app.inject({ url: prefix + "/session", headers: { cookie } });
     expect(response.statusCode).toBe(401);
     expect(response.headers["cache-control"]).toBe("no-store");
-    for (const url of [prefix + "/logout", "/v1/logout"]) {
+    for (const url of [prefix + "/logout", "/portal/auth/v1/logout"]) {
       const res = await f.app.inject({ method: "POST", url, headers: { cookie } });
       expect(res.json().code).toBe(url.startsWith("/app/") ? "SESSION_EXPIRED" : "CSRF_INVALID");
     }

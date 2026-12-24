@@ -13,9 +13,13 @@ const click = (name: string) => fireEvent.click(screen.getByRole("button", { nam
 const waitForButton = (name: string) => screen.findByRole("button", { name });
 function failOnce(path: string, code: string, status: number, headers?: HeadersInit) {
   server.use(
-    http.post(`${apiUrl}/v1/${path}`, () => HttpResponse.json({ code }, { status, headers }), {
-      once: true,
-    }),
+    http.post(
+      `${apiUrl}/portal/auth/v1/${path}`,
+      () => HttpResponse.json({ code }, { status, headers }),
+      {
+        once: true,
+      },
+    ),
   );
 }
 
@@ -63,7 +67,7 @@ it("changes PIN, refreshes the session and keeps the success message after refre
   await open(ChangePin, {
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/me`, () => {
+      http.get(`${apiUrl}/portal/auth/v1/me`, () => {
         sessionReads++;
       }),
     ],
@@ -114,7 +118,7 @@ it("changes TPIN through all three steps and reads the cooldown from the refresh
   await open(ChangeTpin, {
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/me`, () => {
+      http.get(`${apiUrl}/portal/auth/v1/me`, () => {
         sessionReads++;
       }),
     ],
@@ -150,8 +154,10 @@ it("resends TPIN OTP after the timer and respects the send cap", async () => {
     sendsLeft: 1,
   };
   server.use(
-    http.post(`${apiUrl}/v1/tpin/change/otp`, () => HttpResponse.json(initial), { once: true }),
-    http.post(`${apiUrl}/v1/tpin/change/otp`, () =>
+    http.post(`${apiUrl}/portal/auth/v1/tpin/change/otp`, () => HttpResponse.json(initial), {
+      once: true,
+    }),
+    http.post(`${apiUrl}/portal/auth/v1/tpin/change/otp`, () =>
       HttpResponse.json({
         ...initial,
         id: "00000000-0000-4000-8000-000000000002",
@@ -213,7 +219,7 @@ it("validates and shows or hides a new password, then refreshes after changing i
   await open(ChangePassword, {
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/me`, () => {
+      http.get(`${apiUrl}/portal/auth/v1/me`, () => {
         sessionReads++;
       }),
     ],
@@ -233,7 +239,7 @@ it("validates and shows or hides a new password, then refreshes after changing i
   expect(field("New password")).toHaveAttribute("type", "password");
   server.use(
     http.post(
-      `${apiUrl}/v1/password/change`,
+      `${apiUrl}/portal/auth/v1/password/change`,
       () =>
         HttpResponse.json(
           {

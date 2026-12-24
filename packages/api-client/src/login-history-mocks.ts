@@ -53,9 +53,15 @@ export function loginHistoryHandlers(
     },
   ];
   return [
-    http.get(url("/me/login-history"), () => authorize() ?? HttpResponse.json({ items: activity })),
-    http.get(url("/me/sessions"), () => authorize() ?? HttpResponse.json({ items: active })),
-    http.post(url("/me/sessions/revoke"), async ({ request }) => {
+    http.get(
+      url("/portal/auth/v1/me/login-history"),
+      () => authorize() ?? HttpResponse.json({ items: activity }),
+    ),
+    http.get(
+      url("/portal/auth/v1/me/sessions"),
+      () => authorize() ?? HttpResponse.json({ items: active }),
+    ),
+    http.post(url("/portal/auth/v1/me/sessions/revoke"), async ({ request }) => {
       const denial = authorize();
       if (denial) return denial;
       const { scope, tpin } = (await request.json()) as RevokeSessionsApiArg["body"];

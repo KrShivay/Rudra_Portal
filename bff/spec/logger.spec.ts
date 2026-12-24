@@ -57,7 +57,7 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
       req: {
         id: "req-1",
         method: "POST",
-        url: "/v1/transactions/events?mobile=7777777777&geo=fixture-query-geo",
+        url: "/portal/transactions/v1/transactions/events?mobile=7777777777&geo=fixture-query-geo",
         body: { pin: "1234" },
         headers: { authorization: "Bearer private", cookie: "private" },
       },
@@ -247,7 +247,7 @@ it("logs matched route templates, actor kinds, status, ms and requestId without 
   const reqAnon = "anon-req-1234";
   const anon = await app.inject({
     method: "POST",
-    url: `/v1/unknown/${sensitivePan}?pan=${sensitivePan}&mobile=${sensitiveMobile}&aadhaar=${sensitiveAadhaar}&otp=${sensitiveOtp}`,
+    url: `/portal/unknown/${sensitivePan}?pan=${sensitivePan}&mobile=${sensitiveMobile}&aadhaar=${sensitiveAadhaar}&otp=${sensitiveOtp}`,
     headers: {
       "x-request-id": reqAnon,
       "x-client": "Invalid_Client@1.0.0",
@@ -270,7 +270,7 @@ it("logs matched route templates, actor kinds, status, ms and requestId without 
   const reqAgent = randomUUID();
   const agentRes = await app.inject({
     method: "GET",
-    url: `/v1/me?mobile=${sensitiveMobile}`,
+    url: `/portal/auth/v1/me?mobile=${sensitiveMobile}`,
     headers: {
       "x-request-id": reqAgent,
       "x-client": "portal-web/dmt@2026.11.26-1",
@@ -283,7 +283,7 @@ it("logs matched route templates, actor kinds, status, ms and requestId without 
   const reqApplicant = "app-req-123456";
   const applicantRes = await app.inject({
     method: "GET",
-    url: `/v1/onboarding/application/wallet/${attemptId}?otp=${sensitiveOtp}`,
+    url: `/sdk/onboarding/v1/application/wallet/${attemptId}?otp=${sensitiveOtp}`,
     headers: {
       "x-request-id": reqApplicant,
       "x-client": "onboarding-sdk-android@1.4.0",
@@ -308,7 +308,7 @@ it("logs matched route templates, actor kinds, status, ms and requestId without 
   expect(completed[0]).not.toHaveProperty("client");
   expect(completed[1]).toMatchObject({
     method: "GET",
-    route: "/v1/me",
+    route: "/portal/auth/v1/me",
     status: 200,
     ms: expect.any(Number),
     actorKind: "agent",
@@ -318,7 +318,7 @@ it("logs matched route templates, actor kinds, status, ms and requestId without 
   });
   expect(completed[2]).toMatchObject({
     method: "GET",
-    route: "/v1/onboarding/application/wallet/:attemptId",
+    route: "/sdk/onboarding/v1/application/wallet/:attemptId",
     status: 200,
     ms: expect.any(Number),
     actorKind: "applicant",
@@ -375,13 +375,13 @@ it("records valid X-Client in audit_log.meta.client for audited BFF routes", asy
   });
 
   const withClient = await app.inject({
-    url: "/v1/captcha",
+    url: "/portal/auth/v1/captcha",
     headers: { "x-client": "portal-web/auth@2026.11.26-1" },
   });
   expect(withClient.statusCode).toBe(200);
 
   const withInvalid = await app.inject({
-    url: "/v1/captcha",
+    url: "/portal/auth/v1/captcha",
     headers: { "x-client": "Bad_Client@1" },
   });
   expect(withInvalid.statusCode).toBe(200);
@@ -521,7 +521,7 @@ it("logs agentId, deviceId on /app/* requests and idempotencyKey only on idempot
   // 2. Agent web non-idempotent route -> logs agentId, does NOT log idempotencyKey even if header sent
   const webMe = await app.inject({
     method: "GET",
-    url: "/v1/me",
+    url: "/portal/auth/v1/me",
     headers: {
       cookie: `${sessionCookie}=${sessionId}`,
       "idempotency-key": idemKey,
@@ -532,7 +532,7 @@ it("logs agentId, deviceId on /app/* requests and idempotencyKey only on idempot
   // 3. Agent web idempotent route -> logs agentId and idempotencyKey
   const webIdem = await app.inject({
     method: "POST",
-    url: "/v1/devices/bookings",
+    url: "/portal/devices/v1/bookings",
     headers: {
       origin: config.PORTAL_ORIGIN,
       "x-requested-with": "portal",
@@ -566,14 +566,14 @@ it("logs agentId, deviceId on /app/* requests and idempotencyKey only on idempot
     idempotencyKey: idemKey,
   });
   expect(completed[1]).toMatchObject({
-    route: "/v1/me",
+    route: "/portal/auth/v1/me",
     actorKind: "agent",
     agentId,
   });
   expect(completed[1]?.deviceId).toBeUndefined();
   expect(completed[1]?.idempotencyKey).toBeUndefined();
   expect(completed[2]).toMatchObject({
-    route: "/v1/devices/bookings",
+    route: "/portal/devices/v1/bookings",
     actorKind: "agent",
     agentId,
     idempotencyKey: idemKey,

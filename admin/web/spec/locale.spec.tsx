@@ -10,7 +10,9 @@ import { createAdminStore } from "../src/store";
 
 const origin = "https://admin-api.v2.localhost:8443";
 const server = setupServer(
-  http.get(`${origin}/v1/me`, () => HttpResponse.json({ code: "UNAUTHENTICATED" }, { status: 401 })),
+  http.get(`${origin}/admin/auth/v1/me`, () =>
+    HttpResponse.json({ code: "UNAUTHENTICATED" }, { status: 401 }),
+  ),
 );
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));

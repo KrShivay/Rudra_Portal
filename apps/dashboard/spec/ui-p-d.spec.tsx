@@ -42,7 +42,7 @@ it("renders Home with visible h1, full-name greeting, Actions header, and reveal
     url: "/dashboard",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/home`, () =>
+      http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
         HttpResponse.json({
           tiles: [],
           banners: [],
@@ -80,7 +80,9 @@ it("paginates 25 sign-in history rows and separates Log out everywhere in Securi
   await open(SecurityPage, {
     url: "/profile/security",
     requireActive: true,
-    handlers: [http.get(`${apiUrl}/v1/me/login-history`, () => HttpResponse.json({ items }))],
+    handlers: [
+      http.get(`${apiUrl}/portal/auth/v1/me/login-history`, () => HttpResponse.json({ items })),
+    ],
   });
   expect(await screen.findByText("Browser 1")).toBeVisible();
   expect(screen.queryByText("Browser 11")).toBeNull();
@@ -104,11 +106,11 @@ it("formats Statement header dates in IST and keeps IIBF dialog open on Escape",
     url: "/profile/iibf",
     requireActive: true,
     handlers: [
-      http.get(`${apiUrl}/v1/me/profile/iibf`, () =>
+      http.get(`${apiUrl}/portal/profile/v1/me/profile/iibf`, () =>
         HttpResponse.json({ status: "approved", contentType: "image/png" }),
       ),
       http.get(
-        `${apiUrl}/v1/me/profile/iibf/file`,
+        `${apiUrl}/portal/profile/v1/me/profile/iibf/file`,
         () =>
           new HttpResponse(new Uint8Array([0x89, 0x50, 0x4e, 0x47]), {
             headers: { "Content-Type": "image/png" },

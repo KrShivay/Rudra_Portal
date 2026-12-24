@@ -7,7 +7,11 @@ import {
   pushAlertChannel,
   type PushSender,
 } from "./modules/notifications/push.js";
-import { createSecurityAlerts, silentAlerts, type SecurityAlertChannel } from "./modules/notifications/alerts.js";
+import {
+  createSecurityAlerts,
+  silentAlerts,
+  type SecurityAlertChannel,
+} from "./modules/notifications/alerts.js";
 import { createProofRepository } from "./modules/auth/proofs.js";
 import { OtpRetryError } from "./modules/auth/otp.js";
 import Fastify, {
@@ -48,6 +52,7 @@ import {
 } from "./platform/errors.js";
 import { selectMessageLanguage } from "./platform/messages/index.js";
 import { registerResponseSecurityHeaders, registerSecurity } from "./platform/security.js";
+import { classifyRouteSurface } from "./platform/surface.js";
 import { registerMetrics } from "./platform/metrics.js";
 import { createRedisMetrics } from "./platform/redis-metrics.js";
 import { annotateHttpSpan } from "./platform/tracing.js";
@@ -241,9 +246,9 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       await audit({ ...context, action: "data.unseal_failed" });
       return;
     }
-    if (route === "/v1/2fa" && request.method === "GET") return;
+    if (route === "/portal/auth/v1/2fa" && request.method === "GET") return;
     if (
-      route === "/v1/me" &&
+      route === "/portal/auth/v1/me" &&
       request.method === "GET" &&
       problem.status === 401 &&
       !request.cookies?.[sessionCookie]
@@ -251,7 +256,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       return;
     // Password rejection and pending-factor outcomes already have a service audit.
     if (
-      route === "/v1/login" &&
+      route === "/portal/auth/v1/login" &&
       request.method === "POST" &&
       error instanceof ApplicationError &&
       ["INVALID_CREDENTIALS", "TEMPORARY_PASSWORD_EXPIRED", "TWO_FACTOR_REQUIRED"].includes(
@@ -260,9 +265,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     )
       return;
     // Second-factor verification already records OTP exhaustion with the factor outcome.
-    const otpLimit = problem.code === "OTP_LIMIT_REACHED" && route !== "/v1/2fa/otp/verify";
+    const otpLimit =
+      problem.code === "OTP_LIMIT_REACHED" && route !== "/portal/auth/v1/2fa/otp/verify";
     if (problem.status === 429 && !otpLimit) return;
-    if (route?.startsWith("/v1/") || (!route && write)) {
+    const surface = classifyRouteSurface(route);
+    if (surface === "portal" || surface === "onboarding" || (!route && write)) {
       // One shared budget bounds denial writes even across IPs and API instances.
       const count = await dependencies.redis
         .eval(
@@ -367,7 +374,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           applicantBearer: {
             type: "http",
             scheme: "bearer",
-            description: "Applicant token from POST /v1/onboarding/sessions/{id}/otp/verify",
+            description: "Applicant token from POST /sdk/onboarding/v1/sessions/{id}/otp/verify",
           },
           partnerBasic: {
             type: "http",
@@ -392,11 +399,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       if (!("openapiObject" in input)) return input.swaggerObject;
       const openapiObject = openapiTransformObject(input) as typeof input.openapiObject;
       for (const path of [
-        "/v1/credit/slips",
+        "/portal/credit/v1/slips",
         "/app/credit/v1/slips",
-        "/v1/pg/credit/slips",
+        "/portal/pg/v1/credit/slips",
         "/app/pg/v1/credit/slips",
-        "/v1/settlement/slips",
+        "/portal/settlement/v1/slips",
         "/app/settlement/v1/slips",
       ]) {
         const upload = openapiObject.paths?.[path]?.post;
@@ -411,14 +418,15 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         };
       }
       for (const [path, routes] of Object.entries(openapiObject.paths ?? {})) {
-        if (!path.startsWith("/v1/onboarding/")) continue;
+        if (classifyRouteSurface(path) !== "onboarding") continue;
         for (const method of ["get", "head", "post", "put"] as const) {
           const route = routes?.[method];
           if (route)
             route.parameters = [...(route.parameters ?? []), ...onboardingContextHeaderParameters];
         }
       }
-      const onboardingUpload = openapiObject.paths?.["/v1/onboarding/application/documents"]?.post;
+      const onboardingUpload =
+        openapiObject.paths?.["/sdk/onboarding/v1/application/documents"]?.post;
       if (onboardingUpload) {
         onboardingUpload.requestBody = {
           required: true,
@@ -442,11 +450,17 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           ),
         };
       }
-      for (const path of ["/v1/onboarding/logout", "/v1/onboarding/sessions/{id}/otp/resend"]) {
+      for (const path of [
+        "/sdk/onboarding/v1/logout",
+        "/sdk/onboarding/v1/sessions/{id}/otp/resend",
+      ]) {
         const requestBody = openapiObject.paths?.[path]?.post?.requestBody;
         if (requestBody && !("$ref" in requestBody)) requestBody.required = false;
       }
-      for (const path of ["/v1/me/profile/iibf", "/app/profile/v1/me/profile/iibf"]) {
+      for (const path of [
+        "/portal/profile/v1/me/profile/iibf",
+        "/app/profile/v1/me/profile/iibf",
+      ]) {
         const iibfUpload = openapiObject.paths?.[path]?.post;
         if (!iibfUpload) continue;
         iibfUpload.requestBody = {
@@ -462,7 +476,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       // The Zod provider accepts schemas directly; fix the generated error media type.
       for (const [url, path] of Object.entries(openapiObject.paths ?? {})) {
         // Swagger otherwise marks even the optional Zod logout body as required.
-        const logoutBody = url === "/v1/logout" ? path?.post?.requestBody : undefined;
+        const logoutBody = url === "/portal/auth/v1/logout" ? path?.post?.requestBody : undefined;
         if (logoutBody && !("$ref" in logoutBody)) logoutBody.required = false;
         for (const method of [
           "get",
@@ -486,7 +500,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
               ];
             }
             const isAppMoneyWrite =
-              url.startsWith("/app/") && requiresRealLocation(operation.operationId);
+              classifyRouteSurface(url) === "app" && requiresRealLocation(operation.operationId);
             if (isAppMoneyWrite) {
               const hasXIntegrity = (operation.parameters ?? []).some(
                 (param) => "$ref" in param && param.$ref === "#/components/parameters/XIntegrity",
@@ -511,7 +525,9 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
                 description: isAppMoneyWrite
                   ? "Mock/untrusted location or app integrity failure (LOCATION_MOCKED, LOCATION_UNTRUSTED, INTEGRITY_FAILED)."
                   : "Mock or untrusted location is not allowed for this transaction (LOCATION_MOCKED, LOCATION_UNTRUSTED).",
-                content: { "application/json": { schema: { $ref: "#/components/schemas/Problem" } } },
+                content: {
+                  "application/json": { schema: { $ref: "#/components/schemas/Problem" } },
+                },
               };
               if (isAppMoneyWrite) {
                 operation.responses["503"] ??= {
@@ -580,7 +596,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   app.addHook("onClose", stopSecurityInvalidation);
   app.addHook("preParsing", function (request, reply, payload, done) {
     if (
-      request.url.startsWith("/app/") &&
+      classifyRouteSurface(request.url) === "app" &&
       requiresRealLocation(request.routeOptions.schema?.operationId)
     ) {
       return rawBodyHashHook.call(this, request, reply, payload, done);
@@ -594,9 +610,10 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         ? route.preHandler
         : [route.preHandler]
       : [];
-    const extra: preHandlerHookHandler[] = route.url.startsWith("/app/")
-      ? [integrityEnforcer, moneyLocationEnforcer]
-      : [moneyLocationEnforcer];
+    const extra: preHandlerHookHandler[] =
+      classifyRouteSurface(route.url) === "app"
+        ? [integrityEnforcer, moneyLocationEnforcer]
+        : [moneyLocationEnforcer];
     route.preHandler = [...existing, ...extra];
   });
   const { registry, sse, globalRejection, countSecurityEvent } = registerMetrics(
@@ -650,7 +667,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   const alerts =
     dependencies.alerts ??
     (pushQueue
-      ? createSecurityAlerts(pushAlertChannel(pushQueue), dependencies.redis, config, logAlertFailure)
+      ? createSecurityAlerts(
+          pushAlertChannel(pushQueue),
+          dependencies.redis,
+          config,
+          logAlertFailure,
+        )
       : silentAlerts);
   const core =
     dependencies.core ??
@@ -678,7 +700,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await app.register(
     async (api) =>
       registerAuthRoutes(api, service, config.SESSION_ABSOLUTE_SECONDS, registrationBootstrap),
-    { prefix: "/v1" },
+    { prefix: "/portal/auth/v1" },
   );
   let smsQueue: ReturnType<typeof createSmsQueue> | undefined;
   let emailQueue: ReturnType<typeof createEmailQueue> | undefined;
@@ -729,7 +751,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     redis: dependencies.redis,
     ...(appAuthRepository && { repository: appAuthRepository }),
     auth: repository,
-    captcha: createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS, captchaTestWriter),
+    captcha: createCaptchaProvider(
+      dependencies.redis,
+      config.CAPTCHA_TTL_SECONDS,
+      captchaTestWriter,
+    ),
     sms: smsSender,
     alerts,
     audit,
@@ -743,7 +769,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   async function mountService(
     domain: string,
     routes: (api: FastifyInstance, appSurface: boolean) => Promise<void>,
-    portalPrefix = "/v1",
+    portalPrefix = `/portal/${domain}/v1`,
   ) {
     await app.register(async (api) => routes(api, false), { prefix: portalPrefix });
     appServices.push({ prefix: `/app/${domain}/v1`, register: (api) => routes(api, true) });
@@ -788,14 +814,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await app.register(async (api) => registerAppSmsSimulation(api, config, appAuth), {
     prefix: "/_sim/app/sms",
   });
-  await mountService(
-    "auth",
-    (api, appSurface) =>
-      registerFactorRoutes(api, factors, {
-        appSurface,
-        rotateAppSession: appSurface ? appAuth.rotateSession : undefined,
-      }),
-    "/v1",
+  await mountService("auth", (api, appSurface) =>
+    registerFactorRoutes(api, factors, {
+      appSurface,
+      rotateAppSession: appSurface ? appAuth.rotateSession : undefined,
+    }),
   );
   await app.register(
     async (api) =>
@@ -812,7 +835,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         ),
         audit,
       }),
-    { prefix: "/v1" },
+    { prefix: "/portal/auth/v1" },
   );
   await mountService("push", (api) => registerPushTokenRoutes(api, factors, pushRepository, audit));
   const recharge = createRechargeCatalogue(dependencies.redis, core);
@@ -875,18 +898,15 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       ),
     sse,
   );
-  await mountService(
-    "support",
-    (api) =>
-      registerSupportRoutes(api, {
-        access: (request) => requireReportAccess(request, factors),
-        redis: dependencies.redis,
-        transactions,
-        repository: dependencies.database.db
-          ? createSupportRepository(dependencies.database.db, keyring)
-          : { create: unavailable, list: unavailable, get: unavailable, addRemark: unavailable },
-      }),
-    "/v1/support",
+  await mountService("support", (api) =>
+    registerSupportRoutes(api, {
+      access: (request) => requireReportAccess(request, factors),
+      redis: dependencies.redis,
+      transactions,
+      repository: dependencies.database.db
+        ? createSupportRepository(dependencies.database.db, keyring)
+        : { create: unavailable, list: unavailable, get: unavailable, addRemark: unavailable },
+    }),
   );
   await mountService("transactions", (api, appSurface) =>
     registerTransactionRoutes(
@@ -923,7 +943,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     registerReportRoutes(api, { db: dependencies.database.db, core, factors, keyring }),
   );
   await app.register(async (api) => registerRefundRoutes(api, { factors, core }), {
-    prefix: "/v1",
+    prefix: "/portal/transactions/v1",
   });
   await mountService("commission", (api) => registerCommissionRoutes(api, { factors, core }));
   await mountService("wallet", (api) =>
@@ -933,90 +953,70 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       database: dependencies.database as Database,
     }),
   );
-  await mountService(
-    "recharge",
-    (api) =>
-      registerRechargeRoutes(api, {
-        catalogue: recharge,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        factors,
-        keyring,
-      }),
-    "/v1/recharge",
+  await mountService("recharge", (api) =>
+    registerRechargeRoutes(api, {
+      catalogue: recharge,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      factors,
+      keyring,
+    }),
   );
-  await mountService(
-    "bbps",
-    (api) =>
-      registerBbpsRoutes(api, {
-        catalogue: bbps,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        factors,
-      }),
-    "/v1/bbps",
+  await mountService("bbps", (api) =>
+    registerBbpsRoutes(api, {
+      catalogue: bbps,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      factors,
+    }),
   );
-  await mountService(
-    "dmt",
-    (api) =>
-      registerDmtRoutes(api, {
+  await mountService("dmt", (api) =>
+    registerDmtRoutes(api, {
+      core,
+      quotes: dmtQuotes,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      keyring,
+      factors,
+    }),
+  );
+  await mountService("settlement", (api) =>
+    registerSettlementRoutes(api, {
+      core,
+      quotes: settlementQuotes,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      keyring,
+      factors,
+      config,
+      limits: settlementLimits,
+      smsSender,
+    }),
+  );
+  await mountService("aeps", (api) =>
+    registerAepsRoutes(api, {
+      core,
+      catalogue: aeps,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      factors,
+    }),
+  );
+  await mountService("registration", (api, appSurface) =>
+    registerRegistrationRoutes(api, core, factors, audit, appSurface),
+  );
+  await mountService("devices", (api, appSurface) =>
+    registerDeviceRoutes(
+      api,
+      {
         core,
-        quotes: dmtQuotes,
         database: dependencies.database as Database,
         redis: dependencies.redis,
-        keyring,
-        factors,
-      }),
-    "/v1/dmt",
-  );
-  await mountService(
-    "settlement",
-    (api) =>
-      registerSettlementRoutes(api, {
-        core,
-        quotes: settlementQuotes,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        keyring,
-        factors,
         config,
-        limits: settlementLimits,
-        smsSender,
-      }),
-    "/v1/settlement",
-  );
-  await mountService(
-    "aeps",
-    (api) =>
-      registerAepsRoutes(api, {
-        core,
-        catalogue: aeps,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
         factors,
-      }),
-    "/v1/aeps",
-  );
-  await mountService(
-    "registration",
-    (api, appSurface) => registerRegistrationRoutes(api, core, factors, audit, appSurface),
-    "/v1/registration",
-  );
-  await mountService(
-    "devices",
-    (api, appSurface) =>
-      registerDeviceRoutes(
-        api,
-        {
-          core,
-          database: dependencies.database as Database,
-          redis: dependencies.redis,
-          config,
-          factors,
-        },
-        appSurface,
-      ),
-    "/v1/devices",
+      },
+      appSurface,
+    ),
   );
   await app.register(
     async (api) =>
@@ -1027,7 +1027,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         factors,
         config,
       }),
-    { prefix: "/v1/kyc" },
+    { prefix: "/portal/kyc/v1" },
   );
   await app.register(
     async (api) =>
@@ -1038,20 +1038,17 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         config,
         factors,
       }),
-    { prefix: "/v1/subagents" },
+    { prefix: "/portal/subagents/v1" },
   );
-  await mountService(
-    "upi",
-    (api) =>
-      registerUpiRoutes(api, {
-        core,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        config,
-        factors,
-        events,
-      }),
-    "/v1/upi",
+  await mountService("upi", (api) =>
+    registerUpiRoutes(api, {
+      core,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      config,
+      factors,
+      events,
+    }),
   );
   const credit = dependencies.database.db
     ? createCreditService({
@@ -1073,46 +1070,37 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         list: unavailable,
         cancel: unavailable,
       };
-  await mountService(
-    "pg",
-    (api) =>
-      registerPgRoutes(api, {
-        core,
-        credit,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        config,
-        factors,
-        events,
-      }),
-    "/v1/pg",
+  await mountService("pg", (api) =>
+    registerPgRoutes(api, {
+      core,
+      credit,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      config,
+      factors,
+      events,
+    }),
   );
-  await mountService(
-    "cms",
-    (api) =>
-      registerCmsRoutes(api, {
-        core,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        config,
-        factors,
-        events,
-      }),
-    "/v1/cms",
+  await mountService("cms", (api) =>
+    registerCmsRoutes(api, {
+      core,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      config,
+      factors,
+      events,
+    }),
   );
-  await mountService(
-    "network",
-    (api) =>
-      registerNetworkRoutes(api, {
-        core,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        config,
-        factors,
-        smsSender,
-        events,
-      }),
-    "/v1/network",
+  await mountService("network", (api) =>
+    registerNetworkRoutes(api, {
+      core,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      config,
+      factors,
+      smsSender,
+      events,
+    }),
   );
   await app.register(
     async (api) =>
@@ -1124,7 +1112,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         factors,
         events,
       }),
-    { prefix: "/v1/insurance" },
+    { prefix: "/portal/insurance/v1" },
   );
   if (config.DEPLOY_ENV !== "production") {
     const hostedSimParams = z.object({
@@ -1220,13 +1208,10 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           () => onboardingConfigStore.getPublished().then((snapshot) => snapshot.version),
         ),
       }),
-    { prefix: "/v1/onboarding" },
+    { prefix: "/sdk/onboarding/v1" },
   );
-  await mountService(
-    "credit",
-    (api) =>
-      registerCreditRoutes(api, { config, redis: dependencies.redis, factors, service: credit }),
-    "/v1/credit",
+  await mountService("credit", (api) =>
+    registerCreditRoutes(api, { config, redis: dependencies.redis, factors, service: credit }),
   );
   const dashboard = dependencies.database.db
     ? createDashboardService(createDashboardRepository(dependencies.database.db))
@@ -1241,7 +1226,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         current: (id) => factors.current(id, true),
         repository: downloads,
       }),
-    { prefix: "/v1" },
+    { prefix: "/portal/downloads/v1" },
   );
   await mountService("profile", (api) =>
     registerProfileRoutes(api, {

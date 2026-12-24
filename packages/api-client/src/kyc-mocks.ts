@@ -145,8 +145,8 @@ export function kycHandlers(
   const find = (ref: unknown) => (session && ref === session.sessionRef ? session : null);
 
   return [
-    http.get(url("/kyc"), () => authorize() ?? HttpResponse.json(snapshot())),
-    http.post(url("/kyc/otp"), async ({ request }) => {
+    http.get(url("/portal/kyc/v1"), () => authorize() ?? HttpResponse.json(snapshot())),
+    http.post(url("/portal/kyc/v1/otp"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const { aadhaar } = (await request.json()) as { aadhaar: string };
@@ -157,7 +157,7 @@ export function kycHandlers(
       session = { ...open(2), aadhaarMasked: `XXXXXXXX${aadhaar.slice(-4)}` };
       return HttpResponse.json(session);
     }),
-    http.post(url("/kyc/otp/resend"), async ({ request }) => {
+    http.post(url("/portal/kyc/v1/otp/resend"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const body = (await request.json()) as { sessionRef: string };
@@ -168,7 +168,7 @@ export function kycHandlers(
       session = { ...open(current.sendsLeft - 1), aadhaarMasked: current.aadhaarMasked };
       return HttpResponse.json(session);
     }),
-    http.post(url("/kyc/otp/verify"), async ({ request }) => {
+    http.post(url("/portal/kyc/v1/otp/verify"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const body = (await request.json()) as { sessionRef: string; otp: string };
@@ -182,7 +182,7 @@ export function kycHandlers(
       session = { ...current, step: "biometric", resendAvailableAt: null };
       return HttpResponse.json(session satisfies VerifyAgentKycOtpApiResponse);
     }),
-    http.post(url("/kyc/biometric"), async ({ request }) => {
+    http.post(url("/portal/kyc/v1/biometric"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const body = (await request.json()) as SubmitAgentKycBiometricApiArg["body"];
@@ -195,16 +195,16 @@ export function kycHandlers(
       session = null;
       return HttpResponse.json(snapshot());
     }),
-    http.get(url("/kyc/record"), () => authorize() ?? HttpResponse.json(record)),
+    http.get(url("/portal/kyc/v1/record"), () => authorize() ?? HttpResponse.json(record)),
     http.get(
-      url("/kyc/documents/:documentId"),
+      url("/portal/kyc/v1/documents/:documentId"),
       ({ params }) =>
         authorize() ??
         documentResponse(params.documentId) ??
         problem(404, "KYC_DOCUMENT_NOT_FOUND"),
     ),
     http.get(
-      url("/kyc/partners/:id/record"),
+      url("/portal/kyc/v1/partners/:id/record"),
       ({ params }) =>
         authorize() ??
         (partners.some((item) => item.id === params.id)
@@ -212,7 +212,7 @@ export function kycHandlers(
           : problem(403, "KYC_PARTNER_NOT_ALLOWED")),
     ),
     http.get(
-      url("/kyc/partners/:id/documents/:documentId"),
+      url("/portal/kyc/v1/partners/:id/documents/:documentId"),
       ({ params }) =>
         authorize() ??
         (partners.some((item) => item.id === params.id)
@@ -220,7 +220,7 @@ export function kycHandlers(
           : problem(403, "KYC_PARTNER_NOT_ALLOWED")),
     ),
     http.get(
-      url("/kyc/partners"),
+      url("/portal/kyc/v1/partners"),
       () => authorize() ?? HttpResponse.json({ items: partners, nextCursor: null }),
     ),
   ];

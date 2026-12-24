@@ -4,7 +4,7 @@ Run `pnpm sec:baseline` after the local deploy is ready and the `zaproxy/zap-sta
 
 `SEC_ZAP_MAX_SECONDS` sets the container timeout (default 1800 seconds for baseline, 5400 for active).
 
-The baseline covers the portal, dashboard, credit, recharge, BBPS, DMT, AePS, settlement and admin web origins on `*.v2.localhost`. It checks the portal's `config.json` and both APIs' `/healthz`, `/readyz` and unauthenticated `/v1/me`. Each origin has a bounded traditional spider crawl with form processing, POST submissions and cookie acceptance disabled. It samples public responses. Client-rendered paths and successful authenticated flows require separate evidence.
+The baseline covers the portal, dashboard, credit, recharge, BBPS, DMT, AePS, settlement and admin web origins on `*.v2.localhost`. It checks the portal's `config.json` and both APIs' `/healthz`, `/readyz`, and unauthenticated `/portal/auth/v1/me` and `/admin/auth/v1/me`. Each origin has a bounded traditional spider crawl with form processing, POST submissions and cookie acceptance disabled. It samples public responses. Client-rendered paths and successful authenticated flows require separate evidence.
 
 A ZAP exit status of `0` means the plan completed without reported job problems. `2` indicates a warning. Check `zap.log` for mismatched response statuses, connection issues and unfinished passive processing before triaging. Investigate other nonzero statuses as run failures. The runner checks that all three reports were written on completion. Review alerts even when the run exits `0`. [ZAP Automation Framework exit values](https://www.zaproxy.org/docs/automate/automation-framework/#exit-value)
 

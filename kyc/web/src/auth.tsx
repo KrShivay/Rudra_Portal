@@ -48,7 +48,7 @@ export function AuthForm({
   denied?: boolean;
 }) {
   const m = usePackMessages("kyc.messages", bundledMessages);
-  const auth = useSubmission(mustChange ? "postV1PasswordChange" : "postV1Login");
+  const auth = useSubmission(mustChange ? "postAdminAuthV1PasswordChange" : "postAdminAuthV1Login");
   const fields = useFieldErrors<"email" | "password" | "new">();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");

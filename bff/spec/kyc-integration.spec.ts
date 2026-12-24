@@ -130,30 +130,30 @@ describe.skipIf(!available)("Agent KYC through the BFF and the Core simulator", 
     app.inject({ method: "POST", url, headers: headers(id), payload });
 
   it("requires a session", async () => {
-    expect((await app.inject("/v1/kyc")).statusCode).toBe(401);
+    expect((await app.inject("/portal/kyc/v1")).statusCode).toBe(401);
   });
 
   it("runs eKYC end to end and audits without PII", async () => {
-    const first = await get("/v1/kyc");
+    const first = await get("/portal/kyc/v1");
     expect([first.statusCode, first.json().status]).toEqual([200, "not_started"]);
-    const started = await post("/v1/kyc/otp", { aadhaar, consent: true });
+    const started = await post("/portal/kyc/v1/otp", { aadhaar, consent: true });
     expect(started.statusCode).toBe(200);
     const { sessionRef } = started.json();
-    const wrong = await post("/v1/kyc/otp/verify", { sessionRef, otp: "000000" });
+    const wrong = await post("/portal/kyc/v1/otp/verify", { sessionRef, otp: "000000" });
     expect([wrong.statusCode, wrong.json().code]).toEqual([422, "KYC_OTP_INVALID"]);
-    const cooldown = await post("/v1/kyc/otp/resend", { sessionRef });
+    const cooldown = await post("/portal/kyc/v1/otp/resend", { sessionRef });
     expect([cooldown.statusCode, cooldown.json().code]).toEqual([429, "KYC_OTP_COOLDOWN"]);
     expect(Number(cooldown.headers["retry-after"])).toBeGreaterThan(0);
-    const verified = await post("/v1/kyc/otp/verify", { sessionRef, otp: "123456" });
+    const verified = await post("/portal/kyc/v1/otp/verify", { sessionRef, otp: "123456" });
     expect(verified.json().step).toBe("biometric");
-    const resumed = await get("/v1/kyc");
+    const resumed = await get("/portal/kyc/v1");
     expect([resumed.json().status, resumed.json().session.step]).toEqual([
       "in_progress",
       "biometric",
     ]);
-    const done = await post("/v1/kyc/biometric", { sessionRef, ...capture });
+    const done = await post("/portal/kyc/v1/biometric", { sessionRef, ...capture });
     expect([done.statusCode, done.json().status]).toEqual([200, "verified"]);
-    const again = await post("/v1/kyc/otp", { aadhaar, consent: true });
+    const again = await post("/portal/kyc/v1/otp", { aadhaar, consent: true });
     expect([again.statusCode, again.json().code]).toEqual([409, "KYC_ALREADY_VERIFIED"]);
     const rows = await database.db.select().from(auditLog).where(eq(auditLog.actorId, agentId));
     const actions = rows.map(({ action }) => action);
@@ -166,21 +166,25 @@ describe.skipIf(!available)("Agent KYC through the BFF and the Core simulator", 
   });
 
   it("keeps sessions private and maps bank and device errors", async () => {
-    const started = await post("/v1/kyc/otp", { aadhaar, consent: true }, otherId);
+    const started = await post("/portal/kyc/v1/otp", { aadhaar, consent: true }, otherId);
     const { sessionRef } = started.json();
-    const stolen = await post("/v1/kyc/otp/verify", { sessionRef, otp: "123456" }, agentId);
+    const stolen = await post("/portal/kyc/v1/otp/verify", { sessionRef, otp: "123456" }, agentId);
     expect([stolen.statusCode, stolen.json().code]).toEqual([404, "KYC_SESSION_NOT_FOUND"]);
     const down = await post(
-      "/v1/kyc/otp",
+      "/portal/kyc/v1/otp",
       { aadhaar: "234567890013", consent: true },
       distributorId,
     );
     expect([down.statusCode, down.json().code]).toEqual([503, "SERVICE_UNAVAILABLE"]);
-    const missing = await post("/v1/kyc/otp/verify", { sessionRef, otp: "123456" }, distributorId);
+    const missing = await post(
+      "/portal/kyc/v1/otp/verify",
+      { sessionRef, otp: "123456" },
+      distributorId,
+    );
     expect([missing.statusCode, missing.json().code]).toEqual([404, "KYC_SESSION_NOT_FOUND"]);
-    await post("/v1/kyc/otp/verify", { sessionRef, otp: "123456" }, otherId);
+    await post("/portal/kyc/v1/otp/verify", { sessionRef, otp: "123456" }, otherId);
     const unregistered = await post(
-      "/v1/kyc/biometric",
+      "/portal/kyc/v1/biometric",
       { sessionRef, ...capture, deviceInfo: { ...capture.deviceInfo, dc: "UNREG-9" } },
       otherId,
     );
@@ -196,11 +200,14 @@ describe.skipIf(!available)("Agent KYC through the BFF and the Core simulator", 
       url: simulatorControlPaths.kycState,
       payload: { agentIds: [agentId], state: "rekyc_due" },
     });
-    expect((await get("/v1/kyc")).json().status).toBe("rekyc_due");
-    const started = (await post("/v1/kyc/otp", { aadhaar, consent: true })).json();
+    expect((await get("/portal/kyc/v1")).json().status).toBe("rekyc_due");
+    const started = (await post("/portal/kyc/v1/otp", { aadhaar, consent: true })).json();
     expect(started.mode).toBe("rekyc");
-    await post("/v1/kyc/otp/verify", { sessionRef: started.sessionRef, otp: "123456" });
-    const done = await post("/v1/kyc/biometric", { sessionRef: started.sessionRef, ...capture });
+    await post("/portal/kyc/v1/otp/verify", { sessionRef: started.sessionRef, otp: "123456" });
+    const done = await post("/portal/kyc/v1/biometric", {
+      sessionRef: started.sessionRef,
+      ...capture,
+    });
     expect(done.json().status).toBe("verified");
   });
 
@@ -210,9 +217,9 @@ describe.skipIf(!available)("Agent KYC through the BFF and the Core simulator", 
       url: simulatorControlPaths.kycPartners,
       payload: { agentId: distributorId },
     });
-    const denied = await get("/v1/kyc/partners");
+    const denied = await get("/portal/kyc/v1/partners");
     expect([denied.statusCode, denied.json().code]).toEqual([403, "KYC_PARTNER_NOT_ALLOWED"]);
-    const list = await get("/v1/kyc/partners?limit=10", distributorId);
+    const list = await get("/portal/kyc/v1/partners?limit=10", distributorId);
     expect(list.statusCode).toBe(200);
     expect(list.json().items.map(({ status }: { status: string }) => status)).toEqual([
       "not_started",
@@ -222,35 +229,36 @@ describe.skipIf(!available)("Agent KYC through the BFF and the Core simulator", 
   });
 
   it("serves the KYC record and documents, for partners only when managed", async () => {
-    const record = await get("/v1/kyc/record");
+    const record = await get("/portal/kyc/v1/record");
     expect(record.statusCode).toBe(200);
     const { captured, documents } = record.json();
     expect(JSON.stringify(captured)).not.toContain(aadhaar);
     expect(documents.map(({ type }: { type: string }) => type)).toContain("shop_photo_night");
     for (const doc of documents) {
-      const file = await get(`/v1/kyc/documents/${doc.documentId}`);
+      const file = await get(`/portal/kyc/v1/documents/${doc.documentId}`);
       expect([file.statusCode, file.headers["content-type"]]).toEqual([200, doc.contentType]);
       expect(file.headers["x-content-type-options"]).toBe("nosniff");
       expect(file.headers["content-disposition"]).toMatch(/^inline; filename="[\w-]+\.\w+"$/);
       expect(file.rawPayload.length).toBe(doc.sizeBytes);
     }
-    const missing = await get(`/v1/kyc/documents/dnotarealdocument000000`);
+    const missing = await get(`/portal/kyc/v1/documents/dnotarealdocument000000`);
     expect([missing.statusCode, missing.json().code]).toEqual([404, "KYC_DOCUMENT_NOT_FOUND"]);
 
-    const [{ id: partnerId }] = (await get("/v1/kyc/partners?limit=1", distributorId)).json().items;
-    const partnerRecord = await get(`/v1/kyc/partners/${partnerId}/record`, distributorId);
+    const [{ id: partnerId }] = (await get("/portal/kyc/v1/partners?limit=1", distributorId)).json()
+      .items;
+    const partnerRecord = await get(`/portal/kyc/v1/partners/${partnerId}/record`, distributorId);
     expect(partnerRecord.statusCode).toBe(200);
     const partnerDoc = partnerRecord.json().documents[0].documentId;
     expect(
-      (await get(`/v1/kyc/partners/${partnerId}/documents/${partnerDoc}`, distributorId))
+      (await get(`/portal/kyc/v1/partners/${partnerId}/documents/${partnerDoc}`, distributorId))
         .statusCode,
     ).toBe(200);
-    const notManaged = await get(`/v1/kyc/partners/${randomUUID()}/record`, distributorId);
+    const notManaged = await get(`/portal/kyc/v1/partners/${randomUUID()}/record`, distributorId);
     expect([notManaged.statusCode, notManaged.json().code]).toEqual([
       403,
       "KYC_PARTNER_NOT_ALLOWED",
     ]);
-    const notDistributor = await get(`/v1/kyc/partners/${partnerId}/record`);
+    const notDistributor = await get(`/portal/kyc/v1/partners/${partnerId}/record`);
     expect(notDistributor.statusCode).toBe(403);
 
     const rows = await database.db.select().from(auditLog).where(eq(auditLog.actorId, agentId));

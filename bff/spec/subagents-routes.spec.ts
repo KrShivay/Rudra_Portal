@@ -103,17 +103,22 @@ async function setup(options: { role?: string; required?: string[]; stored?: unk
         database,
         config: testConfig(),
       } as unknown as Parameters<typeof registerSubAgentRoutes>[1]),
-    { prefix: "/v1/subagents" },
+    { prefix: "/portal/subagents/v1" },
   );
   return { core, factors, redis, inserted, deleteKey };
 }
 const headers = { "idempotency-key": key };
 const post = (payload: unknown = create, h: Record<string, string> = headers) =>
-  app.inject({ method: "POST", url: "/v1/subagents", headers: h, payload: payload as object });
+  app.inject({
+    method: "POST",
+    url: "/portal/subagents/v1",
+    headers: h,
+    payload: payload as object,
+  });
 const put = (path: string, payload: unknown, h: Record<string, string> = headers) =>
   app.inject({
     method: "PUT",
-    url: `/v1/subagents/${subAgentId}/${path}`,
+    url: `/portal/subagents/v1/${subAgentId}/${path}`,
     headers: h,
     payload: payload as object,
   });
@@ -121,7 +126,7 @@ const put = (path: string, payload: unknown, h: Record<string, string> = headers
 describe("sub-agent routes", () => {
   it("serves reads to distributors without caching", async () => {
     const { core } = await setup();
-    const list = await app.inject("/v1/subagents?limit=5&search=meera&status=active");
+    const list = await app.inject("/portal/subagents/v1?limit=5&search=meera&status=active");
     expect(list.statusCode).toBe(200);
     expect(list.headers["cache-control"]).toBe("no-store");
     expect(core.listSubAgents).toHaveBeenCalledWith(
@@ -129,18 +134,18 @@ describe("sub-agent routes", () => {
       { limit: 5, search: "meera", status: "active" },
       expect.anything(),
     );
-    expect((await app.inject("/v1/subagents/states")).json().items).toHaveLength(1);
-    expect((await app.inject(`/v1/subagents/${subAgentId}`)).json().id).toBe(subAgentId);
-    expect((await app.inject("/v1/subagents/bad id")).statusCode).toBe(422);
-    expect((await app.inject("/v1/subagents?limit=0")).statusCode).toBe(422);
+    expect((await app.inject("/portal/subagents/v1/states")).json().items).toHaveLength(1);
+    expect((await app.inject(`/portal/subagents/v1/${subAgentId}`)).json().id).toBe(subAgentId);
+    expect((await app.inject("/portal/subagents/v1/bad id")).statusCode).toBe(422);
+    expect((await app.inject("/portal/subagents/v1?limit=0")).statusCode).toBe(422);
   });
 
   it("refuses every route to other roles before Core", async () => {
     const { core } = await setup({ role: "agent" });
     for (const response of [
-      await app.inject("/v1/subagents"),
-      await app.inject("/v1/subagents/states"),
-      await app.inject(`/v1/subagents/${subAgentId}`),
+      await app.inject("/portal/subagents/v1"),
+      await app.inject("/portal/subagents/v1/states"),
+      await app.inject(`/portal/subagents/v1/${subAgentId}`),
       await post(),
       await put("status", status),
       await put("services", services),
@@ -219,12 +224,12 @@ describe("sub-agent routes", () => {
   it("blocks writes during setup and rate limits per agent", async () => {
     const held = await setup({ required: ["tpin_setup"] });
     expect((await post()).json().code).toBe("TPIN_SETUP_REQUIRED");
-    expect((await app.inject("/v1/subagents")).statusCode).toBe(200);
+    expect((await app.inject("/portal/subagents/v1")).statusCode).toBe(200);
     expect(held.core.createSubAgent).not.toHaveBeenCalled();
     await app.close();
     const limited = await setup();
     limited.redis.eval.mockResolvedValue(10_000);
-    const response = await app.inject("/v1/subagents");
+    const response = await app.inject("/portal/subagents/v1");
     expect([response.statusCode, response.headers["retry-after"]]).toEqual([429, "30"]);
     expect((await post()).statusCode).toBe(429);
     expect(limited.core.createSubAgent).not.toHaveBeenCalled();
@@ -263,9 +268,9 @@ describe("sub-agent routes", () => {
     expect((await put("status", status)).statusCode).toBe(503);
     expect(deleteKey).toHaveBeenCalledTimes(6);
     core.getSubAgent.mockRejectedValueOnce(new CoreProblemError(404, "SUBAGENT_NOT_FOUND"));
-    expect((await app.inject(`/v1/subagents/${subAgentId}`)).statusCode).toBe(404);
+    expect((await app.inject(`/portal/subagents/v1/${subAgentId}`)).statusCode).toBe(404);
     core.getSubAgent.mockRejectedValueOnce(new CoreProblemError(500, "INTERNAL_ERROR"));
-    expect((await app.inject(`/v1/subagents/${subAgentId}`)).statusCode).toBe(503);
+    expect((await app.inject(`/portal/subagents/v1/${subAgentId}`)).statusCode).toBe(503);
   });
 
   it("replays a create with the stored client reference and rejects a changed body", async () => {

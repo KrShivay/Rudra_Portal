@@ -129,12 +129,15 @@ export function creditHandlers(
         ? problem(401, "SESSION_EXPIRED")
         : session();
   const handlers = [
-    http.get(url("/credit/accounts"), () => denied() ?? HttpResponse.json({ accounts, limits })),
     http.get(
-      url("/credit/deposit-banks"),
+      url("/portal/credit/v1/accounts"),
+      () => denied() ?? HttpResponse.json({ accounts, limits }),
+    ),
+    http.get(
+      url("/portal/credit/v1/deposit-banks"),
       () => denied() ?? HttpResponse.json({ banks: scenario === "empty-list" ? [] : depositBanks }),
     ),
-    http.get(url("/credit/deposit-banks/:id/branches"), ({ params, request }) => {
+    http.get(url("/portal/credit/v1/deposit-banks/:id/branches"), ({ params, request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       if (params.id !== accounts[1].id) return problem(404, "NOT_FOUND");
@@ -150,7 +153,7 @@ export function creditHandlers(
         nextOffset: end < matches.length ? end : null,
       });
     }),
-    http.post(url("/credit/slips"), async ({ request }) => {
+    http.post(url("/portal/credit/v1/slips"), async ({ request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const type = request.headers.get("Content-Type")?.split(";")[0] ?? "";
@@ -162,7 +165,7 @@ export function creditHandlers(
       slips.add(slipId);
       return HttpResponse.json({ slipId }, { status: 201 });
     }),
-    http.post(url("/credit/requests"), async ({ request }) => {
+    http.post(url("/portal/credit/v1/requests"), async ({ request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const key = request.headers.get("Idempotency-Key");
@@ -227,7 +230,7 @@ export function creditHandlers(
       if (body.slipId) slips.delete(body.slipId);
       return HttpResponse.json(view, { status: 201 });
     }),
-    http.get(url("/credit/requests"), ({ request }) => {
+    http.get(url("/portal/credit/v1/requests"), ({ request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const query = new URL(request.url).searchParams;
@@ -254,7 +257,7 @@ export function creditHandlers(
         nextCursor: items.length > 25 ? key(items[24]) : null,
       });
     }),
-    http.get(url("/credit/requests/:id"), ({ params }) => {
+    http.get(url("/portal/credit/v1/requests/:id"), ({ params }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const item = requests.get(String(params.id));
@@ -265,7 +268,7 @@ export function creditHandlers(
           })
         : problem(404, "CREDIT_REQUEST_NOT_FOUND");
     }),
-    http.patch(url("/credit/requests/:id"), async ({ params, request }) => {
+    http.patch(url("/portal/credit/v1/requests/:id"), async ({ params, request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const key = request.headers.get("Idempotency-Key");
@@ -342,7 +345,7 @@ export function creditHandlers(
       edited.set(key, { id, payload, view });
       return HttpResponse.json(view);
     }),
-    http.post(url("/credit/requests/:id/cancel"), async ({ params, request }) => {
+    http.post(url("/portal/credit/v1/requests/:id/cancel"), async ({ params, request }) => {
       const blocked = denied();
       if (blocked) return blocked;
       const item = requests.get(String(params.id));

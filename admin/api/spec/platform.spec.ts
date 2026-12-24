@@ -35,14 +35,14 @@ afterAll(async () => {
 
 it("requires the exact origin and custom header on matched and unmatched writes", async () => {
   for (const [url, headers, code] of [
-    ["/v1/login", {}, "CSRF_INVALID"],
-    ["/v1/login", { origin: config.ADMIN_WEB_ORIGIN }, "CSRF_INVALID"],
+    ["/admin/auth/v1/login", {}, "CSRF_INVALID"],
+    ["/admin/auth/v1/login", { origin: config.ADMIN_WEB_ORIGIN }, "CSRF_INVALID"],
     [
-      "/v1/login",
+      "/admin/auth/v1/login",
       { origin: "https://portal.v2.localhost:8443", "x-requested-with": "admin" },
       "ORIGIN_FORBIDDEN",
     ],
-    ["/v1/unknown", {}, "CSRF_INVALID"],
+    ["/admin/unknown", {}, "CSRF_INVALID"],
   ] as const) {
     const response = await app.inject({ method: "POST", url, headers });
     expect(response.statusCode).toBe(403);
@@ -57,13 +57,13 @@ it("allows credentialed CORS preflight only from the admin origin", async () => 
     "access-control-request-method": "POST",
     "access-control-request-headers": "content-type, x-requested-with",
   };
-  const allowed = await app.inject({ method: "OPTIONS", url: "/v1/login", headers });
+  const allowed = await app.inject({ method: "OPTIONS", url: "/admin/auth/v1/login", headers });
   expect(allowed.statusCode).toBe(204);
   expect(allowed.headers["access-control-allow-origin"]).toBe(config.ADMIN_WEB_ORIGIN);
   expect(allowed.headers["access-control-allow-credentials"]).toBe("true");
   const denied = await app.inject({
     method: "OPTIONS",
-    url: "/v1/login",
+    url: "/admin/auth/v1/login",
     headers: { ...headers, origin: "https://other.example" },
   });
   expect(denied.statusCode).toBe(403);
@@ -73,7 +73,7 @@ it("allows credentialed CORS preflight only from the admin origin", async () => 
 it("rejects portal cookies, accepts valid request IDs, and replaces invalid ones", async () => {
   for (const invalid of ["bad", "bad/value", "a".repeat(65)]) {
     const response = await app.inject({
-      url: "/v1/me",
+      url: "/admin/auth/v1/me",
       headers: { cookie: "__Host-sid=fake-portal-session", "x-request-id": invalid },
     });
     expect(response.statusCode).toBe(401);
@@ -89,7 +89,7 @@ it("rejects portal cookies, accepts valid request IDs, and replaces invalid ones
   }
 
   const valid = await app.inject({
-    url: "/v1/me",
+    url: "/admin/auth/v1/me",
     headers: { cookie: "__Host-sid=fake-portal-session", "x-request-id": "caller-req-1" },
   });
   expect(valid.statusCode).toBe(401);
@@ -193,7 +193,7 @@ it("requires at least 32 characters for a configured bootstrap token", () => {
 });
 
 it("returns the ordinary missing-route response for bootstrap when disabled", async () => {
-  const response = await app.inject({ method: "POST", url: "/v1/bootstrap" });
+  const response = await app.inject({ method: "POST", url: "/admin/auth/v1/bootstrap" });
   expect(response.statusCode).toBe(404);
   expect(response.json().code).toBe("NOT_FOUND");
 });
@@ -205,7 +205,7 @@ it("checks bearer credentials before validating the bootstrap body", async () =>
     const submit = (authorization?: string) =>
       enabled.inject({
         method: "POST",
-        url: "/v1/bootstrap",
+        url: "/admin/auth/v1/bootstrap",
         headers: authorization ? { authorization } : {},
         payload: { password: "too-short" },
       });
@@ -226,7 +226,7 @@ it("checks bearer credentials before validating the bootstrap body", async () =>
 it("returns field identifiers and stable validation codes without reflecting values", async () => {
   const response = await app.inject({
     method: "POST",
-    url: "/v1/login",
+    url: "/admin/auth/v1/login",
     headers: {
       origin: config.ADMIN_WEB_ORIGIN,
       "x-requested-with": "admin",
@@ -244,19 +244,19 @@ it("returns field identifiers and stable validation codes without reflecting val
 });
 
 it("exposes bounded request metrics and keeps the scrape endpoint out of OpenAPI", async () => {
-  await app.inject("/v1/agents/private-id?account=private-data");
+  await app.inject("/admin/agents/v1/private-id?account=private-data");
   await app.inject({
-    url: "/v1/agents/private-id",
+    url: "/admin/agents/v1/private-id",
     headers: { "x-client": "admin-web@2026.11.26-1" },
   });
   const response = await app.inject("/metrics");
   expect(response.statusCode).toBe(200);
   expect(response.headers["content-type"]).toContain("text/plain; version=0.0.4");
   expect(response.body).toContain(
-    'admin_http_requests_total{method="GET",route="/v1/agents/:id",status_class="4xx",client="unknown"}',
+    'admin_http_requests_total{method="GET",route="/admin/agents/v1/:id",status_class="4xx",client="unknown"}',
   );
   expect(response.body).toContain(
-    'admin_http_requests_total{method="GET",route="/v1/agents/:id",status_class="4xx",client="admin-web"}',
+    'admin_http_requests_total{method="GET",route="/admin/agents/v1/:id",status_class="4xx",client="admin-web"}',
   );
   expect(response.body).toMatch(/admin_http_request_duration_seconds_bucket.*le="\+Inf"/);
   expect(response.body).not.toMatch(/private-|route="\/metrics"|2026\.11\.26-1/);
@@ -267,7 +267,7 @@ it("allows the exact KYC origin to access KYC and shared auth endpoints only", a
   const origin = config.KYC_WEB_ORIGIN!;
   const preflight = await app.inject({
     method: "OPTIONS",
-    url: "/v1/kyc/reports",
+    url: "/kyc/cases/v1/reports",
     headers: { origin, "access-control-request-method": "POST" },
   });
   expect(preflight.statusCode).toBe(204);
@@ -275,7 +275,7 @@ it("allows the exact KYC origin to access KYC and shared auth endpoints only", a
   expect(preflight.headers["access-control-allow-credentials"]).toBe("true");
 
   const write = (headers: Record<string, string>) =>
-    app.inject({ method: "POST", url: "/v1/kyc/reports", headers, payload: {} });
+    app.inject({ method: "POST", url: "/kyc/cases/v1/reports", headers, payload: {} });
   expect((await write({ origin })).json().code).toBe("CSRF_INVALID");
   expect((await write({ origin: origin + ".evil", "x-requested-with": "admin" })).json().code).toBe(
     "ORIGIN_FORBIDDEN",
@@ -283,28 +283,41 @@ it("allows the exact KYC origin to access KYC and shared auth endpoints only", a
   expect((await write({ origin, "x-requested-with": "admin" })).json().code).toBe(
     "UNAUTHENTICATED",
   );
-  expect((await app.inject({ url: "/v1/me", headers: { origin } })).statusCode).toBe(401);
-  expect((await app.inject({ url: "/v1/users", headers: { origin } })).json().code).toBe(
+  expect((await app.inject({ url: "/admin/auth/v1/me", headers: { origin } })).statusCode).toBe(
+    401,
+  );
+  expect((await app.inject({ url: "/admin/users/v1", headers: { origin } })).json().code).toBe(
     "ORIGIN_FORBIDDEN",
   );
+  const agentsForbidden = await app.inject({ url: "/admin/agents/v1", headers: { origin } });
+  expect(agentsForbidden.statusCode).toBe(403);
+  expect(agentsForbidden.json().code).toBe("ORIGIN_FORBIDDEN");
+  const bootstrapForbidden = await app.inject({
+    method: "POST",
+    url: "/admin/auth/v1/bootstrap",
+    headers: { origin, "x-requested-with": "admin" },
+    payload: {},
+  });
+  expect(bootstrapForbidden.statusCode).toBe(403);
+  expect(bootstrapForbidden.json().code).toBe("ORIGIN_FORBIDDEN");
 });
 
 it("sets secure response headers globally and preserves route Cache-Control overrides", async () => {
   const fresh = await buildApp(config, { database, redis });
-  fresh.get("/v1/test-default-headers", async () => ({ ok: true }));
-  fresh.get("/v1/test-custom-cache", async (_request, reply) => {
+  fresh.get("/test-default-headers", async () => ({ ok: true }));
+  fresh.get("/test-custom-cache", async (_request, reply) => {
     reply.header("Cache-Control", "private, max-age=30");
     return { ok: true };
   });
   try {
-    const defaultRes = await fresh.inject("/v1/test-default-headers");
+    const defaultRes = await fresh.inject("/test-default-headers");
     expect(defaultRes.statusCode).toBe(200);
     expect(defaultRes.headers["cache-control"]).toBe("no-store");
     expect(defaultRes.headers["x-content-type-options"]).toBe("nosniff");
     expect(defaultRes.headers["referrer-policy"]).toBe("no-referrer");
     expect(defaultRes.headers["cross-origin-resource-policy"]).toBe("same-site");
 
-    const customRes = await fresh.inject("/v1/test-custom-cache");
+    const customRes = await fresh.inject("/test-custom-cache");
     expect(customRes.statusCode).toBe(200);
     expect(customRes.headers["cache-control"]).toBe("private, max-age=30");
     expect(customRes.headers["x-content-type-options"]).toBe("nosniff");

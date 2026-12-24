@@ -4,7 +4,7 @@ import { delay, http, HttpResponse } from "msw";
 import { apiUrl, open } from "./harness";
 import { Component as Statement } from "../src/StatementPage";
 
-const path = `${apiUrl}/v1/wallet/statement`;
+const path = `${apiUrl}/portal/wallet/v1/wallet/statement`;
 const firstEntry = () => within(screen.getByRole("table")).getByText("Wallet top-up");
 const changeDate = (name: RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(name), { target: { value } });

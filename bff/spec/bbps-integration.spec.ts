@@ -167,7 +167,14 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
   });
 
   const get = (url: string, session = cookie) =>
-    app.inject({ url: `/v1${url}`, headers: { cookie: session } });
+    app.inject({
+      url: url.startsWith("/transactions")
+        ? `/portal/transactions/v1${url}`
+        : url.startsWith("/reports")
+          ? `/portal/reports/v1${url}`
+          : `/portal/bbps/v1${url.replace(/^\/bbps/, "")}`,
+      headers: { cookie: session },
+    });
   function post(
     details: object,
     amount: number,
@@ -175,7 +182,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
   ) {
     return app.inject({
       method: "POST",
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       headers: {
         cookie: overrides.session ?? cookie,
         origin: config.PORTAL_ORIGIN,
@@ -194,7 +201,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
   function fetchBill(details: object, session = cookie) {
     return app.inject({
       method: "POST",
-      url: "/v1/bbps/bills/fetch",
+      url: "/portal/bbps/v1/bills/fetch",
       headers: { cookie: session, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: details,
     });
@@ -203,7 +210,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
   function quote(details: object, billAmount: number, session = cookie) {
     return app.inject({
       method: "POST",
-      url: "/v1/bbps/payments/quote",
+      url: "/portal/bbps/v1/payments/quote",
       headers: { cookie: session, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { ...details, billAmount },
     });
@@ -226,7 +233,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
 
     const accepted = await app.inject({
       method: "POST",
-      url: "/v1/bbps/consent",
+      url: "/portal/bbps/v1/consent",
       headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { accepted: true },
     });
@@ -297,7 +304,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
       .values({ agentId: otherId, serviceCode: "bbps", enabled: true });
     await app.inject({
       method: "POST",
-      url: "/v1/bbps/consent",
+      url: "/portal/bbps/v1/consent",
       headers: { cookie: otherCookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { accepted: true },
     });
@@ -465,7 +472,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
 
     const raised = await app.inject({
       method: "POST",
-      url: "/v1/bbps/complaints",
+      url: "/portal/bbps/v1/complaints",
       headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { transactionId: txnId, disposition, description: "Bill not updated by biller" },
     });
@@ -479,7 +486,7 @@ describe.skipIf(!available)("BBPS with Redis, PostgreSQL and the Core simulator"
 
     const dup = await app.inject({
       method: "POST",
-      url: "/v1/bbps/complaints",
+      url: "/portal/bbps/v1/complaints",
       headers: { cookie, origin: config.PORTAL_ORIGIN, "x-requested-with": "portal" },
       payload: { transactionId: txnId, disposition, description: "Duplicate complaint" },
     });

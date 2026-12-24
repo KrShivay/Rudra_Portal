@@ -91,7 +91,10 @@ it("records SESSION_REPLACED unauthorized reason and clears it on clearUnauthori
   const store = createApiStore({ apiUrl, onUnauthorized });
   server.use(
     http.get(apiUrl + "/readyz", () =>
-      HttpResponse.json({ code: "SESSION_REPLACED", reason: "WEB_SESSION_SINGLE_SESSION_REPLACED" }, { status: 401 }),
+      HttpResponse.json(
+        { code: "SESSION_REPLACED", reason: "WEB_SESSION_SINGLE_SESSION_REPLACED" },
+        { status: 401 },
+      ),
     ),
   );
   const query = store.dispatch(api.endpoints.getReadyz.initiate());
@@ -124,7 +127,7 @@ it("honors Retry-After on the read-only recharge POST and repeats the same JSON 
   const bodies: unknown[] = [];
   const result = { operatorCode: "EXAMPLE", circleCode: "KA" };
   server.use(
-    http.post(apiUrl + "/v1/recharge/lookup", async ({ request }) => {
+    http.post(apiUrl + "/portal/recharge/v1/lookup", async ({ request }) => {
       bodies.push(await request.json());
       return bodies.length === 1
         ? new HttpResponse(null, { status: 503, headers: { "Retry-After": "0" } })

@@ -116,7 +116,7 @@ The demo sets `android:allowBackup="false"` with its own copies of these rules.
 
 ## BFF client
 
-`OnboardingRequest.backend` selects the repository: `LIVE` (default) is `BffOnboardingRepository` against `<baseUrl>/v1/onboarding/*`; `SIMULATED` is the in-memory fake for tests and demos. `baseUrl` is the BFF origin (for example `https://api.<domain>`).
+`OnboardingRequest.backend` selects the repository: `LIVE` (default) is `BffOnboardingRepository` against `<baseUrl>/sdk/onboarding/v1/*`; `SIMULATED` is the in-memory fake for tests and demos. `baseUrl` is the BFF origin (for example `https://api.<domain>`).
 
 - HTTP is OkHttp 4.12.0 with kotlinx.serialization models in `dev.rd.onboarding.bff` (`BffModels.kt`). TLS 1.2+ only, no redirects, no cache.
 - The applicant bearer token (`oa_...`) lives in memory only and is revoked with `POST /logout` when the session ends. The BFF has no refresh call: every authorized request slides its 15 minute idle window up to a 2 hour limit. The client tracks both and treats a passed window or a 401 as `SESSION_EXPIRED`: it opens a new mobile OTP and the application resumes at the first incomplete server step. A process death also ends the session (`SESSION_EXPIRED`), because nothing is persisted.

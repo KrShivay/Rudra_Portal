@@ -98,21 +98,25 @@ describe.skipIf(!available)("test-server auth with real Postgres and Redis", () 
     apps.push(app);
     const captcha = async () => {
       let answer = "";
-      const c = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
-        answer = code;
-      }).issue();
+      const c = await createCaptchaProvider(
+        redis,
+        config.CAPTCHA_TTL_SECONDS,
+        async (_id, code) => {
+          answer = code;
+        },
+      ).issue();
       return { id: c.id, answer };
     };
     const post = (url: string, payload?: Record<string, unknown>, sid?: string) =>
       app.inject({
         method: "POST",
-        url: `/v1${url}`,
+        url: `/portal/auth/v1${url}`,
         headers: { ...headers, ...(sid ? { cookie: sid } : {}) },
         ...(payload === undefined ? {} : { payload }),
       });
     const login = async (mobile: string, password = credentials.TEST_FIXTURE_PASSWORD) =>
       post("/login", { mobile, password, captcha: await captcha() });
-    const me = (sid: string) => app.inject({ url: "/v1/me", headers: { cookie: sid } });
+    const me = (sid: string) => app.inject({ url: "/portal/auth/v1/me", headers: { cookie: sid } });
     return { captcha, post, login, me };
   }
   const inbox = () => createTestInbox(redis, config.OTP_TTL_SECONDS);
@@ -211,7 +215,7 @@ describe.skipIf(!available)("test-server auth with real Postgres and Redis", () 
     const start = (mobile: string) =>
       app.inject({
         method: "POST",
-        url: "/v1/onboarding/sessions",
+        url: "/sdk/onboarding/v1/sessions",
         headers,
         payload: { mobile, pan: "ABCDE0123A", agentType: "agent", locale: "en" },
       });

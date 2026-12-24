@@ -192,7 +192,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
   const authenticate = (payload: object, session = cookie) =>
     app.inject({
       method: "POST",
-      url: "/v1/aeps/authenticate",
+      url: "/portal/aeps/v1/authenticate",
       headers: headers(session),
       payload,
     });
@@ -207,7 +207,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
   const pay = (data: object, amount: number, key = randomUUID(), session = cookie) =>
     app.inject({
       method: "POST",
-      url: "/v1/transactions",
+      url: "/portal/transactions/v1/transactions",
       headers: { ...headers(session), "idempotency-key": key },
       payload: { service: "aeps", details: data, amount, tpin },
     });
@@ -225,10 +225,10 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
   }
 
   it("requires a session and AePS entitlement on all routes", async () => {
-    expect((await get("/v1/aeps/banks", "")).statusCode).toBe(401);
+    expect((await get("/portal/aeps/v1/banks", "")).statusCode).toBe(401);
     for (const result of await Promise.all([
-      get("/v1/aeps/banks", otherCookie),
-      get("/v1/aeps/authentication", otherCookie),
+      get("/portal/aeps/v1/banks", otherCookie),
+      get("/portal/aeps/v1/authentication", otherCookie),
       authenticate(capture(), otherCookie),
       pay(details("withdrawal"), 900, randomUUID(), otherCookie),
     ])) {
@@ -238,24 +238,24 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
   });
 
   it("caches the catalogue for 24 hours and falls back to stale data", async () => {
-    const first = await get("/v1/aeps/banks");
+    const first = await get("/portal/aeps/v1/banks");
     expect(first.statusCode).toBe(200);
     const { items, recent } = first.json();
     expect(items).toHaveLength(8);
     expect(recent).toEqual([]);
-    expect((await get("/v1/aeps/banks")).json()).toEqual(first.json());
+    expect((await get("/portal/aeps/v1/banks")).json()).toEqual(first.json());
     expect(listBanks).toHaveBeenCalledTimes(1);
     const key = "cache:aeps:banks";
     const entry = JSON.parse((await redis.get(key))!);
     expect(entry.freshUntil - Date.now()).toBeGreaterThan(86_000_000);
     await redis.set(key, JSON.stringify({ ...entry, freshUntil: Date.now() - 1 }), "EX", 300);
     listBanks.mockRejectedValueOnce(new CoreUnavailableError("connect_failed"));
-    expect((await get("/v1/aeps/banks")).json()).toEqual(first.json());
+    expect((await get("/portal/aeps/v1/banks")).json()).toEqual(first.json());
     expect(listBanks).toHaveBeenCalledTimes(2);
   });
 
   it("returns 409 before agent authentication and finalizes the local rejection", async () => {
-    expect((await get("/v1/aeps/authentication")).json()).toEqual({
+    expect((await get("/portal/aeps/v1/authentication")).json()).toEqual({
       authenticated: false,
       validUntil: null,
     });
@@ -282,7 +282,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     const failed = await authenticate(capture(39));
     expect(failed.statusCode).toBe(422);
     expect(failed.json().code).toBe("AGENT_AUTH_FAILED");
-    expect((await get("/v1/aeps/authentication")).json()).toEqual({
+    expect((await get("/portal/aeps/v1/authentication")).json()).toEqual({
       authenticated: false,
       validUntil: null,
     });
@@ -293,7 +293,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     expect(until).toBeGreaterThan(Date.now());
     expect(until - Date.now()).toBeLessThanOrEqual(86_400_000);
     expect(new Date(until + 330 * 60_000).toISOString().slice(11, 19)).toBe("00:00:00");
-    expect((await get("/v1/aeps/authentication")).json()).toEqual({
+    expect((await get("/portal/aeps/v1/authentication")).json()).toEqual({
       authenticated: true,
       validUntil,
     });
@@ -330,7 +330,8 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     expect(paid.statusCode).toBe(201);
     expect(paid.json().state).toBe("success");
     expect(await wallet()).toMatchObject({ balance: before.balance + 25_000, held: before.held });
-    const receipt = (await get(`/v1/transactions/${txn.id}`)).json().aepsReceipt;
+    const receipt = (await get(`/portal/transactions/v1/transactions/${txn.id}`)).json()
+      .aepsReceipt;
     expect(receipt).toEqual({
       kind: "withdrawal",
       bankName: "Acorn Bank",
@@ -347,7 +348,9 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
       .where(eq(aepsReceipts.transactionId, txn.id));
     expect(saved).toMatchObject({ iin: "900001", bankName: "Acorn Bank" });
     expect(saved?.customerMobileEnc).not.toContain(customerMobile);
-    expect((await get(`/v1/transactions/${txn.id}`, otherCookie)).statusCode).toBe(404);
+    expect(
+      (await get(`/portal/transactions/v1/transactions/${txn.id}`, otherCookie)).statusCode,
+    ).toBe(404);
     const snapshot = JSON.stringify(
       await simulatorOwner`select * from transactions where client_ref=${txn.id}`,
     );
@@ -367,7 +370,8 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
       expect(response.statusCode).toBe(201);
       expect(response.json()).toMatchObject({ state: "success", amount: 0 });
     }
-    const detail = async (id: string) => (await get(`/v1/transactions/${id}`)).json().aepsReceipt;
+    const detail = async (id: string) =>
+      (await get(`/portal/transactions/v1/transactions/${id}`)).json().aepsReceipt;
     expect(await detail(balance.json().id)).toMatchObject({
       kind: "balance",
       amount: 0,
@@ -398,14 +402,14 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
       await new Promise((resolve) => setTimeout(resolve, 2));
     }
     const expected = ["900002", "900007", "900006", "900005", "900004"];
-    const banks = (await get("/v1/aeps/banks")).json();
+    const banks = (await get("/portal/aeps/v1/banks")).json();
     expect(banks.recent.map(({ iin }: { iin: string }) => iin)).toEqual(expected);
     expect(banks.items.slice(0, 5)).toEqual(banks.recent);
     await owner.db
       .insert(entitlements)
       .values({ agentId: otherId, serviceCode: "aeps", enabled: true });
-    expect((await get("/v1/aeps/banks", otherCookie)).json().recent).toEqual([]);
-    expect((await get("/v1/aeps/authentication", otherCookie)).json()).toEqual({
+    expect((await get("/portal/aeps/v1/banks", otherCookie)).json().recent).toEqual([]);
+    expect((await get("/portal/aeps/v1/authentication", otherCookie)).json()).toEqual({
       authenticated: false,
       validUntil: null,
     });
@@ -449,7 +453,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
   });
 
   it("validates bank limits and posts Cash Deposit as an agent wallet debit", async () => {
-    expect((await get("/v1/aeps/limits")).json()).toMatchObject({
+    expect((await get("/portal/aeps/v1/limits")).json()).toMatchObject({
       minAmount: 10_000,
       maxAmount: 1_000_000,
       step: 5_000,
@@ -466,13 +470,14 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     expect(deposit.statusCode, deposit.body).toBe(201);
     expect(deposit.json().state).toBe("success");
     expect(await wallet()).toMatchObject({ balance: before.balance - 10_000, held: before.held });
-    expect((await get(`/v1/transactions/${deposit.json().id}`)).json().aepsReceipt.kind).toBe(
-      "cash_deposit",
-    );
+    expect(
+      (await get(`/portal/transactions/v1/transactions/${deposit.json().id}`)).json().aepsReceipt
+        .kind,
+    ).toBe("cash_deposit");
   });
 
   it("binds OTP and per-transaction agent capture to an intent, with agent eKYC on first use", async () => {
-    const intentResponse = await post("/v1/aeps/intents", {
+    const intentResponse = await post("/portal/aeps/v1/intents", {
       kind: "aadhaar_pay",
       iin: "900004",
       amount: 15_000,
@@ -485,7 +490,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
       perTxn2faRequired: true,
       ekycRequired: true,
     });
-    const proof = (body: object) => post(`/v1/aeps/intents/${intent.intentId}/proofs`, body);
+    const proof = (body: object) => post(`/portal/aeps/v1/intents/${intent.intentId}/proofs`, body);
     const mantra = { ...capture(), deviceInfo: { ...capture().deviceInfo, profile: "mantra-l1" } };
     const startek = {
       ...capture(),
@@ -509,7 +514,7 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
     expect((await pay({ ...payment, agentCapture: startek }, 15_000)).json().code).toBe(
       "AEPS_INTENT_REQUIRED",
     );
-    const next = await post("/v1/aeps/intents", {
+    const next = await post("/portal/aeps/v1/intents", {
       kind: "withdrawal",
       iin: "900004",
       amount: 15_000,
@@ -530,14 +535,14 @@ describe.skipIf(!available)("AePS with Redis, PostgreSQL and the Core simulator"
       state: "failed",
       handoff: { service: "upi_cash_withdrawal", amount: 10_000 },
     });
-    expect((await get(`/v1/transactions/${failed.json().id}`)).json().handoff).toEqual(
-      failed.json().handoff,
-    );
+    expect(
+      (await get(`/portal/transactions/v1/transactions/${failed.json().id}`)).json().handoff,
+    ).toEqual(failed.json().handoff);
   });
 
   it("rejects expired authentication and enforces the authentication upload and attempt limits", async () => {
     await simulatorOwner`update aeps_agent_auth set valid_until=now() - interval '1 second' where agent_id=${agentId}`;
-    expect((await get("/v1/aeps/authentication")).json()).toEqual({
+    expect((await get("/portal/aeps/v1/authentication")).json()).toEqual({
       authenticated: false,
       validUntil: null,
     });

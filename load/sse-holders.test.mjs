@@ -10,15 +10,19 @@ import { setTimeout as wait } from "node:timers/promises";
 import { sessionCookie } from "./auth.mjs";
 import profiles from "./profiles.json" with { type: "json" };
 
-const eventsPath = "/v1/transactions/events";
+const eventsPath = "/portal/transactions/v1/transactions/events";
 const responses = {
-  "/v1/captcha": [200, {}, '{"id":"fixture","challenge":"1 + 1"}'],
-  "/v1/login": [
+  "/portal/auth/v1/captcha": [200, {}, '{"id":"fixture","challenge":"1 + 1"}'],
+  "/portal/auth/v1/login": [
     403,
     { "Set-Cookie": `${sessionCookie}=pending` },
     '{"code":"TWO_FACTOR_REQUIRED"}',
   ],
-  "/v1/2fa/pin/verify": [200, { "Set-Cookie": `${sessionCookie}=active` }, '{"state":"active"}'],
+  "/portal/auth/v1/2fa/pin/verify": [
+    200,
+    { "Set-Cookie": `${sessionCookie}=active` },
+    '{"state":"active"}',
+  ],
   [eventsPath]: [200, { "Content-Type": "text/event-stream" }, ": heartbeat\n\n"],
 };
 

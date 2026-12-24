@@ -7,7 +7,7 @@ import { ApplicationError, mapError } from "../src/platform/errors.js";
 import { sessionCookie } from "../src/platform/session.js";
 import { registerResponseSecurityHeaders } from "../src/platform/security.js";
 
-const url = "/v1/downloads";
+const url = "/portal/downloads/v1";
 const headers = { cookie: `${sessionCookie}=fixture-agent` };
 const pdf = Buffer.from("%PDF-1.4\n%%EOF");
 const contentType = "application/pdf" as const;
@@ -64,7 +64,7 @@ async function fixture() {
         },
         repository,
       }),
-    { prefix: "/v1" },
+    { prefix: "/portal/downloads/v1" },
   );
   return repository;
 }

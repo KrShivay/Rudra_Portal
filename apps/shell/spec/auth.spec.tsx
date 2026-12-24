@@ -93,7 +93,7 @@ it("switches the visible sign-in form between English and Hindi", async () => {
   );
   const captchaLanguages: (string | null)[] = [];
   server.use(
-    http.get(`${url}/v1/captcha`, ({ request }) => {
+    http.get(`${url}/portal/auth/v1/captcha`, ({ request }) => {
       captchaLanguages.push(request.headers.get("Accept-Language"));
       return HttpResponse.json({ challenge: "1 + 2", id: crypto.randomUUID(), expiresIn: 60 });
     }),
@@ -191,7 +191,7 @@ it("signs in, renders the dashboard and logs out", async () => {
 it("shows wrong credentials and attempts inline once", async () => {
   start();
   server.use(
-    http.post(`${url}/v1/login`, () =>
+    http.post(`${url}/portal/auth/v1/login`, () =>
       HttpResponse.json(
         { code: "INVALID_CREDENTIALS", detail: "Invalid credentials", attemptsLeft: 2 },
         { status: 401 },
@@ -208,7 +208,7 @@ it("shows an expired temporary password on the password field", async () => {
   start();
   const message = "Ask support to issue a new temporary password.";
   server.use(
-    http.post(`${url}/v1/login`, () =>
+    http.post(`${url}/portal/auth/v1/login`, () =>
       HttpResponse.json({ code: "TEMPORARY_PASSWORD_EXPIRED", detail: message }, { status: 401 }),
     ),
   );
@@ -245,7 +245,7 @@ it.each([
   ["network", () => HttpResponse.error(), /can.t reach the server/i],
 ] as const)("shows a dialog for a %s sign-in error once", async (_kind, response, message) => {
   start();
-  server.use(http.post(`${url}/v1/login`, response));
+  server.use(http.post(`${url}/portal/auth/v1/login`, response));
   await login();
   await expectSingleOutcome(message);
   expect(screen.getByLabelText(/Mobile number/)).not.toHaveAccessibleDescription();
@@ -257,7 +257,7 @@ it("blocks sign-in after a failed captcha refresh until a new question loads", a
   expect(img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
   server.use(
     http.get(
-      `${url}/v1/captcha`,
+      `${url}/portal/auth/v1/captcha`,
       () => HttpResponse.json({ detail: "Could not load captcha" }, { status: 500 }),
       { once: true },
     ),
@@ -276,7 +276,7 @@ it("shows Retry-After on a limited login", async () => {
   start();
   await screen.findByTestId("login-captcha-image");
   server.use(
-    http.post(`${url}/v1/login`, () =>
+    http.post(`${url}/portal/auth/v1/login`, () =>
       HttpResponse.json(
         { detail: "Please wait" },
         { status: 429, headers: { "Retry-After": "37" } },
@@ -351,17 +351,17 @@ it("explains client expiry on Enter and verifies a replacement challenge", async
       moneyBlockedUntil: null,
     });
   server.use(
-    http.post(`${url}/v1/2fa/otp`, () => {
+    http.post(`${url}/portal/auth/v1/2fa/otp`, () => {
       const id = crypto.randomUUID();
       issued.push(id);
       return HttpResponse.json({ id, expiresIn: 300, resendIn: 30, sendsLeft: 3 - issued.length });
     }),
-    http.post(`${url}/v1/2fa/otp/verify`, async ({ request }) => {
+    http.post(`${url}/portal/auth/v1/2fa/otp/verify`, async ({ request }) => {
       verified(await request.json());
       active = true;
       return HttpResponse.json({ state: "active" });
     }),
-    http.get(`${url}/v1/me`, () => (active ? me() : undefined)),
+    http.get(`${url}/portal/auth/v1/me`, () => (active ? me() : undefined)),
   );
   await login();
   const field = await screen.findByLabelText("OTP code");
@@ -461,7 +461,7 @@ it("shows a rejected weak PIN and stays on the setup step", async () => {
   start("first-login");
   await login();
   server.use(
-    http.post(`${url}/v1/pin/setup`, () =>
+    http.post(`${url}/portal/auth/v1/pin/setup`, () =>
       HttpResponse.json({ detail: "PIN too weak", code: "PIN_TOO_WEAK" }, { status: 422 }),
     ),
   );
@@ -476,7 +476,7 @@ it("shows a rejected weak PIN and stays on the setup step", async () => {
 it("shows a dialog for a failed setup request once", async () => {
   start("first-login");
   server.use(
-    http.post(`${url}/v1/pin/setup`, () =>
+    http.post(`${url}/portal/auth/v1/pin/setup`, () =>
       HttpResponse.json({ detail: "PIN setup unavailable" }, { status: 500 }),
     ),
   );
@@ -525,7 +525,7 @@ it("explains a pending sign-in timeout after the server returns 401", async () =
   const verify = screen.getByRole("button", { name: "Verify" });
   await waitFor(() => expect(verify).toBeEnabled());
   server.use(
-    http.post(`${url}/v1/2fa/otp/verify`, () =>
+    http.post(`${url}/portal/auth/v1/2fa/otp/verify`, () =>
       HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
     ),
   );
@@ -548,7 +548,7 @@ it("renews the login captcha before expiry and preserves the credentials", async
       expiresIn: 300,
     }),
   );
-  server.use(http.get(`${url}/v1/captcha`, captcha));
+  server.use(http.get(`${url}/portal/auth/v1/captcha`, captcha));
   await vi.waitFor(() => expect(screen.getByTestId("login-captcha-image")).toBeVisible());
   const firstSrc = screen.getByTestId("login-captcha-image").getAttribute("src");
   const mobile = screen.getByLabelText(/Mobile number/);
@@ -574,7 +574,7 @@ it("honors Retry-After when OTP issuance is limited", async () => {
   try {
     start("pending-otp");
     server.use(
-      http.post(`${url}/v1/2fa/otp`, () =>
+      http.post(`${url}/portal/auth/v1/2fa/otp`, () =>
         HttpResponse.json(
           { detail: "Wait to resend" },
           { status: 429, headers: { "Retry-After": "37" } },
@@ -644,7 +644,7 @@ it("lets an agent change a temporary password from the setup gate", async () => 
   expect(screen.getByText("Step 1 of 1")).toBeInTheDocument();
   server.use(
     http.post(
-      `${url}/v1/password/change`,
+      `${url}/portal/auth/v1/password/change`,
       () =>
         HttpResponse.json(
           { code: "INVALID_CREDENTIALS", detail: "Invalid credentials" },
@@ -668,7 +668,7 @@ it("lets an agent change a temporary password from the setup gate", async () => 
   expect(screen.queryByText("Invalid credentials", outcomeMessage)).not.toBeInTheDocument();
   server.use(
     http.post(
-      `${url}/v1/password/change`,
+      `${url}/portal/auth/v1/password/change`,
       () =>
         HttpResponse.json(
           {
@@ -699,7 +699,7 @@ it("lets an agent change a temporary password from the setup gate", async () => 
 it("associates BFF field errors with their inputs and toggles password visibility", async () => {
   start();
   server.use(
-    http.post(`${url}/v1/login`, () =>
+    http.post(`${url}/portal/auth/v1/login`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -743,7 +743,7 @@ it.each(["ACCOUNT_LOCKED", "RATE_LIMITED"])(
   async (code) => {
     start();
     server.use(
-      http.post(`${url}/v1/login`, () =>
+      http.post(`${url}/portal/auth/v1/login`, () =>
         HttpResponse.json(
           {
             code,
@@ -769,7 +769,7 @@ it.each(["ACCOUNT_LOCKED", "RATE_LIMITED"])(
 it("shows OTP attempts left and stops using the spent challenge", async () => {
   start("pending-otp");
   server.use(
-    http.post(`${url}/v1/2fa/otp/verify`, () =>
+    http.post(`${url}/portal/auth/v1/2fa/otp/verify`, () =>
       HttpResponse.json(
         { code: "OTP_INVALID", detail: "Invalid OTP", attemptsLeft: 0 },
         { status: 422 },
@@ -794,7 +794,7 @@ it("offers SMS OTP after the PIN locks and shows attempts on an invalid PIN", as
   start("pending-pin");
   let attempts = 0;
   server.use(
-    http.post(`${url}/v1/2fa/pin/verify`, () =>
+    http.post(`${url}/portal/auth/v1/2fa/pin/verify`, () =>
       ++attempts === 1
         ? HttpResponse.json(
             { code: "PIN_INVALID", detail: "Invalid PIN", attemptsLeft: 1 },
@@ -832,7 +832,7 @@ it("shows a TPIN matching the PIN as an inline setup error", async () => {
   fireEvent.change(screen.getByLabelText("Confirm sign-in PIN"), { target: { value: "246810" } });
   fireEvent.click(screen.getByRole("button", { name: "Set sign-in PIN" }));
   server.use(
-    http.post(`${url}/v1/tpin/setup`, () =>
+    http.post(`${url}/portal/auth/v1/tpin/setup`, () =>
       HttpResponse.json(
         { code: "TPIN_SAME_AS_PIN", detail: "Choose a different transaction PIN." },
         { status: 422 },
@@ -890,7 +890,9 @@ it("shows the expired notice once after reload when the session expired, and not
 
   // Simulate session expiry on the server followed by a reload in the same tab.
   server.use(
-    http.get(`${url}/v1/me`, () => HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 })),
+    http.get(`${url}/portal/auth/v1/me`, () =>
+      HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
+    ),
   );
   const reloaded = renderShell(["/dashboard"]);
   expect(await screen.findByText(expiredMessage)).toBeVisible();
@@ -923,7 +925,9 @@ it("does not show the expired notice on reload after explicit sign-out or loggin
   signedIn.unmount();
 
   server.use(
-    http.get(`${url}/v1/me`, () => HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 })),
+    http.get(`${url}/portal/auth/v1/me`, () =>
+      HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
+    ),
   );
   const afterLogoutReload = renderShell(["/dashboard"]);
   await screen.findByRole("heading", { name: "Sign in" });
@@ -959,7 +963,9 @@ it("does not show the expired notice on reload after explicit sign-out or loggin
   await login();
   const everywhereButton = await screen.findByRole("button", { name: "Log out everywhere" });
   server.use(
-    http.get(`${url}/v1/me`, () => HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 })),
+    http.get(`${url}/portal/auth/v1/me`, () =>
+      HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
+    ),
   );
   fireEvent.click(everywhereButton);
   expect(await screen.findByText("You have signed out.")).toBeVisible();
@@ -977,7 +983,7 @@ it("shows the session replaced message when a 401 returns SESSION_REPLACED", asy
   firstVisit.unmount();
 
   server.use(
-    http.get(`${url}/v1/me`, () =>
+    http.get(`${url}/portal/auth/v1/me`, () =>
       HttpResponse.json(
         { code: "SESSION_REPLACED", reason: "WEB_SESSION_SINGLE_SESSION_REPLACED" },
         { status: 401 },
@@ -986,6 +992,8 @@ it("shows the session replaced message when a 401 returns SESSION_REPLACED", asy
   );
   renderShell(["/dashboard"]);
   expect(
-    await screen.findByText("You were signed out because your account signed in on another device."),
+    await screen.findByText(
+      "You were signed out because your account signed in on another device.",
+    ),
   ).toBeVisible();
 });

@@ -137,10 +137,10 @@ describe.skipIf(!available)("Registration portal and app through the Core simula
   });
 
   it("uses Core redirects at bootstrap and handles the same flow across surfaces", async () => {
-    const portalRoot = "/v1/registration";
+    const portalRoot = "/portal/registration/v1";
     const appRoot = "/app/registration/v1";
     const option = "/example_bank";
-    const portalSession = await app.inject({ url: "/v1/me", headers: portalHeaders });
+    const portalSession = await app.inject({ url: "/portal/auth/v1/me", headers: portalHeaders });
     const appSession = await app.inject({ url: "/app/auth/v1/session", headers: appHeaders });
     expect(portalSession.json().redirect).toEqual({
       reason: "REGISTRATION_REQUIRED",
@@ -197,7 +197,7 @@ describe.skipIf(!available)("Registration portal and app through the Core simula
     });
     expect(done.json()).toMatchObject({ kind: "done", status: "active" });
     expect(
-      (await app.inject({ url: "/v1/me", headers: portalHeaders })).json().redirect,
+      (await app.inject({ url: "/portal/auth/v1/me", headers: portalHeaders })).json().redirect,
     ).toBeUndefined();
 
     const audit = await database.db
@@ -235,7 +235,7 @@ describe.skipIf(!available)("Registration portal and app through the Core simula
     `;
     const root = "/app/registration/v1";
     for (const [url, headers] of [
-      ["/v1/registration", portalHeaders],
+      ["/portal/registration/v1", portalHeaders],
       [root, appHeaders],
     ] as const) {
       const list = await app.inject({ url, headers });
@@ -259,7 +259,7 @@ describe.skipIf(!available)("Registration portal and app through the Core simula
       payload: { stepId: form.json().stepId, payload: { shopName: "Sample shop" } },
     });
     expect(done.json()).toMatchObject({ kind: "done", status: "pending_review" });
-    const businessUrl = "/v1/registration/business_details";
+    const businessUrl = "/portal/registration/v1/business_details";
     const business = await app.inject({ url: businessUrl, headers: portalHeaders });
     const submitted = await app.inject({
       method: "POST",
@@ -295,14 +295,16 @@ describe.skipIf(!available)("Registration portal and app through the Core simula
       ON CONFLICT (option) DO NOTHING
     `;
     try {
-      const list = await app.inject({ url: "/v1/registration", headers: portalHeaders });
+      const list = await app.inject({ url: "/portal/registration/v1", headers: portalHeaders });
       expect(list.statusCode).toBe(200);
       expect(
-        list.json<{ items: Array<{ option: string }> }>().items.some((i) => i.option === "loc_stamp_opt"),
+        list
+          .json<{ items: Array<{ option: string }> }>()
+          .items.some((i) => i.option === "loc_stamp_opt"),
       ).toBe(false);
 
       const stepRes = await app.inject({
-        url: "/v1/registration/loc_stamp_opt",
+        url: "/portal/registration/v1/loc_stamp_opt",
         headers: portalHeaders,
       });
       expect(stepRes.statusCode).toBe(404);

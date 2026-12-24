@@ -48,7 +48,7 @@ async function fixture(overrides = {}) {
     redis.disconnect();
   });
   const challenge = async () => {
-    const response = await app.inject("/v1/captcha");
+    const response = await app.inject("/portal/auth/v1/captcha");
     expect(response.statusCode).toBe(200);
     const body = response.json() as { id: string; image: string; length: number };
     expect(body.image).toMatch(/^data:image\/png;base64,/);
@@ -66,7 +66,7 @@ async function fixture(overrides = {}) {
   const login = async (cookie?: string) =>
     app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/portal/auth/v1/login",
       headers: { ...headers, ...(cookie ? { cookie } : {}) },
       payload: { mobile: "9000000001", password: "fake-password", captcha: await challenge() },
     });
@@ -89,7 +89,9 @@ it("login rotates the prior cookie, /me reads profile, logout revokes and clears
   expect(raw).not.toContain("Domain=");
   expect(JSON.stringify([...rows])).not.toContain(cookie.split("=")[1]);
   const ready = await activeCookie();
-  expect((await app.inject({ url: "/v1/me", headers: { cookie: ready } })).json()).toMatchObject({
+  expect(
+    (await app.inject({ url: "/portal/auth/v1/me", headers: { cookie: ready } })).json(),
+  ).toMatchObject({
     name: "Fictional Agent",
     role: "agent",
     entitlements: [],
@@ -99,20 +101,22 @@ it("login rotates the prior cookie, /me reads profile, logout revokes and clears
   const next = await login(cookie),
     newCookie = String(next.headers["set-cookie"]).split(";")[0]!;
   expect(newCookie).not.toBe(cookie);
-  const stale = await app.inject({ url: "/v1/me", headers: { cookie } });
+  const stale = await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } });
   expect(stale.json()).toMatchObject({ code: "SESSION_EXPIRED" });
   expect(stale.headers["set-cookie"]).toBeUndefined();
-  expect((await app.inject({ url: "/v1/me", headers: { cookie: newCookie } })).statusCode).toBe(
-    403,
-  );
+  expect(
+    (await app.inject({ url: "/portal/auth/v1/me", headers: { cookie: newCookie } })).statusCode,
+  ).toBe(403);
   const logout = await app.inject({
     method: "POST",
-    url: "/v1/logout",
+    url: "/portal/auth/v1/logout",
     headers: { ...headers, cookie: ready },
   });
   expect(logout.statusCode).toBe(200);
   expect(logout.headers["set-cookie"]).toContain("Max-Age=0");
-  expect((await app.inject({ url: "/v1/me", headers: { cookie: ready } })).statusCode).toBe(401);
+  expect(
+    (await app.inject({ url: "/portal/auth/v1/me", headers: { cookie: ready } })).statusCode,
+  ).toBe(401);
   expect(audit.mock.calls.flat()).toEqual(
     expect.arrayContaining([
       expect.objectContaining({ action: "auth.logout", actorId: id }),
@@ -125,7 +129,7 @@ it("keeps anonymous and already-revoked logout idempotent without attributing an
   const { app, audit, activeCookie } = await fixture();
   const cookie = await activeCookie();
   const logout = (logoutHeaders: Record<string, string>) =>
-    app.inject({ method: "POST", url: "/v1/logout", headers: logoutHeaders });
+    app.inject({ method: "POST", url: "/portal/auth/v1/logout", headers: logoutHeaders });
   expect((await logout({ ...headers, cookie })).statusCode).toBe(200);
   audit.mockClear();
   expect((await logout({ ...headers, cookie })).statusCode).toBe(200);
@@ -141,7 +145,7 @@ it("pending 2FA cannot authorize /me", async () => {
   expect(response.statusCode).toBe(403);
   expect(response.json().code).toBe("TWO_FACTOR_REQUIRED");
   const cookie = String(response.headers["set-cookie"]).split(";")[0]!;
-  const me = await app.inject({ url: "/v1/me", headers: { cookie } });
+  const me = await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } });
   expect(me.statusCode).toBe(403);
   expect(me.json()).toMatchObject({
     code: "TWO_FACTOR_REQUIRED",
@@ -161,7 +165,7 @@ it.each(["disabled agent", "stale generation", "revoked session"] as const)(
       const { id: sessionId } = await sessions.create(id, state);
       if (reason === "revoked session") await sessions.revoke(sessionId);
       const response = await app.inject({
-        url: "/v1/me",
+        url: "/portal/auth/v1/me",
         headers: { cookie: `__Host-sid=${sessionId}` },
       });
       expect(response.statusCode).toBe(401);
@@ -230,7 +234,7 @@ it("rejects missing CSRF header, missing/bad Origin and foreign CORS; allows cre
   ]) {
     const response = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/portal/auth/v1/login",
       headers: h,
       payload: {},
     });
@@ -240,7 +244,7 @@ it("rejects missing CSRF header, missing/bad Origin and foreign CORS; allows cre
   expect(audit).toHaveBeenCalled();
   const response = await app.inject({
     method: "OPTIONS",
-    url: "/v1/login",
+    url: "/portal/auth/v1/login",
     headers: {
       origin: headers.origin,
       "access-control-request-method": "POST",
@@ -251,8 +255,12 @@ it("rejects missing CSRF header, missing/bad Origin and foreign CORS; allows cre
   expect(response.headers["access-control-allow-origin"]).toBe(headers.origin);
   expect(response.headers["access-control-allow-credentials"]).toBe("true");
   expect(
-    (await app.inject({ url: "/v1/captcha", headers: { origin: "https://other.invalid" } }))
-      .statusCode,
+    (
+      await app.inject({
+        url: "/portal/auth/v1/captcha",
+        headers: { origin: "https://other.invalid" },
+      })
+    ).statusCode,
   ).toBe(403);
 });
 
@@ -262,7 +270,7 @@ it("consumes captcha even on wrong answer and on failed password", async () => {
   for (const answer of ["wrong", captcha.answer]) {
     const response = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/portal/auth/v1/login",
       headers,
       payload: { mobile: "9000000001", password: "fake", captcha: { ...captcha, answer } },
     });
@@ -288,7 +296,7 @@ it.each([{ AUTH_IP_LIMIT: 1 }, { AUTH_MOBILE_LIMIT: 1 }])(
     ).issue();
     const result = await app.inject({
       method: "POST",
-      url: "/v1/login",
+      url: "/portal/auth/v1/login",
       headers,
       payload: {
         mobile: "9000000001",
@@ -307,13 +315,9 @@ it("captcha expires, is single use and uses no local state", async () => {
   const { redis } = memoryRedis(config, () => time);
   try {
     let issuedAnswer = "";
-    const provider = createCaptchaProvider(
-        redis,
-        config.CAPTCHA_TTL_SECONDS,
-        async (_id, code) => {
-          issuedAnswer = code;
-        },
-      ),
+    const provider = createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
+        issuedAnswer = code;
+      }),
       challenge = await provider.issue();
     const firstAnswer = issuedAnswer;
     expect(challenge.expiresIn).toBe(42);
@@ -331,7 +335,7 @@ it("captcha expires, is single use and uses no local state", async () => {
 
 it("returns the configured captcha lifetime from the auth route", async () => {
   const { app } = await fixture({ CAPTCHA_TTL_SECONDS: 480 });
-  const response = await app.inject("/v1/captcha");
+  const response = await app.inject("/portal/auth/v1/captcha");
   expect(response.statusCode).toBe(200);
   expect(response.json()).toMatchObject({ expiresIn: 480 });
 });
@@ -354,7 +358,7 @@ it.each(["idle", "absolute"])(
     if (kind === "idle") session.lastSeen = Date.now() - 900_000;
     else session.expiresAt = Date.now() - 1;
     rows.set(entry[0], { ...entry[1], value: JSON.stringify(session) });
-    const response = await app.inject({ url: "/v1/me", headers: { cookie } });
+    const response = await app.inject({ url: "/portal/auth/v1/me", headers: { cookie } });
     expect(response.statusCode).toBe(401);
     expect(response.json().code).toBe("SESSION_EXPIRED");
     expect(response.headers["set-cookie"]).toBeUndefined();
@@ -367,7 +371,7 @@ it("does not create an authenticated session when durable audit fails", async ()
   audit.mockRejectedValue(new Error("fictional audit failure"));
   const response = await app.inject({
     method: "POST",
-    url: "/v1/login",
+    url: "/portal/auth/v1/login",
     headers,
     payload: { mobile: "9000000001", password: "fake", captcha },
   });
@@ -408,7 +412,7 @@ it("dispatches encoded auth routes with valid CSRF and records one outcome", asy
   audit.mockClear();
   const login = await app.inject({
     method: "POST",
-    url: "/%761/login",
+    url: "/%70ortal/auth/v1/login",
     headers,
     payload: { mobile: "9000000001", password: "fake-password", captcha },
   });
@@ -417,12 +421,12 @@ it("dispatches encoded auth routes with valid CSRF and records one outcome", asy
     expect.objectContaining({ action: "auth.login.accepted" }),
   );
   audit.mockClear();
-  const result = await app.inject({ method: "POST", url: "/%76%31/logout", headers });
+  const result = await app.inject({ method: "POST", url: "/%70%6frtal/auth/v1/logout", headers });
   expect(result.statusCode).toBe(200);
   expect(audit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ action: "auth.logout" }));
 });
 
-it.each(["/v1/me", "/%761/me"])(
+it.each(["/portal/auth/v1/me", "/%70ortal/auth/v1/me"])(
   "skips anonymous 401 audit for %s but audits a presented expired cookie",
   async (url) => {
     const { app, audit } = await fixture();
@@ -464,7 +468,10 @@ it("reports pending setup and a future money cooldown on /me", async () => {
     tpinChangedAt: null,
     moneyBlockedUntil: until,
   });
-  const me = await app.inject({ url: "/v1/me", headers: { cookie: await activeCookie() } });
+  const me = await app.inject({
+    url: "/portal/auth/v1/me",
+    headers: { cookie: await activeCookie() },
+  });
   expect(me.statusCode).toBe(200);
   expect(me.json()).toEqual({
     id,
@@ -481,8 +488,9 @@ it("reports pending setup and a future money cooldown on /me", async () => {
     moneyBlockedUntil: new Date(Date.now() - 1000),
   });
   expect(
-    (await app.inject({ url: "/v1/me", headers: { cookie: await activeCookie() } })).json()
-      .moneyBlockedUntil,
+    (
+      await app.inject({ url: "/portal/auth/v1/me", headers: { cookie: await activeCookie() } })
+    ).json().moneyBlockedUntil,
   ).toBeNull();
 });
 
@@ -491,5 +499,59 @@ it("documents the logout device body as optional for existing clients", async ()
   await app.ready();
   const document = app.swagger();
   if (!("openapi" in document)) throw new Error("Expected OpenAPI contract");
-  expect(document.paths?.["/v1/logout"]?.post?.requestBody).toMatchObject({ required: false });
+  expect(document.paths?.["/portal/auth/v1/logout"]?.post?.requestBody).toMatchObject({
+    required: false,
+  });
+});
+
+it("enforces WP15 surface protections and rejects old /v1/login on the migrated BFF", async () => {
+  const { app } = await fixture();
+  const portalOrigin = testConfig().PORTAL_ORIGIN;
+  const geo = `28.6139,77.209,10,${Date.now()},precise,real`;
+
+  const noCsrfHeader = await app.inject({
+    method: "POST",
+    url: "/portal/auth/v1/login",
+    headers: { origin: portalOrigin, "x-geo": geo },
+    payload: {},
+  });
+  expect(noCsrfHeader.statusCode).toBe(403);
+  expect(noCsrfHeader.json().code).toBe("CSRF_INVALID");
+
+  const noGeo = await app.inject({
+    method: "GET",
+    url: "/portal/auth/v1/me",
+    headers: { "x-geo": "" },
+  });
+  expect(noGeo.statusCode).toBe(428);
+  expect(noGeo.json().code).toBe("LOCATION_REQUIRED");
+
+  const appOnPortal = await app.inject({
+    method: "GET",
+    url: "/portal/auth/v1/me",
+    headers: { authorization: `Bearer app_${"a".repeat(43)}`, "x-geo": geo },
+  });
+  expect(appOnPortal.statusCode).toBe(401);
+  expect(appOnPortal.json().code).toBe("APP_TOKEN_WRONG_SURFACE");
+
+  const sdkOnPortal = await app.inject({
+    method: "GET",
+    url: "/portal/auth/v1/me",
+    headers: { authorization: `Bearer sdk_${"a".repeat(43)}`, "x-geo": geo },
+  });
+  expect(sdkOnPortal.statusCode).toBe(401);
+  expect(sdkOnPortal.json().code).toBe("SDK_TOKEN_WRONG_SURFACE");
+
+  const oldLogin = await app.inject({
+    method: "POST",
+    url: "/v1/login",
+    headers: {
+      origin: portalOrigin,
+      "x-requested-with": "portal",
+      "x-geo": geo,
+    },
+    payload: {},
+  });
+  expect(oldLogin.statusCode).toBe(404);
+  expect(oldLogin.json().code).toBe("NOT_FOUND");
 });

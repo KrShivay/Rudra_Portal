@@ -58,7 +58,7 @@ it("returns 401 for an expired SSE session and 503 for Redis failures before str
       "active",
       beforeExpiry + 1000,
     );
-    const stream = "/v1/transactions/events";
+    const stream = "/portal/transactions/v1/transactions/events";
     const geo = (epoch: number) => encodeURIComponent(`19.076,72.8777,10,${epoch},precise`);
     const freshQuery = `?geo=${geo(Date.now())}`;
     const missing = await app.inject(stream);
@@ -72,7 +72,7 @@ it("returns 401 for an expired SSE session and 503 for Redis failures before str
       headers: { "x-geo": "invalid" },
     });
     expect(headerIgnored.statusCode).toBe(401);
-    const otherRoute = await app.inject("/v1/me" + freshQuery);
+    const otherRoute = await app.inject("/portal/auth/v1/me" + freshQuery);
     expect(otherRoute.statusCode).toBe(428);
     expect(otherRoute.json().code).toBe("LOCATION_REQUIRED");
 

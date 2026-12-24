@@ -219,7 +219,7 @@ async function setup(enabled = true, redirectOrigins: string[] = []) {
           },
         },
       } as unknown as Parameters<typeof registerPgRoutes>[1]),
-    { prefix: "/v1/pg" },
+    { prefix: "/portal/pg/v1" },
   );
   return { core, credit, factors, audit, saved, redis };
 }
@@ -227,7 +227,7 @@ async function setup(enabled = true, redirectOrigins: string[] = []) {
 const create = (body: unknown = payload) =>
   app.inject({
     method: "POST",
-    url: "/v1/pg/sessions",
+    url: "/portal/pg/v1/sessions",
     headers: { "idempotency-key": key },
     payload: body as object,
   });
@@ -235,7 +235,7 @@ const create = (body: unknown = payload) =>
 it("gates the whole module by the PG entitlement", async () => {
   const { core, factors } = await setup(false);
   expect((await create()).statusCode).toBe(403);
-  expect((await app.inject("/v1/pg/config")).statusCode).toBe(403);
+  expect((await app.inject("/portal/pg/v1/config")).statusCode).toBe(403);
   expect(factors.verifyTpin).not.toHaveBeenCalled();
   expect(core.createPgSession).not.toHaveBeenCalled();
 });
@@ -245,7 +245,7 @@ it("keeps the BIN in the body, rejects a full PAN and rate-limits reads", async 
   const lookup = (bin: string) =>
     app.inject({
       method: "POST",
-      url: "/v1/pg/bin",
+      url: "/portal/pg/v1/bin",
       payload: { bin },
     });
   expect((await lookup("4111111111111111")).statusCode).toBe(422);
@@ -297,7 +297,7 @@ it("answers OUTCOME_UNKNOWN when Core returns a redirect outside the allowlist",
   expect((await create()).statusCode).toBe(201);
 });
 
-const root = "/v1/pg";
+const root = "/portal/pg/v1";
 const customerPath = `/customers/${id}`;
 const dateQuery = `?from=${date}&to=${date}`;
 const submit = (url: string, payload: object, method: "POST" | "PUT" = "POST", headers = {}) =>

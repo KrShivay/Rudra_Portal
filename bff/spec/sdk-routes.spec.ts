@@ -602,7 +602,7 @@ describe("P9-WP2 SDK BFF routes", () => {
     // SDK token cannot reach /v1
     const sdkOnPortal = await app.inject({
       method: "GET",
-      url: "/v1/me",
+      url: "/portal/auth/v1/me",
       headers: { authorization: `Bearer ${token}` },
     });
     expect(sdkOnPortal.statusCode).toBe(401);

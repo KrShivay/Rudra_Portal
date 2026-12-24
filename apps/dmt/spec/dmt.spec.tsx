@@ -51,7 +51,7 @@ function TransactionEvents() {
 
 async function open(overrides: Parameters<typeof server.use> = [], path = "/dmt") {
   server.use(...overrides, ...createHandlers(apiUrl));
-  await fetch(apiUrl + "/v1/login", { method: "POST" });
+  await fetch(apiUrl + "/portal/auth/v1/login", { method: "POST" });
   const router = createMemoryRouter(routes.routes, {
     initialEntries: [path],
     future: { v7_relativeSplatPath: true },
@@ -152,7 +152,7 @@ it("shows the masked sender and the saved beneficiaries", async () => {
 
 it("keeps a longer saved list available for account management when the search is empty", async () => {
   await open([
-    http.post(`${apiUrl}/v1/dmt/senders/beneficiaries/lookup`, () =>
+    http.post(`${apiUrl}/portal/dmt/v1/senders/beneficiaries/lookup`, () =>
       HttpResponse.json({
         items: Array.from({ length: 6 }, (_, index) => ({
           id: String(index),
@@ -217,7 +217,7 @@ it("publishes sender lookup failures to the API error bus and offers Retry", asy
   let calls = 0;
   try {
     await open([
-      http.post(`${apiUrl}/v1/dmt/senders/lookup`, async ({ request }) => {
+      http.post(`${apiUrl}/portal/dmt/v1/senders/lookup`, async ({ request }) => {
         expect(new URL(request.url).search).toBe("");
         expect(await request.json()).toEqual({ mobile: known });
         calls++;
@@ -277,7 +277,7 @@ it("requires consent and a valid Aadhaar number before anything is sent", async 
   let sent = 0;
   await openKyc();
   server.use(
-    http.post(`${apiUrl}/v1/dmt/senders/kyc/otp`, () => {
+    http.post(`${apiUrl}/portal/dmt/v1/senders/kyc/otp`, () => {
       sent++;
       return HttpResponse.json({ kycRef: "x" });
     }),
@@ -341,7 +341,7 @@ it("verifies Aadhaar by fingerprint, sends the PID once and drops it afterwards"
   mockRdService(80);
   await openKyc("Fingerprint");
   server.use(
-    http.post(`${apiUrl}/v1/dmt/senders/kyc/biometric`, async ({ request }) => {
+    http.post(`${apiUrl}/portal/dmt/v1/senders/kyc/biometric`, async ({ request }) => {
       received = (await request.json()) as typeof received;
       return HttpResponse.json({
         mobile: known,
@@ -375,7 +375,7 @@ it("shows the KYC failure message, clears Aadhaar and requires a new capture", a
   mockRdService(80);
   await openKyc("Fingerprint");
   server.use(
-    http.post(`${apiUrl}/v1/dmt/senders/kyc/biometric`, () =>
+    http.post(`${apiUrl}/portal/dmt/v1/senders/kyc/biometric`, () =>
       HttpResponse.json(
         { code: "KYC_FAILED", title: "x", status: 422 },
         { status: 422, headers: { "Content-Type": "application/problem+json" } },
@@ -403,7 +403,7 @@ it("shows the capture error from a poor fingerprint and does not submit", async 
 
 it("does not show the sender flow without the bc entitlement", async () => {
   await open([
-    http.get(`${apiUrl}/v1/me`, () =>
+    http.get(`${apiUrl}/portal/auth/v1/me`, () =>
       HttpResponse.json({
         id: "00000000-0000-4000-8000-000000000001",
         mobile: "9000000001",
@@ -457,7 +457,7 @@ function bcApi(outcome: {
   const store = new Map<string, View>();
   const bodies: { service: string; amount: number; details: Record<string, unknown> }[] = [];
   const handlers = [
-    http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+    http.post(`${apiUrl}/portal/transactions/v1/transactions`, async ({ request }) => {
       const body = (await request.json()) as (typeof bodies)[number];
       bodies.push(body);
       if (outcome.create) return outcome.create();
@@ -484,7 +484,7 @@ function bcApi(outcome: {
         headers: { "X-Request-ID": "dmt-fixture-ref" },
       });
     }),
-    http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) =>
+    http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, ({ params }) =>
       HttpResponse.json(store.get(String(params.id))),
     ),
   ];
@@ -598,7 +598,7 @@ it("validates a new beneficiary, looks up the IFSC and adds it", async () => {
 it("rejects a short account number and a bad IFSC before sending", async () => {
   let sent = 0;
   await open([
-    http.post(`${apiUrl}/v1/dmt/senders/beneficiaries`, () => {
+    http.post(`${apiUrl}/portal/dmt/v1/senders/beneficiaries`, () => {
       sent++;
       return problem(422, "VALIDATION_ERROR");
     }),
@@ -769,7 +769,7 @@ it("verifies an account with the fee, TPIN and warns when the bank name differs"
   let listCalls = 0;
   await open([
     ...api.handlers,
-    http.post(`${apiUrl}/v1/dmt/senders/beneficiaries/lookup`, () => {
+    http.post(`${apiUrl}/portal/dmt/v1/senders/beneficiaries/lookup`, () => {
       listCalls += 1;
       return HttpResponse.json({
         items: [
@@ -918,7 +918,7 @@ it("checks the exact pending transfer and reopens it after dismissal", async () 
   const api = bcApi({ state: "pending" });
   const checked: string[] = [];
   const router = await open([
-    http.get(`${apiUrl}/v1/transactions/:id`, ({ params }) => {
+    http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, ({ params }) => {
       checked.push(String(params.id));
       return HttpResponse.json(api.store.get(String(params.id)));
     }),
@@ -991,7 +991,7 @@ it("asks for a new fee and preserves the BFF message", { timeout: 15_000 }, asyn
 it("expires the quote on screen and fetches a new one", async () => {
   let calls = 0;
   await open([
-    http.post(`${apiUrl}/v1/dmt/quote`, () => {
+    http.post(`${apiUrl}/portal/dmt/v1/quote`, () => {
       calls++;
       return HttpResponse.json({
         quoteRef: `quote-${calls}`,
@@ -1040,11 +1040,11 @@ it("uses the history URL and opens the shared invoice", async () => {
   };
   const router = await open(
     [
-      http.get(`${apiUrl}/v1/reports`, ({ request }) => {
+      http.get(`${apiUrl}/portal/reports/v1/reports`, ({ request }) => {
         queries.push(new URL(request.url).searchParams);
         return HttpResponse.json({ items: [item], nextCursor: null });
       }),
-      http.get(`${apiUrl}/v1/transactions/:id`, () =>
+      http.get(`${apiUrl}/portal/transactions/v1/transactions/:id`, () =>
         HttpResponse.json({ ...item, dmtReceipt: transferReceipt() }),
       ),
     ],
@@ -1140,7 +1140,7 @@ it.each([
 
 it("sets the amount from eligible chips and previews the wallet after the full debit", async () => {
   await open([
-    http.get(`${apiUrl}/v1/wallet`, () =>
+    http.get(`${apiUrl}/portal/wallet/v1/wallet`, () =>
       HttpResponse.json({ balance: 500_000, available: 300_000, held: 200_000 }),
     ),
   ]);
@@ -1247,7 +1247,7 @@ it("matches recent transfers by sender, exact account and IFSC", async () => {
     mode: "imps",
   };
   await open([
-    http.get(`${apiUrl}/v1/reports`, () =>
+    http.get(`${apiUrl}/portal/reports/v1/reports`, () =>
       HttpResponse.json({
         items: [matching, { ...matching, ...row(2, "pending"), accountNumber: "3214567890" }],
         nextCursor: null,
@@ -1265,7 +1265,7 @@ it("matches recent transfers by sender, exact account and IFSC", async () => {
 
 it("shows all required field errors on empty Add beneficiary submit, focuses first field, and maps server fieldErrors", async () => {
   await open([
-    http.post(`${apiUrl}/v1/dmt/senders/beneficiaries`, () =>
+    http.post(`${apiUrl}/portal/dmt/v1/senders/beneficiaries`, () =>
       HttpResponse.json(
         {
           code: "VALIDATION_ERROR",
@@ -1316,14 +1316,14 @@ it("shows all required field errors on empty Add beneficiary submit, focuses fir
 it("renders configured sender fields, validates all of them and maps registration field errors", async () => {
   const registrations: unknown[] = [];
   await open([
-    http.get(`${apiUrl}/v1/dmt/config`, () =>
+    http.get(`${apiUrl}/portal/dmt/v1/config`, () =>
       HttpResponse.json({
         splitEnabled: true,
         chunkAmount: 500_000,
         requiredSenderFields: ["address", "dateOfBirth", "pincode"],
       }),
     ),
-    http.post(`${apiUrl}/v1/dmt/senders`, async ({ request }) => {
+    http.post(`${apiUrl}/portal/dmt/v1/senders`, async ({ request }) => {
       registrations.push(await request.clone().json());
       if (registrations.length === 1)
         return HttpResponse.json(
@@ -1369,12 +1369,12 @@ it(
     const keys: (string | null)[] = [];
     const chunkReads: string[] = [];
     await open([
-      http.post(`${apiUrl}/v1/transactions`, async ({ request }) => {
+      http.post(`${apiUrl}/portal/transactions/v1/transactions`, async ({ request }) => {
         keys.push(request.headers.get("Idempotency-Key"));
         expect(await request.clone().json()).toMatchObject({ amount: 1_213_000, tpin: "135790" });
         if (keys.length === 1) return HttpResponse.error();
       }),
-      http.get(`${apiUrl}/v1/dmt/transfers/:clientRef/chunks/:chunkId`, ({ params }) => {
+      http.get(`${apiUrl}/portal/dmt/v1/transfers/:clientRef/chunks/:chunkId`, ({ params }) => {
         chunkReads.push(String(params.chunkId));
       }),
     ]);

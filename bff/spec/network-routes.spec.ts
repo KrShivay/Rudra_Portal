@@ -118,7 +118,7 @@ async function setup({ enabled = true, role = "distributor" } = {}) {
         config: testConfig(),
         smsSender,
       } as unknown as Parameters<typeof registerNetworkRoutes>[1]),
-    { prefix: "/v1/network" },
+    { prefix: "/portal/network/v1" },
   );
   return { core, factors, audit, saved, redis, smsSender };
 }
@@ -126,16 +126,16 @@ async function setup({ enabled = true, role = "distributor" } = {}) {
 const create = (body: unknown = payload, idempotencyKey: string = key, path = "transfers") =>
   app.inject({
     method: "POST",
-    url: `/v1/network/${path}`,
+    url: `/portal/network/v1/${path}`,
     headers: { "idempotency-key": idempotencyKey },
     payload: body as object,
   });
 
 it("requires the network entitlement for reads and money writes", async () => {
   const { factors, core } = await setup({ enabled: false });
-  expect((await app.inject("/v1/network/transfers?from=2026-11-21&to=2026-11-21")).statusCode).toBe(
-    403,
-  );
+  expect(
+    (await app.inject("/portal/network/v1/transfers?from=2026-11-21&to=2026-11-21")).statusCode,
+  ).toBe(403);
   expect((await create()).statusCode).toBe(403);
   expect(factors.verifyTpin).not.toHaveBeenCalled();
   expect(core.createNetworkTransfer).not.toHaveBeenCalled();
@@ -145,24 +145,24 @@ it("lets only distributors send and look up, while any entitled agent reads hist
   const { core, factors } = await setup({ role: "agent" });
   for (const response of [
     await create(),
-    await app.inject({ method: "POST", url: "/v1/network/members/search", payload: {} }),
+    await app.inject({ method: "POST", url: "/portal/network/v1/members/search", payload: {} }),
     await app.inject({
       method: "POST",
-      url: "/v1/network/lookup",
+      url: "/portal/network/v1/lookup",
       payload: { identifier: "9000000070" },
     }),
     await app.inject({
       method: "POST",
-      url: "/v1/network/quote",
+      url: "/portal/network/v1/quote",
       payload: { kind: "credit", recipientId, amount: 10000 },
     }),
   ])
     expect([response.statusCode, response.json().code]).toEqual([403, "NETWORK_NOT_SENDER"]);
   expect(factors.verifyTpin).not.toHaveBeenCalled();
-  expect((await app.inject("/v1/network/transfers?from=2026-11-21&to=2026-11-21")).statusCode).toBe(
-    200,
-  );
-  expect((await app.inject(`/v1/network/transfers/${id}`)).json()).toEqual({
+  expect(
+    (await app.inject("/portal/network/v1/transfers?from=2026-11-21&to=2026-11-21")).statusCode,
+  ).toBe(200);
+  expect((await app.inject(`/portal/network/v1/transfers/${id}`)).json()).toEqual({
     ...transfer,
     message: "Network transfer completed.",
   });
@@ -179,7 +179,11 @@ it("audits consent changes without personal data and maps Core errors", async ()
     updatedAt: now,
     reversal: reversalTerms,
   });
-  const saved = await app.inject({ method: "PUT", url: "/v1/network/consent", payload: body });
+  const saved = await app.inject({
+    method: "PUT",
+    url: "/portal/network/v1/consent",
+    payload: body,
+  });
   expect(saved.statusCode).toBe(200);
   expect(audit).toEqual([
     expect.objectContaining({
@@ -191,7 +195,11 @@ it("audits consent changes without personal data and maps Core errors", async ()
   core.setNetworkConsent.mockRejectedValueOnce(
     new CoreProblemError(409, "NETWORK_CONSENT_CHANGED"),
   );
-  const changed = await app.inject({ method: "PUT", url: "/v1/network/consent", payload: body });
+  const changed = await app.inject({
+    method: "PUT",
+    url: "/portal/network/v1/consent",
+    payload: body,
+  });
   expect([changed.statusCode, changed.json().code]).toEqual([409, "NETWORK_CONSENT_CHANGED"]);
 });
 
@@ -207,7 +215,7 @@ it("rate-limits recipient lookups", async () => {
   const lookup = () =>
     app.inject({
       method: "POST",
-      url: "/v1/network/lookup",
+      url: "/portal/network/v1/lookup",
       payload: { identifier: "9000000070" },
     });
   expect((await lookup()).statusCode).toBe(200);
@@ -290,7 +298,7 @@ it("requires fresh TPIN and reconciles an unconfirmed reversal through the origi
   expect((await reverse({ ...payload, tpin: undefined })).json().code).toBe("TPIN_REQUIRED");
   const reversal = { ...transfer, kind: "reversal", direction: "received" };
   core.findNetworkTransfer.mockResolvedValueOnce(reversal);
-  const found = await app.inject(`/v1/network/reversals/by-key/${key}`);
+  const found = await app.inject(`/portal/network/v1/reversals/by-key/${key}`);
   expect(found.json().transfer).toMatchObject(reversal);
   expect(core.findNetworkTransfer).toHaveBeenCalledWith(
     agentId,
@@ -323,7 +331,7 @@ it("requires SMS OTP to grant reversal consent and supports one-click withdrawal
   const post = (path: string, body: object) =>
     app.inject({
       method: "POST",
-      url: `/v1/network/consent${path}`,
+      url: `/portal/network/v1/consent${path}`,
       payload: body,
     });
   const missing = await post("", { ...scope, accepted: true });

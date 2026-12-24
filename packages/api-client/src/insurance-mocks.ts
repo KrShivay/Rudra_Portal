@@ -86,7 +86,7 @@ export function insuranceHandlers(
     return null;
   }
   return [
-    http.post(url("/insurance/renewals/search"), async ({ request }) => {
+    http.post(url("/portal/insurance/v1/renewals/search"), async ({ request }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const {
@@ -112,12 +112,12 @@ export function insuranceHandlers(
         updatedAt: new Date().toISOString(),
       });
     }),
-    http.get(url("/insurance/renewals/partners"), () => {
+    http.get(url("/portal/insurance/v1/renewals/partners"), () => {
       const blocked = guard();
       if (blocked) return blocked;
       return HttpResponse.json({ items: partners });
     }),
-    http.post(url("/insurance/renewals/:id/redirect"), ({ params }) => {
+    http.post(url("/portal/insurance/v1/renewals/:id/redirect"), ({ params }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const item = renewals.find((r) => r.id === params.id);
@@ -134,7 +134,7 @@ export function insuranceHandlers(
         redirectUrl: target.toString(),
       });
     }),
-    http.post(url("/insurance/lic/fetch"), async ({ request }) => {
+    http.post(url("/portal/insurance/v1/lic/fetch"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const { policyNumber, email, dateOfBirth } =
@@ -154,7 +154,7 @@ export function insuranceHandlers(
       fetches.set(policy.fetchRef, policy);
       return HttpResponse.json(policy);
     }),
-    http.post(url("/insurance/lic/quote"), async ({ request }) => {
+    http.post(url("/portal/insurance/v1/lic/quote"), async ({ request }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const { fetchRef } = (await request.json()) as QuoteLicPremiumApiArg["body"];
@@ -172,7 +172,7 @@ export function insuranceHandlers(
         })
       );
     }),
-    http.post(url("/insurance/lic/payments"), async ({ request }) => {
+    http.post(url("/portal/insurance/v1/lic/payments"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const { fetchRef, expectedTotal, tpin } =
@@ -218,7 +218,7 @@ export function insuranceHandlers(
       attempts.set(key, { fetchRef, expectedTotal, payment });
       return HttpResponse.json(payment, { status: 201 });
     }),
-    http.get(url("/insurance/lic/payments/:id"), ({ params }) => {
+    http.get(url("/portal/insurance/v1/lic/payments/:id"), ({ params }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const payment =
@@ -230,7 +230,7 @@ export function insuranceHandlers(
           })
         : problem(404, "LIC_PAYMENT_NOT_FOUND");
     }),
-    http.get(url("/insurance/lic/payments"), ({ request }) => {
+    http.get(url("/portal/insurance/v1/lic/payments"), ({ request }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const query = new URL(request.url).searchParams;

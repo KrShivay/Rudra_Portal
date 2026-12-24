@@ -7,7 +7,7 @@ import { ApplicationError, mapError } from "../src/platform/errors.js";
 import { sessionCookie } from "../src/platform/session.js";
 import { registerResponseSecurityHeaders } from "../src/platform/security.js";
 
-const route = "/v1/support/tickets";
+const route = "/portal/support/v1/tickets";
 const reference = "4cd458d0-f353-4d26-914c-33fdd4054a6d";
 const body = { subject: "Settlement", description: "Bank credit has not arrived." };
 const ticket = {
@@ -59,7 +59,7 @@ async function fixture() {
           return { agentId: id, services: ["settlement", "recharge"] };
         },
       }),
-    { prefix: "/v1/support" },
+    { prefix: "/portal/support/v1" },
   );
   return { repository, redis, transactions };
 }
@@ -123,7 +123,7 @@ it("returns Retry-After without writing a sixth complaint in an hour", async () 
 
 it("looks up only the selected service and stores a server-read snapshot", async () => {
   const { repository, transactions } = await fixture();
-  const lookupUrl = `/v1/support/transactions/settlement/${reference}`;
+  const lookupUrl = `/portal/support/v1/transactions/settlement/${reference}`;
   const get = (url = lookupUrl) => app.inject({ url, headers });
   const post = (payload: object) => app.inject({ url: route, method: "POST", headers, payload });
   const stored = {

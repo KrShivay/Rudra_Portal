@@ -103,20 +103,20 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
   const submit = (instance: typeof app, remoteAddress: string, authorized = true) =>
     instance.inject({
       method: "POST",
-      url: "/v1/bootstrap",
+      url: "/admin/auth/v1/bootstrap",
       headers: { ...(authorized && { authorization: `Bearer ${token}` }) },
       payload,
       remoteAddress,
     });
 
-  it("unregisters the route when unset and limits the CSRF exemption to POST /v1/bootstrap", async () => {
+  it("unregisters the route when unset and limits the CSRF exemption to POST /admin/auth/v1/bootstrap", async () => {
     const missing = await submit(disabled, "192.0.2.1");
     expect(missing.statusCode).toBe(404);
     expect(missing.json().code).toBe("NOT_FOUND");
     for (const [method, url] of [
-      ["POST", "/v1/login"],
-      ["POST", "/v1/bootstrap/"],
-      ["PUT", "/v1/bootstrap"],
+      ["POST", "/admin/auth/v1/login"],
+      ["POST", "/admin/auth/v1/bootstrap/"],
+      ["PUT", "/admin/auth/v1/bootstrap"],
     ] as const) {
       const response = await app.inject({ method, url, payload });
       expect(response.statusCode).toBe(403);
@@ -132,7 +132,7 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
     for (let attempt = 0; attempt < 4; attempt++) {
       const response = await app.inject({
         method: "POST",
-        url: "/v1/bootstrap",
+        url: "/admin/auth/v1/bootstrap",
         headers: { authorization: "Bearer wrong-bootstrap-token" },
         remoteAddress: "192.0.2.2",
         payload,
@@ -151,7 +151,7 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
     try {
       const weak = await app.inject({
         method: "POST",
-        url: "/v1/bootstrap",
+        url: "/admin/auth/v1/bootstrap",
         headers: { authorization: `Bearer ${token}` },
         payload: { ...payload, password: "Admin-Lantern-82-Ridge" },
         remoteAddress: "192.0.2.3",

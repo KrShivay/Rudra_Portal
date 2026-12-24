@@ -89,7 +89,7 @@ export function networkHandlers(
   const byId = (id: string) => [...members, other].find((item) => item.id === id);
 
   return [
-    http.post(url("/network/members/search"), async ({ request }) => {
+    http.post(url("/portal/network/v1/members/search"), async ({ request }) => {
       const denied = sender();
       if (denied) return denied;
       const { search = "" } = (await request.json()) as { search?: string };
@@ -103,7 +103,7 @@ export function networkHandlers(
         nextCursor: null,
       });
     }),
-    http.post(url("/network/lookup"), async ({ request }) => {
+    http.post(url("/portal/network/v1/lookup"), async ({ request }) => {
       const denied = sender();
       if (denied) return denied;
       const { identifier } = (await request.json()) as LookupNetworkRecipientApiArg["body"];
@@ -112,7 +112,7 @@ export function networkHandlers(
         ? HttpResponse.json({ ...found, consented: false })
         : problem(404, "NETWORK_RECIPIENT_NOT_FOUND");
     }),
-    http.post(url("/network/quote"), async ({ request }) => {
+    http.post(url("/portal/network/v1/quote"), async ({ request }) => {
       const denied = sender();
       if (denied) return denied;
       const { kind, recipientId, amount } =
@@ -151,7 +151,7 @@ export function networkHandlers(
       return HttpResponse.json(quote);
     }),
     ...["transfers", "reversals"].map((operation) =>
-      http.post(url(`/network/${operation}`), async ({ request }) => {
+      http.post(url(`/portal/network/v1/${operation}`), async ({ request }) => {
         const reversal = operation === "reversals";
         const denied = sender();
         if (denied) return denied;
@@ -212,7 +212,7 @@ export function networkHandlers(
         return HttpResponse.json(transfer, { status: 201 });
       }),
     ),
-    http.get(url("/network/reversals/by-key/:key"), ({ params }) => {
+    http.get(url("/portal/network/v1/reversals/by-key/:key"), ({ params }) => {
       const denied = sender();
       if (denied) return denied;
       const attempt = attempts.get(String(params.key));
@@ -221,7 +221,7 @@ export function networkHandlers(
       });
     }),
     ...["transfers", "reversals"].map((operation) =>
-      http.get(url(`/network/${operation}/:id`), ({ params }) => {
+      http.get(url(`/portal/network/v1/${operation}/:id`), ({ params }) => {
         const blocked = guard();
         if (blocked) return blocked;
         const found =
@@ -234,7 +234,7 @@ export function networkHandlers(
           : problem(404, "NETWORK_TRANSFER_NOT_FOUND");
       }),
     ),
-    http.get(url("/network/transfers"), ({ request }) => {
+    http.get(url("/portal/network/v1/transfers"), ({ request }) => {
       const blocked = guard();
       if (blocked) return blocked;
       const query = new URL(request.url).searchParams;
@@ -262,8 +262,8 @@ export function networkHandlers(
         nextCursor: start + limit < filtered.length ? items.at(-1)!.id : null,
       });
     }),
-    http.get(url("/network/consent"), () => guard() ?? HttpResponse.json(consent)),
-    http.post(url("/network/consent/otp"), async ({ request }) => {
+    http.get(url("/portal/network/v1/consent"), () => guard() ?? HttpResponse.json(consent)),
+    http.post(url("/portal/network/v1/consent/otp"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const body = (await request.json()) as SetNetworkReversalConsentApiArg["body"];
@@ -289,14 +289,14 @@ export function networkHandlers(
       });
     }),
     http.get(
-      url("/network/consent/otp/:id/delivery"),
+      url("/portal/network/v1/consent/otp/:id/delivery"),
       ({ params }) =>
         guard() ??
         (challenge?.challengeId === params.id
           ? HttpResponse.json({ status: "sent" })
           : problem(404, "OTP_EXPIRED")),
     ),
-    http.post(url("/network/consent"), async ({ request }) => {
+    http.post(url("/portal/network/v1/consent"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const body = (await request.json()) as SetNetworkReversalConsentApiArg["body"];
@@ -331,7 +331,7 @@ export function networkHandlers(
       members[0]!.reversible = body.accepted;
       return HttpResponse.json(consent);
     }),
-    http.put(url("/network/consent"), async ({ request }) => {
+    http.put(url("/portal/network/v1/consent"), async ({ request }) => {
       const blocked = guard(true);
       if (blocked) return blocked;
       const body = (await request.json()) as SetNetworkConsentApiArg["body"];

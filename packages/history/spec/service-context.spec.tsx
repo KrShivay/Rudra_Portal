@@ -5,7 +5,7 @@ import { expect, it, vi } from "vitest";
 import { apiUrl, server, show } from "./harness";
 import { istToday, ServiceContextPanel, type ReportRow } from "../src";
 
-const reports = apiUrl + "/v1/reports";
+const reports = apiUrl + "/portal/reports/v1/reports";
 const row: ReportRow = {
   id: "99000000-0000-4000-8000-000000000001",
   service: "bc",

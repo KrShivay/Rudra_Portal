@@ -69,7 +69,7 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
       req: {
         id: "req-1",
         method: "POST",
-        url: "/v1/agents/123?pan=ABCDE1234F",
+        url: "/admin/agents/v1/123?pan=ABCDE1234F",
         body: { otp: "654321" },
         headers: { authorization: "Bearer private", cookie: "private" },
       },
@@ -88,7 +88,7 @@ it("redacts sensitive structured fields and omits request payloads, headers and 
     "secret-token-value",
     "fake-token",
     "fake-session",
-    "/v1/agents/123",
+    "/admin/agents/v1/123",
     "private",
   ]) {
     expect(output).not.toContain(secret);
@@ -117,7 +117,7 @@ it("logs route templates, status, ms, actor kind and requestId without leaking P
   const staffReqId = "admin-staff-req-1";
   const staffRes = await app.inject({
     method: "DELETE",
-    url: `/v1/banners/bad-banner-id?pan=${sensitivePan}&mobile=${sensitiveMobile}`,
+    url: `/admin/banners/v1/bad-banner-id?pan=${sensitivePan}&mobile=${sensitiveMobile}`,
     headers: {
       "x-request-id": staffReqId,
       "x-client": "kyc-web@2026.11.26-1",
@@ -133,7 +133,7 @@ it("logs route templates, status, ms, actor kind and requestId without leaking P
   const anonReqId = randomUUID();
   const anonRes = await app.inject({
     method: "POST",
-    url: `/v1/unknown/${sensitivePan}?aadhaar=${sensitiveAadhaar}&otp=${sensitiveOtp}`,
+    url: `/admin/unknown/${sensitivePan}?aadhaar=${sensitiveAadhaar}&otp=${sensitiveOtp}`,
     headers: {
       "x-request-id": anonReqId,
       "x-client": "Invalid_Client@1.0",
@@ -158,7 +158,7 @@ it("logs route templates, status, ms, actor kind and requestId without leaking P
   expect(completed).toHaveLength(2);
   expect(completed[0]).toMatchObject({
     method: "DELETE",
-    route: "/v1/banners/:id",
+    route: "/admin/banners/v1/:id",
     status: 422,
     ms: expect.any(Number),
     actorKind: "staff",
@@ -252,7 +252,7 @@ it("records valid X-Client in audit_log.meta.client for audited admin-api routes
     };
     const res = await auditApp.inject({
       method: "POST",
-      url: "/v1/banners",
+      url: "/admin/banners/v1",
       headers: {
         origin: config.ADMIN_WEB_ORIGIN,
         "x-requested-with": "admin",
@@ -265,7 +265,7 @@ it("records valid X-Client in audit_log.meta.client for audited admin-api routes
 
     const invalidRes = await auditApp.inject({
       method: "POST",
-      url: "/v1/banners",
+      url: "/admin/banners/v1",
       headers: {
         origin: config.ADMIN_WEB_ORIGIN,
         "x-requested-with": "admin",

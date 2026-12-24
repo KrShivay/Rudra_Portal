@@ -139,7 +139,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await prepareRechargeConfirm(page, "101.00");
 
     const keys: string[] = [];
-    await page.route("**/v1/transactions", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const key = route.request().headers()["idempotency-key"];
       if (key) keys.push(key);
@@ -150,7 +150,9 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const tpinDialog = await openRechargeTpin(page, tpin);
     const failedEvent = page.waitForEvent(
       "requestfailed",
-      (req) => req.method() === "POST" && new URL(req.url()).pathname === "/v1/transactions",
+      (req) =>
+        req.method() === "POST" &&
+        new URL(req.url()).pathname === "/portal/transactions/v1/transactions",
     );
     await tpinDialog.getByTestId("recharge-tpin-confirm").click();
     await failedEvent;
@@ -163,7 +165,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       retryDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
@@ -197,7 +200,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     let serverCreatedId: string | undefined;
     let dropOnce = true;
 
-    await page.route("**/v1/transactions", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const key = route.request().headers()["idempotency-key"];
       if (key) keys.push(key);
@@ -224,7 +227,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [retryResponse] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       retryDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
@@ -253,7 +257,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await prepareRechargeConfirm(page, "103.00");
 
     let dropOnce = true;
-    await page.route("**/v1/transactions", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       if (dropOnce) {
         dropOnce = false;
@@ -301,7 +305,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpinDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
@@ -348,18 +353,23 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpinDialog.getByTestId("recharge-tpin-confirm").click(),
     ]);
     const tx = (await response.json()) as { id: string };
 
-    await page.route(`**/v1/transactions/${tx.id}`, (route) => route.abort("failed"));
-    await page.route("**/v1/transactions/events", (route) => route.abort("failed"));
+    await page.route(`**/portal/transactions/v1/transactions/${tx.id}`, (route) =>
+      route.abort("failed"),
+    );
+    await page.route("**/portal/transactions/v1/transactions/events", (route) =>
+      route.abort("failed"),
+    );
 
     const pendingDialog = page.getByTestId("recharge-receipt");
     await expect(pendingDialog).toHaveAccessibleName("Recharge pending");
-    // Wait past one 3000ms polling interval so GET /v1/transactions/:id fails.
+    // Wait past one 3000ms polling interval so GET /portal/transactions/v1/transactions/:id fails.
     await page.waitForTimeout(3500);
     await saveFindingScreenshot(page, "recharge-polling-failure");
     await expect(
@@ -383,7 +393,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const opening1 = await readBalance(page);
     const total1 = await enterDmtAmountToConfirm(page, "100");
     const keys1: string[] = [];
-    await page.route("**/v1/transactions", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const key = route.request().headers()["idempotency-key"];
       if (key) keys1.push(key);
@@ -396,7 +406,9 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await tpin1.getByTestId("dmt-transfer-tpin-input").fill(tpin);
     const failed1 = page.waitForEvent(
       "requestfailed",
-      (req) => req.method() === "POST" && new URL(req.url()).pathname === "/v1/transactions",
+      (req) =>
+        req.method() === "POST" &&
+        new URL(req.url()).pathname === "/portal/transactions/v1/transactions",
     );
     await tpin1.getByTestId("dmt-transfer-tpin-confirm").click();
     await failed1;
@@ -408,7 +420,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [res1] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpin1.getByTestId("dmt-transfer-tpin-confirm").click(),
     ]);
@@ -422,7 +435,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await expect(result1).toHaveAccessibleName("Transfer successful");
     await expectBalance(page, opening1 - total1);
     await result1.getByTestId("dmt-transfer-result-new").click();
-    await page.unroute("**/v1/transactions");
+    await page.unroute("**/portal/transactions/v1/transactions");
 
     // 2. Drop after submit (server processes POST, response aborted -> unresolved)
     await main(page).getByTestId("dmt-sender-mobile").fill(mobile);
@@ -437,7 +450,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const keys2: string[] = [];
     let createdAfterDropId: string | undefined;
     let dropAfter = true;
-    await page.route("**/v1/transactions", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const key = route.request().headers()["idempotency-key"];
       if (key) keys2.push(key);
@@ -464,7 +477,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [res2] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpin2.getByTestId("dmt-transfer-tpin-confirm").click(),
     ]);
@@ -479,7 +493,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const report2 = await listTodayReport(page, "bc");
     expect(report2.items.filter((r) => r.id === createdAfterDropId)).toHaveLength(1);
     await result2.getByTestId("dmt-transfer-result-new").click();
-    await page.unroute("**/v1/transactions");
+    await page.unroute("**/portal/transactions/v1/transactions");
 
     // 3. Rejected request (.13 = immediate bank decline) is clearly distinct from unresolved
     // (run before pending .11 so the beneficiary does not enter the 10-minute pending cooldown).
@@ -520,7 +534,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const opening3 = await readBalance(page);
     const total3 = await enterDmtAmountToConfirm(page, "100.11");
     let blockPolling = false;
-    await page.route("**/v1/transactions/*", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions/*", async (route) => {
       if (blockPolling && route.request().method() === "GET") return route.abort("failed");
       return route.continue();
     });
@@ -531,7 +545,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [res3] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpin3.getByTestId("dmt-transfer-tpin-confirm").click(),
     ]);
@@ -576,7 +591,7 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
 
     const keys: string[] = [];
     let dropOnce = true;
-    await page.route("**/v1/transactions", async (route) => {
+    await page.route("**/portal/transactions/v1/transactions", async (route) => {
       if (route.request().method() !== "POST") return route.continue();
       const key = route.request().headers()["idempotency-key"];
       if (key) keys.push(key);
@@ -600,7 +615,8 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [retryResponse] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       retryDialog.getByTestId("bbps-tpin-confirm").click(),
     ]);
@@ -635,17 +651,18 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     const [response] = await Promise.all([
       page.waitForResponse(
         (res) =>
-          res.request().method() === "POST" && new URL(res.url()).pathname === "/v1/transactions",
+          res.request().method() === "POST" &&
+          new URL(res.url()).pathname === "/portal/transactions/v1/transactions",
       ),
       tpinDialog.getByTestId("bbps-tpin-confirm").click(),
     ]);
     const tx = (await response.json()) as { id: string };
 
     let blockPolling = true;
-    await page.route(`**/v1/transactions/${tx.id}`, (route) =>
+    await page.route(`**/portal/transactions/v1/transactions/${tx.id}`, (route) =>
       blockPolling ? route.abort("failed") : route.continue(),
     );
-    await page.route("**/v1/transactions/events", (route) =>
+    await page.route("**/portal/transactions/v1/transactions/events", (route) =>
       blockPolling ? route.abort("failed") : route.continue(),
     );
 

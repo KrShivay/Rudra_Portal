@@ -67,12 +67,12 @@ describe("Registration", () => {
           audit,
           false,
         ),
-      { prefix: "/v1/registration" },
+      { prefix: "/portal/registration/v1" },
     );
     try {
       const response = await app.inject({
         method: "POST",
-        url: "/v1/registration/example_bank",
+        url: "/portal/registration/v1/example_bank",
         headers: { "idempotency-key": randomUUID() },
         payload: { stepId: step.stepId, payload: { aadhaar: "bad-fixture-value", retail: "yes" } },
       });
@@ -214,7 +214,7 @@ describe("Registration", () => {
           vi.fn(),
           false,
         ),
-      { prefix: "/v1/registration" },
+      { prefix: "/portal/registration/v1" },
     );
     try {
       const key = randomUUID();
@@ -222,7 +222,7 @@ describe("Registration", () => {
         expect(attempt).toBeGreaterThan(0);
         const res = await app.inject({
           method: "POST",
-          url: "/v1/registration/example_bank",
+          url: "/portal/registration/v1/example_bank",
           headers: { "idempotency-key": key },
           payload: { stepId: "step-0", payload: { aadhaar: "234567890124", retail: true } },
         });
@@ -235,7 +235,7 @@ describe("Registration", () => {
     }
   });
 
-  it("enforces a short deadline on bootstrap redirect lookup for /v1/me and /app/auth/v1/session (#9)", async () => {
+  it("enforces a short deadline on bootstrap redirect lookup for /portal/auth/v1/me and /app/auth/v1/session (#9)", async () => {
     let mode: "slow" | "down" | "ok" = "slow";
     const listRegistrations = vi.fn(async (_agentId: string, ctx?: { signal?: AbortSignal }) => {
       if (mode === "down") throw new CoreUnavailableError("connect_failed");
@@ -281,7 +281,7 @@ describe("Registration", () => {
           3600,
           bootstrap,
         ),
-      { prefix: "/v1" },
+      { prefix: "/portal/auth/v1" },
     );
     await app.register(
       (api) =>
@@ -310,7 +310,7 @@ describe("Registration", () => {
     );
     try {
       const started = Date.now();
-      const slowWeb = await app.inject({ url: "/v1/me" });
+      const slowWeb = await app.inject({ url: "/portal/auth/v1/me" });
       const slowApp = await app.inject({ url: "/app/auth/v1/session" });
       expect(Date.now() - started).toBeLessThan(500);
       expect(slowWeb.statusCode).toBe(200);
@@ -319,11 +319,11 @@ describe("Registration", () => {
       expect(slowApp.json().redirect).toBeUndefined();
 
       mode = "down";
-      expect((await app.inject({ url: "/v1/me" })).json().redirect).toBeUndefined();
+      expect((await app.inject({ url: "/portal/auth/v1/me" })).json().redirect).toBeUndefined();
       expect((await app.inject({ url: "/app/auth/v1/session" })).json().redirect).toBeUndefined();
 
       mode = "ok";
-      expect((await app.inject({ url: "/v1/me" })).json().redirect).toEqual({
+      expect((await app.inject({ url: "/portal/auth/v1/me" })).json().redirect).toEqual({
         target: "/registration/example_bank",
         reason: "REGISTRATION_REQUIRED",
       });
@@ -381,13 +381,13 @@ describe("Registration", () => {
           vi.fn(),
           false,
         ),
-      { prefix: "/v1/registration" },
+      { prefix: "/portal/registration/v1" },
     );
     try {
-      const res = await app.inject({ url: "/v1/registration/bad_loc" });
+      const res = await app.inject({ url: "/portal/registration/v1/bad_loc" });
       expect(res.statusCode).toBe(404);
       expect(res.json().code).toBe("REGISTRATION_NOT_FOUND");
-      const list = await app.inject({ url: "/v1/registration" });
+      const list = await app.inject({ url: "/portal/registration/v1" });
       expect(list.statusCode).toBe(200);
       expect(list.json().items).toEqual([]);
     } finally {

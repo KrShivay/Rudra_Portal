@@ -27,9 +27,9 @@ import {
 } from "@rd/ui";
 import {
   api,
-  type GetV1CreditAccountsApiResponse,
-  type PatchV1CreditAccountsByIdApiArg,
-  type PostV1CreditAccountsApiArg,
+  type GetAdminCreditV1AccountsApiResponse,
+  type PatchAdminCreditV1AccountsByIdApiArg,
+  type PostAdminCreditV1AccountsApiArg,
 } from "./api/generated-api";
 import { readBranchCsv } from "./branch-csv";
 import { DepositFields } from "./deposit-fields";
@@ -39,17 +39,17 @@ import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { activeFilters } from "./table-helpers";
 
-type Account = GetV1CreditAccountsApiResponse["items"][number];
+type Account = GetAdminCreditV1AccountsApiResponse["items"][number];
 type Mode = Account["modes"][number];
 const modes = Object.keys(m.modes) as Mode[];
 const bankAccountsApi = api.enhanceEndpoints({
   addTagTypes: ["CreditAccounts"],
   endpoints: {
-    getV1CreditAccounts: { providesTags: ["CreditAccounts"] },
-    postV1CreditAccounts: {
+    getAdminCreditV1Accounts: { providesTags: ["CreditAccounts"] },
+    postAdminCreditV1Accounts: {
       invalidatesTags: (_result, error) => (error ? [] : ["CreditAccounts"]),
     },
-    patchV1CreditAccountsById: {
+    patchAdminCreditV1AccountsById: {
       invalidatesTags: (_result, error) => (error ? [] : ["CreditAccounts"]),
     },
   },
@@ -60,7 +60,7 @@ export function BankAccounts() {
   const [status, setStatus] = useState("");
   const [pageSize, setPageSize] = useState(20);
   const [cursors, setCursors] = useState<string[]>([]);
-  const query = bankAccountsApi.useGetV1CreditAccountsQuery({
+  const query = bankAccountsApi.useGetAdminCreditV1AccountsQuery({
     search: search || undefined,
     active: status ? (status === "active" ? "true" : "false") : undefined,
     pageSize,
@@ -92,13 +92,16 @@ export function BankAccounts() {
     setFormKey((key) => key + 1);
   }
 
-  async function update(id: string, body: PatchV1CreditAccountsByIdApiArg["body"]) {
+  async function update(id: string, body: PatchAdminCreditV1AccountsByIdApiArg["body"]) {
     await dispatch(
-      bankAccountsApi.endpoints.patchV1CreditAccountsById.initiate({ id, body }, { track: false }),
+      bankAccountsApi.endpoints.patchAdminCreditV1AccountsById.initiate(
+        { id, body },
+        { track: false },
+      ),
     ).unwrap();
   }
 
-  async function save(body: PostV1CreditAccountsApiArg["body"]) {
+  async function save(body: PostAdminCreditV1AccountsApiArg["body"]) {
     if (editing && editing !== "new") {
       await update(editing.id, {
         bankName: body.bankName,
@@ -114,7 +117,7 @@ export function BankAccounts() {
       });
     } else {
       await dispatch(
-        bankAccountsApi.endpoints.postV1CreditAccounts.initiate({ body }, { track: false }),
+        bankAccountsApi.endpoints.postAdminCreditV1Accounts.initiate({ body }, { track: false }),
       ).unwrap();
       setCursors([]);
       showOutcome({
@@ -411,7 +414,7 @@ function AccountEditor({
 }: {
   account?: Account;
   close: () => void;
-  save: (body: PostV1CreditAccountsApiArg["body"]) => Promise<void>;
+  save: (body: PostAdminCreditV1AccountsApiArg["body"]) => Promise<void>;
 }) {
   const [selected, setSelected] = useState<Mode[]>(account?.modes ?? []);
   const [missingModes, setMissingModes] = useState(false);
@@ -456,7 +459,7 @@ function AccountEditor({
           );
           return;
         }
-        let cashBranches: PostV1CreditAccountsApiArg["body"]["cashBranches"];
+        let cashBranches: PostAdminCreditV1AccountsApiArg["body"]["cashBranches"];
         try {
           if (branchFile) {
             if (data.has("removeBranches")) {

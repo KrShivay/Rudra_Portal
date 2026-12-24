@@ -43,9 +43,9 @@ describe("dashboard home routes", () => {
     await app.register(
       async (api) =>
         registerDashboardRoutes(api, factors as never, createDashboardService(repo as never)),
-      { prefix: "/v1" },
+      { prefix: "/portal/dashboard/v1" },
     );
-    const response = await app.inject("/v1/home");
+    const response = await app.inject("/portal/dashboard/v1/home");
     expect(response.statusCode).toBe(200);
     expect(response.json().tiles).toEqual([
       {

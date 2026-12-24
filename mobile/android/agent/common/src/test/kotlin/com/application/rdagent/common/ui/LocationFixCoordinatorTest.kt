@@ -186,7 +186,7 @@ class LocationFixCoordinatorTest {
 
             var caught: KitError.Server? = null
             try {
-                transport.get("/v1/app/session", requiresAuth = false)
+                transport.get("/app/auth/v1/session", requiresAuth = false)
             } catch (e: KitError.Server) {
                 caught = e
             }

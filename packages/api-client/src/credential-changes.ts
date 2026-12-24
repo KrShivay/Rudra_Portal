@@ -7,9 +7,9 @@ type Bodies = {
   changePassword: ChangePasswordApiArg["body"];
 };
 const urls = {
-  changePin: "/v1/pin/change",
-  changeTpin: "/v1/tpin/change",
-  changePassword: "/v1/password/change",
+  changePin: "/portal/auth/v1/pin/change",
+  changeTpin: "/portal/auth/v1/tpin/change",
+  changePassword: "/portal/auth/v1/password/change",
 } satisfies Record<keyof Bodies, string>;
 type QueryContext = Parameters<typeof portalBaseQuery>[1];
 

@@ -11,7 +11,7 @@ import {
   type PackFetcher,
 } from "@rd/ui";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { api, useGetV1MeQuery } from "./api/generated-api";
+import { api, useGetAdminAuthV1MeQuery } from "./api/generated-api";
 import { sessionEnded } from "./api/base-api";
 import { AdminFrame } from "./AdminFrame";
 import OutcomeHost from "./OutcomeHost";
@@ -59,7 +59,7 @@ export function App({
   );
   const dispatch = useAdminDispatch();
   const profile = useProfile();
-  const me = useGetV1MeQuery(undefined, { skip: profile !== undefined });
+  const me = useGetAdminAuthV1MeQuery(undefined, { skip: profile !== undefined });
   const logout = useSubmission();
 
   useEffect(() => {
@@ -69,7 +69,9 @@ export function App({
 
   function signOut() {
     void logout.run(async () => {
-      await dispatch(api.endpoints.postV1Logout.initiate(undefined, { track: false })).unwrap();
+      await dispatch(
+        api.endpoints.postAdminAuthV1Logout.initiate(undefined, { track: false }),
+      ).unwrap();
       dispatch(sessionEnded());
     });
   }
@@ -81,197 +83,199 @@ export function App({
         <ToastProvider>
           <OutcomeHost releaseId={releaseId} />
           <AdminFrame profile={profile} signOut={signOut} signingOut={logout.busy}>
-          {logout.error && (
-            <Alert
-              severity="error"
-              action={
-                <Button data-testid="admin-auth-retry" onClick={signOut}>
-                  {m.retry}
-                </Button>
-              }
-            >
-              {logout.error.text}
-            </Alert>
-          )}
-          {profile === undefined ? (
-            <AuthCard>
-              {me.isError ? (
-                <QueryError error={me.error} retry={me.refetch} />
-              ) : (
-                <Typography role="status">{m.loading}</Typography>
-              )}
-            </AuthCard>
-          ) : profile === null || profile.mustChange ? (
-            <Routes>
-              {profile === null ? (
-                <Route path="/login" element={<AuthForm key="login" />} />
-              ) : (
-                <Route path="/password/change" element={<AuthForm key="change" mustChange />} />
-              )}
-              <Route
-                path="*"
-                element={<Navigate replace to={profile === null ? "/login" : "/password/change"} />}
-              />
-            </Routes>
-          ) : (
-            <Routes>
-              <Route path="/" element={<Navigate replace to={landingPath} />} />
-              <Route path="/login" element={<Navigate replace to="/" />} />
-              <Route path="/password/change" element={<Navigate replace to="/" />} />
-              {can(profile, "admin.auth-settings.read") && (
+            {logout.error && (
+              <Alert
+                severity="error"
+                action={
+                  <Button data-testid="admin-auth-retry" onClick={signOut}>
+                    {m.retry}
+                  </Button>
+                }
+              >
+                {logout.error.text}
+              </Alert>
+            )}
+            {profile === undefined ? (
+              <AuthCard>
+                {me.isError ? (
+                  <QueryError error={me.error} retry={me.refetch} />
+                ) : (
+                  <Typography role="status">{m.loading}</Typography>
+                )}
+              </AuthCard>
+            ) : profile === null || profile.mustChange ? (
+              <Routes>
+                {profile === null ? (
+                  <Route path="/login" element={<AuthForm key="login" />} />
+                ) : (
+                  <Route path="/password/change" element={<AuthForm key="change" mustChange />} />
+                )}
                 <Route
-                  path="/settings/auth"
+                  path="*"
                   element={
-                    <Suspense
-                      fallback={
-                        <Typography role="status" data-testid="admin-auth-settings-loading">
-                          {m.loading}
-                        </Typography>
-                      }
-                    >
-                      <AuthSettingsPage />
-                    </Suspense>
+                    <Navigate replace to={profile === null ? "/login" : "/password/change"} />
                   }
                 />
-              )}
-              {can(profile, "admin.security-settings.read") && (
-                <Route
-                  path="/settings/security"
-                  element={
-                    <Suspense
-                      fallback={
-                        <Typography role="status" data-testid="admin-security-settings-loading">
-                          {m.loading}
-                        </Typography>
-                      }
-                    >
-                      <SecuritySettingsPage />
-                    </Suspense>
-                  }
-                />
-              )}
-              {can(profile, "admin.users.read") && (
-                <Route path="/users" element={<Users profile={profile} />} />
-              )}
-              {can(profile, "admin.credit-accounts.manage") && (
-                <Route path="/credit/accounts" element={<BankAccounts />} />
-              )}
-              {can(profile, "admin.agents.read") && (
-                <>
-                  <Route path="/agents" element={<Agents profile={profile} />} />
-                  <Route path="/agents/:id" element={<AgentDetail profile={profile} />} />
-                </>
-              )}
-              {can(profile, "support.tickets.read") && (
-                <Route
-                  path="/support"
-                  element={<SupportTickets canAct={can(profile, "support.tickets.reply")} />}
-                />
-              )}
-              {can(profile, "admin.iibf.read") && (
-                <Route
-                  path="/iibf"
-                  element={<IibfCertificates canReview={can(profile, "admin.iibf.review")} />}
-                />
-              )}
-              {can(profile, "admin.credit-requests.read") && (
-                <Route
-                  path="/credit/requests"
-                  element={
-                    <CreditRequests
-                      canDecide={can(profile, "admin.credit-requests.decide")}
-                      adminApiUrl={adminApiUrl}
-                    />
-                  }
-                />
-              )}
-              {(can(profile, "kyc.cases.read") ||
-                can(profile, "kyc.cases.mine") ||
-                can(profile, "kyc.cases.manage")) && (
-                <Route
-                  path="/kyc-account"
-                  element={<Alert severity="info">Use the KYC portal to review cases.</Alert>}
-                />
-              )}
-              {can(profile, "admin.onboarding-config.read") && (
-                <Route
-                  path={onboardingConfigPath}
-                  element={
-                    <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
-                      <OnboardingConfigPage
-                        canManage={can(profile, "admin.onboarding-config.edit")}
+              </Routes>
+            ) : (
+              <Routes>
+                <Route path="/" element={<Navigate replace to={landingPath} />} />
+                <Route path="/login" element={<Navigate replace to="/" />} />
+                <Route path="/password/change" element={<Navigate replace to="/" />} />
+                {can(profile, "admin.auth-settings.read") && (
+                  <Route
+                    path="/settings/auth"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-auth-settings-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <AuthSettingsPage />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.security-settings.read") && (
+                  <Route
+                    path="/settings/security"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-security-settings-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SecuritySettingsPage />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.users.read") && (
+                  <Route path="/users" element={<Users profile={profile} />} />
+                )}
+                {can(profile, "admin.credit-accounts.manage") && (
+                  <Route path="/credit/accounts" element={<BankAccounts />} />
+                )}
+                {can(profile, "admin.agents.read") && (
+                  <>
+                    <Route path="/agents" element={<Agents profile={profile} />} />
+                    <Route path="/agents/:id" element={<AgentDetail profile={profile} />} />
+                  </>
+                )}
+                {can(profile, "support.tickets.read") && (
+                  <Route
+                    path="/support"
+                    element={<SupportTickets canAct={can(profile, "support.tickets.reply")} />}
+                  />
+                )}
+                {can(profile, "admin.iibf.read") && (
+                  <Route
+                    path="/iibf"
+                    element={<IibfCertificates canReview={can(profile, "admin.iibf.review")} />}
+                  />
+                )}
+                {can(profile, "admin.credit-requests.read") && (
+                  <Route
+                    path="/credit/requests"
+                    element={
+                      <CreditRequests
+                        canDecide={can(profile, "admin.credit-requests.decide")}
+                        adminApiUrl={adminApiUrl}
                       />
-                    </Suspense>
-                  }
-                />
-              )}
-              {can(profile, "admin.i18n.read") && (
-                <Route
-                  path={languagesPath}
-                  element={
-                    <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
-                      <LanguagesPage canManage={can(profile, "admin.i18n.translate")} />
-                    </Suspense>
-                  }
-                />
-              )}
-              {can(profile, "admin.sdk-config.read") && (
-                <Route
-                  path={sdkConfigPath}
-                  element={
-                    <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
-                      <SdkConfigPage canManage={can(profile, "admin.sdk-config.edit")} />
-                    </Suspense>
-                  }
-                />
-              )}
-              {can(profile, "admin.roles.manage") && (
-                <Route
-                  path={rolesPath}
-                  element={
-                    <Suspense
-                      fallback={
-                        <Typography role="status" data-testid="admin-roles-loading">
-                          {m.loading}
-                        </Typography>
-                      }
-                    >
-                      <RolesPage />
-                    </Suspense>
-                  }
-                />
-              )}
-              {can(profile, "admin.attendance.read") && (
-                <Route
-                  path={attendancePath}
-                  element={
-                    <Suspense
-                      fallback={
-                        <Typography role="status" data-testid="admin-attendance-loading">
-                          {m.loading}
-                        </Typography>
-                      }
-                    >
-                      <AttendancePage />
-                    </Suspense>
-                  }
-                />
-              )}
-              {can(profile, "admin.content.manage") && (
-                <>
-                  <Route path="/banners" element={<Content kind="banners" key="banners" />} />
-                  <Route path="/notices" element={<Content kind="notices" key="notices" />} />
-                </>
-              )}
-              {can(profile, "admin.incidents.manage") && (
-                <Route path="/incidents" element={<Incidents />} />
-              )}
-              {can(profile, "admin.downloads.manage") && (
-                <Route path="/downloads" element={<Downloads />} />
-              )}
-              <Route path="*" element={<Navigate replace to={landingPath} />} />
-            </Routes>
-          )}
+                    }
+                  />
+                )}
+                {(can(profile, "kyc.cases.read") ||
+                  can(profile, "kyc.cases.mine") ||
+                  can(profile, "kyc.cases.manage")) && (
+                  <Route
+                    path="/kyc-account"
+                    element={<Alert severity="info">Use the KYC portal to review cases.</Alert>}
+                  />
+                )}
+                {can(profile, "admin.onboarding-config.read") && (
+                  <Route
+                    path={onboardingConfigPath}
+                    element={
+                      <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
+                        <OnboardingConfigPage
+                          canManage={can(profile, "admin.onboarding-config.edit")}
+                        />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.i18n.read") && (
+                  <Route
+                    path={languagesPath}
+                    element={
+                      <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
+                        <LanguagesPage canManage={can(profile, "admin.i18n.translate")} />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.sdk-config.read") && (
+                  <Route
+                    path={sdkConfigPath}
+                    element={
+                      <Suspense fallback={<Typography role="status">{m.loading}</Typography>}>
+                        <SdkConfigPage canManage={can(profile, "admin.sdk-config.edit")} />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.roles.manage") && (
+                  <Route
+                    path={rolesPath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-roles-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <RolesPage />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.attendance.read") && (
+                  <Route
+                    path={attendancePath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-attendance-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <AttendancePage />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.content.manage") && (
+                  <>
+                    <Route path="/banners" element={<Content kind="banners" key="banners" />} />
+                    <Route path="/notices" element={<Content kind="notices" key="notices" />} />
+                  </>
+                )}
+                {can(profile, "admin.incidents.manage") && (
+                  <Route path="/incidents" element={<Incidents />} />
+                )}
+                {can(profile, "admin.downloads.manage") && (
+                  <Route path="/downloads" element={<Downloads />} />
+                )}
+                <Route path="*" element={<Navigate replace to={landingPath} />} />
+              </Routes>
+            )}
           </AdminFrame>
         </ToastProvider>
       </LocaleProvider>

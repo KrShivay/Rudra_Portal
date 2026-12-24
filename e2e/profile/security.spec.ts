@@ -63,7 +63,7 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
     ).toHaveCount(3);
     await expect(page.getByTestId("profile-security-revoked")).toHaveCount(0);
 
-    const stillValid = await other.page.request.get(`${apiUrl()}/v1/me`, {
+    const stillValid = await other.page.request.get(`${apiUrl()}/portal/auth/v1/me`, {
       headers: geoHeaders(),
     });
     expect(stillValid.ok()).toBe(true);
@@ -82,7 +82,9 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
     await expect(historyTable.getByText("Other devices signed out")).toBeVisible();
     await expect(page).toHaveURL(/\/profile\/security$/);
 
-    const expired = other.page.waitForResponse((r) => new URL(r.url()).pathname === "/v1/me");
+    const expired = other.page.waitForResponse(
+      (r) => new URL(r.url()).pathname === "/portal/auth/v1/me",
+    );
     await other.page.reload();
     expect((await expired).status()).toBe(401);
     await expect(other.page).toHaveURL(/\/login$/);
@@ -103,7 +105,7 @@ test("lists active sessions, revokes other devices, and signs out everywhere", a
       extraHTTPHeaders: { Cookie: cookieHeader },
     });
     try {
-      const meAfter = await oldCookieApi.get(`${apiUrl()}/v1/me`);
+      const meAfter = await oldCookieApi.get(`${apiUrl()}/portal/auth/v1/me`);
       expect(meAfter.status()).toBe(401);
     } finally {
       await oldCookieApi.dispose();

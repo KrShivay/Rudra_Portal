@@ -41,7 +41,7 @@ export async function open(
   } = {},
 ) {
   server.use(...handlers, ...createHandlers(apiUrl, "success"));
-  const response = await fetch(`${apiUrl}/v1/login`, { method: "POST" });
+  const response = await fetch(`${apiUrl}/portal/auth/v1/login`, { method: "POST" });
   expect(response.ok).toBe(true);
   const router = createMemoryRouter(
     [

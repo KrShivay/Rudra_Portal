@@ -49,8 +49,8 @@ export function showOutcome(event: OutcomeEvent) {
 }
 
 const INLINE_ENDPOINTS = new Set([
-  "getV1KycReviewsByReviewIdDocumentsAndDocumentId",
-  "getV1KycProfileReviewsByReviewIdDocumentsAndDocumentId",
+  "getKycCasesV1ReviewsByReviewIdDocumentsAndDocumentId",
+  "getKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentId",
 ]);
 
 export function isInlineApiError(error: unknown, endpointName?: string): boolean {
@@ -69,8 +69,8 @@ export function isInlineApiError(error: unknown, endpointName?: string): boolean
   if (
     status === 403 &&
     (code === "PASSWORD_CHANGE_REQUIRED" ||
-      endpointName === "getV1Me" ||
-      endpointName === "postV1Login")
+      endpointName === "getAdminAuthV1Me" ||
+      endpointName === "postAdminAuthV1Login")
   ) {
     return true;
   }

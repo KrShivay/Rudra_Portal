@@ -245,7 +245,7 @@ export function dmtHandlers(
     if (active && sender.status !== "active") return { denied: problem(409, "SENDER_NOT_ACTIVE") };
     return { sender };
   };
-  const route = (path: string) => url("/dmt" + path);
+  const route = (path: string) => url("/portal/dmt/v1" + path);
 
   return [
     http.get(route("/config"), () => session() ?? HttpResponse.json(config)),

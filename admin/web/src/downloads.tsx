@@ -16,20 +16,20 @@ import {
   statusLabel,
 } from "@rd/ui";
 import {
-  useDeleteV1DownloadsByIdMutation,
-  useGetV1DownloadsQuery,
-  usePatchV1DownloadsByIdMutation,
-  usePostV1DownloadsMutation,
-  type GetV1DownloadsApiResponse,
-  type PostV1DownloadsApiArg,
+  useDeleteAdminDownloadsV1ByIdMutation,
+  useGetAdminDownloadsV1Query,
+  usePatchAdminDownloadsV1ByIdMutation,
+  usePostAdminDownloadsV1Mutation,
+  type GetAdminDownloadsV1ApiResponse,
+  type PostAdminDownloadsV1ApiArg,
 } from "./api/generated-api";
 import { ActionDialog, field } from "./forms";
 import { describeError } from "./messages";
 import { showOutcome } from "./outcome";
 import { activeFilters, useLocalTable } from "./table-helpers";
 
-type Item = GetV1DownloadsApiResponse[number];
-type FileInput = PostV1DownloadsApiArg["body"]["file"];
+type Item = GetAdminDownloadsV1ApiResponse[number];
+type FileInput = PostAdminDownloadsV1ApiArg["body"]["file"];
 const mimeTypes = {
   pdf: "application/pdf",
   png: "image/png",
@@ -66,8 +66,8 @@ function EditDownload({
   close: () => void;
   saved: () => void;
 }) {
-  const [create] = usePostV1DownloadsMutation();
-  const [update] = usePatchV1DownloadsByIdMutation();
+  const [create] = usePostAdminDownloadsV1Mutation();
+  const [update] = usePatchAdminDownloadsV1ByIdMutation();
   const [picked, setPicked] = useState<File>();
 
   async function submit(data: FormData) {
@@ -185,8 +185,8 @@ function EditDownload({
 
 export function Downloads() {
   const searchId = useId();
-  const query = useGetV1DownloadsQuery(undefined, { refetchOnMountOrArgChange: true });
-  const [remove] = useDeleteV1DownloadsByIdMutation();
+  const query = useGetAdminDownloadsV1Query(undefined, { refetchOnMountOrArgChange: true });
+  const [remove] = useDeleteAdminDownloadsV1ByIdMutation();
   const [editor, setEditor] = useState<{ item?: Item }>();
   const [deleting, setDeleting] = useState<Item>();
   const [selectedId, setSelectedId] = useState<string>();

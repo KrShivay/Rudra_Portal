@@ -22,7 +22,7 @@ groups:
           histogram_quantile(0.95, sum by (le, route, method) (
             rate(bff_http_request_duration_seconds_bucket{job="bff",method!="POST",route!~"/(healthz|readyz)"}[5m])
             or
-            rate(bff_http_request_duration_seconds_bucket{job="bff",method="POST",route!~"/v1/(transactions|credit/requests)"}[5m])
+            rate(bff_http_request_duration_seconds_bucket{job="bff",method="POST",route!~"/portal/(transactions/v1/transactions|credit/v1/requests)"}[5m])
           )) > 0.3
         for: 5m
         labels:
@@ -32,7 +32,7 @@ groups:
       - alert: MoneyCreateLatencyHigh
         expr: |
           histogram_quantile(0.95, sum by (le, route) (
-            rate(bff_http_request_duration_seconds_bucket{job="bff",method="POST",route=~"/v1/(transactions|credit/requests)"}[5m])
+            rate(bff_http_request_duration_seconds_bucket{job="bff",method="POST",route=~"/portal/(transactions/v1/transactions|credit/v1/requests)"}[5m])
           )) > 0.8
         for: 5m
         labels:

@@ -11,7 +11,7 @@ import { OnboardingEditor } from "../src/onboarding-config/editor";
 import { createAdminStore } from "../src/store";
 
 const origin = "https://admin-api.v2.localhost:8443";
-const path = origin + "/v1/onboarding-config";
+const path = origin + "/admin/onboarding-config/v1";
 const server = setupServer(
   http.get(origin + "/admin/i18n/v1/public/locales", () => HttpResponse.json([])),
   http.get(origin + "/admin/i18n/v1/public/packs/:locale", () =>
@@ -148,7 +148,7 @@ const draft = {
 
 function openPage(role: string) {
   server.use(
-    http.get(origin + "/v1/me", () =>
+    http.get(origin + "/admin/auth/v1/me", () =>
       HttpResponse.json({
         id: base.id,
         role,
@@ -157,7 +157,7 @@ function openPage(role: string) {
         mustChange: false,
       }),
     ),
-    http.get(origin + "/v1/users", () =>
+    http.get(origin + "/admin/users/v1", () =>
       HttpResponse.json([
         {
           id: base.id,
@@ -247,7 +247,7 @@ it("lets KYC managers open versions without management controls", async () => {
 it("resolves staff names, truncates unknown actor UUIDs, and filters by status", async () => {
   const unknownActor = "40b14867-341e-414c-a68f-72cdf80ee0dc";
   server.use(
-    http.get(origin + "/v1/me", () =>
+    http.get(origin + "/admin/auth/v1/me", () =>
       HttpResponse.json({
         id: base.id,
         role: "admin",
@@ -256,7 +256,7 @@ it("resolves staff names, truncates unknown actor UUIDs, and filters by status",
         mustChange: false,
       }),
     ),
-    http.get(origin + "/v1/users", () =>
+    http.get(origin + "/admin/users/v1", () =>
       HttpResponse.json([
         {
           id: base.id,

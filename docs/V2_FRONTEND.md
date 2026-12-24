@@ -157,8 +157,8 @@ with explicit fixtures as business APIs arrive. The check compares generated
 content in memory and fails on drift without rewriting files.
 
 The host provides one `ApiStoreProvider` around the shell and federated remotes;
-standalone remotes provide their own store. `SessionProvider` bootstraps `/v1/me`:
-an active response supplies the agent, `TWO_FACTOR_REQUIRED` loads `/v1/2fa`,
+standalone remotes provide their own store. `SessionProvider` bootstraps `/portal/auth/v1/me`:
+an active response supplies the agent, `TWO_FACTOR_REQUIRED` loads `/portal/auth/v1/2fa`,
 and a 401 gives an anonymous session. Guards redirect anonymous users to
 `/login`, pending users to their factor page, and active users to the shell.
 Login, factor verification and PIN/TPIN setup refresh the session; logout and an
@@ -181,25 +181,25 @@ The real BFF harness disables mocks and reads OTPs through the fixture inbox.
 ## Wallet funding API
 
 Active agents can list available bank accounts and paise limits with
-`GET /v1/credit/accounts`. To attach a slip, send the file bytes to
-`POST /v1/credit/slips` with its PNG, JPEG or PDF content type. The upload limit is
+`GET /portal/credit/v1/accounts`. To attach a slip, send the file bytes to
+`POST /portal/credit/v1/slips` with its PNG, JPEG or PDF content type. The upload limit is
 1 MiB. The worker deletes unattached uploads older than 24 hours.
 
-Send `POST /v1/credit/requests` with a UUID `Idempotency-Key`, the selected
+Send `POST /portal/credit/v1/requests` with a UUID `Idempotency-Key`, the selected
 account and mode, an amount in paise, and an IST deposit date in `YYYY-MM-DD`
 format. Include a UTR for transfers and an optional `slipId` from the upload
 response. A branch is allowed for cash. Writes require the portal CSRF headers.
 Reusing the key with the same input returns the current request. Reads expose
 only the UTR's last four characters.
 
-`GET /v1/credit/requests` takes inclusive IST creation dates `from` and `to`
+`GET /portal/credit/v1/requests` takes inclusive IST creation dates `from` and `to`
 (up to 31 days) and an optional `state`. Send `nextCursor` back as `cursor`
 with the same filters for the next 25 results. Use
-`GET /v1/credit/requests/:id` for the current state and
-`POST /v1/credit/requests/:id/cancel` to cancel a pending request. An unavailable
+`GET /portal/credit/v1/requests/:id` for the current state and
+`POST /portal/credit/v1/requests/:id/cancel` to cancel a pending request. An unavailable
 Core decision can leave the cancellation queued, so the response may still show
 `pending`. Credit updates use the `credit` event on
-`GET /v1/transactions/events` and refresh the wallet query.
+`GET /portal/transactions/v1/transactions/events` and refresh the wallet query.
 
 The admin API submits one `credit_decisions` row per request. Set `request_id`,
 `actor = 'admin'`, `decided_by` to the staff UUID, and `decision` to `approve`

@@ -204,7 +204,7 @@ describe("unified onboarding entry", () => {
           keyring: createKeyring(config),
           audit: async () => {},
         }),
-      { prefix: "/v1/onboarding" },
+      { prefix: "/sdk/onboarding/v1" },
     );
     return { app, core, create, createRekyc, readApp, repository, send, writeSection, draft };
   }
@@ -212,7 +212,7 @@ describe("unified onboarding entry", () => {
   async function start(app: ReturnType<typeof Fastify>, agentType?: string) {
     const response = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/sessions",
+      url: "/sdk/onboarding/v1/sessions",
       payload: { mobile, pan, locale: "en", agentType },
     });
     expect(response.statusCode, response.body).toBe(200);
@@ -222,7 +222,7 @@ describe("unified onboarding entry", () => {
   function verify(app: ReturnType<typeof Fastify>, sessionId: string) {
     return app.inject({
       method: "POST",
-      url: `/v1/onboarding/sessions/${sessionId}/otp/verify`,
+      url: `/sdk/onboarding/v1/sessions/${sessionId}/otp/verify`,
       payload: { otp: "123456" },
     });
   }
@@ -239,10 +239,12 @@ describe("unified onboarding entry", () => {
     expect(verified.json()).not.toHaveProperty("application");
     expect(create).not.toHaveBeenCalled();
     const headers = { authorization: `Bearer ${verified.json().accessToken}` };
-    expect((await app.inject({ url: "/v1/onboarding/application", headers })).statusCode).toBe(401);
+    expect((await app.inject({ url: "/sdk/onboarding/v1/application", headers })).statusCode).toBe(
+      401,
+    );
     const created = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/application",
+      url: "/sdk/onboarding/v1/application",
       headers,
       payload: { agentType: "distributor" },
     });
@@ -293,7 +295,7 @@ describe("unified onboarding entry", () => {
     expect(verified.json()).not.toHaveProperty("application");
     const write = await app.inject({
       method: "PUT",
-      url: "/v1/onboarding/application/sections/address",
+      url: "/sdk/onboarding/v1/application/sections/address",
       headers: {
         authorization: `Bearer ${verified.json().accessToken}`,
         "idempotency-key": randomUUID(),
@@ -365,7 +367,7 @@ describe("unified onboarding entry", () => {
     const entryToken = verified.json().accessToken as string;
     const created = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/application",
+      url: "/sdk/onboarding/v1/application",
       headers: { authorization: `Bearer ${entryToken}` },
       payload: { agentType: "agent" },
     });
@@ -373,14 +375,14 @@ describe("unified onboarding entry", () => {
     const appToken = created.json().accessToken as string;
     const retryOld = await app.inject({
       method: "POST",
-      url: "/v1/onboarding/application",
+      url: "/sdk/onboarding/v1/application",
       headers: { authorization: `Bearer ${entryToken}` },
       payload: { agentType: "agent" },
     });
     expect(retryOld.statusCode).toBe(401);
     const readWithNew = await app.inject({
       method: "GET",
-      url: "/v1/onboarding/application",
+      url: "/sdk/onboarding/v1/application",
       headers: { authorization: `Bearer ${appToken}` },
     });
     expect(readWithNew.statusCode, readWithNew.body).toBe(200);

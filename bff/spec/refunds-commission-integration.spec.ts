@@ -134,24 +134,26 @@ describe.skipIf(!available)("Agent reports through Core and the BFF", () => {
       4,
     );
     await store.sql`update transactions set created_at = ${start} where agent_id = ${agentId}`;
-    const first = await get(`/v1/refunds?${range}&status=pending&limit=1`);
+    const first = await get(`/portal/transactions/v1/refunds?${range}&status=pending&limit=1`);
     expect(first.statusCode).toBe(200);
     expect(first.json().items).toHaveLength(1);
     expect(first.json().items[0]).toMatchObject({ service: "recharge", status: "pending" });
     const next = await get(
-      `/v1/refunds?${range}&status=pending&limit=1&cursor=${first.json().nextCursor}`,
+      `/portal/transactions/v1/refunds?${range}&status=pending&limit=1&cursor=${first.json().nextCursor}`,
     );
     expect(next.statusCode).toBe(200);
     expect(next.json().nextCursor).toBeNull();
     expect(next.json().items[0]?.id).not.toBe(first.json().items[0]?.id);
-    expect((await get(`/v1/refunds?${range}&cursor=bad`)).statusCode).toBe(422);
-    expect((await get(`/v1/refunds?${range}`, otherSession)).json().items).toEqual([]);
+    expect((await get(`/portal/transactions/v1/refunds?${range}&cursor=bad`)).statusCode).toBe(422);
+    expect(
+      (await get(`/portal/transactions/v1/refunds?${range}`, otherSession)).json().items,
+    ).toEqual([]);
 
     await store.resolveDue(new Date(Date.now() + 10_000));
-    const settled = await get(`/v1/refunds?${range}&status=reversed`);
+    const settled = await get(`/portal/transactions/v1/refunds?${range}&status=reversed`);
     const id = settled.json().items[0]?.id;
     expect(id).toBeTruthy();
-    const detail = await get(`/v1/refunds/${id}`);
+    const detail = await get(`/portal/transactions/v1/refunds/${id}`);
     const [credit] =
       await store.sql`select at from ledger_entries where transaction_id = ${id} and direction = 'credit' and narration = 'Reversal'`;
     expect(detail.json()).toMatchObject({
@@ -160,17 +162,17 @@ describe.skipIf(!available)("Agent reports through Core and the BFF", () => {
       refundReference: expect.stringMatching(/^SIM-RF-/),
       originalTransaction: { id, state: "reversed" },
     });
-    const released = await get(`/v1/refunds?${range}&status=released`);
-    const held = await get(`/v1/refunds/${released.json().items[0]?.id}`);
+    const released = await get(`/portal/transactions/v1/refunds?${range}&status=released`);
+    const held = await get(`/portal/transactions/v1/refunds/${released.json().items[0]?.id}`);
     expect(held.json()).toMatchObject({ creditedAt: null, refundReference: null });
-    expect((await get(`/v1/refunds/${id}`, otherSession)).statusCode).toBe(404);
+    expect((await get(`/portal/transactions/v1/refunds/${id}`, otherSession)).statusCode).toBe(404);
   });
 
   it("counts earned commission before the exclusive upper IST boundary and filters other services", async () => {
     await store.sql`update transactions set completed_at = case when amount = 42000
       then ${start}::timestamptz else ${end}::timestamptz end
       where service = 'bbps' and agent_id = ${agentId}`;
-    const earnings = await get(`/v1/commission/earnings?${range}`);
+    const earnings = await get(`/portal/commission/v1/commission/earnings?${range}`);
     expect(earnings.statusCode).toBe(200);
     expect(earnings.json()).toEqual({
       from: day,
@@ -178,14 +180,16 @@ describe.skipIf(!available)("Agent reports through Core and the BFF", () => {
       earned: 125,
       items: [{ service: "bbps", earned: 125, transactionCount: 1 }],
     });
-    expect((await get(`/v1/commission/earnings?${range}`, otherSession)).json()).toEqual({
+    expect(
+      (await get(`/portal/commission/v1/commission/earnings?${range}`, otherSession)).json(),
+    ).toEqual({
       from: day,
       to: day,
       earned: 0,
       items: [],
     });
-    expect((await get("/v1/commission/plan", otherSession)).json().items).toEqual([
-      expect.objectContaining({ service: "recharge" }),
-    ]);
+    expect((await get("/portal/commission/v1/commission/plan", otherSession)).json().items).toEqual(
+      [expect.objectContaining({ service: "recharge" })],
+    );
   });
 });

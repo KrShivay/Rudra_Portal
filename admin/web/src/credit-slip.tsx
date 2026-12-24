@@ -9,13 +9,13 @@ import {
   MediaViewerDialog,
   createPdfPreviewBlob,
 } from "@rd/ui";
-import { api, type PostV1CreditRequestsByIdSlipUrlApiResponse } from "./api/generated-api";
+import { api, type PostAdminCreditV1RequestsByIdSlipUrlApiResponse } from "./api/generated-api";
 import { useSubmission } from "./forms";
 import { messages as m } from "./messages";
 import { useAdminDispatch } from "./store";
 
 async function fetchSlip(adminApiUrl: string, grant: string, signal?: AbortSignal) {
-  const response = await fetch(new URL("/v1/credit/slips/view", adminApiUrl), {
+  const response = await fetch(new URL("/admin/credit/v1/slips/view", adminApiUrl), {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Requested-With": "admin" },
     body: JSON.stringify({ grant }),
@@ -37,7 +37,7 @@ export function SlipPreview({
   pdf: boolean;
   adminApiUrl: string;
 }) {
-  const [issued, setIssued] = useState<PostV1CreditRequestsByIdSlipUrlApiResponse>();
+  const [issued, setIssued] = useState<PostAdminCreditV1RequestsByIdSlipUrlApiResponse>();
   const dispatch = useAdminDispatch();
   const { busy, error, run } = useSubmission();
 
@@ -52,7 +52,7 @@ export function SlipPreview({
 
   async function issueGrant() {
     const result = await dispatch(
-      api.endpoints.postV1CreditRequestsByIdSlipUrl.initiate({ id }, { track: false }),
+      api.endpoints.postAdminCreditV1RequestsByIdSlipUrl.initiate({ id }, { track: false }),
     ).unwrap();
     setIssued(result);
   }

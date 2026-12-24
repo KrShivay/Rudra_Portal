@@ -200,10 +200,10 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
     ) {
       return [
         http.get(
-          url("/bbps/categories"),
+          url("/portal/bbps/v1/categories"),
           () => authorize() ?? HttpResponse.json({ items: categories }),
         ),
-        http.get(url("/bbps/billers"), ({ request }) => {
+        http.get(url("/portal/bbps/v1/billers"), ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const {
@@ -225,7 +225,7 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
             nextCursor: offset + items.length < matches.length ? items.at(-1)!.id : null,
           });
         }),
-        http.post(url("/bbps/bills/fetch"), async ({ request }) => {
+        http.post(url("/portal/bbps/v1/bills/fetch"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           if (!consentAccepted) return problem(403, "BBPS_CONSENT_REQUIRED");
@@ -254,7 +254,7 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
           fetched.set(bill.fetchRef, { bill, billerId, params });
           return HttpResponse.json(bill);
         }),
-        http.post(url("/bbps/payments/quote"), async ({ request }) => {
+        http.post(url("/portal/bbps/v1/payments/quote"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           if (!consentAccepted) return problem(403, "BBPS_CONSENT_REQUIRED");
@@ -283,7 +283,7 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
           quotes.set(quote.quoteRef, { quote, body });
           return HttpResponse.json(quote);
         }),
-        http.get(url("/bbps/consent"), () => {
+        http.get(url("/portal/bbps/v1/consent"), () => {
           const denied = authorize();
           if (denied) return denied;
           return HttpResponse.json({
@@ -292,7 +292,7 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
             acceptedAt: consentAcceptedAt,
           });
         }),
-        http.post(url("/bbps/consent"), async ({ request }) => {
+        http.post(url("/portal/bbps/v1/consent"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const body = (await request.json()) as { accepted?: boolean };
@@ -305,12 +305,12 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
             acceptedAt: consentAcceptedAt,
           });
         }),
-        http.get(url("/bbps/complaints/reasons"), () => {
+        http.get(url("/portal/bbps/v1/complaints/reasons"), () => {
           const denied = authorize();
           if (denied) return denied;
           return HttpResponse.json({ items: complaintReasons });
         }),
-        http.post(url("/bbps/complaints"), async ({ request }) => {
+        http.post(url("/portal/bbps/v1/complaints"), async ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const body = (await request.json()) as {
@@ -342,7 +342,7 @@ export function createBbpsMocks(options?: { initialConsent?: "accepted" | "pendi
           complaints.unshift(created);
           return HttpResponse.json(created, { status: 201 });
         }),
-        http.get(url("/bbps/complaints"), ({ request }) => {
+        http.get(url("/portal/bbps/v1/complaints"), ({ request }) => {
           const denied = authorize();
           if (denied) return denied;
           const sp = new URL(request.url).searchParams;

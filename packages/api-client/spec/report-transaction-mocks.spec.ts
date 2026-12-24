@@ -3,7 +3,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import type { GetTransactionApiResponse, ListReportApiResponse } from "../src/generated-api";
 import { createHandlers } from "../src/mocks";
 
-const api = "https://api.example.test/v1";
+const api = "https://api.example.test/portal";
 const now = Date.parse("2026-11-19T08:00:00Z");
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
@@ -17,12 +17,12 @@ async function signIn() {
   const clock = vi.spyOn(Date, "now").mockReturnValue(now);
   server.use(...createHandlers(new URL(api).origin));
   clock.mockReturnValue(now + 86_400_000);
-  expect((await fetch(api + "/login", { method: "POST" })).status).toBe(200);
+  expect((await fetch(api + "/auth/v1/login", { method: "POST" })).status).toBe(200);
 }
 
 async function report(service: ListReportApiResponse["service"]) {
   const response = await fetch(
-    `${api}/reports?service=${service}&from=2026-11-15&to=2026-11-19&limit=50`,
+    `${api}/reports/v1/reports?service=${service}&from=2026-11-15&to=2026-11-19&limit=50`,
   );
   expect(response.status).toBe(200);
   return (await response.json()) as ListReportApiResponse;
@@ -40,7 +40,7 @@ it.each([
   expect(nextCursor).toBeNull();
   expect(items).toHaveLength(service === "recharge" ? 36 : 7);
   for (const row of items) {
-    const response = await fetch(`${api}/transactions/${row.id}`);
+    const response = await fetch(`${api}/transactions/v1/transactions/${row.id}`);
     expect(response.status).toBe(200);
     const detail = (await response.json()) as GetTransactionApiResponse;
     expect(detail).toMatchObject({
@@ -107,18 +107,18 @@ it("keeps credit rows and unknown IDs outside transaction detail", async () => {
   await signIn();
   const { items } = await report("credit");
   for (const id of [items[0]!.id, "unknown"]) {
-    const response = await fetch(`${api}/transactions/${id}`);
+    const response = await fetch(`${api}/transactions/v1/transactions/${id}`);
     expect(response.status).toBe(404);
     expect(await response.json()).toMatchObject({ code: "TRANSACTION_NOT_FOUND" });
   }
 });
 
 it.each([
-  ["upi", "/upi/collections", "customerMobile"],
-  ["pg", "/pg/payments", "reference"],
-  ["insurance", "/insurance/lic/payments", "policyNumber"],
-  ["cms", "/cms/payments", "account"],
-  ["network", "/network/transfers", "counterpartyMobile"],
+  ["upi", "/upi/v1/collections", "customerMobile"],
+  ["pg", "/pg/v1/payments", "reference"],
+  ["insurance", "/insurance/v1/lic/payments", "policyNumber"],
+  ["cms", "/cms/v1/payments", "account"],
+  ["network", "/network/v1/transfers", "counterpartyMobile"],
 ] as const)(
   "resolves seeded %s report rows via their service detail endpoint",
   async (service, endpoint, field) => {
@@ -149,7 +149,7 @@ it("uses the session transaction when its ID matches a seeded row", async () => 
   const { items } = await report("recharge");
   const id = items[0]!.id;
   vi.spyOn(crypto, "randomUUID").mockReturnValue(id as ReturnType<typeof crypto.randomUUID>);
-  const created = await fetch(api + "/transactions", {
+  const created = await fetch(api + "/transactions/v1/transactions", {
     method: "POST",
     headers: { "Content-Type": "application/json", "Idempotency-Key": "same-id" },
     body: JSON.stringify({
@@ -161,7 +161,7 @@ it("uses the session transaction when its ID matches a seeded row", async () => 
   });
   expect(created.status).toBe(201);
   expect(await created.json()).toMatchObject({ id });
-  const response = await fetch(`${api}/transactions/${id}`);
+  const response = await fetch(`${api}/transactions/v1/transactions/${id}`);
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({
     id,

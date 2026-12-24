@@ -119,8 +119,11 @@ export function upiHandlers(
         : null;
 
   return [
-    http.get(url("/upi/dynamic-qr/limits"), () => authorize() ?? HttpResponse.json(dynamicLimits)),
-    http.post(url("/upi/dynamic-qr"), async ({ request }) => {
+    http.get(
+      url("/portal/upi/v1/dynamic-qr/limits"),
+      () => authorize() ?? HttpResponse.json(dynamicLimits),
+    ),
+    http.post(url("/portal/upi/v1/dynamic-qr"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const body = (await request.json()) as CreateDynamicQrApiArg["body"];
@@ -167,7 +170,7 @@ export function upiHandlers(
       dynamic.set(key, { collection, payAt: now + 8000, lateAt: null });
       return HttpResponse.json(merchantView(collection), { status: 201 });
     }),
-    http.get(url("/upi/dynamic-qr/:id"), ({ params }) => {
+    http.get(url("/portal/upi/v1/dynamic-qr/:id"), ({ params }) => {
       const denied = authorize();
       if (denied) return denied;
       const found = [...dynamic.values()].find(({ collection }) => collection.id === params.id);
@@ -175,7 +178,7 @@ export function upiHandlers(
         ? HttpResponse.json(merchantView(current(found)))
         : problem(404, "UPI_COLLECTION_NOT_FOUND");
     }),
-    http.get(url("/upi/dynamic-qr"), ({ request }) => {
+    http.get(url("/portal/upi/v1/dynamic-qr"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const dates = new URL(request.url).searchParams;
@@ -195,14 +198,14 @@ export function upiHandlers(
         .map(merchantView);
       return HttpResponse.json({ items, nextCursor: null });
     }),
-    http.get(url("/upi/limits"), () => {
+    http.get(url("/portal/upi/v1/limits"), () => {
       const used = collections
         .map(current)
         .filter(({ status }) => status === "pending" || status === "success")
         .reduce((sum, { payable }) => sum + payable, 0);
       return authorize() ?? HttpResponse.json({ ...upiMockLimits, dailyUsed: used });
     }),
-    http.post(url("/upi/quote"), async ({ request }) => {
+    http.post(url("/portal/upi/v1/quote"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const body = (await request.json()) as { amount: number; customerMobile: string };
@@ -210,7 +213,7 @@ export function upiHandlers(
         checked(body.amount, body.customerMobile) ?? HttpResponse.json(upiMockQuote(body.amount))
       );
     }),
-    http.post(url("/upi/collections"), async ({ request }) => {
+    http.post(url("/portal/upi/v1/collections"), async ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const body = (await request.json()) as CreateUpiCollectionApiArg["body"];
@@ -276,7 +279,7 @@ export function upiHandlers(
         { status: 201 },
       );
     }),
-    http.get(url("/upi/collections"), ({ request }) => {
+    http.get(url("/portal/upi/v1/collections"), ({ request }) => {
       const denied = authorize();
       if (denied) return denied;
       const status = new URL(request.url).searchParams.get("status");
@@ -285,7 +288,7 @@ export function upiHandlers(
         nextCursor: null,
       });
     }),
-    http.get(url("/upi/collections/:id"), ({ params }) => {
+    http.get(url("/portal/upi/v1/collections/:id"), ({ params }) => {
       const denied = authorize();
       if (denied) return denied;
       const found = find(params.id);
@@ -294,7 +297,7 @@ export function upiHandlers(
         ? HttpResponse.json({ ...item, message: mockOutcomeMessage("upi", item.status) })
         : problem(404, "UPI_COLLECTION_NOT_FOUND");
     }),
-    http.post(url("/upi/collections/:id/cancel"), ({ params }) => {
+    http.post(url("/portal/upi/v1/collections/:id/cancel"), ({ params }) => {
       const denied = authorize();
       if (denied) return denied;
       const found = find(params.id);
