@@ -326,7 +326,7 @@ internal fun AddressBlockField(ctx: FieldRenderContext) {
                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
             ) {
                 Text(
-                    text = FormsStrings.chrome("sdk.forms.address.lookupPincode", "Select post office"),
+                    text = FormsStrings.chrome("sdk.forms.address.selectPostOffice", "Select post office"),
                     style = KitTheme.type.sectionTitle,
                     color = KitTheme.colors.textPrimary,
                 )

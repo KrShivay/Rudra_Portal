@@ -37,6 +37,8 @@ export type DataTableColumn =
   | {
       key?: string;
       label: string;
+      /** Opt-in concise label rendered above the cell value in mobile card mode. */
+      mobileLabel?: string;
       numeric?: boolean;
       align?: "left" | "right" | "center";
       minWidth?: number | string;
@@ -139,16 +141,33 @@ export type DataTableProps = {
   children?: ReactNode;
 };
 
-function tagRows(children: ReactNode, testId: string): ReactNode {
+function prepareRows(
+  children: ReactNode,
+  testId: string | undefined,
+  mobileLabels: readonly (string | undefined)[] | undefined,
+): ReactNode {
   return Children.map(children, (child) => {
     if (!isValidElement<{ children?: ReactNode; "data-testid"?: string }>(child)) return child;
     if (child.type === Fragment) {
-      return cloneElement(child, {}, tagRows(child.props.children, testId));
+      return cloneElement(child, {}, prepareRows(child.props.children, testId, mobileLabels));
     }
-    if (child.key === null || (child.type !== TableRow && child.type !== "tr")) return child;
-    return cloneElement(child, {
-      "data-testid": child.props["data-testid"] ?? `${testId}-row-${child.key}`,
-    });
+    if (child.type !== TableRow && child.type !== "tr") return child;
+    const nextProps: Record<string, unknown> = {};
+    if (testId && child.key !== null) {
+      nextProps["data-testid"] = child.props["data-testid"] ?? `${testId}-row-${child.key}`;
+    }
+    if (mobileLabels && child.props.children !== undefined) {
+      let colIndex = 0;
+      nextProps.children = Children.map(child.props.children, (cell) => {
+        if (!isValidElement<{ colSpan?: number; "data-mobile-label"?: string }>(cell)) return cell;
+        const span = cell.props.colSpan ?? 1;
+        const label = span === 1 ? mobileLabels[colIndex] : undefined;
+        colIndex += span;
+        if (!label || cell.props["data-mobile-label"] !== undefined) return cell;
+        return cloneElement(cell, { "data-mobile-label": label });
+      });
+    }
+    return Object.keys(nextProps).length > 0 ? cloneElement(child, nextProps) : child;
   });
 }
 
@@ -182,6 +201,10 @@ export function DataTable({
   const compact = controlledCompact ?? uncontrolledCompact;
   const hasControls = filters || actions || showCompactToggle;
   const hasToolbarArea = Boolean(hasControls || toolbar || error);
+  const rawMobileLabels = mobileCards
+    ? columns.map((column) => (typeof column === "string" ? undefined : column.mobileLabel))
+    : undefined;
+  const mobileLabels = rawMobileLabels?.some(Boolean) ? rawMobileLabels : undefined;
 
   function toggleCompact() {
     const next = !compact;
@@ -318,6 +341,15 @@ export function DataTable({
                   p: 0.5,
                 },
                 "& tbody tr > *": { display: "block", border: 0, minWidth: 0, px: 1, py: 0.5 },
+                "& tbody tr > [data-mobile-label]::before": {
+                  content: "attr(data-mobile-label)",
+                  display: "block",
+                  color: cssVar("fx-text-tertiary"),
+                  fontSize: cssVar("fx-type-caption"),
+                  fontWeight: 600,
+                  lineHeight: 1.3,
+                  marginBottom: 0.25,
+                },
                 "& [data-desktop]": { display: "none" },
                 "& [colspan], & [data-wide]": { gridColumn: "1 / -1" },
               },
@@ -358,7 +390,7 @@ export function DataTable({
             </TableRow>
           </TableHead>
           <TableBody>
-            {testId ? tagRows(children, testId) : children}
+            {testId || mobileLabels ? prepareRows(children, testId, mobileLabels) : children}
             {loading && (
               <TableRow>
                 <TableCell colSpan={columns.length}>

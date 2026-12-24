@@ -5,6 +5,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type MouseEvent,
   type PropsWithChildren,
@@ -23,6 +24,7 @@ import {
   Divider,
   Drawer,
   IconButton,
+  Link,
   Menu,
   MenuItem,
   Stack,
@@ -65,6 +67,7 @@ export type BackofficeShellProps = PropsWithChildren<{
   environment?: string;
   navGroups: readonly BackofficeNavGroup[];
   navLabel?: string;
+  skipLinkLabel?: string;
   collapsed?: boolean;
   defaultCollapsed?: boolean;
   onCollapsedChange?: (collapsed: boolean) => void;
@@ -176,6 +179,7 @@ export function BackofficeShell({
   environment,
   navGroups,
   navLabel = "Back-office navigation",
+  skipLinkLabel = "Skip to content",
   collapsed: controlledCollapsed,
   defaultCollapsed = false,
   onCollapsedChange,
@@ -200,6 +204,8 @@ export function BackofficeShell({
 
   const drawerNavId = useId();
   const profileButtonId = useId();
+  const mainId = useId();
+  const mainRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
     setWorkspaceOverride(null);
@@ -408,6 +414,37 @@ export function BackofficeShell({
         color: cssVar("fx-foreground"),
       }}
     >
+      <Link
+        data-testid="backoffice-skip-link"
+        href={`#${mainId}`}
+        onClick={() => mainRef.current?.focus()}
+        sx={{
+          position: "fixed",
+          insetInlineStart: 16,
+          top: 8,
+          zIndex: "tooltip",
+          px: 2,
+          minHeight: 44,
+          alignItems: "center",
+          display: "inline-flex",
+          bgcolor: cssVar("fx-surface"),
+          color: cssVar("fx-foreground"),
+          border: `1px solid ${cssVar("fx-border")}`,
+          borderRadius: cssVar("fx-radius-control"),
+          fontWeight: 600,
+          textDecoration: "none",
+          ...focusRing,
+          "&:not(:focus-visible)": {
+            clipPath: "inset(50%)",
+            overflow: "hidden",
+            width: 1,
+            height: 1,
+            p: 0,
+          },
+        }}
+      >
+        {skipLinkLabel}
+      </Link>
       {/* 52px utility top bar */}
       <Box
         component="header"
@@ -631,11 +668,15 @@ export function BackofficeShell({
 
         <Box
           component="main"
+          id={mainId}
+          ref={mainRef}
+          tabIndex={-1}
           sx={{
             flex: 1,
             minWidth: 0,
             px: { xs: 2, sm: 3, lg: 4 },
             py: { xs: 2, sm: 3 },
+            "&:focus": { outline: "none" },
           }}
         >
           <Box sx={{ width: "100%", maxWidth: 1440, mx: "auto" }}>{children}</Box>

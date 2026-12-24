@@ -16,7 +16,7 @@ import {
   StatusBadge,
   Typography,
 } from "@rd/ui";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 
 type Document = GetProfileTermsApiResponse["documents"][number];
 
@@ -74,8 +74,8 @@ function Acceptance({ item }: { item: Document }) {
         {item.acceptedAt && (
           <Typography variant="body2" color="text.secondary">
             {current
-              ? `Accepted on ${formatIst(item.acceptedAt)}.`
-              : `Version ${item.acceptedVersion} was accepted on ${formatIst(item.acceptedAt)}. Please accept the new version.`}
+              ? `Accepted on ${formatDateTime(item.acceptedAt)}.`
+              : `Version ${item.acceptedVersion} was accepted on ${formatDateTime(item.acceptedAt)}. Please accept the new version.`}
           </Typography>
         )}
         {!current && (

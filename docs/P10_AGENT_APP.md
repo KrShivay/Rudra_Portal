@@ -41,7 +41,7 @@ Findings: DR1–DR7 above and AU1–AU41 in the [UI audit](P10_UI_AUDIT.md). One
 | RE    | Backend: admin content, BFF dashboard and a public pre-login route           | DR3 image posters (upload, placement before/after sign-in, dates, link, target web/app), web portal Home and login use them                                                                                                                                                         | Codex 6.2-sol            | After RB                                                                                            |
 | RF    | App wrapper                                                                  | AU1 SIM binding on the simulated provider, AU16 EN/HI strings through the kit locale                                                                                                                                                                                                | Hydrogen medium          | After RC                                                                                            |
 
-Open owner questions from the audit: TPIN exemption for incoming money (UPI collection and wallet top-up skip TPIN on web and app today); PG destination account shows only the last four digits in reports (Core contract gives only `accountLast4`).
+Owner answers to the audit questions (23 Dec 2026): incoming money (UPI collection, wallet top-up) asks for a fresh TPIN on web and app, as built and per RULES §3 (this line said "no TPIN" until 24 Dec; the code and the rule both require it); PG reports showing only the destination account's last four digits (`accountLast4`) is fine.
 
 ## 1. Goal
 

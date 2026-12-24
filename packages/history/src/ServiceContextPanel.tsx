@@ -14,7 +14,7 @@ import { useListReportQuery } from "@rd/api-client";
 import {
   Amount,
   EmptyState,
-  formatIst,
+  formatDateTime,
   KeyValueList,
   Panel,
   StatusBadge,
@@ -154,7 +154,7 @@ export function ServiceContextPanel({
                       {amountLabel(row.amount)}
                     </Typography>
                     <Typography variant="caption" color="text.secondary">
-                      <time dateTime={row.createdAt}>{formatIst(row.createdAt)}</time>
+                      <time dateTime={row.createdAt}>{formatDateTime(row.createdAt)}</time>
                     </Typography>
                   </Box>
                   {activity ? (

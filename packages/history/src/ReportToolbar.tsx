@@ -73,6 +73,13 @@ export function ReportToolbar({
                   data-testid="report-density"
                   aria-pressed={compact}
                   onClick={onToggleDensity}
+                  sx={{
+                    '&[aria-pressed="true"]': {
+                      bgcolor: "var(--rd-fx-brand-soft)",
+                      borderColor: "var(--rd-fx-primary)",
+                      color: "var(--rd-fx-brand-text)",
+                    },
+                  }}
                 >
                   {msg.compactRows}
                 </Button>

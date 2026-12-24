@@ -33,8 +33,8 @@ export function ServicePaymentHeader({
       <Stack
         direction="row"
         gap={{ xs: 1, md: 1.5 }}
-        alignItems="center"
-        sx={{ minWidth: { xs: 0, md: "auto" }, maxWidth: { xs: "100%", md: "none" } }}
+        alignItems="flex-start"
+        sx={{ minWidth: 0, maxWidth: "100%" }}
       >
         <Box
           aria-hidden="true"
@@ -42,6 +42,7 @@ export function ServicePaymentHeader({
             display: "grid",
             placeItems: "center",
             flexShrink: 0,
+            mt: { xs: 0.25, md: 0 },
             width: { xs: "var(--rd-fx-space-4)", md: 48 },
             height: { xs: "var(--rd-fx-space-4)", md: 48 },
             [theme.breakpoints.down("md")]: {
@@ -54,21 +55,22 @@ export function ServicePaymentHeader({
         >
           {icon}
         </Box>
-        <Box sx={{ minWidth: { xs: 0, md: "auto" } }}>
+        <Box sx={{ minWidth: 0, maxWidth: "100%" }}>
           <Typography
             component="h1"
             data-testid={testId ? `${testId}-title` : undefined}
             variant="h1"
             sx={(theme) => ({
+              overflowWrap: "anywhere",
               [theme.breakpoints.down("md")]: {
                 fontSize: "calc(var(--rd-fx-type-page-title) - 0.25rem)",
-                lineHeight: 1.2,
+                lineHeight: 1.25,
               },
             })}
           >
             {title}
           </Typography>
-          <Typography color="text.secondary" sx={{ overflowWrap: "anywhere" }}>
+          <Typography color="text.secondary" sx={{ overflowWrap: "anywhere", mt: 0.25 }}>
             {description}
           </Typography>
         </Box>

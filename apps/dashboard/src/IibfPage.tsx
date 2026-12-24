@@ -26,7 +26,7 @@ import {
   pdfPreviewUrl,
   type StatusBadgeProps,
 } from "@rd/ui";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 
 const maxBytes = 1_048_576;
 const signatures: Record<string, number[]> = {
@@ -199,7 +199,7 @@ function Certificate({ view }: { view: GetIibfCertificateApiResponse }) {
             },
             {
               label: "Uploaded",
-              value: view.uploadedAt ? formatIst(view.uploadedAt) : "—",
+              value: view.uploadedAt ? formatDateTime(view.uploadedAt) : "—",
             },
           ]}
         />

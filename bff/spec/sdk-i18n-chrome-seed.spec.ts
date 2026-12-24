@@ -14,7 +14,7 @@ describe("SDK chrome i18n seed parity", () => {
     const enKeys = Object.keys(SEED_CHROME_EN).sort();
     const hiKeys = Object.keys(SEED_CHROME_HI).sort();
     expect(hiKeys).toEqual(enKeys);
-    expect(enKeys.length).toBeGreaterThanOrEqual(160);
+    expect(enKeys.length).toBeGreaterThanOrEqual(170);
 
     for (const key of enKeys) {
       const enVal = SEED_CHROME_EN[key]!;

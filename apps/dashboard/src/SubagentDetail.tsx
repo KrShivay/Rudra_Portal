@@ -32,7 +32,7 @@ import {
   StatusBadge,
   Typography,
   formatInr,
-  formatIst,
+  formatDateTime,
   useToast,
 } from "@rd/ui";
 import { useLanguage } from "@rd/platform";
@@ -332,7 +332,7 @@ export function Component() {
             { label: "Address", value: subAgent.address },
             { label: "State", value: subAgent.state.name },
             { label: "PIN code", value: subAgent.pinCode },
-            { label: "Added on", value: formatIst(subAgent.createdAt) },
+            { label: "Added on", value: formatDateTime(subAgent.createdAt) },
             { label: "Limit", value: rupees(subAgent.limit) },
           ]}
         />

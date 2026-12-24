@@ -548,7 +548,7 @@ private fun CaptureAuthorizedContent(
                             .testTag("camera-capture-button")
                             .semantics {
                                 role = Role.Button
-                                contentDescription = CameraStrings.text("sdk.camera.capture", "Take photo")
+                                contentDescription = CameraStrings.text("sdk.camera.takePhoto", "Take photo")
                             },
                     ) {}
                 }

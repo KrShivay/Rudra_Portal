@@ -14,7 +14,7 @@ import {
   ApiOutcomeDialog,
   Box,
   Button,
-  formatIst,
+  formatDateTime,
   OtpInput,
   Panel,
   Stack,
@@ -73,7 +73,7 @@ export function NetworkConsent() {
               <Typography>{consent.terms}</Typography>
               <Typography variant="body2">
                 Consent {consent.accepted ? "accepted" : "not accepted"}
-                {consent.updatedAt && ` · ${formatIst(consent.updatedAt)}`}
+                {consent.updatedAt && ` · ${formatDateTime(consent.updatedAt)}`}
               </Typography>
               <Button
                 data-testid="network-consent-toggle"

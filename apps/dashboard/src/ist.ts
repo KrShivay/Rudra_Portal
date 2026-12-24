@@ -1,1 +1,1 @@
-export { formatIst } from "@rd/ui";
+export { formatDateTime } from "@rd/ui";

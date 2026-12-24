@@ -42,22 +42,24 @@ export function PageHeader({
   testId,
 }: PageHeaderProps) {
   return (
-    <Stack data-testid={testId} spacing={{ xs: 0.5, md: 1 }}>
+    <Stack data-testid={testId} spacing={{ xs: 1, md: 1.5 }}>
       {breadcrumbs}
       <Stack
         direction={{ xs: "column", sm: "row" }}
-        gap={{ xs: 0.5, md: 1 }}
+        gap={{ xs: 1, md: 1.5 }}
         justifyContent="space-between"
+        alignItems={{ xs: "stretch", sm: "flex-start" }}
       >
-        <Box sx={{ minWidth: { xs: 0, md: "auto" } }}>
-          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1.5}>
+        <Box sx={{ minWidth: 0, maxWidth: "100%" }}>
+          <Stack direction="row" alignItems="center" flexWrap="wrap" gap={{ xs: 1, md: 1.5 }}>
             <Typography
               component="h1"
               variant="h1"
               sx={(theme) => ({
+                overflowWrap: "anywhere",
                 [theme.breakpoints.down("md")]: {
                   fontSize: "calc(var(--rd-fx-type-page-title) - 0.25rem)",
-                  lineHeight: 1.2,
+                  lineHeight: 1.25,
                 },
               })}
             >
@@ -69,17 +71,7 @@ export function PageHeader({
             <Typography
               component="div"
               color="text.secondary"
-              sx={(theme) =>
-                typeof subtitle === "string"
-                  ? {
-                      [theme.breakpoints.down("md")]: {
-                        overflow: "hidden",
-                        textOverflow: "ellipsis",
-                        whiteSpace: "nowrap",
-                      },
-                    }
-                  : {}
-              }
+              sx={{ overflowWrap: "anywhere", mt: 0.25 }}
             >
               {subtitle}
             </Typography>

@@ -100,9 +100,10 @@ export function FilterBar({
       {actions && (
         <Stack
           direction="row"
+          flexWrap="wrap"
           alignItems="center"
           gap={1}
-          sx={{ marginInlineStart: "auto", minWidth: 0 }}
+          sx={{ marginInlineStart: "auto", minWidth: 0, maxWidth: "100%" }}
         >
           {actions}
         </Stack>

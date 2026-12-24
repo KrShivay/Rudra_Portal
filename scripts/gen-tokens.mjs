@@ -212,12 +212,8 @@ const fxColorAliasesLight = {
   foreground: "var(--rd-p-text-primary)",
   primary: "var(--rd-p-primary)",
   "primary-foreground": "var(--rd-p-on-primary)",
-  ring: "0 0 0 4px color-mix(in srgb, var(--rd-p-focus-ring) 18%, transparent)",
   "chart-1": "var(--rd-p-primary)",
-  "chart-2": "var(--rd-p-accent)",
   "chart-3": "color-mix(in srgb, var(--rd-p-accent) 65%, var(--rd-p-surface))",
-  "chart-4": "color-mix(in srgb, var(--rd-p-accent) 35%, var(--rd-p-surface))",
-  "chart-5": "var(--rd-p-border-strong)",
   "elevation-xs": fintech.light["elevation-xs"],
   "elevation-sm": fintech.light["elevation-sm"],
   "status-success-fg": "var(--rd-p-success)",
@@ -239,7 +235,6 @@ const fxColorAliasesLight = {
   "status-neutral-bg": "var(--rd-p-surface-subtle)",
   "status-neutral-border": "var(--rd-p-border)",
   "text-tertiary": "var(--rd-p-text-muted)",
-  "brand-hover": "var(--rd-p-primary-hover)",
   "brand-soft": "var(--rd-p-primary-subtle)",
   "brand-text": "var(--rd-p-primary)",
   band: "var(--rd-p-navigation)",
@@ -252,7 +247,6 @@ const fxColorAliasesLight = {
 
 const fxColorAliasesDark = {
   ...fxColorAliasesLight,
-  ring: "0 0 0 4px color-mix(in srgb, var(--rd-p-focus-ring) 30%, transparent)",
   "elevation-xs": fintech.dark["elevation-xs"],
   "elevation-sm": fintech.dark["elevation-sm"],
 };

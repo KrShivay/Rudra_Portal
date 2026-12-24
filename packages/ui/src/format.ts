@@ -18,6 +18,3 @@ export function formatDateTime(iso: string): string {
 export function formatDate(iso: string): string {
   return dateFormatter.format(new Date(iso));
 }
-
-/** Alias for `formatDateTime`. */
-export const formatIst = formatDateTime;

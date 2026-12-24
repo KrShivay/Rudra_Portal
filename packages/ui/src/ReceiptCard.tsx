@@ -4,11 +4,9 @@ import { PortalBrand } from "./BrandPanel";
 import { Amount } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
 import { StatusBadge } from "./StatusBadge";
-import { formatDateTime, formatIst } from "./format";
+import { formatDateTime } from "./format";
 import { useUiPaymentMessages } from "./payment-messages";
 import { monoSx } from "./theme";
-
-export { formatIst };
 
 type ReceiptCardProps = {
   amountPaise: number;

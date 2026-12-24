@@ -21,18 +21,18 @@ Owner request (20 November 2026): make the portal look and feel like a modern fi
 
 The v2 token layer tracks the owner’s light and dark palettes. Existing fintech keys keep their names where they already express the same role.
 
-| Design name                                              | CSS custom property                                                                                                    |
-| -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Canvas                                                   | `--rd-fx-background`                                                                                                   |
-| Surface / surface-2                                      | `--rd-fx-surface` / `--rd-fx-surface-raised`                                                                           |
-| Border / border-strong                                   | `--rd-fx-border` / `--rd-fx-border-strong`                                                                             |
-| Text / text-secondary / text-tertiary                    | `--rd-fx-foreground` / `--rd-fx-muted` / `--rd-fx-text-tertiary`                                                       |
-| Brand / brand-hover / brand-soft / brand-text / on-brand | `--rd-fx-primary` / `--rd-fx-brand-hover` / `--rd-fx-brand-soft` / `--rd-fx-brand-text` / `--rd-fx-primary-foreground` |
-| Band / band-border                                       | `--rd-fx-band` / `--rd-fx-band-border`                                                                                 |
-| OK / PD / ER / RV, each with fg, bg and border           | `--rd-fx-status-{success,pending,failed,reversed}-{fg,bg,border}`                                                      |
-| Chart-1 through chart-5                                  | `--rd-fx-chart-1` through `--rd-fx-chart-5`                                                                            |
-| Track / track-2 / scrim                                  | `--rd-fx-track` / `--rd-fx-track-2` / `--rd-fx-scrim`                                                                  |
-| Shadow / ring                                            | `--rd-fx-elevation-xs` / `--rd-fx-ring`                                                                                |
+| Design name                                    | CSS custom property                                                                            |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Canvas                                         | `--rd-fx-background`                                                                           |
+| Surface / surface-2                            | `--rd-fx-surface` / `--rd-fx-surface-raised`                                                   |
+| Border / border-strong                         | `--rd-fx-border` / `--rd-fx-border-strong`                                                     |
+| Text / text-secondary / text-tertiary          | `--rd-fx-foreground` / `--rd-fx-muted` / `--rd-fx-text-tertiary`                               |
+| Brand / brand-soft / brand-text / on-brand     | `--rd-fx-primary` / `--rd-fx-brand-soft` / `--rd-fx-brand-text` / `--rd-fx-primary-foreground` |
+| Band / band-border                             | `--rd-fx-band` / `--rd-fx-band-border`                                                         |
+| OK / PD / ER / RV, each with fg, bg and border | `--rd-fx-status-{success,pending,failed,reversed}-{fg,bg,border}`                              |
+| Chart-1, chart-3                               | `--rd-fx-chart-1` / `--rd-fx-chart-3`                                                          |
+| Track / track-2 / scrim                        | `--rd-fx-track` / `--rd-fx-track-2` / `--rd-fx-scrim`                                          |
+| Shadow                                         | `--rd-fx-elevation-xs`                                                                         |
 
 The shell loads the Latin WOFF2 subsets of Inter Variable and JetBrains Mono Variable. Inter uses `cv11`, `ss01` and tabular figures. Use `monoSx` for transaction IDs and UTRs.
 

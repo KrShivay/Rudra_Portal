@@ -525,3 +525,20 @@ it("uses a changed date range without reusing rows from the old query", async ()
   expect(await screen.findByText("2026-12-11")).toBeVisible();
   expect(requests.at(-1)?.get("to")).toBe("2026-12-11");
 });
+
+it("toggles aria-pressed state on the compact rows button", () => {
+  show(
+    <ReportTable
+      testId="recharge-density-check"
+      service="recharge"
+      rows={[row]}
+      loading={false}
+      pagination={pagination}
+      onInvoice={vi.fn()}
+    />,
+  );
+  const toggle = screen.getByTestId("report-density");
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+  fireEvent.click(toggle);
+  expect(toggle).toHaveAttribute("aria-pressed", "true");
+});

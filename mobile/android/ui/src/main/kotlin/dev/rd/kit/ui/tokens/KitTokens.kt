@@ -24,10 +24,7 @@ object KitTokens {
         val primary = Color(0xFF2742D6)
         val primaryForeground = Color(0xFFFFFFFF)
         val chart1 = Color(0xFF2742D6)
-        val chart2 = Color(0xFF5E74E6)
         val chart3 = Color(0xFF9AA8F1)
-        val chart4 = Color(0xFFC9D0F8)
-        val chart5 = Color(0xFFD3D7DE)
         val statusSuccessFg = Color(0xFF067647)
         val statusSuccessBg = Color(0xFFECFDF3)
         val statusSuccessBorder = Color(0xFFABEFC6)
@@ -47,7 +44,6 @@ object KitTokens {
         val statusNeutralBg = Color(0xFFF1F4F8)
         val statusNeutralBorder = Color(0xFFD1DAE6)
         val textTertiary = Color(0xFF667085)
-        val brandHover = Color(0xFF1E34B0)
         val brandSoft = Color(0xFFEEF1FD)
         val brandText = Color(0xFF2742D6)
         val band = Color(0xFF0E1430)
@@ -75,10 +71,7 @@ object KitTokens {
         val primary = Color(0xFF4C63F0)
         val primaryForeground = Color(0xFFFFFFFF)
         val chart1 = Color(0xFF93A3FF)
-        val chart2 = Color(0xFF6479F0)
         val chart3 = Color(0xFF5468E0)
-        val chart4 = Color(0xFF5A6AB8)
-        val chart5 = Color(0xFF6B7587)
         val statusSuccessFg = Color(0xFF47CD89)
         val statusSuccessBg = Color(0x1A47CD89)
         val statusSuccessBorder = Color(0x4D47CD89)
@@ -98,7 +91,6 @@ object KitTokens {
         val statusNeutralBg = Color(0xFF272D38)
         val statusNeutralBorder = Color(0xFF4C576A)
         val textTertiary = Color(0xFF8B95A5)
-        val brandHover = Color(0xFF5D73F5)
         val brandSoft = Color(0x245C73F5)
         val brandText = Color(0xFF93A3FF)
         val band = Color(0xFF121831)
@@ -146,7 +138,6 @@ object KitTokens {
         val s0_5 = 2.dp
         val s1_5 = 6.dp
         val s2_5 = 10.dp
-        val fx0 = 0.dp
         val fx1 = 8.dp
         val fx2 = 16.dp
         val fx3 = 24.dp

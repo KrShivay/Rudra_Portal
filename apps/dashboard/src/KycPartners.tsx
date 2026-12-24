@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { useListPartnerKycQuery } from "@rd/api-client";
 import { Button, Panel, Stack, StatusBadge, Typography } from "@rd/ui";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 
 const labels = {
   not_started: "Not started",
@@ -32,7 +32,7 @@ export function KycPartners() {
               <div>
                 <Typography fontWeight={700}>{item.name}</Typography>
                 <Typography variant="caption" color="text.secondary" component="div">
-                  {item.mobileMasked} · Updated {formatIst(item.updatedAt)}
+                  {item.mobileMasked} · Updated {formatDateTime(item.updatedAt)}
                 </Typography>
                 {item.reason && (
                   <Typography variant="caption" color="error" component="div">

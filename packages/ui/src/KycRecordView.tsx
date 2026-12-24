@@ -3,7 +3,7 @@ import { Box, Button, Typography } from "@mui/material";
 import { ImageThumbnailButton, MediaViewerDialog } from "./MediaViewerDialog";
 import { KeyValueList } from "./KeyValueList";
 import { Panel } from "./Panel";
-import { formatIst } from "./ReceiptCard";
+import { formatDateTime } from "./format";
 import { StatusBadge } from "./StatusBadge";
 import { downloadBlob } from "./download-blob";
 import { createPdfPreviewBlob, pdfPreviewUrl } from "./pdf-preview";
@@ -166,7 +166,7 @@ function DocumentCard({
       </Box>
       <Typography variant="caption" color="text.secondary">
         {isPdf(document.contentType) ? "PDF" : isImage(document.contentType) ? "Image" : "File"} ·{" "}
-        {size(document.sizeBytes)} · Uploaded {formatIst(document.uploadedAt)}
+        {size(document.sizeBytes)} · Uploaded {formatDateTime(document.uploadedAt)}
       </Typography>
       {document.reason && (
         <Typography variant="caption" color="error">

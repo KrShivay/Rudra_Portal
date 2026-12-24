@@ -68,10 +68,14 @@ export function BrandPanel() {
     >
       <PortalBrand inverse />
       <Stack spacing={2} sx={{ display: { xs: "none", md: "flex" }, maxWidth: 400, mb: "16vh" }}>
-        <Typography component="p" variant="h1" sx={{ fontSize: { md: "2.5rem", lg: "3rem" } }}>
+        <Typography
+          component="p"
+          variant="h1"
+          sx={{ fontSize: { md: "2.5rem", lg: "3rem" }, lineHeight: 1.15 }}
+        >
           Agent portal
         </Typography>
-        <Typography sx={{ maxWidth: "36ch", fontSize: "1.125rem" }}>
+        <Typography sx={{ maxWidth: "36ch", fontSize: "1.125rem", lineHeight: 1.5 }}>
           Recharge mobiles, collect bill payments and manage settlements in one place.
         </Typography>
       </Stack>

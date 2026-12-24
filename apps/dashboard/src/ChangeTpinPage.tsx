@@ -27,7 +27,7 @@ import {
   useCredentialTask,
   weakPinHint,
 } from "./credential-change";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 import { dashboardMessages } from "./messages";
 
 const steps = ["Send OTP", "Verify and change TPIN", "Done"] as const;
@@ -138,7 +138,7 @@ export function Component() {
           <CredentialSuccess>Your TPIN has been changed.</CredentialSuccess>
           {until && (
             <Alert severity="warning" variant="outlined">
-              Money transactions are paused until {formatIst(until)}.
+              Money transactions are paused until {formatDateTime(until)}.
             </Alert>
           )}
           {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}

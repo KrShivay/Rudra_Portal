@@ -12,3 +12,7 @@
 # Local load and security run artifacts.
 /load/results/
 /security/results/
+
+# Written by the route policy specs (one line per field).
+/bff/spec/route-policy.snapshot.json
+/admin/api/spec/route-policy.snapshot.json

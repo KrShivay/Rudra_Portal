@@ -28,7 +28,7 @@ import {
   StatusBadge,
   Typography,
   formatInr,
-  formatIst,
+  formatDateTime,
   tabularNumerals,
 } from "@rd/ui";
 import { useDashboardReportFilters } from "./RefundsPageFilters";
@@ -111,7 +111,7 @@ function RefundDrawer({ id, close }: { id: string; close: () => void }) {
                 {
                   label:
                     item.status === "released" ? "Hold released (IST)" : "Credited to wallet (IST)",
-                  value: item.creditedAt ? formatIst(item.creditedAt) : "—",
+                  value: item.creditedAt ? formatDateTime(item.creditedAt) : "—",
                 },
               ]}
             />
@@ -128,7 +128,10 @@ function RefundDrawer({ id, close }: { id: string; close: () => void }) {
                     label: "Status",
                     value: <StatusBadge status={item.originalTransaction.state} />,
                   },
-                  { label: "Date (IST)", value: formatIst(item.originalTransaction.createdAt) },
+                  {
+                    label: "Date (IST)",
+                    value: formatDateTime(item.originalTransaction.createdAt),
+                  },
                 ]}
               />
               <Button
@@ -225,11 +228,11 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
                       variant="caption"
                       sx={{ display: { xs: "block", sm: "none" }, color: "text.secondary" }}
                     >
-                      {formatIst(item.requestedAt)}
+                      {formatDateTime(item.requestedAt)}
                     </Typography>
                   </TableCell>
                   <TableCell sx={{ display: { xs: "none", sm: "table-cell" } }}>
-                    <time dateTime={item.requestedAt}>{formatIst(item.requestedAt)}</time>
+                    <time dateTime={item.requestedAt}>{formatDateTime(item.requestedAt)}</time>
                   </TableCell>
                   <TableCell>
                     <RefundStatus status={item.status} />

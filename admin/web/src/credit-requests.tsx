@@ -268,11 +268,11 @@ export function CreditRequests({
           title={m.creditRequests}
           testId="admin-credit-requests-table"
           columns={[
-            m.submittedAt,
+            { label: m.submittedAt, mobileLabel: m.submittedAt },
             { label: m.amount, numeric: true },
             m.agent,
-            m.state,
-            m.decisionStatus,
+            { label: m.state, mobileLabel: m.state },
+            { label: m.decisionStatus, mobileLabel: m.decisionStatus },
             `${m.mode} / ${m.depositDate}`,
             m.utr,
             m.requestId,
@@ -408,7 +408,7 @@ export function CreditRequests({
                 <TableCell align="right" sx={{ whiteSpace: "nowrap" }}>
                   <Amount value={row.amount / 100} />
                 </TableCell>
-                <TableCell component="th" scope="row">
+                <TableCell component="th" scope="row" data-wide>
                   <Stack spacing={0.25} sx={{ maxWidth: 180, minWidth: 0 }}>
                     <Tooltip title={row.agent.name}>
                       <Button

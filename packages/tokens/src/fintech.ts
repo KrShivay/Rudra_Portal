@@ -15,10 +15,7 @@ const fxColorAliases: Record<string, string> = {
   primary: "var(--rd-p-primary)",
   "primary-foreground": "var(--rd-p-on-primary)",
   "chart-1": "var(--rd-p-primary)",
-  "chart-2": "var(--rd-p-accent)",
   "chart-3": "color-mix(in srgb, var(--rd-p-accent) 65%, var(--rd-p-surface))",
-  "chart-4": "color-mix(in srgb, var(--rd-p-accent) 35%, var(--rd-p-surface))",
-  "chart-5": "var(--rd-p-border-strong)",
   "status-success-fg": "var(--rd-p-success)",
   "status-success-bg": "var(--rd-p-success-bg)",
   "status-success-border": "color-mix(in srgb, var(--rd-p-success) 32%, var(--rd-p-surface))",
@@ -38,7 +35,6 @@ const fxColorAliases: Record<string, string> = {
   "status-neutral-bg": "var(--rd-p-surface-subtle)",
   "status-neutral-border": "var(--rd-p-border)",
   "text-tertiary": "var(--rd-p-text-muted)",
-  "brand-hover": "var(--rd-p-primary-hover)",
   "brand-soft": "var(--rd-p-primary-subtle)",
   "brand-text": "var(--rd-p-primary)",
   band: "var(--rd-p-navigation)",
@@ -51,12 +47,8 @@ const fxColorAliases: Record<string, string> = {
 
 /** Custom-property declarations for hosts that mount the theme without portal.css. */
 export function fintechCssVariables(mode: "light" | "dark") {
-  const ring =
-    mode === "dark"
-      ? "0 0 0 4px color-mix(in srgb, var(--rd-p-focus-ring) 30%, transparent)"
-      : "0 0 0 4px color-mix(in srgb, var(--rd-p-focus-ring) 18%, transparent)";
   return Object.fromEntries(
-    Object.entries({ ...fintech.shared, ...fintech[mode], ...fxColorAliases, ring }).map(
+    Object.entries({ ...fintech.shared, ...fintech[mode], ...fxColorAliases }).map(
       ([key, value]) => [`--rd-fx-${key}`, value],
     ),
   );

@@ -6,7 +6,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 
 | Met | Partial | Not met | N/A | Total |
 | --- | ------- | ------- | --- | ----- |
-| 67  | 137     | 17      | 32  | 253   |
+| 69  | 140     | 12      | 32  | 253   |
 
 **Met** means the applicable requirement has direct source evidence within scope. **Partial** means coverage is incomplete or needs runtime evidence. **Not met** means the review identified a missing control. **N/A** means the requirement's feature or technology is absent.
 
@@ -19,6 +19,21 @@ This is a source review. Test references point to existing coverage. Deployed co
 | High     | Production Core transport now requires HTTPS with mutual TLS (BFF refuses to start otherwise); deployed evidence is pending. | Agree certificates and rotation with the Java team, verify the deployed handshake, and cover the other protected data services. | 1.2.2, 1.9.1, 1.9.2, 9.2.2    |
 | High     | New credit slips are inspected and encrypted before storage. Existing plaintext slips can be re-sealed.                      | Verify deployed attachment delivery, backup and volume encryption for existing rows, and malware scanning coverage.             | 1.12.2, 6.1.3, 12.2.1, 12.4.2 |
 | Medium   | Security metrics, alerts, a release SBOM and an advisory gate are in place. Our logger writes and rotates server log files.  | Logs stay on the server without central forwarding. Frontend logs are out of scope (item 15).                                   | 1.7.2                         |
+
+## Owner-accepted risks (23 Dec 2026)
+
+The owner accepted these gaps for now. The rows below keep their status; this list records the decision.
+
+- **Staff authentication stays password-only** (no staff MFA): 2.3.2, 4.3.1, 4.3.3.
+- **SMS stays the only agent out-of-band factor**: 2.2.2, 2.7.1, 2.7.4.
+- **Recovery keeps PAN or date of birth** as a knowledge proof: 2.5.2.
+- **6-digit OTP** (about 19.93 bits): 2.7.6.
+- **No support-assisted reset proofing yet** (no support reset flow): 2.5.7.
+- **No separate hashing secret (pepper)**: 2.4.5.
+- **Password policy AUTH-2** (8–20, letter + digit, paste blocked): 2.1.1, 2.1.2, 2.1.9, 2.1.11.
+- **Image captcha AUTH-3** has no audio alternative.
+
+Decided the other way: temporary passwords go to the owner by email and SMS, not to staff screens (AUTH-5, closes 2.5.1); single-session binding becomes an admin setting, off by default (AUTH-4); per-device sign-out is a to-do (AUTH-6, 3.3.4).
 
 ## V1 Architecture, design and threat modeling
 
@@ -90,7 +105,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 | 2.4.3  | N/A     | [Password hashing](#evidence-hash)               | Argon2id is used on both surfaces.                                                                                                        |
 | 2.4.4  | N/A     | [Password hashing](#evidence-hash)               | Argon2id is used on both surfaces.                                                                                                        |
 | 2.4.5  | Not met | [Password hashing](#evidence-hash)               | Add a separately protected verifier secret if required by the chosen ASVS profile.                                                        |
-| 2.5.1  | Partial | [Temporary credentials](#evidence-temporary)     | HTTPS issuance responses carry short-lived temporary passwords. Define secure handoff.                                                    |
+| 2.5.1  | Met     | [Temporary credentials](#evidence-temporary)     | Temporary passwords go only to the account owner by email and SMS (AUTH-5), expire and force a change at first login.                     |
 | 2.5.2  | Partial | [Auth threat model](#evidence-threat)            | Recovery uses SMS OTP, web PIN or TPIN, and PAN or date of birth. PAN and DOB remain weak knowledge proofs.                               |
 | 2.5.3  | Met     | [Password hashing](#evidence-hash)               | Recovery sets a replacement and stored passwords are one-way hashes.                                                                      |
 | 2.5.4  | Partial | [Temporary credentials](#evidence-temporary)     | Named users are provisioned and fixtures are gated. Verify no shared or fixture accounts in production.                                   |

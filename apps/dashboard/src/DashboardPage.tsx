@@ -47,7 +47,7 @@ import {
 import { Delta } from "./Delta";
 import { dashboardMessages } from "./messages";
 import { count, dayLabel, noticeKind, percent, totalVolume } from "./home-format";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 import { KycBanner } from "./KycBanner";
 import { serviceIcons } from "./service-icons";
 import { serviceLabel, shortServiceLabel } from "./service-labels";
@@ -850,7 +850,7 @@ export function Component() {
       <KycBanner />
       {until && paused && (
         <Alert severity="warning" variant="outlined" sx={{ py: 0.25 }}>
-          Money transactions paused until {formatIst(until)}.
+          Money transactions paused until {formatDateTime(until)}.
         </Alert>
       )}
       {criticalNotices.length > 0 && (

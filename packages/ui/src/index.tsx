@@ -68,7 +68,7 @@ export {
   type BrandFontPreset,
 } from "./brand";
 export { BrandPanel, PortalBrand } from "./BrandPanel";
-export { ReceiptCard, formatIst } from "./ReceiptCard";
+export { ReceiptCard } from "./ReceiptCard";
 export {
   ReceiptDialog,
   brandName,

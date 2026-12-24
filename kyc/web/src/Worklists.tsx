@@ -186,13 +186,15 @@ export function Queue({ api }: { api: KycApi }) {
         columns={[
           {
             label: "Submitted (IST)",
+            mobileLabel: "Submitted",
             sortable: true,
             sortDirection: submittedDirection,
             onSort: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
           },
-          "Agent mobile",
+          { label: "Agent mobile", mobileLabel: "Agent mobile" },
           {
             label: "Status",
+            mobileLabel: "Status",
             sortable: true,
             sortDirection: statusDirection,
             onSort: () => changeSort(sort === "status_asc" ? "status_desc" : "status_asc"),
@@ -772,13 +774,15 @@ export function OpenCases({ api }: { api: KycApi }) {
         columns={[
           {
             label: "Submitted (IST)",
+            mobileLabel: "Submitted",
             sortable: true,
             sortDirection: submittedDirection,
             onSort: () => changeSort(sort === "submitted_asc" ? "submitted_desc" : "submitted_asc"),
           },
-          "Agent mobile",
+          { label: "Agent mobile", mobileLabel: "Agent mobile" },
           {
             label: "Status",
+            mobileLabel: "Status",
             sortable: true,
             sortDirection: statusDirection,
             onSort: () => changeSort(sort === "status_asc" ? "status_desc" : "status_asc"),

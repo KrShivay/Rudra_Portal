@@ -58,7 +58,7 @@ export function PaginationBar({
       sx={{ py: 1 }}
     >
       {onRowsPerPageChange ? (
-        <Stack direction="row" alignItems="center" gap={1} sx={{ flexShrink: 0 }}>
+        <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1} sx={{ minWidth: 0 }}>
           <Typography variant="body2" color="text.secondary">
             {rowsLabel}
           </Typography>
@@ -88,9 +88,10 @@ export function PaginationBar({
       )}
       <Stack
         direction="row"
+        flexWrap="wrap"
         alignItems="center"
         gap={0.5}
-        sx={{ flexShrink: 0, whiteSpace: "nowrap", ml: "auto" }}
+        sx={{ minWidth: 0, maxWidth: "100%", ml: "auto" }}
       >
         <Typography
           variant="body2"
@@ -100,24 +101,26 @@ export function PaginationBar({
         >
           {rangeLabel ?? rangeText}
         </Typography>
-        <IconButton
-          data-testid={testId && `${testId}-previous`}
-          size="small"
-          aria-label={previousLabel}
-          disabled={!(hasPrevious ?? page > 0)}
-          onClick={() => onPageChange(page - 1)}
-        >
-          <ChevronLeft fontSize="small" />
-        </IconButton>
-        <IconButton
-          data-testid={testId && `${testId}-next`}
-          size="small"
-          aria-label={nextLabel}
-          disabled={!(hasNext ?? (page + 1) * safeRowsPerPage < total)}
-          onClick={() => onPageChange(page + 1)}
-        >
-          <ChevronRight fontSize="small" />
-        </IconButton>
+        <Stack direction="row" alignItems="center" gap={0.5} sx={{ flexShrink: 0 }}>
+          <IconButton
+            data-testid={testId && `${testId}-previous`}
+            size="small"
+            aria-label={previousLabel}
+            disabled={!(hasPrevious ?? page > 0)}
+            onClick={() => onPageChange(page - 1)}
+          >
+            <ChevronLeft fontSize="small" />
+          </IconButton>
+          <IconButton
+            data-testid={testId && `${testId}-next`}
+            size="small"
+            aria-label={nextLabel}
+            disabled={!(hasNext ?? (page + 1) * safeRowsPerPage < total)}
+            onClick={() => onPageChange(page + 1)}
+          >
+            <ChevronRight fontSize="small" />
+          </IconButton>
+        </Stack>
       </Stack>
     </Stack>
   );

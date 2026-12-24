@@ -1,7 +1,7 @@
 import { Skeleton } from "@mui/material";
 import { useGetAgentKycQuery, type GetAgentKycApiResponse } from "@rd/api-client";
 import { Alert, Button, PageHeader, Panel, Stack, StatusBadge, Typography } from "@rd/ui";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 import { KycFlow } from "./KycFlow";
 import { KycOwnRecord } from "./KycRecord";
 import { KycPartners } from "./KycPartners";
@@ -21,12 +21,14 @@ function Summary({ kyc }: { kyc: Kyc }) {
     <Stack spacing={1}>
       <StatusBadge status={tone} label={label} />
       {kyc.verifiedAt && (
-        <Typography color="text.secondary">Verified on {formatIst(kyc.verifiedAt)}.</Typography>
+        <Typography color="text.secondary">
+          Verified on {formatDateTime(kyc.verifiedAt)}.
+        </Typography>
       )}
       {kyc.rekycDueAt && (
         <Typography color="text.secondary">
           {kyc.status === "rekyc_due" ? "Re-KYC was due on" : "Next re-KYC due on"}{" "}
-          {formatIst(kyc.rekycDueAt)}.
+          {formatDateTime(kyc.rekycDueAt)}.
         </Typography>
       )}
       {kyc.reason && <Alert severity="error">{kyc.reason.message}</Alert>}

@@ -356,7 +356,7 @@ Legacy `pg_module` mixed many things: customer KYC and accounts, card/net-bankin
 - Third-party customer search + OTP + DigiLocker KYC before adding their settlement account — Medium (top gap 20; v2 settles to the agent only).
 - Lien amount and daily/monthly PG figures — Low.
 - Ecollect report and inter-FT (pull) report — Low.
-- FASTag, school fee, MMT wallet, IRCTC add funds — not found anywhere in v2; owner to confirm they are retired.
+- FASTag, school fee, MMT wallet, IRCTC add funds — not found anywhere in v2; owner confirmed 23 Dec 2026: retired, not required.
 
 ### 14. UPI QR cash withdrawal (`upi_qr_module`) → `apps/upi`
 

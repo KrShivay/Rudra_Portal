@@ -14,7 +14,7 @@ import {
   StatusBadge,
   Typography,
 } from "@rd/ui";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 
 const shareMessage = (code: string) =>
   `Join me as an agent on the portal. Use my referral code ${code} when you register.`;
@@ -108,7 +108,7 @@ export function Component() {
                           />
                         </Box>
                         <Box component="td" sx={{ p: 1 }}>
-                          {formatIst(item.joinedAt)}
+                          {formatDateTime(item.joinedAt)}
                         </Box>
                       </tr>
                     ))}

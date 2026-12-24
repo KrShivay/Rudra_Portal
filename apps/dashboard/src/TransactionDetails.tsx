@@ -14,7 +14,7 @@ import {
   StatusBadge,
   Typography,
   formatInr,
-  formatIst,
+  formatDateTime,
 } from "@rd/ui";
 
 export function TransactionDetails({
@@ -50,8 +50,8 @@ export function TransactionDetails({
                 { label: "Transaction ID", value: item.id, copyText: item.id },
                 { label: "Service", value: services[item.service] },
                 { label: "Amount", value: formatInr(item.amount / 100) },
-                { label: "Created (IST)", value: formatIst(item.createdAt) },
-                { label: "Last update (IST)", value: formatIst(item.updatedAt) },
+                { label: "Created (IST)", value: formatDateTime(item.createdAt) },
+                { label: "Last update (IST)", value: formatDateTime(item.updatedAt) },
               ]}
             />
             {item.relatedRefundId && item.relatedRefundReference ? (

@@ -14,6 +14,8 @@
  *      - `SEED_CHROME_EN[key]` matches the canonical Kotlin English default
  *      - `{placeholder}` tokens in `SEED_CHROME_EN[key]` and `SEED_CHROME_HI[key]` match
  *      - `SEED_CHROME_EN` and `SEED_CHROME_HI` have identical key sets
+ * 4. Fails when a `FormsStrings.chrome` / `CameraStrings.text` / `LocationStrings.text`
+ *    literal default, or a `KitUiStringSet` default, differs from the canonical English.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
@@ -49,17 +51,80 @@ const biometricStringsPath = join(
   "BiometricStrings.kt",
 );
 
+const uiStringsPath = join(
+  androidDir,
+  "ui",
+  "src",
+  "main",
+  "kotlin",
+  "dev",
+  "rd",
+  "kit",
+  "ui",
+  "components",
+  "KitUiStrings.kt",
+);
+const uiBridgePath = join(
+  androidDir,
+  "core",
+  "src",
+  "main",
+  "kotlin",
+  "dev",
+  "rd",
+  "kit",
+  "core",
+  "brand",
+  "KitUiStringsBridge.kt",
+);
+
 const CHROME_KEY_RE = /"(sdk\.chrome\.[a-zA-Z0-9_.-]+)"/g;
 const KIT_MODULES = ["core", "forms", "ui", "camera", "location", "biometric"];
 
 // Dynamic chrome calls in Kotlin whose keys/defaults are resolved from known branches/tables.
 const RESOLVED_DYNAMIC_CHROME_KEYS = new Map([
-  ["sdk.forms.review.yes", { en: "Yes", source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/ui/ReviewRows.kt:78" }],
-  ["sdk.forms.review.no", { en: "No", source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/ui/ReviewRows.kt:78" }],
-  ["sdk.attendance.error.mocked", { en: "Mock location detected. Turn off any fake-GPS app and try again.", source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:146" }],
-  ["sdk.attendance.error.outsideGeofence", { en: "You are outside the allowed attendance area.", source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:148" }],
-  ["sdk.attendance.error.locationStale", { en: "Your location is missing or out of date. Get a fresh location and try again.", source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:150" }],
-  ["sdk.attendance.error.retakeSelfie", { en: "The selfie could not be verified. Please retake it.", source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:152" }],
+  [
+    "sdk.forms.review.yes",
+    {
+      en: "Yes",
+      source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/ui/ReviewRows.kt:78",
+    },
+  ],
+  [
+    "sdk.forms.review.no",
+    {
+      en: "No",
+      source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/ui/ReviewRows.kt:78",
+    },
+  ],
+  [
+    "sdk.attendance.error.mocked",
+    {
+      en: "Mock location detected. Turn off any fake-GPS app and try again.",
+      source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:146",
+    },
+  ],
+  [
+    "sdk.attendance.error.outsideGeofence",
+    {
+      en: "You are outside the allowed attendance area.",
+      source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:148",
+    },
+  ],
+  [
+    "sdk.attendance.error.locationStale",
+    {
+      en: "Your location is missing or out of date. Get a fresh location and try again.",
+      source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:150",
+    },
+  ],
+  [
+    "sdk.attendance.error.retakeSelfie",
+    {
+      en: "The selfie could not be verified. Please retake it.",
+      source: "mobile/android/forms/src/main/kotlin/dev/rd/kit/forms/attendance/Attendance.kt:152",
+    },
+  ],
 ]);
 
 function extractBalancedBlock(source, marker, openChar = "{", closeChar = "}") {
@@ -316,10 +381,50 @@ for (const mod of KIT_MODULES) {
       const args = splitArgs(argsStr);
       const key = unquoteArg(args[0] ?? "");
       const def = unquoteArg(args[1] ?? "");
-      if (key !== null && def !== null && !kotlinChromeKeys.has(key)) {
+      if (key === null || def === null) continue;
+      const canonical = kotlinChromeKeys.get(key);
+      if (canonical === undefined) {
         kotlinChromeKeys.set(key, { en: def, source: relative(root, file) });
+      } else if (canonical.en !== def) {
+        // The bundled/seeded value wins at runtime, so a different call-site default is never shown.
+        const line = content.slice(0, match.index).split("\n").length;
+        errors.push(
+          `English default mismatch for "${key}" at ${relative(root, file)}:${line}: call=${JSON.stringify(def)} vs canonical=${JSON.stringify(canonical.en)} (${canonical.source}); use a separate key for a different meaning`,
+        );
       }
     }
+  }
+}
+
+// :ui cannot read the catalogue, so its KitUiStringSet defaults must match the keys :core maps them to.
+const uiDefaults = new Map(
+  [
+    ...extractBalancedBlock(
+      readFileSync(uiStringsPath, "utf8"),
+      "data class KitUiStringSet",
+      "(",
+      ")",
+    ).matchAll(/val (\w+): String = "((?:[^"\\]|\\.)*)"/g),
+  ].map((m) => [m[1], unescapeStringLiteral(m[2])]),
+);
+const uiKeys = new Map(
+  [...readFileSync(uiBridgePath, "utf8").matchAll(/(\w+) = strings\.resolve\("([^"]+)"/g)].map(
+    (m) => [m[1], m[2]],
+  ),
+);
+if (uiDefaults.size === 0)
+  errors.push(`No KitUiStringSet defaults found in ${relative(root, uiStringsPath)}`);
+for (const [field, en] of uiDefaults) {
+  const key = uiKeys.get(field);
+  const canonical = kotlinChromeKeys.get(key);
+  if (key === undefined) {
+    errors.push(`KitUiStringSet.${field} is not mapped in ${relative(root, uiBridgePath)}`);
+  } else if (canonical === undefined) {
+    errors.push(`KitUiStringSet.${field} maps to unknown key "${key}"`);
+  } else if (canonical.en !== en) {
+    errors.push(
+      `KitUiStringSet.${field} default ${JSON.stringify(en)} differs from "${key}" = ${JSON.stringify(canonical.en)}`,
+    );
   }
 }
 
@@ -330,14 +435,18 @@ for (const [key, { en, source }] of [...kotlinChromeKeys.entries()].sort((a, b) 
   const seedEnVal = seedChromeEn.get(key);
   const seedHiVal = seedChromeHi.get(key);
   if (seedEnVal === undefined || !seedEnVal.trim()) {
-    errors.push(`Missing or empty in SEED_CHROME_EN (${relative(root, seedPath)}): ${key} (from ${source})`);
+    errors.push(
+      `Missing or empty in SEED_CHROME_EN (${relative(root, seedPath)}): ${key} (from ${source})`,
+    );
   } else if (seedEnVal !== en) {
     errors.push(
       `SEED_CHROME_EN mismatch for "${key}": seed=${JSON.stringify(seedEnVal)} vs Kotlin=${JSON.stringify(en)} (${source})`,
     );
   }
   if (seedHiVal === undefined || !seedHiVal.trim()) {
-    errors.push(`Missing or empty in SEED_CHROME_HI (${relative(root, seedPath)}): ${key} (from ${source})`);
+    errors.push(
+      `Missing or empty in SEED_CHROME_HI (${relative(root, seedPath)}): ${key} (from ${source})`,
+    );
   }
 }
 

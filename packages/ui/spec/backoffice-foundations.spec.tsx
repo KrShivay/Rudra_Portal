@@ -163,6 +163,24 @@ describe("BackofficeShell", () => {
       screen.queryByRole("navigation", { name: "Back-office navigation" }),
     ).not.toBeInTheDocument();
   });
+
+  it("renders a skip link that moves focus to the main workspace", () => {
+    render(
+      <ThemeProvider>
+        <BackofficeShell productName="Admin" navGroups={navGroups}>
+          <div>Main workspace</div>
+        </BackofficeShell>
+      </ThemeProvider>,
+    );
+
+    const skipLink = screen.getByTestId("backoffice-skip-link");
+    const main = screen.getByRole("main");
+    expect(skipLink).toHaveAttribute("href", `#${main.id}`);
+    expect(main).toHaveAttribute("tabindex", "-1");
+
+    fireEvent.click(skipLink);
+    expect(main).toHaveFocus();
+  });
 });
 
 describe("FilterBar", () => {
@@ -386,5 +404,58 @@ describe("KeyValueList grid layout & StatCard tone/click", () => {
       "href",
       "/manager/open?status=APPROVED",
     );
+  });
+
+  it("attaches opt-in mobileLabel attributes on DataTable only in mobileCards mode", () => {
+    const { rerender } = render(
+      <ThemeProvider>
+        <DataTable
+          title="Queue"
+          mobileCards
+          columns={[
+            { label: "Submitted (IST)", mobileLabel: "Submitted" },
+            "Amount",
+            { label: "Status", mobileLabel: "Status" },
+          ]}
+        >
+          <TableRow key="row-1">
+            <TableCell>24 Dec</TableCell>
+            <TableCell>₹500.00</TableCell>
+            <TableCell>Pending</TableCell>
+          </TableRow>
+        </DataTable>
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("24 Dec").closest("td")).toHaveAttribute(
+      "data-mobile-label",
+      "Submitted",
+    );
+    expect(screen.getByText("₹500.00").closest("td")).not.toHaveAttribute("data-mobile-label");
+    expect(screen.getByText("Pending").closest("td")).toHaveAttribute(
+      "data-mobile-label",
+      "Status",
+    );
+
+    rerender(
+      <ThemeProvider>
+        <DataTable
+          title="Queue"
+          columns={[
+            { label: "Submitted (IST)", mobileLabel: "Submitted" },
+            "Amount",
+            { label: "Status", mobileLabel: "Status" },
+          ]}
+        >
+          <TableRow key="row-1">
+            <TableCell>24 Dec</TableCell>
+            <TableCell>₹500.00</TableCell>
+            <TableCell>Pending</TableCell>
+          </TableRow>
+        </DataTable>
+      </ThemeProvider>,
+    );
+
+    expect(screen.getByText("24 Dec").closest("td")).not.toHaveAttribute("data-mobile-label");
   });
 });

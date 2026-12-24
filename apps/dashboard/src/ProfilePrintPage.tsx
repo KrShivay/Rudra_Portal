@@ -19,7 +19,7 @@ import {
   Typography,
 } from "@rd/ui";
 import { useLanguage } from "@rd/platform";
-import { formatIst } from "./ist";
+import { formatDateTime } from "./ist";
 import { serviceLabel } from "./service-labels";
 
 const certificateLabels = {
@@ -129,7 +129,7 @@ export function Component() {
                 ...terms.data!.documents.map((item) => ({
                   label: item.document === "terms" ? "Terms of use" : "Referral terms",
                   value: item.acceptedAt
-                    ? `Version ${item.acceptedVersion}, accepted ${formatIst(item.acceptedAt)}`
+                    ? `Version ${item.acceptedVersion}, accepted ${formatDateTime(item.acceptedAt)}`
                     : "Not accepted",
                 })),
               ]}
