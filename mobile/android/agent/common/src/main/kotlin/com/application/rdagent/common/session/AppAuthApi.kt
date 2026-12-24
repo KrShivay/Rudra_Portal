@@ -21,8 +21,10 @@ class AppAuthException(
     val reason: String? = null,
 ) : Exception(message) {
     // A 401 with a specific code (e.g. INVALID_CREDENTIALS on login) is not a lost session.
-    internal val isSessionExpired: Boolean
-        get() = code in SESSION_LOST_CODES || (status == 401 && (code == null || code.startsWith("HTTP_")))
+    val isSessionExpired: Boolean
+        get() = code in SESSION_LOST_CODES || (status == 401 && code.startsWith("HTTP_"))
+    val isSessionReplaced: Boolean
+        get() = code == "SESSION_REPLACED" || reason == "SESSION_REPLACED"
 }
 
 class AppAuthApi(private val transport: AppTransport) {
@@ -126,4 +128,4 @@ class AppAuthApi(private val transport: AppTransport) {
     }
 }
 
-private val SESSION_LOST_CODES = setOf("SESSION_EXPIRED", "APP_DEVICE_PROOF_INVALID")
+private val SESSION_LOST_CODES = setOf("SESSION_EXPIRED", "SESSION_REPLACED", "APP_DEVICE_PROOF_INVALID")

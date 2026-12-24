@@ -254,7 +254,7 @@ class MoneySubmitter(
     }
 
     private fun AppProblem.sessionExpired(): Boolean =
-        status == 401L || code == "SESSION_EXPIRED" || code == "WAITING_FOR_SIGN_IN"
+        status == 401L || code == "SESSION_EXPIRED" || code == "SESSION_REPLACED" || code == "WAITING_FOR_SIGN_IN"
 
     private fun unknownMessage(): String =
         AgentStrings.forLocale(localeProvider()).moneyOutcomeUnknown

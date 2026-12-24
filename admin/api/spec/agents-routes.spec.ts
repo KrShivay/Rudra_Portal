@@ -3,6 +3,7 @@ import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod
 import { expect, it, vi } from "vitest";
 import { registerAgentRoutes } from "../src/modules/agents/routes.js";
 import { createAgentService } from "../src/modules/agents/service.js";
+import { createSealer } from "../src/platform/sealed.js";
 import { testConfig } from "./helpers.js";
 
 it("serializes the absent device as JSON null and distinguishes a no-op revoke", async () => {
@@ -22,6 +23,7 @@ it("serializes the absent device as JSON null and distinguishes a no-op revoke",
     appDevice: vi.fn().mockResolvedValue(null),
     revokeAppDevice: vi.fn().mockResolvedValue(false),
     create: vi.fn(),
+    findProfileEmailEnc: vi.fn(),
     mutate: vi.fn(),
     grantIntegrityExemption: vi.fn(),
     revokeIntegrityExemption: vi.fn(),
@@ -31,7 +33,17 @@ it("serializes the absent device as JSON null and distinguishes a no-op revoke",
   const app = Fastify();
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
-  registerAgentRoutes(app, createAgentService(repository, testConfig()), {
+  const cfg = testConfig();
+  registerAgentRoutes(
+    app,
+    createAgentService(
+      repository,
+      cfg,
+      undefined,
+      createSealer(cfg),
+      vi.fn().mockResolvedValue({ email: "none", sms: "sent" }),
+    ),
+    {
     requireStaff: vi.fn(),
     requirePermission: () => async (request) => {
       request.staff = {
@@ -80,6 +92,7 @@ it("accepts an eight-digit agent code and performs an exact local lookup", async
       appDevice: vi.fn(),
       revokeAppDevice: vi.fn(),
       create: vi.fn(),
+      findProfileEmailEnc: vi.fn(),
       mutate: vi.fn(),
       grantIntegrityExemption: vi.fn(),
       revokeIntegrityExemption: vi.fn(),
@@ -88,6 +101,8 @@ it("accepts an eight-digit agent code and performs an exact local lookup", async
     },
     testConfig(),
     { lookupAgent },
+    createSealer(testConfig()),
+    vi.fn().mockResolvedValue({ email: "none", sms: "sent" }),
   );
   const app = Fastify();
   app.setValidatorCompiler(validatorCompiler);

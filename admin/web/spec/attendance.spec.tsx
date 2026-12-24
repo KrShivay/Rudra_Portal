@@ -8,7 +8,12 @@ import { App } from "../src/App";
 import { createAdminStore } from "../src/store";
 
 const origin = "https://admin.local";
-const server = setupServer();
+const server = setupServer(
+  http.get(origin + "/admin/i18n/v1/public/locales", () => HttpResponse.json([])),
+  http.get(origin + "/admin/i18n/v1/public/packs/:locale", () =>
+    HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
+  ),
+);
 
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {

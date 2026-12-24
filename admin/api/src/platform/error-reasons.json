@@ -190,6 +190,11 @@
     "meaning": "Agent activation approval missing."
   },
   {
+    "reason": "STAFF_TEMP_PASSWORD_CONTACT_REQUIRED",
+    "code": "CONTACT_REQUIRED",
+    "meaning": "Agent or staff user has neither an email address nor a mobile number for temporary password delivery."
+  },
+  {
     "reason": "STAFF_AGENT_CORE_CLIENT_MISSING",
     "code": "SERVICE_UNAVAILABLE",
     "meaning": "Staff agent Core client missing."
@@ -850,6 +855,11 @@
     "meaning": "User create email already assigned."
   },
   {
+    "reason": "STAFF_USER_PASSWORD_RESET_ID_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Staff user ID was not found during password reset."
+  },
+  {
     "reason": "STAFF_USER_SELF_DISABLE_OR_DEMOTION_DENIED",
     "code": "FORBIDDEN",
     "meaning": "User self disable or demotion denied."
@@ -908,5 +918,35 @@
     "reason": "ATTENDANCE_GEOFENCE_SCOPE_VALUE_REQUIRED",
     "code": "VALIDATION_ERROR",
     "meaning": "A team or user scoped geofence point requires a non-empty scopeValue."
+  },
+  {
+    "reason": "ADMIN_PUBLIC_I18N_NAMESPACE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested namespace is not exposed on the public admin language-pack route."
+  },
+  {
+    "reason": "ADMIN_PUBLIC_I18N_LOCALE_UNAVAILABLE",
+    "code": "NOT_FOUND",
+    "meaning": "Requested locale is missing or not enabled on the public admin language-pack route."
+  },
+  {
+    "reason": "ADMIN_PUBLIC_I18N_PACK_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No published admin language pack exists for the requested locale."
+  },
+  {
+    "reason": "KYC_I18N_NAMESPACE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested namespace is not exposed on the public KYC language-pack route."
+  },
+  {
+    "reason": "KYC_I18N_LOCALE_UNAVAILABLE",
+    "code": "NOT_FOUND",
+    "meaning": "Requested locale is missing or not enabled on the public KYC language-pack route."
+  },
+  {
+    "reason": "KYC_I18N_PACK_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "No published KYC language pack exists for the requested locale."
   }
 ]

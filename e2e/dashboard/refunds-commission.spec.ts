@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { geoHeaders } from "../support/geo";
-import { apiUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
+import { apiUrl, fixtures, resetFixtures, solvePageCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { openServicesMenu } from "../support/navigation";
 
@@ -16,10 +16,7 @@ test("reads a seeded wallet reversal and commission from the dashboard", async (
   await page.goto("/login");
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await page.getByLabel(/^Password\b/).fill(password);
-  const captcha = page.getByText("Captcha challenge:", { exact: false });
-  await expect(captcha).toContainText(/\d+ \+ \d+/);
-  const challenge = (await captcha.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(challenge));
+  await page.getByLabel("Captcha answer").fill(await solvePageCaptcha(page));
   await page.getByRole("button", { name: "Sign in", exact: true }).click();
   await page.getByRole("button", { name: "Use sign-in PIN", exact: true }).click();
   await page.getByLabel(/^Sign-in PIN\b/).fill(pin);

@@ -17,6 +17,8 @@ import {
 } from "@rd/ui";
 import { TextField } from "@mui/material";
 import {
+  clearUnauthorizedReason,
+  getUnauthorizedReason,
   useLoginMutation,
   useIssueFactorOtpMutation,
   type IssueFactorOtpApiResponse,
@@ -114,6 +116,7 @@ export function LoginPage() {
       await login({
         body: { mobile, password, captcha: { id: captchaReady.id, answer } },
       }).unwrap();
+      clearUnauthorizedReason();
       setPassword("");
       await refresh();
     } catch (e) {
@@ -135,7 +138,9 @@ export function LoginPage() {
           role="status"
           data-testid="signin-notice"
         >
-          {notices[session.notice]}
+          {session.notice === "expired" && getUnauthorizedReason() === "SESSION_REPLACED"
+            ? copy.sessionReplaced
+            : notices[session.notice]}
         </Alert>
       )}
       <Box
@@ -200,12 +205,17 @@ export function LoginPage() {
             sx={{ px: 2, py: 0.5, borderRadius: 1, bgcolor: "background.default" }}
           >
             {captchaReady && (
-              <Typography variant="body2" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                {copy.captchaChallenge} {captchaReady.challenge}
-              </Typography>
+              <Box
+                component="img"
+                src={captchaReady.image}
+                alt={copy.captchaImageAlt}
+                data-testid="login-captcha-image"
+                data-captcha-id={captchaReady.id}
+                sx={{ height: 52, width: 160, borderRadius: 1, display: "block" }}
+              />
             )}
             <Button
-              data-testid="signin-captcha-refresh"
+              data-testid="login-captcha-refresh"
               size="small"
               type="button"
               onClick={refreshCaptcha}
@@ -222,13 +232,19 @@ export function LoginPage() {
             helperText={answerError}
             FormHelperTextProps={{ "aria-live": "polite" }}
             onChange={(e) => {
-              setAnswer(e.target.value);
+              const limit = captchaReady?.length ?? 5;
+              setAnswer(e.target.value.replace(/\D/g, "").slice(0, limit));
               clearError("answer");
               clearAll();
             }}
             required
             autoComplete="off"
-            inputProps={{ "data-testid": "signin-captcha-input" }}
+            inputProps={{
+              "data-testid": "signin-captcha-input",
+              inputMode: "numeric",
+              maxLength: captchaReady?.length ?? 5,
+              pattern: "[0-9]*",
+            }}
           />
           <Button
             data-testid="signin-submit"

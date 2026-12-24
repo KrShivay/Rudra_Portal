@@ -142,10 +142,13 @@ import kotlinx.serialization.json.put
  * Excluded from release builds (verified by `ReleaseBackendAbsenceTest`).
  *
  * Defaults:
- * - Captcha challenge: `2 + 3` → answer `5`
+ * - Captcha challenge: PNG image → answer `12345`
  * - OTP code: `123456`
  * - Agent code: `10000001`
  */
+private const val FAKE_CAPTCHA_IMAGE =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
 class FakeAppTransport : AppTransport {
     private val lock = Any()
     private val requestCounter = AtomicInteger(1)
@@ -210,7 +213,16 @@ class FakeAppTransport : AppTransport {
             pathOrUrl == "/app/auth/v1/captcha" -> {
                 val id = UUID.randomUUID().toString()
                 lastCaptchaId = id
-                ok(AppJson.encodeToString(AppCaptchaResponse(id = id, challenge = "2 + 3", expiresIn = 300)))
+                ok(
+                    AppJson.encodeToString(
+                        AppCaptchaResponse(
+                            id = id,
+                            image = FAKE_CAPTCHA_IMAGE,
+                            length = 5,
+                            expiresIn = 300,
+                        ),
+                    ),
+                )
             }
             pathOrUrl.startsWith("/app/auth/v1/challenge/") -> {
                 val challengeId = pathOrUrl.removePrefix("/app/auth/v1/challenge/")
@@ -408,7 +420,7 @@ class FakeAppTransport : AppTransport {
 
     private fun handleLogin(jsonBody: String): RawHttpResponse {
         val req = AppJson.decodeFromString<AppLoginRequest>(jsonBody)
-        if (req.captcha.id != lastCaptchaId || req.captcha.answer.trim() != "5") {
+        if (req.captcha.id != lastCaptchaId || req.captcha.answer.replace(" ", "") != "12345") {
             return problem(422, "CAPTCHA_INVALID", "Captcha answer is incorrect. Please try again.")
         }
         if (req.mobile.length != 10 || req.mobile[0] !in '6'..'9' || req.password.isBlank()) {

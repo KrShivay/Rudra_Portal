@@ -3,6 +3,8 @@ import { appendAudit, type AuditContext, type Role } from "../../platform/audit.
 import type { Database } from "../../platform/db.js";
 import { backofficeUsers } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { queueTempPasswordOutbox } from "../../platform/outbox.js";
+import type { Sealer } from "../../platform/sealed.js";
 import { syncSystemUserRole } from "../roles/sync.js";
 
 type Grants = typeof backofficeUsers.$inferSelect.grants;
@@ -28,14 +30,17 @@ export function createUserRepository(db: Database["db"]) {
         name: string;
         role: Role;
         grants?: Grants;
+        temporaryPassword: string;
         passwordHash: string;
         temporaryExpiresAt: Date;
       },
+      sealer: Pick<Sealer, "seal">,
     ) {
       return db.transaction(async (tx) => {
+        const { temporaryPassword, ...userValues } = values;
         const [user] = await tx
           .insert(backofficeUsers)
-          .values({ ...values, grants: [...new Set(values.grants)] })
+          .values({ ...userValues, grants: [...new Set(userValues.grants)] })
           .onConflictDoNothing()
           .returning(userColumns);
         if (!user)
@@ -47,8 +52,62 @@ export function createUserRepository(db: Database["db"]) {
           role: user.role,
           actorId: context.actor?.id,
         });
+        const queued = await queueTempPasswordOutbox(tx, sealer, {
+          recipientType: "staff",
+          recipientId: user.id,
+          temporaryPassword,
+          expiresAt: values.temporaryExpiresAt,
+          email: user.email,
+        });
         await appendAudit(tx, context, "user.create", user.id);
-        return user;
+        return { user, ...queued };
+      });
+    },
+    async resetPassword(
+      context: AuditContext,
+      id: string,
+      credential: {
+        temporaryPassword: string;
+        passwordHash: string;
+        temporaryExpiresAt: Date;
+      },
+      sealer: Pick<Sealer, "seal">,
+    ) {
+      return db.transaction(async (tx) => {
+        const [prior] = await tx
+          .select({
+            id: backofficeUsers.id,
+            email: backofficeUsers.email,
+            generation: backofficeUsers.generation,
+          })
+          .from(backofficeUsers)
+          .where(eq(backofficeUsers.id, id))
+          .for("update");
+        if (!prior)
+          throw new ApplicationError(404, "NOT_FOUND", "User not found", undefined, {
+            reason: "STAFF_USER_PASSWORD_RESET_ID_UNKNOWN",
+          });
+        await tx
+          .update(backofficeUsers)
+          .set({
+            passwordHash: credential.passwordHash,
+            mustChange: true,
+            temporaryExpiresAt: credential.temporaryExpiresAt,
+            failedCount: 0,
+            lockedUntil: null,
+            generation: prior.generation + 1,
+            updatedAt: new Date(),
+          })
+          .where(eq(backofficeUsers.id, id));
+        const queued = await queueTempPasswordOutbox(tx, sealer, {
+          recipientType: "staff",
+          recipientId: id,
+          temporaryPassword: credential.temporaryPassword,
+          expiresAt: credential.temporaryExpiresAt,
+          email: prior.email,
+        });
+        await appendAudit(tx, context, "user.password_reset", id);
+        return queued;
       });
     },
     async update(

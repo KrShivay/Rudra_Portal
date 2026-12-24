@@ -31,11 +31,13 @@ import {
   Button,
   CommandPalette,
   Dialog,
+  LanguageSwitch,
   Stack,
   ThemeModeSwitch,
   Typography,
   useCommandShortcut,
   useLanguage,
+  usePackMessages,
   type BackofficeNavGroup,
 } from "@rd/ui";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -45,8 +47,9 @@ import { languagesPath } from "./i18n/access";
 import {
   authSettingsMessages,
   securitySettingsMessages,
-  messages as m,
+  messages as bundledMessages,
 } from "./messages";
+const m = bundledMessages;
 import { onboardingConfigPath } from "./onboarding-config/access";
 import { can, rolesPath } from "./roles/access";
 import { rolesMessages } from "./roles/messages";
@@ -187,27 +190,34 @@ export function AdminFrame({
   signingOut: boolean;
 }>) {
   const { language } = useLanguage();
+  const m = usePackMessages("admin.messages", bundledMessages);
+  const authSettings = usePackMessages("admin.authSettings", authSettingsMessages[language]);
+  const securitySettings = usePackMessages(
+    "admin.securitySettings",
+    securitySettingsMessages[language],
+  );
+  const roles = usePackMessages("admin.roles", rolesMessages[language]);
   const role = !profile?.mustChange && profile?.role;
   const activeProfile = !profile?.mustChange ? profile : null;
   const candidatePages = [
     ...links,
     {
       path: "/settings/auth",
-      label: authSettingsMessages[language].title,
+      label: authSettings.title,
       icon: TuneOutlined,
       group: configuration,
       permission: "admin.auth-settings.read",
     },
     {
       path: "/settings/security",
-      label: securitySettingsMessages[language].title,
+      label: securitySettings.title,
       icon: TuneOutlined,
       group: configuration,
       permission: "admin.security-settings.read",
     },
     {
       path: rolesPath,
-      label: rolesMessages[language].title,
+      label: roles.title,
       icon: AdminPanelSettingsOutlined,
       group: configuration,
       permission: "admin.roles.manage",
@@ -371,6 +381,7 @@ export function AdminFrame({
             height: 56,
           }}
         >
+          <LanguageSwitch testId="admin-language-switch" />
           <ThemeModeSwitch />
           {account}
         </Stack>
@@ -428,7 +439,12 @@ export function AdminFrame({
         navGroups={navGroups}
         navLabel={m.navigation}
         searchSlot={searchSlot}
-        themeSwitchSlot={<ThemeModeSwitch />}
+        themeSwitchSlot={
+          <Stack direction="row" alignItems="center" gap={0.5}>
+            <LanguageSwitch testId="admin-language-switch" />
+            <ThemeModeSwitch />
+          </Stack>
+        }
         topBarStart={
           active && (
             <Typography component="span" variant="body2" color="text.secondary" noWrap>

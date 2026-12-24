@@ -73,6 +73,7 @@ import dev.rd.kit.ui.theme.KitSurfaceChrome
 import dev.rd.kit.ui.theme.KitTheme
 import kotlinx.coroutines.launch
 
+
 class DemoActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -99,6 +100,7 @@ class DemoActivity : ComponentActivity() {
                 authProvider = DemoSession.authProvider,
                 environment = environment,
                 debugHostAddress = if (environment == KitEnvironment.LIVE) "10.0.2.2" else null,
+                secureScreens = false, // debug-only demo: allow screenshots
             ),
         )
     }
@@ -113,6 +115,7 @@ class DemoActivity : ComponentActivity() {
                 allowedOrigins = setOf(origin),
                 environment = KitEnvironment.LIVE,
                 allowInsecureForTests = true,
+                secureScreens = false, // debug-only demo: allow screenshots
             ),
         )
     }

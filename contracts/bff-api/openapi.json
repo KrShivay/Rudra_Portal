@@ -3720,6 +3720,17 @@
                         "en"
                       ],
                       "additionalProperties": false
+                    },
+                    "flags": {
+                      "minItems": 1,
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                      }
                     }
                   },
                   "required": [
@@ -10269,6 +10280,35 @@
                   "value"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                  },
+                  "op": {
+                    "type": "string",
+                    "enum": [
+                      "hasFlag"
+                    ]
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                  }
+                },
+                "required": [
+                  "field",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -10380,6 +10420,35 @@
                                   }
                                 ]
                               }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "hasFlag"
+                              ]
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                             }
                           },
                           "required": [
@@ -10507,6 +10576,35 @@
                                       "value"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "enum": [
+                                          "hasFlag"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               },
@@ -10616,6 +10714,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -10740,6 +10867,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -10883,6 +11039,35 @@
                                       "value"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "enum": [
+                                          "hasFlag"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               },
@@ -10992,6 +11177,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -11116,6 +11330,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -11268,6 +11511,35 @@
                             "value"
                           ],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "enum": [
+                                "hasFlag"
+                              ]
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "value"
+                          ],
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -11379,6 +11651,35 @@
                                             }
                                           ]
                                         }
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "enum": [
+                                          "hasFlag"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                       }
                                     },
                                     "required": [
@@ -11504,6 +11805,35 @@
                                             "value"
                                           ],
                                           "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -11620,6 +11950,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -11763,6 +12122,35 @@
                                       "value"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "enum": [
+                                          "hasFlag"
+                                        ]
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               },
@@ -11872,6 +12260,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -11996,6 +12413,35 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "enum": [
+                                                "hasFlag"
+                                              ]
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -12129,8 +12575,13 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
-                    "challenge": {
+                    "image": {
                       "type": "string"
+                    },
+                    "length": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991
                     },
                     "expiresIn": {
                       "type": "integer",
@@ -12140,7 +12591,8 @@
                   },
                   "required": [
                     "id",
-                    "challenge",
+                    "image",
+                    "length",
                     "expiresIn"
                   ],
                   "additionalProperties": false
@@ -13395,8 +13847,14 @@
                       "format": "uuid",
                       "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                     },
-                    "challenge": {
+                    "image": {
                       "type": "string"
+                    },
+                    "length": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "exclusiveMinimum": true,
+                      "maximum": 9007199254740991
                     },
                     "expiresIn": {
                       "type": "integer",
@@ -13407,7 +13865,8 @@
                   },
                   "required": [
                     "id",
-                    "challenge",
+                    "image",
+                    "length",
                     "expiresIn"
                   ],
                   "additionalProperties": false

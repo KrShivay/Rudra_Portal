@@ -113,7 +113,12 @@ fun AgentRoot(activity: FragmentActivity? = null) {
     }
     LaunchedEffect(sessionState, signInVm) {
         AppGraph.agentHost.refreshBiometricState()
-        signInVm.onSessionStateChanged(sessionState, sessionNotice)
+        val notice = sessionNotice ?: if (sessionState !is SessionState.Active && AppGraph.session.consumeSessionReplaced()) {
+            AppStrings.forLang(language).sessionReplaced
+        } else {
+            null
+        }
+        signInVm.onSessionStateChanged(sessionState, notice)
         if (sessionNotice != null) AppGraph.clearSessionNotice()
     }
     LaunchedEffect(sessionState is SessionState.Active) {
@@ -217,7 +222,9 @@ fun AgentRoot(activity: FragmentActivity? = null) {
             }
             DisposableEffect(navController, signInVm, activity) {
                 host.attach(navController, activity) {
-                    signInVm.onSignedOutByApp(appStrings.sessionExpiredDefault)
+                    val strings = AppStrings.forLang(language)
+                    val notice = if (AppGraph.session.consumeSessionReplaced()) strings.sessionReplaced else strings.sessionExpiredDefault
+                    signInVm.onSignedOutByApp(notice)
                 }
                 onDispose { host.detach(navController) }
             }

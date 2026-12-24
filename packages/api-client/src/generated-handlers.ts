@@ -8,7 +8,10 @@ export const createHandlers = (baseUrl: string) => [
     HttpResponse.json({ status: "ok" }, { status: 200 }),
   ),
   http.get(baseUrl.replace(/\/$/, "") + "/v1/captcha", () =>
-    HttpResponse.json({ id: "", challenge: "", expiresIn: 0 }, { status: 200 }),
+    HttpResponse.json(
+      { id: "", image: "", length: 0, expiresIn: 0 },
+      { status: 200 },
+    ),
   ),
   http.post(baseUrl.replace(/\/$/, "") + "/v1/login", () =>
     HttpResponse.json({ state: "active" }, { status: 200 }),

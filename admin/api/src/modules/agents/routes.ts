@@ -3,8 +3,10 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { auditContext } from "../../platform/audit.js";
 import { problemSchema } from "../../platform/errors.js";
+import { deliverySchema } from "../../platform/outbox.js";
 import {
   authenticatedErrors,
+  emailSchema,
   idParams,
   nameSchema,
   okSchema,
@@ -69,7 +71,7 @@ const detail = summary.omit({ mobileMasked: true }).extend({
   entitlements: z.array(z.string()),
   integrityExemption: integrityExemption.nullable(),
 });
-const temporaryPassword = z.object({ temporaryPassword: z.string() });
+const deliveryResponse = z.object({ delivery: deliverySchema });
 const appDevice = z.object({
   id: z.uuid(),
   model: z.string(),
@@ -149,11 +151,12 @@ export function registerAgentRoutes(
       schema: {
         body: z.object({
           mobile: z.string().regex(/^[6-9]\d{9}$/),
+          email: emailSchema.optional(),
           name: nameSchema,
           entitlements: services.optional(),
         }),
         response: {
-          201: temporaryPassword.extend({ agent: summary }),
+          201: deliveryResponse.extend({ agent: summary }),
           ...authenticatedErrors,
           409: problemSchema,
           422: problemSchema,
@@ -245,7 +248,7 @@ export function registerAgentRoutes(
     "/agents/:id/password/reset",
     {
       preHandler: support,
-      schema: { params: idParams, response: { 200: temporaryPassword, ...targetErrors } },
+      schema: { params: idParams, response: { 200: deliveryResponse, ...targetErrors } },
     },
     async (request) =>
       service.resetPassword(auditContext(request, request.staff!.user), request.params.id),

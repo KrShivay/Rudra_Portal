@@ -26,6 +26,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
@@ -266,6 +267,7 @@ class SdkScreenshotTest {
             step("BUSINESS_DETAILS")
             fill("business-name", "Fictional Retail")
             choose("business-category", if (locale == OnboardingLocale.HI) "खुदरा" else "Retail")
+            choose("business-area-type", if (locale == OnboardingLocale.HI) "शहरी" else "Urban")
             fill("gstin", "29ABCDE0123A1Z5")
             snap(dir, "business_details-$lang")
             next()
@@ -280,12 +282,15 @@ class SdkScreenshotTest {
             SystemClock.sleep(800)
             snap(dir, "camera-$lang")
             val cancelLabel = if (locale == OnboardingLocale.HI) "रद्द करें" else "Cancel"
-            awaitNode("close camera", hasContentDescription(cancelLabel)).performClick()
+            awaitNode("close camera", hasContentDescription("Close") or hasContentDescription(cancelLabel)).performClick()
             step("DOCUMENTS")
 
             CameraTestFixture.writePhoto = { file -> writeSamplePhoto(file, ++photoIndex) }
             uploadWithPreview("SHOP_PHOTO", dir, "preview-$lang")
-            upload("BUSINESS_PROOF")
+            upload("PAN_CARD")
+            if (compose.onAllNodes(hasTestTag("capture-BUSINESS_PROOF")).fetchSemanticsNodes().isNotEmpty()) {
+                upload("BUSINESS_PROOF")
+            }
             upload("SELFIE_WITH_STORE")
             next()
 
@@ -307,6 +312,7 @@ class SdkScreenshotTest {
 
             step("BANK_PROOF")
             upload("BANK_PROOF")
+            choose("bank-account-type", if (locale == OnboardingLocale.HI) "बचत" else "Savings")
             fill("account", "1234567894") // Immediate name mismatch in FakeOnboardingRepository.
             fill("holder", "Ravi Fictional")
             fill("ifsc", "SBIN0000001")

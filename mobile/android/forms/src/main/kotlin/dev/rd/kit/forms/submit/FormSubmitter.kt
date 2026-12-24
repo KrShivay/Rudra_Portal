@@ -8,6 +8,7 @@ import dev.rd.kit.core.config.FieldType
 import dev.rd.kit.core.config.FileUploadMode
 import dev.rd.kit.core.config.FormStep
 import dev.rd.kit.core.config.JourneyConfig
+import dev.rd.kit.core.config.OPTION_FLAGS_SUFFIX
 import dev.rd.kit.core.config.SdkConfigJson
 import dev.rd.kit.core.config.SdkEvalContext
 import dev.rd.kit.core.config.ScheduleStep
@@ -87,6 +88,8 @@ class FormSubmitter(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     /** Attendance: takes a new location fix when the one from the gate is too old to send. */
     private val freshFix: (suspend () -> GeoFix?)? = null,
+    /** Reverse geocoder for `computed` address values (flat wire); null leaves them to their fallback. */
+    private val addressLookup: AddressLookup? = null,
 ) {
     suspend fun submit(
         journey: JourneyConfig,
@@ -275,6 +278,7 @@ class FormSubmitter(
 
         val payload = SdkEvaluator.buildPayload(journey, targetId, mutableValues, ctx).toMutableMap()
         addPayloadExtras(journey, target, mutableValues, uploadedRefsByField.keys, payload, ctx)
+        ComputedFields.apply(journey, target, mutableValues, payload, addressLookup)
         val endpoint = resolveEndpoint(target.endpoint)
         val methodName = when (target.method) {
             SubmitMethod.POST -> "POST"
@@ -368,7 +372,7 @@ class FormSubmitter(
         val attachmentKeys = attachments.map { it.fieldKey }.toSet()
         val body = linkedMapOf<String, Any?>(
             "journeyVersion" to journey.version,
-            "values" to values.filterKeys { it !in attachmentKeys },
+            "values" to values.filterKeys { it !in attachmentKeys && !it.endsWith(OPTION_FLAGS_SUFFIX) },
         )
         if (refsByField.isNotEmpty()) body["files"] = refsByField
         val raw = client.postJson(
@@ -532,10 +536,13 @@ class FormSubmitter(
     }
 
     companion object {
-        fun fromFieldKit(freshFix: (suspend () -> GeoFix?)? = null): FormSubmitter {
+        fun fromFieldKit(
+            freshFix: (suspend () -> GeoFix?)? = null,
+            addressLookup: AddressLookup? = null,
+        ): FormSubmitter {
             val isSim = FieldKit.isInitialized && FieldKit.config.environment == KitEnvironment.SIMULATED
             val client = if (FieldKit.isInitialized) FieldKit.httpClient else null
-            return FormSubmitter(httpClient = client, simulated = isSim, freshFix = freshFix)
+            return FormSubmitter(httpClient = client, simulated = isSim, freshFix = freshFix, addressLookup = addressLookup)
         }
 
         private fun plain(v: Any?): Any? = if (v is JsonElement) JsonHelpers.jsonElementToAny(v) else v

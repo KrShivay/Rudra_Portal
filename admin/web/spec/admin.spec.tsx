@@ -47,6 +47,10 @@ const server = setupServer(
   http.get(origin + "/v1/agents/:id", () => HttpResponse.json(agent)),
   http.get(origin + "/v1/agents/:id/app-device", () => HttpResponse.json(null)),
   http.get(origin + "/v1/agents/:id/money-submissions", () => HttpResponse.json([])),
+  http.get(origin + "/admin/i18n/v1/public/locales", () => HttpResponse.json([])),
+  http.get(origin + "/admin/i18n/v1/public/packs/:locale", () =>
+    HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
+  ),
 );
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
@@ -451,8 +455,7 @@ it("confirms device revocation, shows the outcome and refreshes the binding", as
   expect(await screen.findByText("No app device bound")).toBeVisible();
 });
 
-it("shows the temporary password once and drops it when the dialog closes", async () => {
-  const temporaryPassword = "Temporary!Fictional123";
+it("shows the temporary password delivery result and offers a new reset on failure", async () => {
   const user = {
     ...me("support", true),
     id: agent.id,
@@ -461,66 +464,90 @@ it("shows the temporary password once and drops it when the dialog closes", asyn
   };
   const self = { ...me("admin"), disabledAt: null, temporaryExpiresAt: null };
   let users: GetV1UsersApiResponse = [self];
-  const writeText = vi.fn().mockResolvedValue(undefined);
-  vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
-  try {
-    server.use(
-      http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
-      http.get(origin + "/v1/users", () => HttpResponse.json(users)),
-      http.post(origin + "/v1/users", () => {
-        users = [self, user];
-        return HttpResponse.json({ user, temporaryPassword }, { status: 201 });
-      }),
-    );
-    const store = open("/users");
-    await screen.findByText(self.email);
-    fireEvent.click(
-      within(screen.getByRole("row", { name: /Fictional Staff/ })).getByRole("button", {
-        name: "Edit",
-      }),
-    );
-    const ownDialog = screen.getByRole("dialog");
-    const name = within(ownDialog).getByLabelText(/^Name/);
-    expect(name).toHaveValue(self.name);
-    expect(name).toBeRequired();
-    expect(name).toHaveAttribute("autocomplete", "off");
-    expect(within(ownDialog).queryByLabelText("Role")).toBeNull();
-    expect(
-      within(screen.getByRole("row", { name: /Fictional Staff/, hidden: true })).queryByRole(
-        "button",
+  let resetCalls = 0;
+  server.use(
+    http.get(origin + "/v1/me", () => HttpResponse.json(me("admin"))),
+    http.get(origin + "/v1/users", () => HttpResponse.json(users)),
+    http.post(origin + "/v1/users", () => {
+      users = [self, user];
+      return HttpResponse.json(
         {
-          name: "Disable",
-          hidden: true,
+          user,
+          delivery: {
+            email: "failed",
+            sms: "none",
+            emailMasked: "s***@backoffice.example",
+            smsMasked: null,
+          },
         },
-      ),
-    ).toBeNull();
-    fireEvent.click(button("Cancel"));
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-    fireEvent.click(button("Create user"));
-    for (const label of [/^Email/, /^Name/]) {
-      expect(screen.getByLabelText(label)).toHaveValue("");
-    }
-    fill("Email", user.email);
-    fill("Name", user.name);
-    fireEvent.click(button("Save"));
-    const dialog = await screen.findByRole("dialog", { name: "Temporary password" });
-    expect(within(dialog).getByText(temporaryPassword)).toBeVisible();
-    fireEvent.click(button("Copy password"));
-    expect((await screen.findAllByText("Password copied.")).length).toBeGreaterThan(0);
-    expect(writeText).toHaveBeenCalledWith(temporaryPassword);
-    expect(JSON.stringify(store.getState())).not.toContain(temporaryPassword);
-    fireEvent.click(button("Close"));
-    await waitFor(() => expect(screen.queryByText(temporaryPassword)).toBeNull());
-    expect(await screen.findByText("Expired")).toBeVisible();
-    expect(screen.getByText(formatDateTime(user.temporaryExpiresAt))).toHaveAttribute(
-      "dateTime",
-      user.temporaryExpiresAt,
-    );
-    fireEvent.click(button("Create user"));
-    expect(within(screen.getByRole("dialog")).queryByText(temporaryPassword)).toBeNull();
-  } finally {
-    vi.unstubAllGlobals();
+        { status: 201 },
+      );
+    }),
+    http.post(origin + `/v1/users/${user.id}/password/reset`, () => {
+      resetCalls += 1;
+      return HttpResponse.json({
+        delivery: {
+          email: "sent",
+          sms: "none",
+          emailMasked: "s***@backoffice.example",
+          smsMasked: null,
+        },
+      });
+    }),
+  );
+  open("/users");
+  await screen.findByText(self.email);
+  fireEvent.click(
+    within(screen.getByRole("row", { name: /Fictional Staff/ })).getByRole("button", {
+      name: "Edit",
+    }),
+  );
+  const ownDialog = screen.getByRole("dialog");
+  const name = within(ownDialog).getByLabelText(/^Name/);
+  expect(name).toHaveValue(self.name);
+  expect(name).toBeRequired();
+  expect(name).toHaveAttribute("autocomplete", "off");
+  expect(within(ownDialog).queryByLabelText("Role")).toBeNull();
+  expect(
+    within(screen.getByRole("row", { name: /Fictional Staff/, hidden: true })).queryByRole(
+      "button",
+      {
+        name: "Disable",
+        hidden: true,
+      },
+    ),
+  ).toBeNull();
+  fireEvent.click(button("Cancel"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(button("Create user"));
+  for (const label of [/^Email/, /^Name/]) {
+    expect(screen.getByLabelText(label)).toHaveValue("");
   }
+  fill("Email", user.email);
+  fill("Name", user.name);
+  fireEvent.click(button("Save"));
+  const dialog = await screen.findByRole("dialog", { name: "Temporary password delivery" });
+  expect(within(dialog).getByTestId("admin-temp-password-delivery-status")).toHaveTextContent(
+    "Delivery failed",
+  );
+  expect(within(dialog).getByTestId("admin-temp-password-delivery-email")).toHaveTextContent(
+    "s***@backoffice.example",
+  );
+  expect(within(dialog).queryByTestId("admin-temp-password-value")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Copy password" })).toBeNull();
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Send new reset" }));
+  await waitFor(() => expect(resetCalls).toBe(1));
+  expect(within(dialog).getByTestId("admin-temp-password-delivery-status")).toHaveTextContent(
+    "Sent by email.",
+  );
+  fireEvent.click(button("Close"));
+  await waitFor(() => expect(screen.queryByTestId("admin-temp-password-delivery-dialog")).toBeNull());
+  expect(await screen.findByText("Expired")).toBeVisible();
+  expect(screen.getByText(formatDateTime(user.temporaryExpiresAt))).toHaveAttribute(
+    "dateTime",
+    user.temporaryExpiresAt,
+  );
 });
 
 it("keeps the create action and uses the small primary toolbar search for managers", async () => {

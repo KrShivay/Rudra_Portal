@@ -2,7 +2,7 @@ import { matchesIfNoneMatch, toPortalBrandConfig } from "@rd/server-kit/sdk-conf
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import brandTokens from "../../../../packages/tokens/brand.json" with { type: "json" };
+import brandTokens from "@rd/tokens/brand.json" with { type: "json" };
 import { problemSchema } from "../../platform/errors.js";
 import type { SdkConfigStore } from "./config-store.js";
 

@@ -115,6 +115,9 @@ class OpenApiContractTest {
 
     private fun checkClass(descriptor: SerialDescriptor, nodes: List<JsonObject>, path: String, errors: MutableList<String>, request: Boolean) {
         val known = properties(nodes)
+        // An open object (only additionalProperties) is opaque here, e.g. onboarding formSteps.*:
+        // its shape is the sdk-config form step, checked by :core against contracts/sdk-config/schema.json.
+        if (known.isEmpty() && nodes.flatMap(::variants).any { it["additionalProperties"] != null }) return
         for (index in 0 until descriptor.elementsCount) {
             val name = descriptor.getElementName(index)
             val child = known[name]

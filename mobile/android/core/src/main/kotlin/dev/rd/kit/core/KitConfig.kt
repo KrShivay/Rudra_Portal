@@ -2,6 +2,9 @@ package dev.rd.kit.core
 
 import dev.rd.kit.core.config.BrandConfig
 
+/** Field SDK version reported to the BFF and compared with a config's `minSdkVersion`. */
+const val KIT_SDK_VERSION = "1.0.0"
+
 /**
  * Runtime environment for FieldKit SDK modules.
  */
@@ -26,7 +29,7 @@ data class KitConfig(
     val secureScreens: Boolean = true,
     val debugHostAddress: String? = null,
     val allowInsecureForTests: Boolean = false,
-    val sdkVersion: String = "0.1.0",
+    val sdkVersion: String = KIT_SDK_VERSION,
 )
 
 /**

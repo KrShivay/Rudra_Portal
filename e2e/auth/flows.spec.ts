@@ -7,7 +7,7 @@ import {
   fixtures,
   readOtp,
   resetFixtures,
-  solveCaptcha,
+  solvePageCaptcha,
 } from "../support/helpers";
 import { openAccountMenu, primaryNavigation } from "../support/navigation";
 
@@ -16,15 +16,11 @@ test.beforeEach(async () => {
 });
 
 async function answerCaptcha(page: Page, recovery = false) {
-  const prefix = recovery ? "Security question:" : "Captcha challenge:";
-  const question = page.getByText(prefix, { exact: false });
-  await expect(question).toBeVisible();
-  const match = (await question.innerText()).match(/(\d+ \+ \d+)/);
-  if (!match) throw new Error("Captcha question missing");
+  const answer = await solvePageCaptcha(page, recovery);
   // The answer field has a show/hide button labelled after it, so select the textbox.
   await page
     .getByRole("textbox", { name: recovery ? "Security answer" : "Captcha answer", exact: true })
-    .fill(solveCaptcha(match[1]!));
+    .fill(answer);
 }
 
 async function fillCredentials(page: Page, mobile: string, password: string) {
@@ -297,8 +293,9 @@ test("sign-in refreshes an expiring captcha without clearing credentials", async
   const password = process.env.TEST_FIXTURE_PASSWORD!;
   await fillCredentials(page, fixtures.ready, password);
   const main = page.getByRole("main");
-  const question = main.getByText(/^Captcha challenge:/);
-  const oldQuestion = await question.innerText();
+  const image = main.getByTestId("login-captcha-image");
+  await expect(image).toBeVisible();
+  const oldCaptchaId = await image.getAttribute("data-captcha-id");
   await answerCaptcha(page);
   const refreshed = page.waitForResponse(
     (r) => new URL(r.url()).pathname === "/v1/captcha" && r.ok(),
@@ -307,9 +304,7 @@ test("sign-in refreshes an expiring captcha without clearing credentials", async
   await refreshed;
   await expect(main.getByLabel("Captcha answer")).toHaveValue("");
   await expect(main.getByRole("button", { name: "Sign in" })).toBeEnabled();
-  // A new randomly generated addition question can have the same operands.
-  if ((await question.innerText()) === oldQuestion) await page.clock.fastForward(301_000);
-  await expect(question).not.toHaveText(oldQuestion);
+  await expect(image).not.toHaveAttribute("data-captcha-id", oldCaptchaId!);
   await expect(main.getByLabel("Mobile number")).toHaveValue(fixtures.ready);
   await expect(main.getByLabel(/^Password\b/)).toHaveValue(password);
   await answerCaptcha(page);

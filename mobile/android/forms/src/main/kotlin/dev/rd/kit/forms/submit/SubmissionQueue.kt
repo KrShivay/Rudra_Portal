@@ -236,7 +236,7 @@ class SubmissionQueue(
                     }
                     SubmissionQueue(
                         secureStore = store,
-                        submitter = FormSubmitter.fromFieldKit(),
+                        submitter = FormSubmitter.fromFieldKit(addressLookup = ComputedFields.deviceAddressLookup(appContext)),
                         scheduleWork = { enqueueSyncWorker(appContext) },
                     ).also {
                         sharedInstance = it

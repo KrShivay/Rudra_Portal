@@ -83,6 +83,7 @@ internal fun FormStepContent(
     onAddressPartChange: (String, String, String) -> Unit,
     onBlur: (FormField) -> Unit,
     modifier: Modifier = Modifier,
+    onOptionFlags: (String, List<String>) -> Unit = { _, _ -> },
 ) {
     val page = step.pages.getOrNull(state.currentPageIndex)
     if (page == null) {
@@ -177,6 +178,7 @@ internal fun FormStepContent(
                                 onValueChange = onValueChange,
                                 onAddressPartChange = onAddressPartChange,
                                 onBlur = onBlur,
+                                onOptionFlags = onOptionFlags,
                                 onNextFocus = {
                                     val idx = focusKeys.indexOf(field.key)
                                     val nextKey = focusKeys.getOrNull(idx + 1)
@@ -201,6 +203,7 @@ internal fun FormStepContent(
                             onValueChange = onValueChange,
                             onAddressPartChange = onAddressPartChange,
                             onBlur = onBlur,
+                            onOptionFlags = onOptionFlags,
                             onNextFocus = {
                                 val idx = focusKeys.indexOf(field.key)
                                 val nextKey = focusKeys.getOrNull(idx + 1)
@@ -248,6 +251,7 @@ private fun RenderRegisteredField(
     onValueChange: (String, Any?) -> Unit,
     onAddressPartChange: (String, String, String) -> Unit,
     onBlur: (FormField) -> Unit,
+    onOptionFlags: (String, List<String>) -> Unit,
     onNextFocus: () -> Unit,
     modifier: Modifier,
 ) {
@@ -266,6 +270,7 @@ private fun RenderRegisteredField(
         onValueChange = { onValueChange(field.key, it) },
         onAddressPartChange = { part, v -> onAddressPartChange(field.key, part, v) },
         onBlur = { onBlur(field) },
+        onOptionFlags = { onOptionFlags(field.key, it) },
         onNextFocus = onNextFocus,
         modifier = modifier,
     )
@@ -500,13 +505,9 @@ internal fun ReviewStepContent(
     modifier: Modifier = Modifier,
 ) {
     val sensitiveKeys = remember(state.journey) { DraftStore.collectSensitiveKeys(state.journey) }
-    val rows = remember(state.values, sensitiveKeys) {
-        state.values.entries
-            .filter { it.value != null && it.value.toString().isNotBlank() }
-            .map { (k, v) ->
-                val display = if (k in sensitiveKeys) "••••" else v.toString()
-                KitKeyValueRow(label = k, value = display)
-            }
+    val rows = remember(state.journey, state.values, sensitiveKeys) {
+        buildReviewRows(state.journey, state.values, sensitiveKeys)
+            .map { KitKeyValueRow(label = it.label, value = it.value) }
     }
 
     Column(

@@ -50,8 +50,12 @@ const recordSchema = z.object({
 });
 export type Session = z.infer<typeof recordSchema>;
 
+export const appAccessTrackingKey = (agentId: string) => `app:agent:${agentId}:access`;
+export const sessionOwnerKey = (agentId: string) => `agent:${agentId}:session-owner`;
+
 // Keep expired records briefly so a subsequent guard can identify the elapsed deadline.
 const expiryDiagnosticMs = 60_000;
+const appAccessDiagnosticMs = 600_000;
 
 // Atomic read/touch prevents an in-flight request from resurrecting a revoked ID.
 const touchScript = `
@@ -136,9 +140,108 @@ return 1`,
     await saveSessionGeo(db, keyring.sessionKeys(id)[0]!, agentId);
     return { id, session };
   }
+  async function createExclusive(
+    agentId: string,
+    state: Session["state"],
+    expiresAt: number,
+    evidence: Pick<Session, "generation" | "mfaAt" | "deviceId">,
+    scope: "web_and_app_each" | "one_total",
+    appAccessTtlMs = appAccessDiagnosticMs,
+  ) {
+    const id = randomBytes(32).toString("base64url");
+    const timestamp = now();
+    const session: Session = {
+      agentId,
+      state,
+      createdAt: timestamp,
+      lastSeen: timestamp,
+      expiresAt,
+      ...evidence,
+    };
+    const ttl = Math.min(config.SESSION_IDLE_SECONDS * 1000, expiresAt - timestamp);
+    if (ttl <= 0) throw new Error("Cannot create expired session");
+    const sessionKey = keyring.sessionKeys(id)[0]!;
+    const [revokedWeb, revokedApp] = (await redis.eval(
+      `-- session-index-create-exclusive
+local now = tonumber(ARGV[3])
+local idle = tonumber(ARGV[5])
+redis.call('ZREMRANGEBYSCORE', KEYS[2], '-inf', now)
+local members = redis.call('ZRANGE', KEYS[2], 0, -1)
+local revokedWeb = 0
+for _, key in ipairs(members) do
+  local raw = redis.call('GET', key)
+  if not raw then
+    redis.call('ZREM', KEYS[2], key)
+  else
+    local s = cjson.decode(raw)
+    if s.state == 'active' then
+      local rem = math.min(idle, s.expiresAt - now)
+      if rem > 0 then
+        revokedWeb = revokedWeb + 1
+        redis.call('SET', key .. ':single_session_replaced',
+          cjson.encode({agentId=s.agentId, deviceId=s.deviceId}), 'PX', rem)
+      end
+      redis.call('DEL', key)
+      redis.call('ZREM', KEYS[2], key)
+    end
+  end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+redis.call('ZADD', KEYS[2], ARGV[4], KEYS[1])
+local latest = redis.call('ZRANGE', KEYS[2], -1, -1, 'WITHSCORES')
+if latest[2] then
+  redis.call('PEXPIRE', KEYS[2], math.max(1, tonumber(latest[2]) - now))
+end
+redis.call('SET', KEYS[3], ARGV[6] .. string.char(10) .. KEYS[1], 'PX', ARGV[7])
+local revokedApp = 0
+if ARGV[8] == '1' then
+  local appKey = redis.call('GET', KEYS[4])
+  if appKey then
+    local appRaw = redis.call('GET', appKey)
+    if appRaw then
+      revokedApp = 1
+      redis.call('SET', appKey .. ':single_session_replaced', appRaw, 'PX', tonumber(ARGV[9]))
+      redis.call('DEL', appKey)
+    end
+    redis.call('DEL', KEYS[4])
+  end
+  redis.call('SET', KEYS[5], 'web:' .. KEYS[1], 'PX', ARGV[7])
+end
+return { revokedWeb, revokedApp }`,
+      5,
+      sessionKey,
+      `agent:${agentId}:sessions`,
+      revocationKey(agentId),
+      appAccessTrackingKey(agentId),
+      sessionOwnerKey(agentId),
+      JSON.stringify(session),
+      ttl + expiryDiagnosticMs,
+      timestamp,
+      expiresAt,
+      config.SESSION_IDLE_SECONDS * 1000,
+      randomUUID(),
+      config.SESSION_ABSOLUTE_SECONDS * 1000,
+      scope === "one_total" ? "1" : "0",
+      appAccessTtlMs,
+    )) as [number, number];
+    await saveSessionGeo(db, sessionKey, agentId);
+    const prefix = redis.options.keyPrefix ?? "";
+    return {
+      id,
+      session,
+      revokedWeb: Number(revokedWeb),
+      revokedApp: Number(revokedApp),
+      ownerToken: `web:${prefix}${sessionKey}`,
+    };
+  }
   async function readWithExpiry(id: string | undefined) {
     let expiry:
-      { kind: "idle" | "absolute" | "replaced"; agentId: string; deviceId?: string } | undefined;
+      | {
+          kind: "idle" | "absolute" | "replaced" | "single_session_replaced";
+          agentId: string;
+          deviceId?: string;
+        }
+      | undefined;
     if (id) {
       for (const key of keys(id)) {
         const raw = await redis.eval(
@@ -157,12 +260,20 @@ return 1`,
         if (Array.isArray(raw) && (raw[0] === "idle" || raw[0] === "absolute"))
           expiry ??= { kind: raw[0], agentId: raw[1], deviceId: raw[2] || undefined };
         else if (raw === null) {
-          const replaced = await redis.get(`${key}:replaced`);
-          if (replaced) {
+          const singleReplaced = await redis.get(`${key}:single_session_replaced`);
+          if (singleReplaced) {
             const previous = recordSchema
               .pick({ agentId: true, deviceId: true })
-              .parse(JSON.parse(replaced));
-            expiry ??= { kind: "replaced", ...previous };
+              .parse(JSON.parse(singleReplaced));
+            expiry ??= { kind: "single_session_replaced", ...previous };
+          } else {
+            const replaced = await redis.get(`${key}:replaced`);
+            if (replaced) {
+              const previous = recordSchema
+                .pick({ agentId: true, deviceId: true })
+                .parse(JSON.parse(replaced));
+              expiry ??= { kind: "replaced", ...previous };
+            }
           }
         }
       }
@@ -296,6 +407,7 @@ return #members`,
       id: string,
       state: Session["state"],
       evidence: Partial<Pick<Session, "generation" | "mfaAt">> = {},
+      singleSession?: "web_and_app_each" | "one_total",
     ) {
       for (const key of keys(id)) {
         const raw = await redis.eval(
@@ -310,12 +422,22 @@ return #members`,
         if (raw === "expired") return null;
         if (typeof raw !== "string") continue;
         const prior = recordSchema.parse(JSON.parse(raw));
-        return create(prior.agentId, state, prior.expiresAt, {
+        const nextEvidence = {
           generation: prior.generation,
           mfaAt: prior.mfaAt,
           deviceId: prior.deviceId,
           ...evidence,
-        });
+        };
+        if (singleSession) {
+          return createExclusive(
+            prior.agentId,
+            state,
+            prior.expiresAt,
+            nextEvidence,
+            singleSession,
+          );
+        }
+        return create(prior.agentId, state, prior.expiresAt, nextEvidence);
       }
       return null;
     },

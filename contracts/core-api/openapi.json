@@ -25261,6 +25261,17 @@
                         "en"
                       ],
                       "additionalProperties": false
+                    },
+                    "flags": {
+                      "minItems": 1,
+                      "maxItems": 10,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                      }
                     }
                   },
                   "required": [
@@ -31512,6 +31523,33 @@
                   "value"
                 ],
                 "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80,
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                  },
+                  "op": {
+                    "type": "string",
+                    "const": "hasFlag"
+                  },
+                  "value": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                  }
+                },
+                "required": [
+                  "field",
+                  "op",
+                  "value"
+                ],
+                "additionalProperties": false
               }
             ]
           },
@@ -31623,6 +31661,33 @@
                                   }
                                 ]
                               }
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "value"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "const": "hasFlag"
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                             }
                           },
                           "required": [
@@ -31750,6 +31815,33 @@
                                       "value"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "const": "hasFlag"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               },
@@ -31859,6 +31951,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -31983,6 +32102,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -32126,6 +32272,33 @@
                                       "value"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "const": "hasFlag"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               },
@@ -32235,6 +32408,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -32359,6 +32559,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -32511,6 +32738,33 @@
                             "value"
                           ],
                           "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "field": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 80,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                            },
+                            "op": {
+                              "type": "string",
+                              "const": "hasFlag"
+                            },
+                            "value": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 40,
+                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                            }
+                          },
+                          "required": [
+                            "field",
+                            "op",
+                            "value"
+                          ],
+                          "additionalProperties": false
                         }
                       ]
                     },
@@ -32622,6 +32876,33 @@
                                             }
                                           ]
                                         }
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "const": "hasFlag"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                       }
                                     },
                                     "required": [
@@ -32747,6 +33028,33 @@
                                             "value"
                                           ],
                                           "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
                                         }
                                       ]
                                     }
@@ -32863,6 +33171,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -33006,6 +33341,33 @@
                                       "value"
                                     ],
                                     "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "field": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 80,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                      },
+                                      "op": {
+                                        "type": "string",
+                                        "const": "hasFlag"
+                                      },
+                                      "value": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 40,
+                                        "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
+                                      }
+                                    },
+                                    "required": [
+                                      "field",
+                                      "op",
+                                      "value"
+                                    ],
+                                    "additionalProperties": false
                                   }
                                 ]
                               },
@@ -33115,6 +33477,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [
@@ -33239,6 +33628,33 @@
                                                   }
                                                 ]
                                               }
+                                            }
+                                          },
+                                          "required": [
+                                            "field",
+                                            "op",
+                                            "value"
+                                          ],
+                                          "additionalProperties": false
+                                        },
+                                        {
+                                          "type": "object",
+                                          "properties": {
+                                            "field": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 80,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]{0,79}$"
+                                            },
+                                            "op": {
+                                              "type": "string",
+                                              "const": "hasFlag"
+                                            },
+                                            "value": {
+                                              "type": "string",
+                                              "minLength": 1,
+                                              "maxLength": 40,
+                                              "pattern": "^[a-zA-Z][a-zA-Z0-9_.-]*$"
                                             }
                                           },
                                           "required": [

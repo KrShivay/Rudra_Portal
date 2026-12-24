@@ -32,7 +32,8 @@ async function main() {
     { createSmsSender, createSmsWorker },
     { createSmsDeliveryStore },
     { createEmailWorker },
-    { smtpEmailSender },
+    { fakeMessageSender, smtpEmailSender, smtpMessageSender },
+    { createTempPasswordOutboxProcessor },
     { fakeEmailSender },
     {
       assertTestAuthHost,
@@ -69,6 +70,7 @@ async function main() {
     import("./modules/notifications/sms-delivery.js"),
     import("./modules/notifications/email.js"),
     import("./modules/notifications/smtp-email.js"),
+    import("./modules/notifications/temp-password-outbox.js"),
     import("./modules/onboarding/auth.js"),
     import("./modules/test-auth/test-auth.js"),
     import("./core/http-client.js"),
@@ -114,17 +116,59 @@ async function main() {
     await connection.connect();
     await redis.connect();
     await metrics.listen();
+    const keyring = createKeyring(config);
+    const smsSender = (testInboxTtl: number) =>
+      createSmsSender(config, {
+        log: (maskedMobile) => logger.info({ maskedMobile }, "Fake SMS requested"),
+        testSender: testInboxSender(
+          createTestInbox(redis, testInboxTtl),
+          withApplicantMobiles(createFixtureLookup(database)),
+        ),
+      });
+    const messageEmailSender =
+      config.EMAIL_TRANSPORT === "smtp"
+        ? smtpMessageSender(config)
+        : fakeMessageSender(config, () => logger.info("Fake temporary password email requested"));
+    const tempPasswordInbox =
+      config.TEST_AUTH_ENABLED && config.DEPLOY_ENV === "test"
+        ? createTestInbox(redis, config.TEMP_CREDENTIAL_TTL_HOURS * 3600)
+        : undefined;
+    const processTempPasswordOutbox = createTempPasswordOutboxProcessor({
+      database,
+      keyring,
+      emailSender: messageEmailSender,
+      smsSender: smsSender(config.TEMP_CREDENTIAL_TTL_HOURS * 3600),
+      testInbox: tempPasswordInbox,
+      logger,
+    });
     const worker = new Worker(
       "outbox",
-      async () => {
-        /* No business work in P0.1. */
+      async (job) => {
+        const outboxId =
+          job.data && typeof job.data === "object" && "outboxId" in job.data
+            ? String((job.data as { outboxId: unknown }).outboxId)
+            : undefined;
+        if (!outboxId) return undefined;
+        return processTempPasswordOutbox(outboxId);
       },
       {
         connection,
         prefix: `${redisPrefix(config)}queue`,
-        concurrency: 1,
+        concurrency: 5,
       },
     );
+    const outboxSub = redis.duplicate();
+    outboxSub.on("error", () => {});
+    outboxSub.on("message", (channel, outboxId) => {
+      if (channel !== "outbox:notify") return;
+      void processTempPasswordOutbox(outboxId)
+        .then((result) => redis.publish(`outbox:result:${outboxId}`, JSON.stringify(result)))
+        .catch((error: unknown) => {
+          logger.error("Outbox notification delivery failed");
+          reportSentryError(error, { code: "WORKER_ERROR", reason: "OUTBOX_DELIVERY_ERROR" });
+        });
+    });
+    await outboxSub.subscribe("outbox:notify");
     metrics.observe(worker);
     worker.on("error", (error) => {
       logger.error("Outbox worker failed");
@@ -145,18 +189,10 @@ async function main() {
       logger.error("Push job failed");
       reportSentryError(error, { code: "WORKER_JOB_FAILED", reason: "PUSH_JOB_FAILED" });
     });
-    const smsSender = (testInboxTtl: number) =>
-      createSmsSender(config, {
-        log: (maskedMobile) => logger.info({ maskedMobile }, "Fake SMS requested"),
-        testSender: testInboxSender(
-          createTestInbox(redis, testInboxTtl),
-          withApplicantMobiles(createFixtureLookup(database)),
-        ),
-      });
     const sms = createSmsWorker(
       connection,
       config,
-      createKeyring(config),
+      keyring,
       smsSender(config.OTP_TTL_SECONDS),
       createSmsDeliveryStore(redis, config.OTP_TTL_SECONDS),
     );
@@ -170,7 +206,6 @@ async function main() {
       reportSentryError(error, { code: "WORKER_JOB_FAILED", reason: "SMS_JOB_FAILED" });
     });
     const events = createTransactionEvents(connection, redis, config);
-    const keyring = createKeyring(config);
     const emailSender =
       config.EMAIL_TRANSPORT === "smtp"
         ? smtpEmailSender(config)
@@ -296,8 +331,9 @@ async function main() {
       metrics.observe,
     );
     installShutdown(
-      () =>
-        closeWorker({
+      () => {
+        outboxSub.disconnect();
+        return closeWorker({
           metrics,
           workers: [retention, provisioning, maintenance, status, email, sms, push, worker],
           events,
@@ -308,7 +344,8 @@ async function main() {
           tracing,
           sentry,
           logger,
-        }),
+        });
+      },
       config.SHUTDOWN_TIMEOUT_MS,
     );
     await Promise.all([

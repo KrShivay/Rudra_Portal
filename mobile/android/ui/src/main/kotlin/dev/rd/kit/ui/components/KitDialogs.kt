@@ -69,6 +69,7 @@ fun KitModalDialog(
     dismissLabel: String? = null,
     onDismiss: (() -> Unit)? = null,
     dismissible: Boolean = false,
+    scrollableContent: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = KitTheme.colors
@@ -89,6 +90,7 @@ fun KitModalDialog(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .then(if (scrollableContent) Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()) else Modifier)
                         .padding(KitTheme.spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
                 ) {

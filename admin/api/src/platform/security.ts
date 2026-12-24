@@ -81,6 +81,7 @@ export async function registerSecurity(app: FastifyInstance, config: Config, red
       config.KYC_WEB_ORIGIN &&
       request.headers.origin === config.KYC_WEB_ORIGIN &&
       !path.startsWith("/v1/kyc/") &&
+      !path.startsWith("/kyc/i18n/v1/") &&
       !sharedAuthPaths.has(path) &&
       path !== "/v1/brand"
     )

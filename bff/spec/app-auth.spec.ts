@@ -1,6 +1,7 @@
 import { ApplicationError } from "../src/platform/errors.js";
 import {
   createHmac,
+  createHash,
   generateKeyPairSync,
   randomBytes,
   randomInt,
@@ -155,11 +156,14 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
   function makePair(device: Device, tokenHash: string, familyId: string = randomUUID()) {
     const app = { agentId, deviceId: device.id, generation, familyId };
     insertToken(app, tokenHash);
-    return { status: "ok" as const, app, agentCode, biometricOffer: !device.biometricPublicKey };
+    return { status: "ok" as const, app, agentCode, biometricOffer: !device.biometricPublicKey, revokedFamilies: 0 };
   }
   const repository: AppRepository = {
     async rotateSession() {
       return { status: "stale" as const };
+    },
+    async revokeActiveAppTokens() {
+      return 0;
     },
     async simBinding() {
       return sim ? "required" : "off";
@@ -323,12 +327,15 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
     app.inject({ url: prefix + "/session", headers: bearer(token) });
   async function loginResponse(installId: string) {
     const issued = await app.inject(prefix + "/captcha");
-    const captcha = issued.json<{ id: string; challenge: string }>();
-    const answer = String(
-      captcha.challenge
-        .split(" + ")
-        .map(Number)
-        .reduce((left, right) => left + right),
+    const captcha = issued.json<{ id: string; image: string; length: number }>();
+    expect(captcha.image).toMatch(/^data:image\/png;base64,/);
+    expect(captcha.length).toBe(5);
+    const answer = "12345";
+    await redis.set(
+      `captcha:${captcha.id}`,
+      createHash("sha256").update(answer).digest("hex"),
+      "EX",
+      60,
     );
     return post("/login", {
       mobile,

@@ -11,6 +11,9 @@ import type { AuthRepository } from "../auth/repository.js";
 import type { AuditWriter, AuthContext } from "../auth/service.js";
 import type { SecurityAlertChannel } from "../notifications/alerts.js";
 import { createSmsDeliveryStore, SmsDeliveryError } from "../notifications/sms-delivery.js";
+import type { SecuritySettingsStore } from "../../platform/integrity/settings.js";
+import { defaultSecuritySettings, type SingleSessionMode } from "../../platform/integrity/types.js";
+import { appAccessTrackingKey, sessionOwnerKey } from "../../platform/session.js";
 import { accessKey } from "./auth.js";
 import { createChallenges, simCode, simKey, type Challenge } from "./challenges.js";
 import {
@@ -44,6 +47,7 @@ type Deps = {
   sms: SmsSender;
   alerts: SecurityAlertChannel;
   audit: AuditWriter;
+  securitySettings?: Pick<SecuritySettingsStore, "get">;
 };
 
 export function createAppAuthService({
@@ -55,6 +59,7 @@ export function createAppAuthService({
   sms,
   alerts,
   audit,
+  securitySettings = { get: async () => defaultSecuritySettings },
 }: Deps) {
   const challenges = createChallenges(redis);
   const otp = createOtpStore(redis, config);
@@ -147,6 +152,13 @@ export function createAppAuthService({
     if (!device) throw sessionExpired("APP_DEVICE_RECORD_MISSING", { deviceId });
     if (device.status !== "active") {
       const details = { agentId: device.agentId, deviceId, revokedReason: device.revokedReason };
+      if (device.revokedReason === "single_session")
+        throw new ApplicationError(
+          401,
+          "SESSION_REPLACED",
+          "You were signed out because your account signed in on another device.",
+          { reason: "APP_DEVICE_LOOKUP_SINGLE_SESSION_REPLACED", session: details },
+        );
       if (device.revokedReason === "replaced")
         throw sessionExpired("APP_DEVICE_LOOKUP_REPLACED", details);
       throw sessionExpired("APP_DEVICE_LOOKUP_REVOKED", details);
@@ -174,16 +186,117 @@ export function createAppAuthService({
   }
 
   const newRefresh = () => `apr_${opaque()}`;
-  async function tokens(result: Issued, refreshToken: string) {
+  async function tokens(
+    result: Issued,
+    refreshToken: string,
+    singleSession?: { mode: SingleSessionMode; markReplaced: boolean; revokeWeb: boolean },
+  ) {
     const accessToken = `app_${opaque()}`;
-    await redis.set(accessKey(accessToken), JSON.stringify(result.app), "EX", accessSeconds);
+    const key = accessKey(accessToken);
+    let revokedWeb = 0;
+    let revokedApp = 0;
+    if (!singleSession || singleSession.mode === "off") {
+      await redis.set(key, JSON.stringify(result.app), "EX", accessSeconds);
+    } else {
+      const [webCount, appCount] = (await redis.eval(
+        `-- app-session-record-exclusive
+local oldAppKey = redis.call('GET', KEYS[2])
+local revokedApp = 0
+if oldAppKey and oldAppKey ~= KEYS[1] then
+  local oldAppRaw = redis.call('GET', oldAppKey)
+  if oldAppRaw then
+    if ARGV[8] == '1' then
+      revokedApp = 1
+      redis.call('SET', oldAppKey .. ':single_session_replaced', oldAppRaw, 'PX', tonumber(ARGV[2]))
+    end
+    redis.call('DEL', oldAppKey)
+  end
+end
+redis.call('SET', KEYS[1], ARGV[1], 'PX', tonumber(ARGV[2]))
+redis.call('SET', KEYS[2], KEYS[1], 'PX', tonumber(ARGV[2]))
+local revokedWeb = 0
+if ARGV[7] == '1' then
+  local now = tonumber(ARGV[3])
+  local idle = tonumber(ARGV[4])
+  redis.call('ZREMRANGEBYSCORE', KEYS[3], '-inf', now)
+  local members = redis.call('ZRANGE', KEYS[3], 0, -1)
+  for _, wkey in ipairs(members) do
+    local raw = redis.call('GET', wkey)
+    if not raw then
+      redis.call('ZREM', KEYS[3], wkey)
+    else
+      local s = cjson.decode(raw)
+      if s.state == 'active' then
+        local rem = math.min(idle, s.expiresAt - now)
+        if rem > 0 then
+          revokedWeb = revokedWeb + 1
+          redis.call('SET', wkey .. ':single_session_replaced',
+            cjson.encode({agentId=s.agentId, deviceId=s.deviceId}), 'PX', rem)
+        end
+        redis.call('DEL', wkey)
+        redis.call('ZREM', KEYS[3], wkey)
+      end
+    end
+  end
+  redis.call('SET', KEYS[4], ARGV[5] .. string.char(10), 'PX', tonumber(ARGV[6]))
+  redis.call('SET', KEYS[5], ARGV[9], 'PX', tonumber(ARGV[6]))
+end
+return { revokedWeb, revokedApp }`,
+        5,
+        key,
+        appAccessTrackingKey(result.app.agentId),
+        `agent:${result.app.agentId}:sessions`,
+        `agent:${result.app.agentId}:session-revocation`,
+        sessionOwnerKey(result.app.agentId),
+        JSON.stringify(result.app),
+        accessSeconds * 1000,
+        Date.now(),
+        config.SESSION_IDLE_SECONDS * 1000,
+        randomUUID(),
+        config.SESSION_ABSOLUTE_SECONDS * 1000,
+        singleSession.mode === "one_total" && singleSession.revokeWeb ? "1" : "0",
+        singleSession.markReplaced ? "1" : "0",
+        `app:${result.app.familyId}`,
+      )) as [number, number];
+      revokedWeb = Number(webCount);
+      revokedApp = Number(appCount);
+    }
     return {
       accessToken,
       refreshToken,
       expiresIn: accessSeconds,
       agentCode: result.agentCode,
       biometricOffer: result.biometricOffer,
+      revokedWeb,
+      revokedApp,
     };
+  }
+
+  function tokenResponse(issued: Awaited<ReturnType<typeof tokens>>) {
+    return {
+      accessToken: issued.accessToken,
+      refreshToken: issued.refreshToken,
+      expiresIn: issued.expiresIn,
+      agentCode: issued.agentCode,
+      biometricOffer: issued.biometricOffer,
+    };
+  }
+
+  async function recordAppSessionReplacement(
+    context: AuthContext,
+    agentId: string,
+    revokedFamilies: number,
+    issued: { revokedWeb: number; revokedApp: number },
+  ) {
+    const count = Math.max(revokedFamilies, issued.revokedApp) + issued.revokedWeb;
+    if (count <= 0) return;
+    await audit({
+      ...context,
+      actorId: agentId,
+      action: "SESSION_REPLACED",
+      meta: { channel: "app", count },
+    });
+    await alerts.send(agentId, "session_replaced");
   }
 
   async function unlock(input: Signed & { deviceId: string; pin?: string }, context: AuthContext) {
@@ -192,11 +305,13 @@ export function createAppAuthService({
     const biometric = input.pin === undefined;
     const key = biometric ? device.biometricPublicKey : device.publicKey;
     await proof(device, "unlock", input, key);
+    const settings = await securitySettings.get();
     const refreshToken = newRefresh();
     const result = await appRepo().unlock(
       device,
       biometric ? { biometricKey: key! } : { pin: input.pin! },
       hash(refreshToken),
+      { revokeOtherTokens: settings.singleSession !== "off" },
     );
     if (result.status === "invalid" || result.status === "locked") {
       if (result.status === "invalid" || result.justLocked)
@@ -217,7 +332,15 @@ export function createAppAuthService({
     if (result.status === "biometric_stale") throw sessionExpired("APP_BIOMETRIC_KEY_CHANGED", ids);
     if (result.status !== "ok") throw sessionExpired("APP_UNLOCK_STATE_CHANGED", ids);
     await event(context, biometric ? "unlock.biometric" : "unlock.pin", device.agentId);
-    return tokens(result, refreshToken);
+    const issued = await tokens(result, refreshToken, {
+      mode: settings.singleSession,
+      markReplaced: true,
+      revokeWeb: true,
+    });
+    if (settings.singleSession !== "off") {
+      await recordAppSessionReplacement(context, device.agentId, result.revokedFamilies, issued);
+    }
+      return tokenResponse(issued);
   }
 
   async function receiveSim(id: string, from: string, context: AuthContext) {
@@ -465,8 +588,11 @@ export function createAppAuthService({
         throw new ApplicationError(422, "PIN_TOO_WEAK", "PIN_TOO_WEAK", {
           reason: "APP_AUTH_SETUP_PIN_TOO_WEAK",
         });
+      const settings = await securitySettings.get();
       const refreshToken = newRefresh();
-      const result = await appRepo().setupPin(challenge, input.pin, hash(refreshToken));
+      const result = await appRepo().setupPin(challenge, input.pin, hash(refreshToken), {
+        revokeOtherTokens: settings.singleSession !== "off",
+      });
       if (result.status === "same")
         throw new ApplicationError(422, "APP_PIN_SAME_AS_TPIN", "APP_PIN_SAME_AS_TPIN", {
           reason: "APP_AUTH_SETUP_PIN_MATCHES_TPIN",
@@ -474,7 +600,20 @@ export function createAppAuthService({
       if (result.status !== "ok") throw badChallenge("APP_AUTH_PIN_SETUP_STATE_CHANGED");
       await redis.del(`app:challenge:${input.challengeId}`);
       await event(context, "pin.setup", challenge.agentId);
-      return tokens({ ...result, biometricOffer: true }, refreshToken);
+      const issued = await tokens({ ...result, biometricOffer: true }, refreshToken, {
+        mode: settings.singleSession,
+        markReplaced: true,
+        revokeWeb: true,
+      });
+      if (settings.singleSession !== "off") {
+        await recordAppSessionReplacement(
+          context,
+          challenge.agentId,
+          result.revokedFamilies,
+          issued,
+        );
+      }
+      return tokenResponse(issued);
     },
     async nonce(deviceId: string, purpose: DevicePurpose, context: AuthContext) {
       await limit("nonce", context.ip, deviceId);
@@ -500,6 +639,13 @@ export function createAppAuthService({
         const details = { ...ids, revokedReason: prior.revokedReason };
         if (prior.revokedReason === "reuse")
           throw sessionExpired("APP_REFRESH_ALREADY_REUSED", details);
+        if (prior.revokedReason === "single_session")
+          throw new ApplicationError(
+            401,
+            "SESSION_REPLACED",
+            "You were signed out because your account signed in on another device.",
+            { reason: "APP_REFRESH_SINGLE_SESSION_REPLACED", session: details },
+          );
         if (prior.revokedReason === "replaced")
           throw sessionExpired("APP_REFRESH_SESSION_REPLACED", details);
         if (prior.revokedReason === "admin" || prior.revokedReason === "user")
@@ -526,7 +672,13 @@ export function createAppAuthService({
       if (result.status === "expired") throw sessionExpired("APP_REFRESH_TOKEN_EXPIRED", ids);
       if (result.status !== "ok") throw sessionExpired("APP_REFRESH_STATE_CHANGED", ids);
       await event(context, "refresh.rotated", prior.agentId);
-      return tokens(result, refreshToken);
+      const settings = await securitySettings.get();
+      const issued = await tokens(result, refreshToken, {
+        mode: settings.singleSession,
+        markReplaced: false,
+        revokeWeb: false,
+      });
+      return tokenResponse(issued);
     },
     async biometric(
       app: AppSession,
@@ -565,7 +717,13 @@ export function createAppAuthService({
           agentId: app.agentId,
           deviceId: app.deviceId,
         });
-      return tokens(result, refreshToken);
+      const settings = await securitySettings.get();
+      const issued = await tokens(result, refreshToken, {
+        mode: settings.singleSession,
+        markReplaced: false,
+        revokeWeb: false,
+      });
+      return tokenResponse(issued);
     },
     async session(app: AppSession, context: AuthContext) {
       const live = await appRepo().liveSession(app);

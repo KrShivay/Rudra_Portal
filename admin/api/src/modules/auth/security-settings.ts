@@ -22,6 +22,7 @@ const securitySettingsSchema = z.strictObject({
   locationMoneyBaselineResetH: z.number().int().min(1).max(720),
   locationMoneyAllowApproximate: z.boolean(),
   locationMoneyIndiaBounds: z.boolean(),
+  singleSession: z.enum(["off", "web_and_app_each", "one_total"]),
 });
 
 const updateInputSchema = securitySettingsSchema.extend({
@@ -38,6 +39,7 @@ const defaults: z.infer<typeof securitySettingsSchema> = {
   locationMoneyBaselineResetH: 24,
   locationMoneyAllowApproximate: false,
   locationMoneyIndiaBounds: true,
+  singleSession: "off",
 };
 
 export function registerSecuritySettingsRoutes(
@@ -79,6 +81,7 @@ export function registerSecuritySettingsRoutes(
         locationMoneyBaselineResetH: row.locationMoneyBaselineResetH,
         locationMoneyAllowApproximate: row.locationMoneyAllowApproximate,
         locationMoneyIndiaBounds: row.locationMoneyIndiaBounds,
+        singleSession: row.singleSession,
       };
     },
   );
@@ -115,6 +118,7 @@ export function registerSecuritySettingsRoutes(
               locationMoneyBaselineResetH: existing.locationMoneyBaselineResetH,
               locationMoneyAllowApproximate: existing.locationMoneyAllowApproximate,
               locationMoneyIndiaBounds: existing.locationMoneyIndiaBounds,
+              singleSession: existing.singleSession,
             }
           : { ...defaults };
         const changes: Record<string, { from: unknown; to: unknown }> = {};

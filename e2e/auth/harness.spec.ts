@@ -1,6 +1,6 @@
 import { test, expect } from "../support/fixtures";
 import { geoHeaders } from "../support/geo";
-import { apiUrl, baseUrl, fixtures, solveCaptcha } from "../support/helpers";
+import { apiUrl, baseUrl, fixtures, readCaptcha } from "../support/helpers";
 
 test("real BFF is ready and the ready fixture passes the password step", async ({ request }) => {
   if (process.env.E2E_TARGET !== "test-server")
@@ -17,7 +17,7 @@ test("real BFF is ready and the ready fixture passes the password step", async (
     data: {
       mobile: fixtures.ready,
       password: process.env.TEST_FIXTURE_PASSWORD,
-      captcha: { id: captcha.id, answer: solveCaptcha(captcha.challenge) },
+      captcha: { id: captcha.id, answer: await readCaptcha(captcha.id) },
     },
   });
   // Every agent still owes a second factor after the password.

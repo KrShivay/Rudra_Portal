@@ -10,7 +10,8 @@ export type ConditionScalar = string | number | boolean;
 export type ConditionLeaf =
   | { field: string; op: "empty" | "notEmpty" }
   | { field: string; op: "eq" | "ne" | "gt" | "lt"; value: ConditionScalar }
-  | { field: string; op: "in" | "notIn"; value: ConditionScalar[] };
+  | { field: string; op: "in" | "notIn"; value: ConditionScalar[] }
+  | { field: string; op: "hasFlag"; value: string };
 
 export type Condition = ConditionLeaf | { all: Condition[] } | { any: Condition[] };
 
@@ -108,7 +109,7 @@ export type FormField = {
   rules?: ValidationRule[];
   layout?: { row?: number; weight?: number };
   options?:
-    | Array<{ value: string; label: TextRef }>
+    | Array<{ value: string; label: TextRef; flags?: string[] }>
     | { source: string; parentField?: string; searchable?: boolean };
   payloadKey?: string;
   sensitive?: boolean;
@@ -287,6 +288,11 @@ export type JourneyStep =
       returnKeys: string[];
     };
 
+export type ComputedField =
+  | { payloadKey: string; kind: "distanceKm"; from: string; to: string; fallback?: string }
+  | { payloadKey: string; kind: "address"; from: string; fallback?: string }
+  | { payloadKey: string; kind: "joinFields"; fields: string[]; sep: string };
+
 export type SubmitTarget = {
   endpoint: string;
   method: "POST" | "PUT";
@@ -300,6 +306,7 @@ export type SubmitTarget = {
   };
   staticFields?: Record<string, ConditionScalar>;
   transforms?: Record<string, FieldTransform[]>;
+  computed?: ComputedField[];
   success: {
     httpStatus: "2xx" | number[];
     jsonPath?: string;

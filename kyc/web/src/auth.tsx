@@ -9,11 +9,12 @@ import {
   Stack,
   Typography,
   useFieldErrors,
+  usePackMessages,
 } from "@rd/ui";
 import type { KycApi, Staff } from "./api";
 import { ApiError } from "./api";
 import { RequestError, useSubmission } from "./forms";
-import { messages as m } from "./messages";
+import { messages as bundledMessages } from "./messages";
 
 export function AuthCard({ children }: PropsWithChildren) {
   return (
@@ -46,6 +47,7 @@ export function AuthForm({
   expired?: boolean;
   denied?: boolean;
 }) {
+  const m = usePackMessages("kyc.messages", bundledMessages);
   const auth = useSubmission(mustChange ? "postV1PasswordChange" : "postV1Login");
   const fields = useFieldErrors<"email" | "password" | "new">();
   const [email, setEmail] = useState("");

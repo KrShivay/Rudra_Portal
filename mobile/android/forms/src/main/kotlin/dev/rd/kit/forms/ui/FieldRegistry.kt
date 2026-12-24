@@ -19,6 +19,8 @@ data class FieldRenderContext(
     val onValueChange: (Any?) -> Unit,
     val onAddressPartChange: (partName: String, value: String) -> Unit,
     val onBlur: () -> Unit,
+    /** Publishes the flags of the selected option(s) so `hasFlag` conditions can read them. */
+    val onOptionFlags: (List<String>) -> Unit = {},
     val onNextFocus: (() -> Unit)? = null,
     val modifier: Modifier = Modifier,
 ) {

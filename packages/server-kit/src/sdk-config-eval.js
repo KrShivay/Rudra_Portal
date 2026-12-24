@@ -133,6 +133,10 @@ export function evaluateCondition(cond, values) {
         return !fieldVal.some((item) => cond.value.some((target) => scalarEquals(item, target)));
       }
       return !cond.value.some((target) => scalarEquals(fieldVal, target));
+    case "hasFlag": {
+      const flags = values[`${cond.field}#flags`];
+      return Array.isArray(flags) && flags.includes(cond.value);
+    }
     case "gt":
     case "lt": {
       const na = toFiniteNumber(fieldVal);

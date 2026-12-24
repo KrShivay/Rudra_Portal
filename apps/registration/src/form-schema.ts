@@ -44,6 +44,11 @@ function evaluateCondition(cond: Condition, values: FormValues): boolean {
       return Array.isArray(cond.value) && cond.value.includes(val as string | number | boolean);
     case "notIn":
       return Array.isArray(cond.value) && !cond.value.includes(val as string | number | boolean);
+    case "hasFlag": {
+      // Same convention as server-kit sdk-config-eval: selected-option flags live under "<field>#flags".
+      const flags = values[`${cond.field}#flags`];
+      return Array.isArray(flags) && flags.includes(cond.value);
+    }
   }
 }
 

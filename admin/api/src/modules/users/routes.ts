@@ -3,6 +3,7 @@ import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { auditContext } from "../../platform/audit.js";
 import { problemSchema } from "../../platform/errors.js";
+import { deliverySchema } from "../../platform/outbox.js";
 import {
   authenticatedErrors,
   emailSchema,
@@ -49,7 +50,7 @@ export function registerUserRoutes(
       schema: {
         body: fields.extend({ email: emailSchema }),
         response: {
-          201: z.object({ user, temporaryPassword: z.string() }),
+          201: z.object({ user, delivery: deliverySchema }),
           ...authenticatedErrors,
           409: problemSchema,
           422: problemSchema,
@@ -60,6 +61,19 @@ export function registerUserRoutes(
       const result = await service.create(auditContext(request, request.staff!.user), request.body);
       return reply.code(201).send({ ...result, user: serialize(result.user) });
     },
+  );
+
+  api.post(
+    "/users/:id/password/reset",
+    {
+      preHandler: manage,
+      schema: {
+        params: idParams,
+        response: { 200: z.object({ delivery: deliverySchema }), ...targetErrors },
+      },
+    },
+    async (request) =>
+      service.resetPassword(auditContext(request, request.staff!.user), request.params.id),
   );
 
   api.patch(

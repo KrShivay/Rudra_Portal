@@ -33,7 +33,12 @@ export async function registerAuthRoutes(
       schema: {
         operationId: "issueCaptcha",
         response: {
-          200: z.object({ id: z.uuid(), challenge: z.string(), expiresIn: z.number().int() }),
+          200: z.object({
+            id: z.uuid(),
+            image: z.string(),
+            length: z.number().int(),
+            expiresIn: z.number().int(),
+          }),
           ...errors,
         },
       },

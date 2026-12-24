@@ -21,14 +21,20 @@ import {
   type GetV1MeApiResponse as Profile,
   type GetV1UsersApiResponse,
 } from "./api/generated-api";
-import { ActionDialog, field, TemporaryPassword, TemporaryPasswordExpiry } from "./forms";
+import {
+  ActionDialog,
+  field,
+  TemporaryPasswordDelivery,
+  TemporaryPasswordExpiry,
+  type TemporaryPasswordDeliveryResult,
+} from "./forms";
 import { describeError, messages as m } from "./messages";
 import { showOutcome } from "./outcome";
 import { useAdminDispatch } from "./store";
 import { useLocalTable } from "./table-helpers";
 
 type User = GetV1UsersApiResponse[number];
-type Action = { kind: "create" } | { kind: "edit" | "toggle"; user: User };
+type Action = { kind: "create" } | { kind: "edit" | "toggle" | "resetPassword"; user: User };
 const roles: Profile["role"][] = [
   "admin",
   "manager",
@@ -49,7 +55,11 @@ export function Users({ profile }: { profile: Profile }) {
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<Action>();
   const [selectedId, setSelectedId] = useState<string>();
-  const [password, setPassword] = useState<string>();
+  const [deliveryState, setDeliveryState] = useState<{
+    userId: string;
+    delivery: TemporaryPasswordDeliveryResult;
+  }>();
+  const [retrying, setRetrying] = useState(false);
   const close = () => setAction(undefined);
   const target = action && "user" in action ? action.user : undefined;
   const toggleLabel = target?.disabledAt ? m.enable : m.disable;
@@ -67,7 +77,15 @@ export function Users({ profile }: { profile: Profile }) {
 
   async function save(data: FormData) {
     if (!action) return;
-    if (action.kind === "toggle") {
+    if (action.kind === "resetPassword") {
+      const result = await dispatch(
+        api.endpoints.postV1UsersByIdPasswordReset.initiate(
+          { id: action.user.id },
+          { track: false },
+        ),
+      ).unwrap();
+      setDeliveryState({ userId: action.user.id, delivery: result.delivery });
+    } else if (action.kind === "toggle") {
       await dispatch(
         api.endpoints.patchV1UsersById.initiate(
           {
@@ -96,7 +114,7 @@ export function Users({ profile }: { profile: Profile }) {
             { track: false },
           ),
         ).unwrap();
-        setPassword(result.temporaryPassword);
+        setDeliveryState({ userId: result.user.id, delivery: result.delivery });
       } else if (action.kind === "edit") {
         await dispatch(
           api.endpoints.patchV1UsersById.initiate(
@@ -254,6 +272,13 @@ export function Users({ profile }: { profile: Profile }) {
                 >
                   {m.edit}
                 </Button>
+                <Button
+                  size="small"
+                  testId={`admin-user-reset-password-${user.id}`}
+                  onClick={() => setAction({ kind: "resetPassword", user })}
+                >
+                  {m.resetPassword}
+                </Button>
                 {user.id !== profile.id && (
                   <Button
                     size="small"
@@ -301,6 +326,13 @@ export function Users({ profile }: { profile: Profile }) {
                 onClick={() => setAction({ kind: "edit", user: selectedUser })}
               >
                 {m.edit}
+              </Button>
+              <Button
+                data-testid="admin-users-detail-reset-password"
+                variant="outlined"
+                onClick={() => setAction({ kind: "resetPassword", user: selectedUser })}
+              >
+                {m.resetPassword}
               </Button>
               {selectedUser.id !== profile.id && (
                 <Button
@@ -354,21 +386,29 @@ export function Users({ profile }: { profile: Profile }) {
 
       {action && (
         <ActionDialog
-          twoColumns={action.kind !== "toggle"}
-          testId={action.kind === "toggle" ? "admin-user-toggle-dialog" : "admin-user-dialog"}
+          twoColumns={action.kind !== "toggle" && action.kind !== "resetPassword"}
+          testId={
+            action.kind === "toggle"
+              ? "admin-user-toggle-dialog"
+              : action.kind === "resetPassword"
+                ? "admin-user-reset-password-dialog"
+                : "admin-user-dialog"
+          }
           title={
             action.kind === "create"
               ? m.createUser
               : action.kind === "edit"
                 ? m.editUser
-                : m.confirmQuestion(toggleLabel)
+                : action.kind === "resetPassword"
+                  ? m.confirmQuestion(m.resetPassword)
+                  : m.confirmQuestion(toggleLabel)
           }
           close={close}
           submit={save}
-          label={action.kind === "toggle" ? m.confirm : m.save}
+          label={action.kind === "toggle" || action.kind === "resetPassword" ? m.confirm : m.save}
         >
           {(_fields, help) =>
-            action.kind === "toggle" ? (
+            action.kind === "toggle" || action.kind === "resetPassword" ? (
               <Typography>{action.user.email}</Typography>
             ) : (
               <>
@@ -418,7 +458,28 @@ export function Users({ profile }: { profile: Profile }) {
           }
         </ActionDialog>
       )}
-      {password && <TemporaryPassword password={password} close={() => setPassword(undefined)} />}
+      {deliveryState && (
+        <TemporaryPasswordDelivery
+          delivery={deliveryState.delivery}
+          close={() => setDeliveryState(undefined)}
+          onRetryReset={() => {
+            setRetrying(true);
+            void dispatch(
+              api.endpoints.postV1UsersByIdPasswordReset.initiate(
+                { id: deliveryState.userId },
+                { track: false },
+              ),
+            )
+              .unwrap()
+              .then((res) => {
+                setDeliveryState({ userId: deliveryState.userId, delivery: res.delivery });
+                void query.refetch();
+              })
+              .finally(() => setRetrying(false));
+          }}
+          retrying={retrying}
+        />
+      )}
     </Stack>
   );
 }

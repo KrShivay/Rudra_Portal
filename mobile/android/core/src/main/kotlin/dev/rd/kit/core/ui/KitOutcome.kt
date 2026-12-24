@@ -1,5 +1,7 @@
 package dev.rd.kit.core.ui
 
+import dev.rd.kit.core.KIT_SDK_VERSION
+
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Build
@@ -26,7 +28,7 @@ fun KitOutcome(
     supportRef: String? = null,
     requestId: String? = null,
     occurredAtMillis: Long = System.currentTimeMillis(),
-    sdkVersion: String = if (FieldKit.isInitialized) FieldKit.config.sdkVersion else "0.1.0",
+    sdkVersion: String = if (FieldKit.isInitialized) FieldKit.config.sdkVersion else KIT_SDK_VERSION,
     onCopy: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current

@@ -24,7 +24,22 @@ export function createAppAuthGuard(
     const token = tokenPattern.exec(authorization)?.[1];
     if (!token?.startsWith("app_")) throw sessionExpired("TOKEN_MALFORMED");
     const raw = await redis.get(accessKey(token));
-    if (!raw) throw sessionExpired("TOKEN_EXPIRED");
+    if (!raw) {
+      const replaced = await redis.get(`${accessKey(token)}:single_session_replaced`);
+      if (replaced) {
+        const access = JSON.parse(replaced) as AppAccess;
+        throw new ApplicationError(
+          401,
+          "SESSION_REPLACED",
+          "You were signed out because your account signed in on another device.",
+          {
+            reason: "APP_ACCESS_SINGLE_SESSION_REPLACED",
+            session: { agentId: access.agentId, deviceId: access.deviceId },
+          },
+        );
+      }
+      throw sessionExpired("TOKEN_EXPIRED");
+    }
     const access = JSON.parse(raw) as AppAccess;
     const { agentId, deviceId } = access;
     setRequestActor("agent", agentId, request, { deviceId });

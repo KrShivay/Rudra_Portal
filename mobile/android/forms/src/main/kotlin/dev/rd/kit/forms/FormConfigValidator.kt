@@ -1,5 +1,7 @@
 package dev.rd.kit.forms
 
+import dev.rd.kit.core.KIT_SDK_VERSION
+
 import dev.rd.kit.core.config.FieldType
 import dev.rd.kit.core.config.FormStep
 import dev.rd.kit.core.config.JourneyConfig
@@ -16,7 +18,7 @@ import dev.rd.kit.core.config.UnsupportedStep
 object FormConfigValidator {
     fun validate(
         journey: JourneyConfig,
-        currentSdkVersion: String = "0.1.0",
+        currentSdkVersion: String = KIT_SDK_VERSION,
         customFieldTypes: Set<String> = emptySet(),
     ): FormResult.Failed? {
         if (compareSemver(currentSdkVersion, journey.minSdkVersion) < 0) {

@@ -69,11 +69,29 @@ export const agents = pgTable(
   ],
 );
 
+export const outbox = pgTable(
+  "outbox",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    topic: text().notNull(),
+    payload: jsonb().$type<Record<string, unknown>>().notNull(),
+    status: text().notNull().default("pending"),
+    attempts: integer().notNull().default(0),
+    nextAt: timestamp("next_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("outbox_pending_idx")
+      .on(table.nextAt)
+      .where(sql`${table.status} = 'pending'`),
+  ],
+);
+
 export const agentProfiles = pgTable("agent_profiles", {
   agentId: uuid("agent_id")
     .primaryKey()
     .references(() => agents.id),
   businessName: text("business_name").notNull(),
+  emailEnc: text("email_enc"),
   pinCode: text("pin_code").notNull(),
   postOffice: text("post_office").notNull(),
   district: text().notNull(),
@@ -622,6 +640,11 @@ export const securitySettings = pgTable(
       .notNull()
       .default(false),
     locationMoneyIndiaBounds: boolean("location_money_india_bounds").notNull().default(true),
+    singleSession: text("single_session", {
+      enum: ["off", "web_and_app_each", "one_total"],
+    })
+      .notNull()
+      .default("off"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [check("security_settings_single_row_check", sql`${table.id} = 1`)],

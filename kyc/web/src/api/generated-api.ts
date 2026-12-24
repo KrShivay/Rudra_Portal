@@ -736,6 +736,10 @@ export type PostV1LoginApiResponse = /** status 200 Default Response */ {
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
 };
 export type PostV1LoginApiArg = {
@@ -754,6 +758,10 @@ export type GetV1MeApiResponse = /** status 200 Default Response */ {
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
 };
 export type GetV1MeApiArg = void;
@@ -763,6 +771,10 @@ export type PostV1PasswordChangeApiResponse = /** status 200 Default Response */
   id: string;
   mustChange: boolean;
   name: string;
+  permissions?: {
+    permission: string;
+    scopes: string[] | null;
+  }[];
   role: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
 };
 export type PostV1PasswordChangeApiArg = {
@@ -770,4 +782,18 @@ export type PostV1PasswordChangeApiArg = {
     currentPassword: string;
     newPassword: string;
   };
+};
+export type AdminFieldErrors = {
+  [key: string]: string;
+};
+export type AdminProblem = {
+  code: string;
+  detail: string;
+  fieldErrors?: AdminFieldErrors;
+  invalidFields?: string[];
+  reason?: string;
+  requestId: string;
+  status: number;
+  title: string;
+  type: string;
 };

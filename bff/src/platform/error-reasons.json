@@ -270,6 +270,11 @@
     "meaning": "App credential verification failed."
   },
   {
+    "reason": "APP_ACCESS_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "App access token was revoked by single-session binding on a newer sign-in."
+  },
+  {
     "reason": "APP_DEVICE_LOOKUP_REPLACED",
     "code": "SESSION_EXPIRED",
     "meaning": "App device lookup replaced."
@@ -278,6 +283,16 @@
     "reason": "APP_DEVICE_LOOKUP_REVOKED",
     "code": "SESSION_EXPIRED",
     "meaning": "App device lookup revoked."
+  },
+  {
+    "reason": "APP_DEVICE_LOOKUP_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "App device was revoked by single-session binding on a newer sign-in."
+  },
+  {
+    "reason": "APP_DEVICE_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "App device in liveSession was revoked by single-session binding on a newer sign-in."
   },
   {
     "reason": "APP_DEVICE_NONCE_MISSING",
@@ -345,6 +360,11 @@
     "meaning": "App refresh session replaced."
   },
   {
+    "reason": "APP_REFRESH_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "App refresh token was revoked by single-session binding on a newer sign-in."
+  },
+  {
     "reason": "APP_REFRESH_STATE_CHANGED",
     "code": "SESSION_EXPIRED",
     "meaning": "App refresh state changed."
@@ -383,6 +403,11 @@
     "reason": "APP_SESSION_IDENTITY_MISSING",
     "code": "SESSION_EXPIRED",
     "meaning": "App session identity missing."
+  },
+  {
+    "reason": "APP_SESSION_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "App session was revoked by single-session binding on a newer sign-in."
   },
   {
     "reason": "APP_SESSION_PROFILE_GENERATION_CHANGED",
@@ -4737,6 +4762,11 @@
     "reason": "WEB_SESSION_REPLACED_DURING_ROTATION",
     "code": "SESSION_EXPIRED",
     "meaning": "Web session replaced during rotation."
+  },
+  {
+    "reason": "WEB_SESSION_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Web session was revoked by single-session binding on a newer sign-in."
   },
   {
     "reason": "WEB_SESSION_REVOKED_DURING_REVOKE_OTHERS",

@@ -281,6 +281,7 @@ internal fun RawHttpResponse.appProblem(): AppProblem? {
         detail = problem?.detail,
         requestId = problem?.requestId ?: requestId,
         attemptsLeft = problem?.attemptsLeft,
+        reason = problem?.reason,
     )
 }
 

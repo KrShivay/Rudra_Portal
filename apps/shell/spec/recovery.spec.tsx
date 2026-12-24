@@ -31,7 +31,13 @@ const server = setupServer(
   ),
   http.get(`${url}/v1/2fa`, () => HttpResponse.json({ methods: ["otp", "pin"] })),
   http.get(`${url}/v1/captcha`, () =>
-    HttpResponse.json({ id, challenge: "1 + 2", expiresIn: 180 }),
+    HttpResponse.json({
+      id,
+      image:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      length: 5,
+      expiresIn: 180,
+    }),
   ),
   http.post(`${url}/v1/recovery/:kind`, () =>
     HttpResponse.json({ id, expiresIn: 180, resendIn: 30, sendsLeft: 2 }),
@@ -73,7 +79,7 @@ function fixture(kind: "password" | "pin") {
   );
 }
 async function start(mobile = "9000000001") {
-  await screen.findByText(/Security question: 1 \+ 2/);
+  await screen.findByTestId("recovery-captcha-image");
   const mobileInput = screen.getByLabelText(/Mobile number/);
   if (!mobileInput.hasAttribute("readonly"))
     fireEvent.change(mobileInput, { target: { value: mobile } });
@@ -124,7 +130,7 @@ it.each(["pin", "tpin"] as const)(
       }),
     );
     fixture("password");
-    await screen.findByText(/Security question/);
+    await screen.findByTestId("recovery-captcha-image");
     expect(
       screen.getByText(/use your Web PIN or TPIN and either your PAN or date of birth/i),
     ).toBeVisible();
@@ -246,7 +252,15 @@ it("localizes the PIN recovery proof field and its choices in Hindi", async () =
 });
 
 it("displays captcha errors and fetches a fresh question", async () => {
-  const captcha = vi.fn(() => HttpResponse.json({ id, challenge: "1 + 2", expiresIn: 180 }));
+  const captcha = vi.fn(() =>
+    HttpResponse.json({
+      id,
+      image:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      length: 5,
+      expiresIn: 180,
+    }),
+  );
   server.use(
     http.get(`${url}/v1/captcha`, captcha),
     http.post(`${url}/v1/recovery/password`, () =>
@@ -257,10 +271,10 @@ it("displays captcha errors and fetches a fresh question", async () => {
     ),
   );
   fixture("password");
-  await screen.findByText(/Security question/);
+  await screen.findByTestId("recovery-captcha-image");
   fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "9000000001" } });
   fireEvent.change(screen.getByLabelText(/^Security answer/, { selector: "input" }), {
-    target: { value: "4" },
+    target: { value: "12345" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Send OTP" }));
   await waitFor(() =>
@@ -280,10 +294,10 @@ it("shows a dialog for a failed captcha load and enables sending only after a re
   fixture("password");
   await expectSingleOutcome("Could not load security question");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  const reload = await screen.findByRole("button", { name: "Reload question" });
+  const reload = await screen.findByRole("button", { name: "Reload captcha" });
   expect(screen.getByRole("button", { name: "Send OTP" })).toBeDisabled();
   fireEvent.click(reload);
-  expect(await screen.findByText("Security question: 1 + 2")).toBeVisible();
+  expect(await screen.findByTestId("recovery-captcha-image")).toBeVisible();
   expect(screen.getByRole("button", { name: "Send OTP" })).toBeEnabled();
 });
 
@@ -292,21 +306,28 @@ it("renews the recovery captcha before expiry and preserves the mobile number", 
   const captcha = vi.fn(() =>
     HttpResponse.json({
       id: crypto.randomUUID(),
-      challenge: captcha.mock.calls.length === 1 ? "1 + 2" : "2 + 3",
+      image:
+        captcha.mock.calls.length === 1
+          ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      length: 5,
       expiresIn: 300,
     }),
   );
   server.use(http.get(`${url}/v1/captcha`, captcha));
   fixture("password");
-  await vi.waitFor(() => expect(screen.getByText("Security question: 1 + 2")).toBeVisible());
+  await vi.waitFor(() => expect(screen.getByTestId("recovery-captcha-image")).toBeVisible());
+  const firstSrc = screen.getByTestId("recovery-captcha-image").getAttribute("src");
   const mobile = screen.getByLabelText(/Mobile number/);
   const answer = screen.getByLabelText(/^Security answer/, { selector: "input" });
   fireEvent.change(mobile, { target: { value: "9000000001" } });
-  fireEvent.change(answer, { target: { value: "3" } });
+  fireEvent.change(answer, { target: { value: "12345" } });
   await act(async () => vi.advanceTimersByTimeAsync(293_000));
   expect(captcha).toHaveBeenCalledTimes(1);
   await act(async () => vi.advanceTimersByTimeAsync(3000));
-  await vi.waitFor(() => expect(screen.getByText("Security question: 2 + 3")).toBeVisible());
+  await vi.waitFor(() =>
+    expect(screen.getByTestId("recovery-captcha-image").getAttribute("src")).not.toBe(firstSrc),
+  );
   expect(answer).toHaveValue("");
   expect(mobile).toHaveValue("9000000001");
 });
@@ -375,7 +396,7 @@ it("shows Retry-After and disables attempts while rate limited", async () => {
     ),
   );
   fixture("password");
-  await screen.findByText(/Security question/);
+  await screen.findByTestId("recovery-captcha-image");
   fireEvent.change(screen.getByLabelText(/Mobile number/), { target: { value: "9000000001" } });
   fireEvent.change(screen.getByLabelText(/^Security answer/, { selector: "input" }), {
     target: { value: "3" },
@@ -512,9 +533,9 @@ it("ends PIN recovery with a support message if the PIN is locked", async () => 
 
 it("shows every missing request field at once and focuses the first", async () => {
   fixture("password");
-  await screen.findByText(/Security question: 1 \+ 2/);
+  await screen.findByTestId("recovery-captcha-image");
   fireEvent.click(screen.getByTestId("recovery-send-otp"));
   expect(await screen.findByText("Enter your 10-digit mobile number.")).toBeVisible();
-  expect(screen.getByText("Enter the answer shown above.")).toBeVisible();
+  expect(screen.getByText("Enter the digits shown above.")).toBeVisible();
   expect(screen.getByTestId("recovery-mobile-input")).toHaveFocus();
 });

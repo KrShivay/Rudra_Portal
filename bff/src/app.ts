@@ -7,7 +7,7 @@ import {
   pushAlertChannel,
   type PushSender,
 } from "./modules/notifications/push.js";
-import { createSecurityAlerts, silentAlerts } from "./modules/notifications/alerts.js";
+import { createSecurityAlerts, silentAlerts, type SecurityAlertChannel } from "./modules/notifications/alerts.js";
 import { createProofRepository } from "./modules/auth/proofs.js";
 import { OtpRetryError } from "./modules/auth/otp.js";
 import Fastify, {
@@ -193,6 +193,7 @@ export interface Dependencies {
   sdkOptionSource?: SdkOptionSource;
   appAuthRepository?: AppRepository;
   sdkRepository?: SdkRepository;
+  alerts?: SecurityAlertChannel;
 }
 
 export async function buildApp(config: Config, dependencies: Dependencies) {
@@ -646,9 +647,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   if (queueConnection) observeRedis(queueConnection, "queue").on("error", () => {});
   const pushQueue = queueConnection ? createPushQueue(queueConnection, config) : undefined;
   const logAlertFailure = () => app.log.warn("Security alert failed");
-  const alerts = pushQueue
-    ? createSecurityAlerts(pushAlertChannel(pushQueue), dependencies.redis, config, logAlertFailure)
-    : silentAlerts;
+  const alerts =
+    dependencies.alerts ??
+    (pushQueue
+      ? createSecurityAlerts(pushAlertChannel(pushQueue), dependencies.redis, config, logAlertFailure)
+      : silentAlerts);
   const core =
     dependencies.core ??
     createHttpCoreClient(config, {
@@ -656,11 +659,17 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       logger: app.log,
     });
   const registrationBootstrap = createRegistrationBootstrap(core);
+  const captchaTestWriter =
+    config.TEST_AUTH_ENABLED && config.DEPLOY_ENV === "test"
+      ? async (id: string, answer: string) => {
+          await dependencies.redis.set(`test-sms:${id}`, answer, "EX", config.CAPTCHA_TTL_SECONDS);
+        }
+      : undefined;
   const service = createAuthService(
     config,
     dependencies.redis,
     repository,
-    createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS),
+    createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS, captchaTestWriter),
     createSessionStore(dependencies.redis, config, Date.now, dependencies.database.db),
     audit,
     pushRepository.remove,
@@ -720,10 +729,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     redis: dependencies.redis,
     ...(appAuthRepository && { repository: appAuthRepository }),
     auth: repository,
-    captcha: createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS),
+    captcha: createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS, captchaTestWriter),
     sms: smsSender,
     alerts,
     audit,
+    securitySettings: securitySettingsStore,
   });
   const appGuard = createAppAuthGuard(dependencies.redis, appAuthRepository);
   const appServices: Array<{
@@ -743,7 +753,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     dependencies.redis,
     factorRepository,
     repository,
-    createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS),
+    createCaptchaProvider(dependencies.redis, config.CAPTCHA_TTL_SECONDS, captchaTestWriter),
     createSessionStore(dependencies.redis, config, Date.now, dependencies.database.db),
     smsSender,
     audit,
@@ -763,6 +773,8 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       );
       if (deliveries.some(({ status }) => status === "rejected")) logAlertFailure();
     },
+    securitySettingsStore,
+    appAuthRepository ? (agentId) => appAuthRepository.revokeActiveAppTokens(agentId) : undefined,
   );
   await app.register(
     async (api) => registerAppAuthRoutes(api, appAuth, appGuard, factors, registrationBootstrap),

@@ -10,6 +10,9 @@ class AppAuthExceptionTest {
     @Test
     fun lostSessionCodesClearTheSession() {
         assertTrue(error("SESSION_EXPIRED", 401).isSessionExpired)
+        assertTrue(error("SESSION_REPLACED", 401).isSessionExpired)
+        assertTrue(error("SESSION_REPLACED", 401).isSessionReplaced)
+        assertTrue(AppAuthException("SESSION_EXPIRED", "x", status = 401, reason = "SESSION_REPLACED").isSessionReplaced)
         assertTrue(error("APP_DEVICE_PROOF_INVALID", 401).isSessionExpired)
         assertTrue(error("HTTP_401", 401).isSessionExpired)
     }

@@ -4,10 +4,11 @@ export const messages = {
   password: "Password",
   captcha: "Captcha answer",
   refreshCaptcha: "Refresh captcha",
-  reloadQuestion: "Reload question",
+  reloadQuestion: "Reload captcha",
   forgotPin: "Forgot sign-in PIN?",
   forgotPassword: "Forgot password?",
   expired: "Your session has expired. Please sign in again.",
+  sessionReplaced: "You were signed out because your account signed in on another device.",
   pendingTimeout: "Your sign-in timed out. Please sign in again.",
   otpLimit: "You have reached the OTP limit for this sign-in. Please sign in again.",
   loggedOut: "You have signed out.",
@@ -35,7 +36,7 @@ export const messages = {
   newPassword: "New password",
   logout: "Sign out",
   passwordRecovery: "Recover password",
-  captchaChallenge: "Captcha challenge:",
+  captchaImageAlt: "Captcha image, enter the digits shown",
 };
 
 export const signInMessages = {
@@ -55,11 +56,13 @@ export const signInMessages = {
     showPassword: "पासवर्ड दिखाएँ",
     hidePassword: "पासवर्ड छिपाएँ",
     captcha: "कैप्चा का जवाब",
-    captchaChallenge: "कैप्चा सवाल:",
+    captchaImageAlt: "कैप्चा छवि, दिखाए गए अंक दर्ज करें",
     refreshCaptcha: "कैप्चा रीफ़्रेश करें",
-    reloadQuestion: "सवाल दोबारा लोड करें",
+    reloadQuestion: "कैप्चा दोबारा लोड करें",
     forgotPassword: "पासवर्ड भूल गए?",
     expired: "आपका सत्र समाप्त हो गया है। फिर से साइन इन करें।",
+    sessionReplaced:
+      "आपका खाता किसी अन्य डिवाइस पर साइन इन होने के कारण आपको साइन आउट कर दिया गया है।",
     pendingTimeout: "साइन इन का समय समाप्त हो गया है। फिर से साइन इन करें।",
     otpLimit: "इस साइन इन के लिए OTP की सीमा पूरी हो गई है। फिर से साइन इन करें।",
     loggedOut: "आपने साइन आउट कर लिया है।",

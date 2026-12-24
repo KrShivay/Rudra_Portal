@@ -27,7 +27,9 @@ GRANT UPDATE (status, review_reason, reviewed_at) ON public.agent_iibf_certifica
 GRANT SELECT, INSERT, UPDATE ON admin.kyc_reviews TO admin_app;
 GRANT SELECT, INSERT ON admin.kyc_assignments TO admin_app;
 GRANT SELECT, UPDATE ON admin.kyc_sync TO admin_app;
-GRANT SELECT (agent_id, business_name, pin_code, post_office, district, state) ON public.agent_profiles TO admin_app;
+GRANT SELECT (agent_id, business_name, email_enc, pin_code, post_office, district, state) ON public.agent_profiles TO admin_app;
+-- Outbox queueing for temporary password delivery via the worker.
+GRANT SELECT, INSERT, UPDATE ON public.outbox TO admin_app;
 -- Service catalogue read and service incident status management.
 GRANT SELECT ON public.service_catalogue TO admin_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_incidents TO admin_app;
@@ -51,3 +53,5 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON admin.backoffice_responsibility_permissi
 GRANT SELECT ON public.attendance_events, public.sdk_clients TO admin_app;
 GRANT UPDATE (status, corrected_by, correction_reason, corrected_at, updated_at) ON public.attendance_events TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON public.attendance_geofence_settings, public.attendance_geofence_points TO admin_app;
+-- Language packs and locales (WP13/WP17). Public routes read; admin translator creates/updates.
+GRANT SELECT, INSERT, UPDATE ON public.i18n_locales, public.i18n_packs TO admin_app;

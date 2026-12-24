@@ -268,14 +268,16 @@ function RecoveryPage({ kind }: { kind: Kind }) {
   const captchaFields = (
     <>
       {captchaReady && (
-        <Typography
-          variant="body2"
-          sx={{ px: 2, py: 1.5, borderRadius: 1, bgcolor: "background.default" }}
-        >
-          Security question: {captchaReady.challenge}
-        </Typography>
+        <Box
+          component="img"
+          src={captchaReady.image}
+          alt={m.captchaImageAlt}
+          data-testid="recovery-captcha-image"
+          data-captcha-id={captchaReady.id}
+          sx={{ height: 52, width: 160, borderRadius: 1, display: "block" }}
+        />
       )}
-      {captcha.isFetching && <Typography role="status">Loading security question…</Typography>}
+      {captcha.isFetching && <Typography role="status">Loading captcha…</Typography>}
       <Button
         data-testid="recovery-captcha-refresh"
         type="button"
@@ -294,8 +296,14 @@ function RecoveryPage({ kind }: { kind: Kind }) {
         helperText={answerError}
         FormHelperTextProps={{ "aria-live": "polite" }}
         onChange={(event) => {
-          setAnswer(event.target.value);
+          const limit = captchaReady?.length ?? 5;
+          setAnswer(event.target.value.replace(/\D/g, "").slice(0, limit));
           fields.clearError("answer");
+        }}
+        inputProps={{
+          inputMode: "numeric",
+          maxLength: captchaReady?.length ?? 5,
+          pattern: "[0-9]*",
         }}
         required
         autoComplete="off"

@@ -97,12 +97,11 @@ describe.skipIf(!available)("test-server auth with real Postgres and Redis", () 
     const app = await buildApp(config, { database, redis, smsSender });
     apps.push(app);
     const captcha = async () => {
-      const c = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS).issue();
-      const answer = c.challenge
-        .split(" + ")
-        .map(Number)
-        .reduce((a, b) => a + b);
-      return { id: c.id, answer: String(answer) };
+      let answer = "";
+      const c = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
+        answer = code;
+      }).issue();
+      return { id: c.id, answer };
     };
     const post = (url: string, payload?: Record<string, unknown>, sid?: string) =>
       app.inject({

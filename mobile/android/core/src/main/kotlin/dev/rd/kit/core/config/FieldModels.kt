@@ -76,10 +76,14 @@ data class FieldLayout(
     val weight: Double? = null,
 )
 
+/** Values-map suffix under which the selected option flags of a field are published (`<key>#flags`). */
+const val OPTION_FLAGS_SUFFIX = "#flags"
+
 @Serializable
 data class StaticOption(
     val value: String,
     val label: TextRef,
+    val flags: List<String>? = null,
 )
 
 @Serializable
@@ -197,6 +201,8 @@ enum class ConditionOp {
     @SerialName("notEmpty") NOT_EMPTY,
     @SerialName("gt") GT,
     @SerialName("lt") LT,
+    /** True when a selected option of `field` carries the flag in `value` (`<field>#flags` in the values). */
+    @SerialName("hasFlag") HAS_FLAG,
 }
 
 @Serializable(with = ConditionSerializer::class)

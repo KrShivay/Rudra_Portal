@@ -25,10 +25,17 @@ export const apiUrl = () =>
   (process.env.E2E_TARGET === "local-deploy"
     ? "https://api.v2.localhost:8443"
     : "http://127.0.0.1:3101");
-export function solveCaptcha(challenge: string) {
-  const match = /^(\d+) \+ (\d+)$/.exec(challenge);
-  if (!match) throw new Error("Unexpected captcha challenge");
-  return String(Number(match[1]) + Number(match[2]));
+export async function readCaptcha(captchaId: string) {
+  const answer = await readInbox(captchaId);
+  if (!/^\d{5}$/.test(answer)) throw new Error("Inbox did not return a captcha answer");
+  return answer;
+}
+export async function solvePageCaptcha(page: Page, recovery = false) {
+  const image = page.getByTestId(recovery ? "recovery-captcha-image" : "login-captcha-image");
+  await image.waitFor({ state: "visible" });
+  const captchaId = await image.getAttribute("data-captcha-id");
+  if (!captchaId) throw new Error("Captcha ID missing on image");
+  return readCaptcha(captchaId);
 }
 async function readInbox(challengeId: string) {
   if (!uuid.test(challengeId)) throw new Error("Invalid challenge ID");

@@ -37,7 +37,9 @@ import {
   kycReviews,
   kycSync,
   notices,
+  outbox,
 } from "../src/platform/db-schema.js";
+import { createRedisOutboxDispatcher, type OutboxDispatchResult } from "../src/platform/outbox.js";
 import { createSealer } from "../src/platform/sealed.js";
 import {
   defaultOnboardingConfig,
@@ -88,6 +90,8 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
   let adminUri: string;
   let redisUri: string;
   let serial = 0;
+  let lastDispatchedPassword = "";
+  let nextDeliveryOverride: OutboxDispatchResult | undefined;
 
   async function migrateWithGrants(uri: string, createRoles = false) {
     const owner = createDatabase({ ...config, DATABASE_URL: uri });
@@ -127,7 +131,30 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     redis = createRedis({ ...config, REDIS_URL: redisUri });
     await redis.connect();
     passwordHash = await hashPassword(fakePassword);
-    app = await buildApp(config, { database, redis });
+    app = await buildApp(config, {
+      database,
+      redis,
+      outboxDispatcher: async (outboxId, contact) => {
+        const [row] = await database.db.select().from(outbox).where(eq(outbox.id, outboxId));
+        expect(row).toBeDefined();
+        expect(row!.topic).toBe("admin.temp_password");
+        const envelope = String((row!.payload as { envelope: string }).envelope);
+        const secret = JSON.parse(createSealer(config).unseal(envelope)) as {
+          temporaryPassword: string;
+        };
+        expect(JSON.stringify(row!.payload)).not.toContain(secret.temporaryPassword);
+        lastDispatchedPassword = secret.temporaryPassword;
+        if (nextDeliveryOverride) {
+          const override = nextDeliveryOverride;
+          nextDeliveryOverride = undefined;
+          return override;
+        }
+        return {
+          email: contact.hasEmail ? "sent" : "none",
+          sms: contact.hasMobile ? "sent" : "none",
+        };
+      },
+    });
   });
 
   afterAll(async () => {
@@ -693,10 +720,19 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       role: "officer",
     });
     expect(created.statusCode).toBe(201);
-    const { user, temporaryPassword } = created.json();
+    const { user, delivery, temporaryPassword: leakedPassword } = created.json();
+    expect(leakedPassword).toBeUndefined();
+    expect(delivery).toEqual({
+      email: "sent",
+      sms: "none",
+      emailMasked: "n***@backoffice.example",
+      smsMasked: null,
+    });
+    const temporaryPassword = lastDispatchedPassword;
     expect(user.mustChange).toBe(true);
     expect(Date.parse(user.temporaryExpiresAt)).toBeGreaterThan(Date.now());
     expect(temporaryPassword.length).toBeGreaterThanOrEqual(12);
+    expect(created.body).not.toContain(temporaryPassword);
     await expectAudit(created, "user.create", actor.id, actor.role, user.id, [temporaryPassword]);
     const duplicate = await call("POST", "/users", cookie, {
       email: email.toUpperCase(),
@@ -728,6 +764,23 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       200,
     );
     expect((await call("GET", "/me", newCookie)).statusCode).toBe(401);
+
+    nextDeliveryOverride = { email: "failed", sms: "none" };
+    const failedReset = await call("POST", `/users/${user.id}/password/reset`, cookie);
+    expect(failedReset.statusCode).toBe(200);
+    expect(failedReset.json()).toEqual({
+      delivery: {
+        email: "failed",
+        sms: "none",
+        emailMasked: "n***@backoffice.example",
+        smsMasked: null,
+      },
+    });
+    expect(failedReset.body).not.toContain(lastDispatchedPassword);
+    await expectAudit(failedReset, "user.password_reset", actor.id, actor.role, user.id, [
+      lastDispatchedPassword,
+    ]);
+    expect((await login(email, lastDispatchedPassword)).statusCode).toBe(200);
   });
 
   it("creates, activates, provisions proofs and replaces entitlements with safe audit evidence", async () => {
@@ -741,7 +794,19 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       entitlements: ["recharge", "bbps"],
     });
     expect(created.statusCode).toBe(201);
-    const { agent: createdAgent, temporaryPassword } = created.json();
+    const {
+      agent: createdAgent,
+      delivery: createDelivery,
+      temporaryPassword: leakedAgentPassword,
+    } = created.json();
+    expect(leakedAgentPassword).toBeUndefined();
+    expect(createDelivery).toEqual({
+      email: "none",
+      sms: "sent",
+      emailMasked: null,
+      smsMasked: `******${number.slice(-4)}`,
+    });
+    const temporaryPassword = lastDispatchedPassword;
     const { id } = createdAgent;
     const path = `/agents/${id}`;
     expect(createdAgent).toMatchObject({
@@ -749,6 +814,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       mobileMasked: `******${number.slice(-4)}`,
     });
     expect(created.body).not.toContain(number);
+    expect(created.body).not.toContain(temporaryPassword);
     const issued = await credential(id);
     expect(await verifyPassword(issued.passwordHash, temporaryPassword)).toBe(true);
     expect(issued.temporaryExpiresAt!.getTime()).toBeGreaterThanOrEqual(
@@ -980,7 +1046,16 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     const resetAfter = Date.now();
     const reset = await call("POST", path + "/password/reset", cookie);
     expect(reset.statusCode).toBe(200);
-    const { temporaryPassword } = reset.json();
+    const { delivery: resetDelivery, temporaryPassword: leakedResetPassword } = reset.json();
+    expect(leakedResetPassword).toBeUndefined();
+    expect(resetDelivery).toEqual({
+      email: "none",
+      sms: "sent",
+      emailMasked: null,
+      smsMasked: `******${number.slice(-4)}`,
+    });
+    const temporaryPassword = lastDispatchedPassword;
+    expect(reset.body).not.toContain(temporaryPassword);
     const updated = await credential(id);
     expect(updated).toMatchObject({
       generation: prior.generation + 3,
@@ -3051,6 +3126,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     expect(getInitial.statusCode).toBe(200);
     const initialBody = getInitial.json() as Record<string, unknown>;
     expect(initialBody.integrityEnforcement).toBe("off");
+    expect(initialBody.singleSession).toBe("off");
     expect(initialBody).not.toHaveProperty("integrityOnUnavailable");
 
     const overMaxAge = await call("PUT", "/settings/security", adminCookie, {
@@ -3064,10 +3140,12 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       ...initialBody,
       integrityEnforcement: "enforce",
       locationMoneyMaxAgeS: 180,
+      singleSession: "web_and_app_each",
       reason: "Enable enforcement",
     });
     expect(updated.statusCode).toBe(200);
     expect(updated.json()).not.toHaveProperty("integrityOnUnavailable");
+    expect((updated.json() as Record<string, unknown>).singleSession).toBe("web_and_app_each");
 
     const [auditRow] = await database.db
       .select()
@@ -3080,7 +3158,43 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       changes: {
         integrityEnforcement: { from: "off", to: "enforce" },
         locationMoneyMaxAgeS: { from: 120, to: 180 },
+        singleSession: { from: "off", to: "web_and_app_each" },
       },
+      before: { singleSession: "off" },
+      after: { singleSession: "web_and_app_each" },
     });
+  });
+  it("cancels an unclaimed temporary-password row on dispatch timeout and keeps a claimed one", async () => {
+    const dispatcher = createRedisOutboxDispatcher(
+      { ...config, REDIS_URL: redisUri },
+      50,
+      database.db,
+      50,
+    );
+    try {
+      const [pending] = await database.db
+        .insert(outbox)
+        .values({ topic: "admin.temp_password", payload: { envelope: "sealed", recipientId: "x" } })
+        .returning({ id: outbox.id });
+      const result = await dispatcher.dispatch(pending!.id, { hasEmail: true, hasMobile: false });
+      expect(result).toEqual({ email: "failed", sms: "none" });
+      const [cancelled] = await database.db.select().from(outbox).where(eq(outbox.id, pending!.id));
+      expect(cancelled!.status).toBe("failed");
+      expect(cancelled!.payload).not.toHaveProperty("envelope");
+
+      const [claimed] = await database.db
+        .insert(outbox)
+        .values({
+          topic: "admin.temp_password",
+          status: "processing",
+          payload: { envelope: "sealed", recipientId: "y" },
+        })
+        .returning({ id: outbox.id });
+      await dispatcher.dispatch(claimed!.id, { hasEmail: true, hasMobile: true });
+      const [kept] = await database.db.select().from(outbox).where(eq(outbox.id, claimed!.id));
+      expect(kept!.status).toBe("processing");
+    } finally {
+      await dispatcher.close();
+    }
   });
 });

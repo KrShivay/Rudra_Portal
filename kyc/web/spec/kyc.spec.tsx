@@ -231,8 +231,11 @@ describe("case actions", () => {
 
   it("requires all documents approved and a non-blank remark to approve", async () => {
     const saved = vi.fn();
+    const onMatch = (event: { request: Request }) => {
+      if (!new URL(event.request.url).pathname.startsWith("/kyc/i18n/v1/")) saved(event);
+    };
     sessionStorage.setItem(`rd-kyc-viewed:${officer.id}:case-k9q3m`, '["doc-j7r5c","doc-p8s2z"]');
-    server.events.on("request:match", saved);
+    server.events.on("request:match", onMatch);
     try {
       open("/officer/cases/case-k9q3m", officer);
       const approve = await screen.findByRole("button", { name: "Approve case" });
@@ -252,7 +255,7 @@ describe("case actions", () => {
       expect(approve).toBeDisabled();
       expect(saved).toHaveBeenCalledTimes(4);
     } finally {
-      server.events.removeListener("request:match", saved);
+      server.events.removeListener("request:match", onMatch);
     }
   });
 

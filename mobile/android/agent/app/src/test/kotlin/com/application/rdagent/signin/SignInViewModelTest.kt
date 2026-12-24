@@ -63,6 +63,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val TEST_CAPTCHA_IMAGE =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -114,7 +117,8 @@ class SignInViewModelTest {
         vm.bootstrap()
         advanceUntilIdle()
         assertEquals(SignInStep.SIGN_IN, vm.state.value.step)
-        assertEquals("2 + 3", vm.state.value.captchaChallenge)
+        assertEquals(TEST_CAPTCHA_IMAGE, vm.state.value.captchaImage)
+        assertEquals(5, vm.state.value.captchaLength)
     }
 
     @Test
@@ -654,7 +658,11 @@ private class ScriptedAuthTransport : AppTransport {
         when {
             pathOrUrl == "/app/auth/v1/captcha" -> {
                 captchaCalls += 1
-                ok(AppJson.encodeToString(AppCaptchaResponse("cap-$captchaCalls", "2 + 3", 300)))
+                ok(
+                    AppJson.encodeToString(
+                        AppCaptchaResponse("cap-$captchaCalls", TEST_CAPTCHA_IMAGE, 5, 300),
+                    ),
+                )
             }
             pathOrUrl.startsWith("/app/auth/v1/challenge/") -> {
                 val status = challengeStatuses.removeFirstOrNull() ?: AppChallengeResponseStatus.PENDING

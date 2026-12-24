@@ -51,6 +51,8 @@ export interface LocationCheckSummary {
   baseline?: "none" | "session" | "submission";
 }
 
+export type SingleSessionMode = "off" | "web_and_app_each" | "one_total";
+
 export interface SecuritySettings {
   integrityEnforcement: IntegrityEnforcement;
   integrityOnUnavailable: IntegrityOnUnavailable;
@@ -62,6 +64,7 @@ export interface SecuritySettings {
   locationMoneyBaselineResetH: number;
   locationMoneyAllowApproximate: boolean;
   locationMoneyIndiaBounds: boolean;
+  singleSession: SingleSessionMode;
 }
 
 export const defaultSecuritySettings: SecuritySettings = {
@@ -75,4 +78,5 @@ export const defaultSecuritySettings: SecuritySettings = {
   locationMoneyBaselineResetH: 24,
   locationMoneyAllowApproximate: false,
   locationMoneyIndiaBounds: true,
+  singleSession: "off",
 };

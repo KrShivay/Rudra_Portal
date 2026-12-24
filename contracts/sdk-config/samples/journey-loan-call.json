@@ -22,7 +22,9 @@
       "en": "Takes 1-2 minutes"
     }
   },
-  "allowedOrigins": ["https://field-backend.example.test"],
+  "allowedOrigins": [
+    "https://field-backend.example.test"
+  ],
   "offline": {
     "drafts": true,
     "queue": true,
@@ -65,7 +67,12 @@
       },
       "messagePath": "responseMessage",
       "sessionExpired": {
-        "httpStatus": [200, 302, 401, 403],
+        "httpStatus": [
+          200,
+          302,
+          401,
+          403
+        ],
         "htmlBody": true
       },
       "transforms": {
@@ -74,8 +81,25 @@
             "type": "dateFormat",
             "pattern": "dd-MM-yyyy"
           }
+        ],
+        "callOutcomeDate": [
+          {
+            "type": "dateFormat",
+            "pattern": "dd-MM-yyyy"
+          }
         ]
-      }
+      },
+      "computed": [
+        {
+          "payloadKey": "nonPaymentReason",
+          "kind": "joinFields",
+          "fields": [
+            "call.reasonForNonPayment",
+            "call.reasonText"
+          ],
+          "sep": ":"
+        }
+      ]
     }
   },
   "startStep": "form_call",
@@ -168,6 +192,62 @@
                   "message": {
                     "key": "journey.loanCall.field.callOutcomeRemarks.required",
                     "en": "Please select a Call Outcome Remark"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.callOutcomeDate",
+              "payloadKey": "callOutcomeDate",
+              "type": "date",
+              "label": {
+                "key": "journey.loanCall.field.callOutcomeDate.label",
+                "en": "Date"
+              },
+              "visibleIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "hasFlag",
+                "value": "dateRequired"
+              },
+              "requiredIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "hasFlag",
+                "value": "dateRequired"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.callOutcomeDate.required",
+                    "en": "Date is required"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.callOutcomeTime",
+              "payloadKey": "callOutcomeTime",
+              "type": "time",
+              "label": {
+                "key": "journey.loanCall.field.callOutcomeTime.label",
+                "en": "Time"
+              },
+              "visibleIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "hasFlag",
+                "value": "timeRequired"
+              },
+              "requiredIf": {
+                "field": "call.callOutcomeRemarks",
+                "op": "hasFlag",
+                "value": "timeRequired"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.callOutcomeTime.required",
+                    "en": "Time is required"
                   }
                 }
               ]
@@ -296,6 +376,50 @@
                   "message": {
                     "key": "journey.loanCall.field.reasonForNonPayment.required",
                     "en": "Please Enter a reason"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "call.reasonText",
+              "payloadKey": "textArea",
+              "type": "multiline",
+              "label": {
+                "key": "journey.loanCall.field.reasonText.label",
+                "en": "Enter reason"
+              },
+              "visibleIf": {
+                "field": "call.reasonForNonPayment",
+                "op": "hasFlag",
+                "value": "textRequired"
+              },
+              "requiredIf": {
+                "field": "call.reasonForNonPayment",
+                "op": "hasFlag",
+                "value": "textRequired"
+              },
+              "rules": [
+                {
+                  "type": "required",
+                  "message": {
+                    "key": "journey.loanCall.field.reasonText.required",
+                    "en": "Please Enter a reason"
+                  }
+                },
+                {
+                  "type": "maxLength",
+                  "max": 100,
+                  "message": {
+                    "key": "journey.loanCall.field.reasonText.maxLength",
+                    "en": "Maximum 100 characters allowed!"
+                  }
+                },
+                {
+                  "type": "pattern",
+                  "pattern": "^[a-zA-Zd]{1}[a-zA-Z0-9 \\n.@_+;:#(){},\"'%?\\[\\]/&-]{1,99}$",
+                  "message": {
+                    "key": "journey.loanCall.field.reasonText.invalid",
+                    "en": "Please provide valid remarks."
                   }
                 }
               ]

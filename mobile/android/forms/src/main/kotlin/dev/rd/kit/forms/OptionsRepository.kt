@@ -17,6 +17,8 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -26,6 +28,8 @@ import kotlinx.serialization.json.jsonPrimitive
 data class OptionItem(
     val value: String,
     val label: TextRef,
+    /** Server or config flags of this option (e.g. `textRequired`); drives `hasFlag` conditions. */
+    val flags: List<String> = emptyList(),
 )
 
 sealed interface OptionsState {
@@ -53,7 +57,7 @@ class OptionsRepository(
         return when (options) {
             null -> OptionsState.Ready(emptyList())
             is FieldOptions.Static -> {
-                val mapped = options.items.map { OptionItem(it.value, it.label) }
+                val mapped = options.items.map { OptionItem(it.value, it.label, it.flags.orEmpty()) }
                 OptionsState.Ready(filterLocal(mapped, query))
             }
             is FieldOptions.Dynamic -> loadDynamic(options.config, query, parentValue)
@@ -178,8 +182,24 @@ class OptionsRepository(
                         TextRef(key = "option.$value", en = name)
                     }
                 }
-                OptionItem(value = value, label = label)
+                OptionItem(value = value, label = label, flags = parseFlags(obj))
             }
+        }
+
+        /** `flags: [..]`, plus sfrta-style booleans: `isTextRequired: true` becomes the flag `textRequired`. */
+        internal fun parseFlags(obj: JsonObject): List<String> {
+            val out = linkedSetOf<String>()
+            (obj["flags"] as? JsonArray)?.forEach { f ->
+                f.jsonPrimitive.contentOrNull?.takeIf { it.isNotBlank() }?.let(out::add)
+            }
+            for ((k, v) in obj) {
+                if (k.length > 2 && k.startsWith("is") && k[2].isUpperCase() &&
+                    v is JsonPrimitive && v.booleanOrNull == true
+                ) {
+                    out += k[2].lowercaseChar() + k.substring(3)
+                }
+            }
+            return out.toList()
         }
 
         internal fun simulatedOptions(source: String): List<OptionItem> = when (source) {

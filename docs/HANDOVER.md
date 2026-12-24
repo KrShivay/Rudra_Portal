@@ -213,7 +213,7 @@ Each `/readyz` returns 200 when the service can reach Postgres and Redis. `/heal
 **5. Try the API.** Writes need the CSRF header and the configured origin (`PORTAL_ORIGIN` in `bff/.env`, `http://localhost:3000` by default):
 
 ```sh
-curl -s http://127.0.0.1:3001/v1/captcha        # returns {id, challenge, ...}; answer it in the login body
+curl -s http://127.0.0.1:3001/v1/captcha        # returns {id, image, length: 5, expiresIn}; enter the 5 digits in the login body
 ```
 
 Then call `POST /v1/login` (with `-H 'Origin: http://localhost:3000' -H 'X-Requested-With: portal'`), `GET /v1/2fa` and `POST /v1/2fa/pin/verify` with a cookie jar (`-c jar -b jar`). For the back-office API on port 3301 use `-H 'Origin: https://admin.v2.localhost:8443' -H 'X-Requested-With: admin'` (the `ADMIN_WEB_ORIGIN` in `admin/api/.env`). Seeded staff first get `mustChange: true` from `/v1/me`, and other routes return `403 PASSWORD_CHANGE_REQUIRED` until `POST /v1/password/change`. The request bodies are in the [API reference](API.md#sign-in-flow) and the [BFF contract](../contracts/bff-api/openapi.json).
@@ -339,6 +339,8 @@ pnpm deploy:local:otp 9999000002
 It prints the code and its remaining lifetime. Each code can be read once. OTPs last 5 minutes and can be resent after 30 seconds, at most 3 sends per sign-in attempt.
 
 **Onboarding test contacts** (Android SDK against the local deployment): mobiles `99991xxxxx` and emails ending in `@example.test` go to the same test inbox. `pnpm deploy:local:otp 9999123401` or `pnpm deploy:local:otp name@example.test` prints the code (Aadhaar OTP in the simulator is always `123456`). The device test (`pnpm test:onboarding:emulator`) reads the same inbox through an OTP relay (`mobile/android/onboarding/scripts/otp-relay.mjs`). Emails to any other address are delivered to Mailpit (<http://127.0.0.1:58025>).
+
+**Temporary passwords** (admin-created or reset agents and staff): the back-office API never returns the temporary password in the response or shows it on screen. When `TEST_AUTH_ENABLED=true` and `DEPLOY_ENV=test`, the worker writes the temporary password to the test inbox under the recipient's UUID (`node --import tsx src/tools/test-inbox.ts <user-or-agent-uuid>` in `bff/`, single-use), and emails also appear in Mailpit (<http://127.0.0.1:58025>, or <http://127.0.0.1:8025> in dev compose).
 
 **Sessions.** Every deployed browser suite (`pnpm test:*:local`) resets the fixtures when it starts, and most suites again before each test. A reset signs out anyone using those accounts. Do not run suites while someone is testing by hand.
 
@@ -540,6 +542,7 @@ Load tests (`load:peak`, `load:soak`) and ZAP active scans were not run in this 
 - **Java Core.** The BFF and back-office API run against the simulator. The Java team implements [the Core contract](CORE_CONTRACT.md) (draft.30) using the [handover pack](core-handover/README.md) and the [sandbox kit](../deploy/sandbox/README.md). Check a Core build with the contract suite (see the [API reference](API.md#keeping-contracts-in-sync)).
 - **Real providers.** Email has a working SMTP sender; production needs an SMTP server and its credentials. SMS and push (Firebase) are interfaces with fake or test implementations only; their vendor adapters and credentials are still to do.
 - **Capacity.** Rate limits and pool sizes are starting values. Load targets: 5,000 concurrent agents with SSE, 500 money transactions per minute.
+- **Single-session binding (AUTH-4).** Configured via `security_settings.single_session` (`off | web_and_app_each | one_total`, default `off`) on the back-office Security Settings screen; when enabled, newest sign-in wins atomically and revoked sessions receive `401 SESSION_REPLACED`.
 - **Compliance decisions** still open: audit log retention and archival, release retention. Decided (3 Dec 2026): database records are never deleted, only their status changes; onboarding device and location rows (`onboarding_request_context`) are marked `retention_expired` after one month by the hourly `onboarding-retention` worker.
 
 ## Further reading

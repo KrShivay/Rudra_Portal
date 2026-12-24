@@ -108,8 +108,14 @@ internal class MockSfrtaServer {
         if (method == "GET" && path.startsWith("/sdk/options/v1/")) {
             // Stand-in for sfrta's GET /getDropdownDetails groups (demo values; the real lists are server data).
             return when (path.substringAfterLast('/').substringBefore('?')) {
-                "callOutcomeData" -> ok(options("Payment made", "Promise to pay", "Not reachable"))
-                "nonPaymentReasonData" -> ok(options("Customer not available", "Business closed", "Cash issue"))
+                // "Name|flag" items carry sfrta-style flags (isTextRequired, isDateRequired, isTimeRequired).
+                "callOutcomeData" -> ok(options("Payment made", "Promise to pay|isDateRequired", "Call back later|isTimeRequired", "Not reachable"))
+                "nonPaymentReasonData" -> ok(options("Customer not available", "Business closed", "Cash issue", "Other|isTextRequired"))
+                "businessTypeData" -> ok(options("Kirana", "Pharmacy", "Mobile shop", "Hardware"))
+                "businessPotentialData" -> ok(options("High", "Medium", "Low"))
+                "businessUpsellingData" -> ok(options("AePS", "DMT", "BBPS", "CMS"))
+                "taskCategoryData" -> ok(options("New lead", "Follow-up"))
+                "taskCategoryDataForCollection" -> ok(options("Loan collection", "Follow-up"))
                 else -> Triple("404 Not Found", "text/plain", "not found")
             }
         }
@@ -137,8 +143,11 @@ internal class MockSfrtaServer {
         return Triple("404 Not Found", "text/plain", "not found")
     }
 
-    private fun options(vararg names: String) =
-        names.joinToString(",", "[", "]") { """{"value":"$it","label":"$it"}""" }
+    private fun options(vararg names: String) = names.joinToString(",", "[", "]") {
+        val name = it.substringBefore('|')
+        val flag = it.substringAfter('|', "").takeIf { f -> f.isNotEmpty() }?.let { f -> ""","$f":true""" }.orEmpty()
+        """{"value":"$name","label":"$name"$flag}"""
+    }
 
     private fun ok(json: String) = Triple("200 OK", "application/json", json)
 
@@ -164,7 +173,7 @@ internal class MockSfrtaServer {
 
     private companion object {
         const val MAX_LOG = 12
-        val SAVE_PATHS = setOf("/prospect", "/SaveExistingAgent", "/onboarding", "/denied", "/v1/saveCallData")
+        val SAVE_PATHS = setOf("/prospect", "/SaveExistingAgent", "/onboarding", "/denied", "/v1/saveCallData", "/saveAgentInfo")
         val FILE_NAME_RE = Regex("filename=\"([^\"]*)\"")
         const val SSO_HTML = "<!DOCTYPE html><html><head><title>Sign in</title></head><body>Sign in to continue (mock SSO page)</body></html>"
     }

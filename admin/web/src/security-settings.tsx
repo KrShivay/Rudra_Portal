@@ -210,6 +210,35 @@ export default function SecuritySettingsPage() {
             </Stack>
           </Panel>
 
+          <Panel title={copy.sessionSection}>
+            <Stack spacing={2}>
+              <TextField
+                data-testid="admin-security-single-session-field"
+                select
+                label={copy.singleSession}
+                value={current.singleSession}
+                disabled={submission.busy}
+                inputProps={{ "data-testid": "admin-security-single-session" }}
+                onChange={(e) =>
+                  updateField("singleSession", e.target.value as SecurityForm["singleSession"])
+                }
+              >
+                <MenuItem value="off" data-testid="admin-security-single-session-off">
+                  {copy.singleSessionOptions.off}
+                </MenuItem>
+                <MenuItem
+                  value="web_and_app_each"
+                  data-testid="admin-security-single-session-web-and-app-each"
+                >
+                  {copy.singleSessionOptions.web_and_app_each}
+                </MenuItem>
+                <MenuItem value="one_total" data-testid="admin-security-single-session-one-total">
+                  {copy.singleSessionOptions.one_total}
+                </MenuItem>
+              </TextField>
+            </Stack>
+          </Panel>
+
           <TextField
             label={copy.reason}
             value={reason}

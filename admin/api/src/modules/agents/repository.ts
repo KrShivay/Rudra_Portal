@@ -5,6 +5,7 @@ import {
   agentCredentials,
   agentIdentityProofs,
   agentIntegrityExemptions,
+  agentProfiles,
   agents,
   backofficeUsers,
   entitlements,
@@ -12,6 +13,8 @@ import {
   standaloneTransactions,
 } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { queueTempPasswordOutbox } from "../../platform/outbox.js";
+import type { Sealer } from "../../platform/sealed.js";
 import { appDevices, appRefreshTokens } from "./app-device-schema.js";
 
 type Db = Database["db"];
@@ -319,11 +322,14 @@ export function createAgentRepository(db: Db) {
       context: AuditContext,
       values: {
         mobile: string;
+        email?: string;
         name: string;
+        temporaryPassword: string;
         passwordHash: string;
         temporaryExpiresAt: Date;
         services: string[];
       },
+      sealer: Pick<Sealer, "seal">,
     ) {
       return db.transaction(async (tx) => {
         const [agent] = await tx
@@ -347,9 +353,24 @@ export function createAgentRepository(db: Db) {
           temporaryExpiresAt: values.temporaryExpiresAt,
         });
         await replaceEntitlements(tx, agent.id, values.services);
+        const queued = await queueTempPasswordOutbox(tx, sealer, {
+          recipientType: "agent",
+          recipientId: agent.id,
+          temporaryPassword: values.temporaryPassword,
+          expiresAt: values.temporaryExpiresAt,
+          email: values.email,
+          mobile: values.mobile,
+        });
         await appendAudit(tx, context, "agent.create", agent.id);
-        return agent;
+        return { agent, ...queued };
       });
+    },
+    async findProfileEmailEnc(tx: AgentTransaction, id: string) {
+      const [profile] = await tx
+        .select({ emailEnc: agentProfiles.emailEnc })
+        .from(agentProfiles)
+        .where(eq(agentProfiles.agentId, id));
+      return profile?.emailEnc ?? null;
     },
     async mutate(
       context: AuditContext,

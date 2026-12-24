@@ -149,7 +149,9 @@ class SignInViewModel(
                 updateState {
                     copy(
                         captchaId = captcha.id,
-                        captchaChallenge = captcha.challenge,
+                        captchaImage = captcha.image,
+                        captchaLength = captcha.length.toInt(),
+                        captchaExpiresInSeconds = captcha.expiresIn.toInt(),
                         captchaLoading = false,
                     )
                 }
@@ -828,7 +830,10 @@ class SignInViewModel(
                 clearTransientStepState()
             } catch (error: AppAuthException) {
                 when {
-                    error.code == "SESSION_EXPIRED" -> goToSignInWithError(error.message, "unlock_pin_401")
+                    error.isSessionExpired -> goToSignInWithError(
+                        if (error.isSessionReplaced) strings().sessionReplaced else error.message,
+                        "unlock_pin_401",
+                    )
                     error.code in UNLOCK_PIN_ERRORS -> updateState {
                         copy(
                             loading = false,
@@ -860,8 +865,11 @@ class SignInViewModel(
                 updateState { copy(loading = false, authenticated = true, unlockError = null) }
                 clearTransientStepState()
             } catch (error: AppAuthException) {
-                if (error.code == "SESSION_EXPIRED") {
-                    goToSignInWithError(error.message, "unlock_biometric_401")
+                if (error.isSessionExpired) {
+                    goToSignInWithError(
+                        if (error.isSessionReplaced) strings().sessionReplaced else error.message,
+                        "unlock_biometric_401",
+                    )
                 } else {
                     updateState {
                         copy(

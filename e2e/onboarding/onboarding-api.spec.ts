@@ -6,7 +6,7 @@ import {
   readOtp,
   readTemporaryPassword,
   resetFixtures,
-  solveCaptcha,
+  readCaptcha,
 } from "../support/helpers";
 import { Applicant, accounts, files, newMobile, person, samplePdf } from "./applicant";
 import { type Review, withKycStaff } from "./kyc";
@@ -149,7 +149,7 @@ test("an approved applicant signs in with the SMS password and sets up both fact
     data: {
       mobile: a.mobile,
       password,
-      captcha: { id: captcha.id, answer: solveCaptcha(captcha.challenge) },
+      captcha: { id: captcha.id, answer: await readCaptcha(captcha.id) },
     },
   });
   expect(login.status()).toBe(403);

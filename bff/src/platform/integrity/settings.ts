@@ -41,6 +41,7 @@ export function createSecuritySettingsStore(
       locationMoneyBaselineResetH: row.locationMoneyBaselineResetH,
       locationMoneyAllowApproximate: row.locationMoneyAllowApproximate,
       locationMoneyIndiaBounds: row.locationMoneyIndiaBounds,
+      singleSession: row.singleSession,
     };
   }
 

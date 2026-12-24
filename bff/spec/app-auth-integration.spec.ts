@@ -1,4 +1,4 @@
-import { generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, randomBytes, randomUUID, sign } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { hashPassword } from "@rd/server-kit/password";
 import { eq } from "drizzle-orm";
@@ -130,13 +130,17 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
     async function login(installId: string) {
       const captcha = (await app.inject(prefix + "/captcha")).json<{
         id: string;
-        challenge: string;
+        image: string;
+        length: number;
       }>();
-      const answer = String(
-        captcha.challenge
-          .split(" + ")
-          .map(Number)
-          .reduce((a, b) => a + b),
+      expect(captcha.image).toMatch(/^data:image\/png;base64,/);
+      expect(captcha.length).toBe(5);
+      const answer = "12345";
+      await redis.set(
+        `captcha:${captcha.id}`,
+        createHash("sha256").update(answer).digest("hex"),
+        "EX",
+        60,
       );
       const login = await post("/login", {
         mobile,
@@ -227,13 +231,17 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
     const path = "/recover/password";
     const captcha = (await f.app.inject(prefix + "/captcha")).json<{
       id: string;
-      challenge: string;
+      image: string;
+      length: number;
     }>();
-    const answer = String(
-      captcha.challenge
-        .split(" + ")
-        .map(Number)
-        .reduce((a, b) => a + b),
+    expect(captcha.image).toMatch(/^data:image\/png;base64,/);
+    expect(captcha.length).toBe(5);
+    const answer = "12345";
+    await redis.set(
+      `captcha:${captcha.id}`,
+      createHash("sha256").update(answer).digest("hex"),
+      "EX",
+      60,
     );
     const start = (answer: string) =>
       f.post(path, { mobile: f.mobile, captcha: { id: captcha.id, answer } });
@@ -563,13 +571,17 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
     try {
       const captcha = (await f.app.inject(prefix + "/captcha")).json<{
         id: string;
-        challenge: string;
+        image: string;
+        length: number;
       }>();
-      const answer = String(
-        captcha.challenge
-          .split(" + ")
-          .map(Number)
-          .reduce((a, b) => a + b),
+      expect(captcha.image).toMatch(/^data:image\/png;base64,/);
+      expect(captcha.length).toBe(5);
+      const answer = "12345";
+      await redis.set(
+        `captcha:${captcha.id}`,
+        createHash("sha256").update(answer).digest("hex"),
+        "EX",
+        60,
       );
       const login = await f.post("/login", {
         mobile: f.mobile,

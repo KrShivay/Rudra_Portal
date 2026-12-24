@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { fixtures, solveCaptcha } from "../support/helpers";
+import { fixtures, solvePageCaptcha } from "../support/helpers";
 import { openServicesMenu } from "../support/navigation";
 import { expectBalance, money, readBalance } from "../support/wallet";
 
@@ -34,10 +34,7 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await page.getByLabel(/^Password\b/).fill(process.env.TEST_FIXTURE_PASSWORD!);
-  const question = page.getByText("Captcha challenge:", { exact: false });
-  await expect(question).toContainText(/\d+ \+ \d+/);
-  const challenge = (await question.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(challenge));
+  await page.getByLabel("Captcha answer").fill(await solvePageCaptcha(page));
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("button", { name: "Use sign-in PIN" }).click();
   await expect(page.getByRole("heading", { name: "Verify sign-in PIN" })).toBeVisible();

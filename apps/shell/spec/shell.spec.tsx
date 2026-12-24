@@ -575,7 +575,13 @@ it("offers profile and security pages in the account menu and logs out", async (
   server.use(
     http.post("http://localhost:3001/v1/logout", logout),
     http.get("http://localhost:3001/v1/captcha", () =>
-      HttpResponse.json({ id: "fixture", challenge: "1 + 2", expiresIn: 120 }),
+      HttpResponse.json({
+        id: "fixture",
+        image:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        length: 5,
+        expiresIn: 120,
+      }),
     ),
   );
   fixture(runtimeWithServices());
@@ -890,7 +896,13 @@ it("opens the three legal documents from the login footer without a session", as
       HttpResponse.json({ code: "SESSION_EXPIRED" }, { status: 401 }),
     ),
     http.get("http://localhost:3001/v1/captcha", () =>
-      HttpResponse.json({ id: "captcha-fixture", challenge: "1 + 2", expiresIn: 300 }),
+      HttpResponse.json({
+        id: "captcha-fixture",
+        image:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        length: 5,
+        expiresIn: 300,
+      }),
     ),
     http.get("http://localhost:3001/v1/support/tickets", () => {
       visited.push("tickets");
@@ -1496,7 +1508,13 @@ it("asks before signing out while a leave guard is active and ignores Escape and
   server.use(
     http.post("http://localhost:3001/v1/logout", logout),
     http.get("http://localhost:3001/v1/captcha", () =>
-      HttpResponse.json({ id: "fixture", challenge: "1 + 2", expiresIn: 120 }),
+      HttpResponse.json({
+        id: "fixture",
+        image:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        length: 5,
+        expiresIn: 120,
+      }),
     ),
   );
   function GuardedDashboard() {

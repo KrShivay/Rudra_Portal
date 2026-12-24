@@ -1,5 +1,7 @@
 package dev.rd.kit.core.brand
 
+import dev.rd.kit.core.KIT_SDK_VERSION
+
 import androidx.compose.ui.text.font.FontFamily
 import dev.rd.kit.core.config.BrandConfig
 import dev.rd.kit.core.config.BrandResolver
@@ -33,7 +35,7 @@ class BrandProvider(
     cacheDir: File?,
     private val brandOverride: BrandConfig? = null,
     private val fontLoader: FontLoader,
-    currentSdkVersion: String = "0.1.0",
+    currentSdkVersion: String = KIT_SDK_VERSION,
     logger: KitLogger = KitLogger.None,
 ) {
     private val repo = ConfigRepository(

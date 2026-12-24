@@ -284,6 +284,10 @@ describe("SDK i18n routes (/sdk/i18n/v1/*)", () => {
       "sdk.journeys:hi",
       "portal:en",
       "portal:hi",
+      "admin:en",
+      "admin:hi",
+      "kyc:en",
+      "kyc:hi",
     ]);
     const msgEn = packs.find((p) => p.namespace === "sdk.messages" && p.locale === "en")!;
     const msgHi = packs.find((p) => p.namespace === "sdk.messages" && p.locale === "hi")!;

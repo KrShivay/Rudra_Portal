@@ -18,6 +18,16 @@ export interface GeoFix {
   precision: "precise" | "approximate";
 }
 
+let lastUnauthorizedReason: string | undefined;
+
+export function getUnauthorizedReason(): string | undefined {
+  return lastUnauthorizedReason;
+}
+
+export function clearUnauthorizedReason(): void {
+  lastUnauthorizedReason = undefined;
+}
+
 let currentGeoFix: GeoFix | null = null;
 
 const geoListeners = new Set<() => void>();
@@ -120,14 +130,27 @@ export const portalBaseQuery: BaseQueryFn<
     }
   }
   const errorData = result.error && "data" in result.error ? result.error.data : undefined;
+  const errorCode =
+    typeof errorData === "object" && errorData !== null && "code" in errorData
+      ? (errorData as { code?: unknown }).code
+      : undefined;
+  const errorReason =
+    typeof errorData === "object" && errorData !== null && "reason" in errorData
+      ? (errorData as { reason?: unknown }).reason
+      : undefined;
   const wrongCurrentPassword =
-    api.endpoint === "changePassword" &&
-    typeof errorData === "object" &&
-    errorData !== null &&
-    "code" in errorData &&
-    errorData.code === "INVALID_CREDENTIALS";
+    api.endpoint === "changePassword" && errorCode === "INVALID_CREDENTIALS";
   if (result.error?.status === 401 && !wrongCurrentPassword) {
+    lastUnauthorizedReason =
+      errorCode === "SESSION_REPLACED" || errorReason === "SESSION_REPLACED"
+        ? "SESSION_REPLACED"
+        : undefined;
     if (settings.onUnauthorized() !== true) api.dispatch(emptyApi.util.resetApiState());
+  } else if (
+    !result.error &&
+    (api.endpoint === "login" || api.endpoint === "getMe" || api.endpoint === "logout")
+  ) {
+    lastUnauthorizedReason = undefined;
   }
   return result;
 };

@@ -3,11 +3,14 @@ package com.application.rdagent.signin
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.provider.Settings
+import android.util.Base64
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import com.application.rdagent.common.legal.LegalDocument
@@ -25,6 +28,12 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -305,6 +314,12 @@ private fun SignInFormScreen(
     LaunchedEffect(state.captchaId) {
         captcha = ""
     }
+    LaunchedEffect(state.captchaId, state.captchaExpiresInSeconds) {
+        if (state.captchaId != null && state.captchaExpiresInSeconds > 0) {
+            delay((state.captchaExpiresInSeconds - 5).coerceAtLeast(1) * 1000L)
+            onRefreshCaptcha()
+        }
+    }
 
     SignInLocationPrompt()
 
@@ -383,6 +398,9 @@ private fun SignInFormScreen(
                     modifier = Modifier.kitFormField(formFocus, "password").testTag("signin-password"),
                 )
 
+                val captchaBitmap = remember(state.captchaImage) {
+                    decodeCaptchaBitmap(state.captchaImage)
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -394,12 +412,24 @@ private fun SignInFormScreen(
                             style = KitTheme.type.caption,
                             color = colors.textSecondary,
                         )
-                        Text(
-                            text = state.captchaChallenge ?: "…",
-                            style = KitTheme.type.sectionTitle,
-                            color = colors.textPrimary,
-                            modifier = Modifier.testTag("signin-captcha-challenge"),
-                        )
+                        if (captchaBitmap != null) {
+                            Image(
+                                bitmap = captchaBitmap,
+                                contentDescription = strings.captchaImageAlt,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .width(160.dp)
+                                    .height(52.dp)
+                                    .testTag("signin-captcha-image"),
+                            )
+                        } else {
+                            Text(
+                                text = "…",
+                                style = KitTheme.type.sectionTitle,
+                                color = colors.textPrimary,
+                                modifier = Modifier.testTag("signin-captcha-challenge"),
+                            )
+                        }
                     }
                     IconButton(
                         onClick = onRefreshCaptcha,
@@ -416,12 +446,15 @@ private fun SignInFormScreen(
 
                 KitTextField(
                     value = captcha,
-                    onValueChange = { captcha = it },
+                    onValueChange = { next ->
+                        captcha = next.filter(Char::isDigit).take(state.captchaLength)
+                    },
                     label = strings.captchaLabel,
                     error = state.captchaError,
                     enabled = !state.loading,
+                    maxLength = state.captchaLength,
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Text,
+                        keyboardType = KeyboardType.Number,
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Done,
                     ),
@@ -1150,4 +1183,13 @@ private fun SignInLegalLinks(onOpenLegal: (LegalDocument) -> Unit) {
             )
         }
     }
+}
+
+internal fun decodeCaptchaBitmap(dataUri: String?): ImageBitmap? {
+    if (dataUri.isNullOrBlank()) return null
+    val raw = dataUri.substringAfter("base64,", missingDelimiterValue = dataUri)
+    return runCatching {
+        val bytes = Base64.decode(raw, Base64.DEFAULT)
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+    }.getOrNull()
 }

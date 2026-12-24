@@ -362,6 +362,84 @@
       "expected": false
     },
     {
+      "id": "cond-hasflag-pass",
+      "kind": "condition",
+      "input": {
+        "condition": {
+          "field": "reason",
+          "op": "hasFlag",
+          "value": "textRequired"
+        },
+        "values": {
+          "reason": "Other",
+          "reason#flags": [
+            "textRequired"
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
+      "id": "cond-hasflag-other-flag",
+      "kind": "condition",
+      "input": {
+        "condition": {
+          "field": "reason",
+          "op": "hasFlag",
+          "value": "textRequired"
+        },
+        "values": {
+          "reason": "Busy",
+          "reason#flags": [
+            "dateRequired"
+          ]
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "cond-hasflag-no-flags-key",
+      "kind": "condition",
+      "input": {
+        "condition": {
+          "field": "reason",
+          "op": "hasFlag",
+          "value": "textRequired"
+        },
+        "values": {
+          "reason": "Other"
+        }
+      },
+      "expected": false
+    },
+    {
+      "id": "cond-hasflag-in-all",
+      "kind": "condition",
+      "input": {
+        "condition": {
+          "all": [
+            {
+              "field": "reason",
+              "op": "notEmpty"
+            },
+            {
+              "field": "reason",
+              "op": "hasFlag",
+              "value": "textRequired"
+            }
+          ]
+        },
+        "values": {
+          "reason": "Other",
+          "reason#flags": [
+            "x",
+            "textRequired"
+          ]
+        }
+      },
+      "expected": true
+    },
+    {
       "id": "cond-notEmpty-str",
       "kind": "condition",
       "input": {

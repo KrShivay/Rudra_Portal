@@ -4,6 +4,8 @@ import type { Config } from "../../platform/config.js";
 import { coreUnavailable } from "../../platform/core.js";
 import { agentCredentials, agents } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
+import { queueTempPasswordOutbox, type OutboxDispatcher } from "../../platform/outbox.js";
+import type { Sealer } from "../../platform/sealed.js";
 import { createTemporaryCredential } from "@rd/server-kit/password";
 import type { CoreReviews } from "../kyc/core.js";
 import { createProofRepository } from "./proofs.js";
@@ -40,7 +42,9 @@ function updateCredential(
 export function createAgentService(
   repository: ReturnType<typeof createAgentRepository>,
   config: Config,
-  core?: Pick<CoreReviews, "lookupAgent">,
+  core: Pick<CoreReviews, "lookupAgent"> | undefined,
+  sealer: Sealer,
+  dispatchOutbox: OutboxDispatcher,
 ) {
   return {
     async appDevice(id: string) {
@@ -138,18 +142,31 @@ export function createAgentService(
     },
     async create(
       context: AuditContext,
-      values: { mobile: string; name: string; entitlements?: string[] },
+      values: { mobile: string; email?: string; name: string; entitlements?: string[] },
     ) {
       const { temporaryPassword, passwordHash, temporaryExpiresAt } =
         await createTemporaryCredential(config.TEMP_CREDENTIAL_TTL_HOURS);
-      const agent = await repository.create(context, {
-        mobile: values.mobile,
-        name: values.name,
-        passwordHash,
-        temporaryExpiresAt,
-        services: values.entitlements ?? [],
+      const { agent, outboxId, emailMasked, smsMasked } = await repository.create(
+        context,
+        {
+          mobile: values.mobile,
+          email: values.email,
+          name: values.name,
+          temporaryPassword,
+          passwordHash,
+          temporaryExpiresAt,
+          services: values.entitlements ?? [],
+        },
+        sealer,
+      );
+      const result = await dispatchOutbox(outboxId, {
+        hasEmail: Boolean(emailMasked),
+        hasMobile: Boolean(smsMasked),
       });
-      return { agent: mask(agent), temporaryPassword };
+      return {
+        agent: mask(agent),
+        delivery: { ...result, emailMasked, smsMasked },
+      };
     },
     activate(context: AuditContext, id: string) {
       return repository.mutate(context, id, "activate", async (tx, agent, credential) => {
@@ -199,7 +216,12 @@ export function createAgentService(
     async resetPassword(context: AuditContext, id: string) {
       const { temporaryPassword, passwordHash, temporaryExpiresAt } =
         await createTemporaryCredential(config.TEMP_CREDENTIAL_TTL_HOURS);
-      await repository.mutate(context, id, "password_reset", async (tx, _agent, credential) => {
+      let queued:
+        | { outboxId: string; emailMasked: string | null; smsMasked: string | null }
+        | undefined;
+      await repository.mutate(context, id, "password_reset", async (tx, agent, credential) => {
+        const emailEnc = await repository.findProfileEmailEnc(tx, id);
+        const email = emailEnc ? sealer.unseal(emailEnc) : null;
         await updateCredential(tx, id, {
           passwordHash,
           generation: credential.generation + 1,
@@ -209,8 +231,26 @@ export function createAgentService(
           lockedUntil: null,
           changedAt: new Date(),
         });
+        queued = await queueTempPasswordOutbox(tx, sealer, {
+          recipientType: "agent",
+          recipientId: id,
+          temporaryPassword,
+          expiresAt: temporaryExpiresAt,
+          email,
+          mobile: agent.mobile,
+        });
       });
-      return { temporaryPassword };
+      const result = await dispatchOutbox(queued!.outboxId, {
+        hasEmail: Boolean(queued!.emailMasked),
+        hasMobile: Boolean(queued!.smsMasked),
+      });
+      return {
+        delivery: {
+          ...result,
+          emailMasked: queued!.emailMasked,
+          smsMasked: queued!.smsMasked,
+        },
+      };
     },
     clearCooldown(context: AuditContext, id: string) {
       return repository.mutate(context, id, "money_cooldown_clear", async (tx) => {

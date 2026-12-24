@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { buildApp } from "../src/app.js";
 import { testConfig } from "./helpers.js";
 import { memoryRedis } from "./auth-fixture.js";
@@ -50,16 +50,18 @@ async function fixture(overrides = {}) {
   const challenge = async () => {
     const response = await app.inject("/v1/captcha");
     expect(response.statusCode).toBe(200);
-    const body = response.json() as { id: string; challenge: string };
-    return {
-      id: body.id,
-      answer: String(
-        body.challenge
-          .split(" + ")
-          .map(Number)
-          .reduce((a, b) => a + b),
-      ),
-    };
+    const body = response.json() as { id: string; image: string; length: number };
+    expect(body.image).toMatch(/^data:image\/png;base64,/);
+    expect(body.length).toBe(5);
+    expect(body).not.toHaveProperty("challenge");
+    const answer = "12345";
+    await redis.set(
+      `captcha:${body.id}`,
+      createHash("sha256").update(answer).digest("hex"),
+      "EX",
+      config.CAPTCHA_TTL_SECONDS,
+    );
+    return { id: body.id, answer };
   };
   const login = async (cookie?: string) =>
     app.inject({
@@ -276,7 +278,14 @@ it.each([{ AUTH_IP_LIMIT: 1 }, { AUTH_MOBILE_LIMIT: 1 }])(
     const { login, app, redis, repository } = await fixture(limits);
     vi.mocked(repository.authenticate).mockResolvedValue({ reason: "INVALID_CREDENTIALS" });
     expect((await login()).statusCode).toBe(401);
-    const captcha = await createCaptchaProvider(redis, testConfig().CAPTCHA_TTL_SECONDS).issue();
+    let answer = "";
+    const captcha = await createCaptchaProvider(
+      redis,
+      testConfig().CAPTCHA_TTL_SECONDS,
+      async (_id, code) => {
+        answer = code;
+      },
+    ).issue();
     const result = await app.inject({
       method: "POST",
       url: "/v1/login",
@@ -284,15 +293,7 @@ it.each([{ AUTH_IP_LIMIT: 1 }, { AUTH_MOBILE_LIMIT: 1 }])(
       payload: {
         mobile: "9000000001",
         password: "fake",
-        captcha: {
-          id: captcha.id,
-          answer: String(
-            captcha.challenge
-              .split(" + ")
-              .map(Number)
-              .reduce((a, b) => a + b),
-          ),
-        },
+        captcha: { id: captcha.id, answer },
       },
     });
     expect(result.statusCode).toBe(429);
@@ -305,21 +306,22 @@ it("captcha expires, is single use and uses no local state", async () => {
   const config = { ...testConfig(), CAPTCHA_TTL_SECONDS: 42 };
   const { redis } = memoryRedis(config, () => time);
   try {
-    const provider = createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS),
+    let issuedAnswer = "";
+    const provider = createCaptchaProvider(
+        redis,
+        config.CAPTCHA_TTL_SECONDS,
+        async (_id, code) => {
+          issuedAnswer = code;
+        },
+      ),
       challenge = await provider.issue();
+    const firstAnswer = issuedAnswer;
     expect(challenge.expiresIn).toBe(42);
-    const solution = (question: string) =>
-      String(
-        question
-          .split(" + ")
-          .map(Number)
-          .reduce((a, b) => a + b),
-      );
     time = 42_000;
-    expect(await provider.consume(challenge.id, solution(challenge.challenge))).toBe(false);
+    expect(await provider.consume(challenge.id, firstAnswer)).toBe(false);
     const next = await provider.issue();
     time = 83_999;
-    const answer = solution(next.challenge);
+    const answer = issuedAnswer;
     expect(await provider.consume(next.id, answer)).toBe(true);
     expect(await provider.consume(next.id, answer)).toBe(false);
   } finally {

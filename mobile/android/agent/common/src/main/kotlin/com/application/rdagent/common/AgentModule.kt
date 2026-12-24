@@ -72,6 +72,8 @@ interface AgentSession {
     /** Headers for a BFF request, or null when signed out/locked. */
     suspend fun authHeaders(): Map<String, String>?
     fun updateTokens(accessToken: String, refreshToken: String, expiresIn: Long, agentCode: String) {}
+    fun markSessionReplaced() {}
+    fun consumeSessionReplaced(): Boolean = false
 }
 sealed interface SessionState {
     data object SignedOut : SessionState

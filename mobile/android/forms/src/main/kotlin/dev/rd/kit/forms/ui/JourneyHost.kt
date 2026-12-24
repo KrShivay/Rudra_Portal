@@ -208,12 +208,12 @@ fun JourneyScreen(
         topBar = {
             KitStepperHeader(
                 stageLabel = stepTitle,
-                currentStep = state.currentStepIndex + 1,
-                totalSteps = state.totalSteps,
+                currentStep = state.pathStepNumber,
+                totalSteps = 0,
                 stepCountLabel = FormsStrings.chrome(
-                    "sdk.forms.stepProgress",
-                    "Step {current} of {total}",
-                    mapOf("current" to (state.currentStepIndex + 1), "total" to state.totalSteps),
+                    "sdk.forms.stepNumber",
+                    "Step {current}",
+                    mapOf("current" to state.pathStepNumber),
                 ),
                 modifier = Modifier.testTag("forms-stepper"),
             )
@@ -260,6 +260,7 @@ fun JourneyScreen(
                 onAddressPartChange = viewModel::updateAddressPart,
                 onBlur = viewModel::validateFieldOnBlur,
                 modifier = contentMod,
+                onOptionFlags = viewModel::updateOptionFlags,
             )
             is ChoiceStep -> ChoiceStepContent(
                 step = step,

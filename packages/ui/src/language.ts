@@ -168,6 +168,37 @@ export function useTranslate() {
   );
 }
 
+function overlayPackNode<T>(
+  node: T,
+  prefix: string,
+  t: (key: string, fallback: string) => string,
+): T {
+  if (!node || typeof node !== "object" || Array.isArray(node)) return node;
+  let changed = false;
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(node)) {
+    const nextKey = `${prefix}.${key}`;
+    if (typeof value === "string") {
+      const next = t(nextKey, value);
+      if (next !== value) changed = true;
+      out[key] = next;
+    } else if (value && typeof value === "object" && !Array.isArray(value)) {
+      const next = overlayPackNode(value, nextKey, t);
+      if (next !== value) changed = true;
+      out[key] = next;
+    } else {
+      out[key] = value;
+    }
+  }
+  return changed ? (out as T) : node;
+}
+
+/** Overlays string leaves of a catalogue object with `<prefix>.<path>` from the active pack. */
+export function usePackMessages<T>(prefix: string, base: T): T {
+  const t = useTranslate();
+  return useMemo(() => overlayPackNode(base, prefix, t), [base, prefix, t]);
+}
+
 /**
  * English messages ship with the package; the Hindi pack is a lazy chunk so it
  * costs nothing until the language is Hindi. Until it arrives, English shows.

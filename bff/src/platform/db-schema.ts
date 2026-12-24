@@ -1293,6 +1293,11 @@ export const securitySettings = pgTable(
       .notNull()
       .default(false),
     locationMoneyIndiaBounds: boolean("location_money_india_bounds").notNull().default(true),
+    singleSession: text("single_session", {
+      enum: ["off", "web_and_app_each", "one_total"],
+    })
+      .notNull()
+      .default("off"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
@@ -1304,6 +1309,10 @@ export const securitySettings = pgTable(
     check(
       "security_settings_on_unavailable_check",
       sql`${table.integrityOnUnavailable} in ('allow', 'block')`,
+    ),
+    check(
+      "security_settings_single_session_check",
+      sql`${table.singleSession} in ('off', 'web_and_app_each', 'one_total')`,
     ),
   ],
 );

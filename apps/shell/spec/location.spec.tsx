@@ -24,7 +24,13 @@ const apiUrl = "http://localhost:3001";
 const server = setupServer(
   http.get(`${apiUrl}/v1/me`, () => new HttpResponse(null, { status: 401 })),
   http.get(`${apiUrl}/v1/captcha`, () =>
-    HttpResponse.json({ id: "cap-1", challenge: "2 + 3 = ?", expiresIn: 120 }),
+    HttpResponse.json({
+      id: "cap-1",
+      image:
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      length: 5,
+      expiresIn: 120,
+    }),
   ),
 );
 
@@ -122,7 +128,13 @@ it("renders /login and sends X-Geo when geolocation is granted", async () => {
   server.use(
     http.get(`${apiUrl}/v1/captcha`, ({ request }) => {
       seenGeo = request.headers.get("X-Geo");
-      return HttpResponse.json({ id: "cap-1", challenge: "2 + 3 = ?", expiresIn: 120 });
+      return HttpResponse.json({
+        id: "cap-1",
+        image:
+          "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        length: 5,
+        expiresIn: 120,
+      });
     }),
   );
 

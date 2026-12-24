@@ -160,6 +160,12 @@ const dateBoundSchema = z
 
 // --- Conditions (depth <= 3, unrolled for strict JSON Schema parity) ---
 
+const optionFlagSchema = z
+  .string()
+  .min(1)
+  .max(40)
+  .regex(/^[a-zA-Z][a-zA-Z0-9_.-]*$/, "Invalid option flag");
+
 const scalarValueSchema = z.union([z.string().max(200), z.number(), z.boolean()]);
 
 const conditionLeafSchema = z.union([
@@ -176,6 +182,12 @@ const conditionLeafSchema = z.union([
     field: fieldKeySchema,
     op: z.enum(["in", "notIn"]),
     value: z.array(scalarValueSchema).min(1).max(50),
+  }),
+  // True when a selected option of `field` carries the flag (client publishes `<field>#flags`).
+  z.strictObject({
+    field: fieldKeySchema,
+    op: z.literal("hasFlag"),
+    value: optionFlagSchema,
   }),
 ]);
 
@@ -433,6 +445,7 @@ export const FIELD_TYPES = /** @type {const} */ ([
 const staticOptionSchema = z.strictObject({
   value: z.string().min(1).max(100),
   label: textRefSchema,
+  flags: z.array(optionFlagSchema).min(1).max(10).optional(),
 });
 
 const dynamicOptionsSchema = z.strictObject({
@@ -554,6 +567,34 @@ export const transformSchema = z.discriminatedUnion("type", [
 
 /** @typedef {z.infer<typeof transformSchema>} FieldTransform */
 
+// Values the client computes at submit time (flat wire). The server never recomputes them.
+const computedFieldSchema = z.discriminatedUnion("kind", [
+  // Haversine km (3 decimals) between two points; a point is a locationStamp value or a "lat,lng" string.
+  z.strictObject({
+    payloadKey: fieldKeySchema,
+    kind: z.literal("distanceKm"),
+    from: fieldKeySchema,
+    to: fieldKeySchema,
+    fallback: z.string().max(40).optional(),
+  }),
+  // Reverse-geocoded address line of a point (on-device geocoder).
+  z.strictObject({
+    payloadKey: fieldKeySchema,
+    kind: z.literal("address"),
+    from: fieldKeySchema,
+    fallback: z.string().max(40).optional(),
+  }),
+  // Visible, non-empty field values joined by `sep` (e.g. reason + ":" + remarks).
+  z.strictObject({
+    payloadKey: fieldKeySchema,
+    kind: z.literal("joinFields"),
+    fields: z.array(fieldKeySchema).min(1).max(5),
+    sep: z.string().max(16),
+  }),
+]);
+
+/** @typedef {z.infer<typeof computedFieldSchema>} ComputedField */
+
 export const submitTargetSchema = z.strictObject({
   endpoint: endpointSchema,
   method: z.enum(["POST", "PUT"]),
@@ -569,6 +610,7 @@ export const submitTargetSchema = z.strictObject({
     .optional(),
   staticFields: z.record(fieldKeySchema, scalarValueSchema).optional(),
   transforms: z.record(fieldKeySchema, z.array(transformSchema).min(1).max(10)).optional(),
+  computed: z.array(computedFieldSchema).min(1).max(10).optional(),
   success: z.strictObject({
     httpStatus: z.union([
       z.literal("2xx"),
@@ -940,6 +982,22 @@ export const journeySchema = z
       }
     }
 
+    for (const [targetId, target] of Object.entries(journey.submitTargets)) {
+      (target.computed ?? []).forEach((c, cIdx) => {
+        const refs =
+          c.kind === "joinFields" ? c.fields : c.kind === "address" ? [c.from] : [c.from, c.to];
+        for (const ref of refs) {
+          if (!knownKeys.has(ref)) {
+            ctx.addIssue({
+              code: "custom",
+              path: ["submitTargets", targetId, "computed", cIdx],
+              message: `Computed field references unknown field: ${ref}`,
+            });
+          }
+        }
+      });
+    }
+
     // 4. Step references, conditions, rules, targets
     journey.steps.forEach((step, sIdx) => {
       if (step.kind === "submit" && !(step.targetId in journey.submitTargets)) {
@@ -1112,7 +1170,10 @@ export const journeySchema = z
                       message: `equalsField references unknown field: ${rule.field}`,
                     });
                   }
-                  if ((rule.type === "timeNotPastIfToday" || rule.type === "timeNotFutureIfToday") && !knownKeys.has(rule.dateField)) {
+                  if (
+                    (rule.type === "timeNotPastIfToday" || rule.type === "timeNotFutureIfToday") &&
+                    !knownKeys.has(rule.dateField)
+                  ) {
                     ctx.addIssue({
                       code: "custom",
                       path: [
@@ -1143,7 +1204,10 @@ export const journeySchema = z
                   message: `equalsField references unknown field: ${rule.field}`,
                 });
               }
-              if ((rule.type === "timeNotPastIfToday" || rule.type === "timeNotFutureIfToday") && !knownKeys.has(rule.dateField)) {
+              if (
+                (rule.type === "timeNotPastIfToday" || rule.type === "timeNotFutureIfToday") &&
+                !knownKeys.has(rule.dateField)
+              ) {
                 ctx.addIssue({
                   code: "custom",
                   path: ["steps", sIdx, "pages", pIdx, "fields", fIdx, "rules", rIdx, "dateField"],

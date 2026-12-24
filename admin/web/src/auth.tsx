@@ -12,14 +12,16 @@ import {
   Stack,
   Typography,
   useFieldErrors,
+  usePackMessages,
 } from "@rd/ui";
 import brandMark from "../../../assets/brand/brand-logo-mark.svg?raw";
 import { api } from "./api/generated-api";
 import { useSubmission } from "./forms";
-import { messages as m } from "./messages";
+import { messages as bundledMessages } from "./messages";
 import { signedIn, useAdminDispatch } from "./store";
 
 function AdminBrand({ markSize = 36 }: { markSize?: number }) {
+  const m = usePackMessages("admin.messages", bundledMessages);
   return (
     <Stack direction="row" alignItems="center" gap={0.75}>
       <Box
@@ -67,6 +69,7 @@ export function AuthCard({ children }: PropsWithChildren) {
 }
 
 export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
+  const m = usePackMessages("admin.messages", bundledMessages);
   const dispatch = useAdminDispatch();
   const { busy, error, run } = useSubmission();
   const fields = useFieldErrors<"email" | "password" | "new">();

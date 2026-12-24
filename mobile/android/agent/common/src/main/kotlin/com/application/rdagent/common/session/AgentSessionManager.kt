@@ -41,6 +41,7 @@ class AgentSessionManager(
     private var generation = 0L
     private var access: Access? = null
     private var backgroundedAt: Long? = null
+    private var lastSessionReplaced = false
     private val mutableState = MutableStateFlow(lockedState())
     override val state = mutableState.asStateFlow()
 
@@ -86,6 +87,7 @@ class AgentSessionManager(
                     )
                 ) {
                     lockLocal("refresh_failed:${error.code}:${error.status ?: "none"}", error.requestId)
+                    if (error.isSessionReplaced) lastSessionReplaced = true
                     if (error.isSessionExpired) Diagnostics.shared.sessionEnded(error.toSessionEnd("refresh_401"))
                 }
             }
@@ -142,6 +144,18 @@ class AgentSessionManager(
         synchronized(localState) {
             activate(accessToken, refreshToken, expiresIn, agentCode)
         }
+    }
+
+    override fun markSessionReplaced() {
+        synchronized(localState) {
+            lastSessionReplaced = true
+        }
+    }
+
+    override fun consumeSessionReplaced(): Boolean = synchronized(localState) {
+        val replaced = lastSessionReplaced
+        lastSessionReplaced = false
+        replaced
     }
 
     suspend fun registerBiometric() = operations.withLock {
@@ -206,6 +220,7 @@ class AgentSessionManager(
             if (error.isSessionExpired) {
                 synchronized(localState) {
                     if (isCurrent(binding)) {
+                        if (error.isSessionReplaced) lastSessionReplaced = true
                         clearBinding("session_lost:${error.code}:${error.status ?: "none"}", error.requestId)
                         Diagnostics.shared.sessionEnded(error.toSessionEnd("session_lost_401"))
                     }
@@ -223,6 +238,7 @@ class AgentSessionManager(
     }
 
     private fun activate(accessToken: String, refreshToken: String, expiresIn: Long, agentCode: String) {
+        lastSessionReplaced = false
         tokens.refreshToken = refreshToken
         access = Access(accessToken, clock() + expiresIn * 1_000)
         mutableState.value = SessionState.Active(agentCode)

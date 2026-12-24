@@ -210,6 +210,24 @@ data class SessionExpiredConfig(
 )
 
 @Serializable
+enum class ComputedKind {
+    @SerialName("distanceKm") DISTANCE_KM,
+    @SerialName("address") ADDRESS,
+    @SerialName("joinFields") JOIN_FIELDS,
+}
+
+@Serializable
+data class ComputedField(
+    val payloadKey: String,
+    val kind: ComputedKind,
+    val from: String? = null,
+    val to: String? = null,
+    val fields: List<String>? = null,
+    val sep: String? = null,
+    val fallback: String? = null,
+)
+
+@Serializable
 data class SubmitTarget(
     val endpoint: String,
     val method: SubmitMethod,
@@ -217,6 +235,8 @@ data class SubmitTarget(
     val files: SubmitFilesConfig? = null,
     val staticFields: Map<String, JsonPrimitive>? = null,
     val transforms: Map<String, List<FieldTransform>>? = null,
+    /** Client-computed wire values (flat wire): distance, reverse-geocoded address, joined fields. */
+    val computed: List<ComputedField>? = null,
     val success: SubmitSuccessConfig,
     val messagePath: String? = null,
     val referencePath: String? = null,

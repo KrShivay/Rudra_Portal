@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
@@ -1827,12 +1827,15 @@ describe.skipIf(!available)(
           return response;
         }
         async function login() {
-          const { id, challenge } = (await portal("GET", "/captcha")).json();
-          const answer = String(
-            challenge
-              .split(" + ")
-              .map(Number)
-              .reduce((a: number, b: number) => a + b),
+          const { id, image, length } = (await portal("GET", "/captcha")).json();
+          expect(image).toMatch(/^data:image\/png;base64,/);
+          expect(length).toBe(5);
+          const answer = "12345";
+          await redis.set(
+            `captcha:${id}`,
+            createHash("sha256").update(answer).digest("hex"),
+            "EX",
+            60,
           );
           return portal("POST", "/login", { mobile, password, captcha: { id, answer } });
         }

@@ -1,12 +1,23 @@
 import { lazy, Suspense, useCallback, useMemo, useState } from "react";
-import { Alert, Button, Stack, ThemeModeProvider, ToastProvider, Typography } from "@rd/ui";
+import {
+  Alert,
+  Button,
+  LocaleProvider,
+  Stack,
+  ThemeModeProvider,
+  ToastProvider,
+  Typography,
+  createPackFetcher,
+  usePackMessages,
+  type PackFetcher,
+} from "@rd/ui";
 import { Link, Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { ApiError, createApi, type KycGrant, type Staff } from "./api";
 import { AuthCard, AuthForm } from "./auth";
 import { CaseReview } from "./CaseReview";
 import { Frame, type PageLink } from "./Frame";
 import { Loading, RequestError, useQuery, useSubmission } from "./forms";
-import { messages as m } from "./messages";
+import { messages as bundledMessages } from "./messages";
 import { ProfileEdit } from "./ProfileEdit";
 import { QuickUpload } from "./QuickUpload";
 import { ToolPage } from "./Tools";
@@ -25,6 +36,7 @@ const tools: (PageLink & { grant: KycGrant })[] = [
 ];
 
 function AccessDenied({ home }: { home?: string }) {
+  const m = usePackMessages("kyc.messages", bundledMessages);
   return (
     <Stack gap={2}>
       <Typography component="h1" variant="h1">
@@ -52,7 +64,20 @@ function AccessDenied({ home }: { home?: string }) {
 
 const OutcomeHost = lazy(() => import("./OutcomeHost"));
 
-export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
+export function App({
+  adminApiUrl,
+  releaseId,
+  packFetcher,
+}: {
+  adminApiUrl: string;
+  releaseId?: string;
+  packFetcher?: PackFetcher;
+}) {
+  const m = usePackMessages("kyc.messages", bundledMessages);
+  const fetcher = useMemo(
+    () => packFetcher ?? createPackFetcher(`${adminApiUrl}/kyc/i18n/v1`, "kyc"),
+    [adminApiUrl, packFetcher],
+  );
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [session, setSession] = useState<Staff | null>();
@@ -119,10 +144,11 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
 
   return (
     <ThemeModeProvider>
-      <ToastProvider>
-        <Suspense fallback={null}>
-          <OutcomeHost staffId={staffId} releaseId={releaseId} />
-        </Suspense>
+      <LocaleProvider fetcher={fetcher}>
+        <ToastProvider>
+          <Suspense fallback={null}>
+            <OutcomeHost staffId={staffId} releaseId={releaseId} />
+          </Suspense>
         <Frame
           pathname={pathname}
           pages={pages}
@@ -234,8 +260,9 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
               <Route path="*" element={<AccessDenied home={home} />} />
             </Routes>
           )}
-        </Frame>
-      </ToastProvider>
+          </Frame>
+        </ToastProvider>
+      </LocaleProvider>
     </ThemeModeProvider>
   );
 }

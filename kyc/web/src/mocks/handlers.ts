@@ -589,6 +589,10 @@ export function createMocks(origin: string) {
           imageType: body.imageType,
         });
       }),
+      http.get(`${origin}/kyc/i18n/v1/locales`, () => HttpResponse.json([])),
+      http.get(`${origin}/kyc/i18n/v1/packs/:locale`, () =>
+        HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
+      ),
     ],
   };
 }

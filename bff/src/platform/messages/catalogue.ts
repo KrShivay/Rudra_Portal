@@ -1098,6 +1098,10 @@ export const messages = {
     en: "Your session has expired. Sign in again to continue.",
     hi: "आपके सत्र की समय सीमा खत्म हो गई है। आगे बढ़ने के लिए दोबारा साइन इन करें।",
   },
+  SESSION_REPLACED: {
+    en: "You were signed out because your account signed in on another device.",
+    hi: "आपका खाता किसी अन्य डिवाइस पर साइन इन होने के कारण आपको साइन आउट कर दिया गया है।",
+  },
   SETUP_REQUIRED: {
     en: "Finish setting up your account to continue.",
     hi: "आगे बढ़ने के लिए अपने खाते का सेटअप पूरा करें।",

@@ -619,7 +619,13 @@ export function createHandlers(
       url("/captcha"),
       () =>
         failure() ??
-        HttpResponse.json({ id: crypto.randomUUID(), challenge: "1 + 2", expiresIn: 300 }),
+        HttpResponse.json({
+          id: crypto.randomUUID(),
+          image:
+            "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+          length: 5,
+          expiresIn: 300,
+        }),
     ),
     http.post(url("/login"), () => {
       const denied = failure();

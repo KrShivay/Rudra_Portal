@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
-import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
+import {
+  apiUrl,
+  baseUrl,
+  fixtures,
+  readTemporaryPassword,
+  resetFixtures,
+  solvePageCaptcha,
+} from "../support/helpers";
 import { adminApiOrigin, localSecrets } from "../support/local-deploy";
 
 let fixtureEnv: Awaited<ReturnType<typeof localSecrets>>;
@@ -121,22 +128,37 @@ test("manager creates, edits and deletes a banner", async ({ page }) => {
   await expect(updated).toHaveCount(0);
 });
 
-test("admin sees a new user's temporary password once", async ({ page }) => {
+test("admin delivers a new user's temporary password without showing it on screen", async ({ page }) => {
   await signIn(page, "admin");
   await page.getByTestId("admin-users-create").click();
   const dialog = page.getByTestId("admin-user-dialog");
   const email = `test-${randomUUID()}@backoffice.example`;
   await dialog.getByTestId("admin-user-email").fill(email);
   await dialog.getByTestId("admin-user-name").fill("Fictional test staff");
+  const createResponsePromise = page.waitForResponse(
+    (r) => new URL(r.url()).pathname === "/v1/users" && r.request().method() === "POST",
+  );
   await dialog.getByTestId("admin-user-dialog-submit").click();
-  const passwordDialog = page.getByTestId("admin-temp-password-dialog");
-  await expect(passwordDialog.getByTestId("admin-temp-password-value")).toBeVisible();
-  expect(
-    ((await passwordDialog.getByTestId("admin-temp-password-value").textContent()) ?? "").length,
-  ).toBeGreaterThanOrEqual(12);
-  await expect(passwordDialog.getByTestId("admin-temp-password-copy")).toBeVisible();
-  await passwordDialog.getByTestId("admin-temp-password-close").click();
-  await expect(passwordDialog).toHaveCount(0);
+  const createResponse = await createResponsePromise;
+  expect(createResponse.status()).toBe(201);
+  const createdBody = (await createResponse.json()) as {
+    user: { id: string };
+    temporaryPassword?: string;
+    delivery: { email: string; sms: string };
+  };
+  expect(createdBody.temporaryPassword).toBeUndefined();
+  expect(createdBody.delivery.email).toBe("sent");
+
+  const deliveryDialog = page.getByTestId("admin-temp-password-delivery-dialog");
+  await expect(deliveryDialog.getByTestId("admin-temp-password-delivery-status")).toBeVisible();
+  await expect(deliveryDialog.getByTestId("admin-temp-password-value")).toHaveCount(0);
+  await expect(deliveryDialog.getByTestId("admin-temp-password-copy")).toHaveCount(0);
+  await deliveryDialog.getByTestId("admin-temp-password-close").click();
+  await expect(deliveryDialog).toHaveCount(0);
+
+  const temporaryPassword = await readTemporaryPassword(createdBody.user.id);
+  expect(temporaryPassword.length).toBeGreaterThanOrEqual(12);
+
   // Earlier runs leave users behind, so the new row can sit beyond the first table page.
   await page.getByTestId("admin-users-search-input").fill(email);
   await page
@@ -153,10 +175,7 @@ test("a portal session cookie does not authorize the admin API", async ({ page, 
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await page.getByLabel(/^Password\b/).focus();
   await page.getByLabel(/^Password\b/).fill(credential("TEST_FIXTURE_PASSWORD"));
-  const question = await page.getByText("Captcha challenge:", { exact: false }).innerText();
-  const expression = question.match(/\d+ \+ \d+/)?.[0];
-  if (!expression) throw new Error("Captcha question missing");
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(expression));
+  await page.getByLabel("Captcha answer").fill(await solvePageCaptcha(page));
   await page.getByRole("button", { name: "Sign in" }).click();
   await page.getByRole("button", { name: "Use sign-in PIN" }).click();
   await page.getByLabel(/^Sign-in PIN\b/).fill(credential("TEST_FIXTURE_PIN"));

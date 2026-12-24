@@ -133,7 +133,10 @@ class AppAgentHost(
 
         override fun sessionExpired() {
             Diagnostics.shared.sessionEnded(SessionEndInfo(source = "module_call"))
-            graph.setSessionNotice(AppStrings.forLang(graph.language.value).sessionExpiredDefault)
+            val strings = AppStrings.forLang(graph.language.value)
+            graph.setSessionNotice(
+                if (graph.session.consumeSessionReplaced()) strings.sessionReplaced else strings.sessionExpiredDefault,
+            )
             onSessionExpired()
         }
 

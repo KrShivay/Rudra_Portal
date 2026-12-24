@@ -73,15 +73,18 @@ fun KitStepperHeader(
                 color = colors.textSecondary,
             )
         }
-        LinearProgressIndicator(
-            progress = { progress },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(KitTheme.shapes.pill),
-            color = colors.primary,
-            trackColor = colors.border,
-        )
+        // totalSteps <= 0: path length unknown (branching journeys), so no progress bar.
+        if (totalSteps > 0) {
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(6.dp)
+                    .clip(KitTheme.shapes.pill),
+                color = colors.primary,
+                trackColor = colors.border,
+            )
+        }
         if (!upNext.isNullOrBlank()) {
             Text(
                 text = upNext,

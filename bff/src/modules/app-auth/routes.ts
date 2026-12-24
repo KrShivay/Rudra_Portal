@@ -75,7 +75,14 @@ export function registerAppAuthRoutes(
     {
       schema: {
         operationId: "appCaptcha",
-        response: response(z.object({ id: uuid, challenge: z.string(), expiresIn: ttl })),
+        response: response(
+          z.object({
+            id: uuid,
+            image: z.string(),
+            length: z.number().int().positive(),
+            expiresIn: ttl,
+          }),
+        ),
       },
     },
     (request) => service.captcha(context(request)),

@@ -23,7 +23,7 @@ class AgentCallException(
     val attemptsLeft: Long? = null,
     val retryAfterSeconds: Int? = null,
 ) : Exception(message) {
-    val isSessionExpired: Boolean get() = code == "SESSION_EXPIRED" || status == 401
+    val isSessionExpired: Boolean get() = code == "SESSION_EXPIRED" || code == "SESSION_REPLACED" || status == 401
     val isLocationRequired: Boolean get() = code == "LOCATION_REQUIRED" || code == "LOCATION_STALE" || (status == 428 && code != "INTEGRITY_REQUIRED")
 }
 
@@ -90,6 +90,9 @@ private suspend fun <Res> AgentHost.execute(
         val problem = error.appProblem()
         val issues = error.problemBody?.let(::decodeProblemIssues)
         val code = problem.code ?: error.code
+        if (code == "SESSION_REPLACED" || problem.reason == "SESSION_REPLACED") {
+            session.markSessionReplaced()
+        }
         val message = AgentStrings.forLocale().messageForProblemCode(code, problem.detail ?: error.message) ?: error.message
         throw AgentCallException(
             code,

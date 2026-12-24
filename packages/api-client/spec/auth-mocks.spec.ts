@@ -136,7 +136,10 @@ it("issues new OTP challenges, invalidates previous IDs and counts down the send
   expect(stale.status).toBe(422);
   expect(await stale.json()).toMatchObject({ code: "OTP_EXPIRED" });
   expect((await verify(last.id)).status).toBe(200);
-  expect(await (await fetch(origin + "/v1/captcha")).json()).toMatchObject({ expiresIn: 300 });
+  const captchaBody = await (await fetch(origin + "/v1/captcha")).json();
+  expect(captchaBody).toMatchObject({ length: 5, expiresIn: 300 });
+  expect(captchaBody.image).toMatch(/^data:image\/png;base64,/);
+  expect(captchaBody).not.toHaveProperty("challenge");
 });
 it("models otp-resend-limit as an issue response with no resends left", async () => {
   server.resetHandlers(...createHandlers(origin, "otp-resend-limit"));

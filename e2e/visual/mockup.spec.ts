@@ -53,7 +53,7 @@ async function capture(page: Page, screen: string, fullPage = false, mask?: Loca
 
 test("login", async ({ page }) => {
   await page.goto("/login");
-  await expect(page.getByText("Captcha challenge: 1 + 2")).toBeVisible();
+  await expect(page.getByTestId("login-captcha-image")).toBeVisible();
   await capture(page, "login");
 });
 
@@ -277,8 +277,8 @@ async function enterRecoveryProof(page: Page) {
 test("forgot password step 3", async ({ page }) => {
   await page.goto("/recover/password");
   await page.getByLabel("Mobile number").fill("9999000001");
-  await expect(page.getByText("Security question: 1 + 2")).toBeVisible();
-  await page.getByRole("textbox", { name: /^Security answer/ }).fill("3");
+  await expect(page.getByTestId("recovery-captcha-image")).toBeVisible();
+  await page.getByRole("textbox", { name: /^Security answer/ }).fill("12345");
   await enterRecoveryProof(page);
   await expect(page.getByLabel("Current sign-in PIN", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset password" })).toBeVisible();

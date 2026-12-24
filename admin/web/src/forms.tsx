@@ -8,7 +8,6 @@ import {
   Stack,
   StatusBadge,
   Typography,
-  useToast,
 } from "@rd/ui";
 import { DialogActions, DialogContent, DialogTitle, type FormHelperTextProps } from "@mui/material";
 import { describeError, messages as m } from "./messages";
@@ -211,42 +210,79 @@ export function TemporaryPasswordExpiry({ expiresAt }: { expiresAt: string }) {
   );
 }
 
-export function TemporaryPassword({ password, close }: { password: string; close: () => void }) {
-  const toast = useToast();
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(password);
-      toast.notify({ severity: "success", message: m.copied });
-    } catch {
-      toast.notify({ severity: "error", message: m.copyError });
-    }
-  }
+export type TemporaryPasswordDeliveryResult = {
+  email: "sent" | "failed" | "none";
+  sms: "sent" | "failed" | "none";
+  emailMasked: string | null;
+  smsMasked: string | null;
+};
+
+export function TemporaryPasswordDelivery({
+  delivery,
+  close,
+  onRetryReset,
+  retrying,
+}: {
+  delivery: TemporaryPasswordDeliveryResult;
+  close: () => void;
+  onRetryReset?: () => void;
+  retrying?: boolean;
+}) {
+  const emailSent = delivery.email === "sent";
+  const smsSent = delivery.sms === "sent";
+  const anySent = emailSent || smsSent;
+  const anyFailed = delivery.email === "failed" || delivery.sms === "failed";
+  const summary =
+    emailSent && smsSent
+      ? m.tempDeliveryEmailAndSms
+      : emailSent
+        ? m.tempDeliveryEmailOnly
+        : smsSent
+          ? m.tempDeliverySmsOnly
+          : m.tempDeliveryFailed;
+  const severity = !anySent ? "error" : anyFailed ? "warning" : "success";
+
   return (
     <Dialog
       open
-      testId="admin-temp-password-dialog"
+      testId="admin-temp-password-delivery-dialog"
       onClose={close}
       fullWidth
       maxWidth="sm"
-      aria-labelledby="temporary-title"
+      aria-labelledby="temporary-delivery-title"
     >
-      <DialogTitle id="temporary-title">{m.tempPassword}</DialogTitle>
+      <DialogTitle id="temporary-delivery-title">{m.tempPassword}</DialogTitle>
       <DialogContent>
         <Stack spacing={2}>
-          <Alert severity="warning">{m.tempWarning}</Alert>
-          <Typography
-            component="code"
-            data-testid="admin-temp-password-value"
-            sx={{ overflowWrap: "anywhere", userSelect: "all" }}
-          >
-            {password}
-          </Typography>
+          <Alert severity={severity} data-testid="admin-temp-password-delivery-status">
+            {summary}
+          </Alert>
+          {delivery.emailMasked && (
+            <Typography variant="body2" data-testid="admin-temp-password-delivery-email">
+              {`${m.email}: ${delivery.emailMasked}`}
+              {delivery.email === "failed" ? ` (${m.tempDeliveryEmailFailedNote})` : ""}
+            </Typography>
+          )}
+          {delivery.smsMasked && (
+            <Typography variant="body2" data-testid="admin-temp-password-delivery-sms">
+              {`${m.mobile}: ${delivery.smsMasked}`}
+              {delivery.sms === "failed" ? ` (${m.tempDeliverySmsFailedNote})` : ""}
+            </Typography>
+          )}
+          {anySent && <Typography variant="body2">{m.tempDeliveryExpiryHint}</Typography>}
         </Stack>
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 3, gap: 1 }}>
-        <Button testId="admin-temp-password-copy" onClick={() => void copy()}>
-          {m.copy}
-        </Button>
+        {anyFailed && onRetryReset && (
+          <Button
+            testId="admin-temp-password-retry-reset"
+            variant="outlined"
+            onClick={onRetryReset}
+            disabled={retrying}
+          >
+            {m.retryReset}
+          </Button>
+        )}
         <Button testId="admin-temp-password-close" onClick={close} autoFocus>
           {m.close}
         </Button>

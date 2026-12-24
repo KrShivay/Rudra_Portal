@@ -200,6 +200,23 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
       }),
     }),
+    listAdminPublicI18NLocales: build.query<
+      ListAdminPublicI18NLocalesApiResponse,
+      ListAdminPublicI18NLocalesApiArg
+    >({
+      query: () => ({ url: `/admin/i18n/v1/public/locales` }),
+    }),
+    getAdminPublicI18NPack: build.query<
+      GetAdminPublicI18NPackApiResponse,
+      GetAdminPublicI18NPackApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/i18n/v1/public/packs/${encodeURIComponent(String(queryArg.locale))}`,
+        params: {
+          ns: queryArg.ns,
+        },
+      }),
+    }),
     getAdminRolesV1Permissions: build.query<
       GetAdminRolesV1PermissionsApiResponse,
       GetAdminRolesV1PermissionsApiArg
@@ -1047,6 +1064,15 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    postV1UsersByIdPasswordReset: build.mutation<
+      PostV1UsersByIdPasswordResetApiResponse,
+      PostV1UsersByIdPasswordResetApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/v1/users/${encodeURIComponent(String(queryArg.id))}/password/reset`,
+        method: "POST",
+      }),
+    }),
   }),
   overrideExisting: false,
 });
@@ -1534,6 +1560,28 @@ export type ValidateAdminI18NPackApiResponse = /** status 200 Default Response *
 };
 export type ValidateAdminI18NPackApiArg = {
   id: string;
+};
+export type ListAdminPublicI18NLocalesApiResponse = /** status 200 Default Response */ {
+  direction: "ltr" | "rtl";
+  englishName: string;
+  fallbackChain: string[];
+  nativeName: string;
+  script: string;
+  status: "enabled";
+  tag: string;
+}[];
+export type ListAdminPublicI18NLocalesApiArg = void;
+export type GetAdminPublicI18NPackApiResponse = /** status 200 Default Response */ {
+  locale: string;
+  messages: {
+    [key: string]: string;
+  };
+  namespace: string;
+  version: number;
+};
+export type GetAdminPublicI18NPackApiArg = {
+  ns?: string;
+  locale: string;
 };
 export type GetAdminRolesV1PermissionsApiResponse = /** status 200 Default Response */ {
   permissions: {
@@ -2379,6 +2427,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -2396,6 +2449,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     field: string;
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
+                                  }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
                                   }
                               )
                             | {
@@ -2415,6 +2473,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -2431,6 +2494,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2449,6 +2517,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2471,6 +2544,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -2487,6 +2565,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2505,6 +2588,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2529,6 +2617,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -2547,6 +2640,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -2563,6 +2661,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2581,6 +2684,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2603,6 +2711,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -2619,6 +2732,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2637,6 +2755,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -2663,6 +2786,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -2680,6 +2808,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -2699,6 +2832,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -2715,6 +2853,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2733,6 +2876,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2755,6 +2903,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -2771,6 +2924,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2789,6 +2947,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2813,6 +2976,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -2831,6 +2999,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -2847,6 +3020,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2865,6 +3043,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2887,6 +3070,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -2903,6 +3091,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2921,6 +3114,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -2991,6 +3189,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -3008,6 +3211,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     field: string;
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
+                                  }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
                                   }
                               )
                             | {
@@ -3027,6 +3235,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -3043,6 +3256,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3061,6 +3279,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3083,6 +3306,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -3099,6 +3327,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3117,6 +3350,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3141,6 +3379,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -3159,6 +3402,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -3175,6 +3423,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3193,6 +3446,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3215,6 +3473,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -3231,6 +3494,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3249,6 +3517,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -3288,6 +3561,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -3305,6 +3583,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         field: string;
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
                                       }
                                   )
                                 | {
@@ -3324,6 +3607,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3340,6 +3628,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3358,6 +3651,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3380,6 +3678,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3396,6 +3699,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3414,6 +3722,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3438,6 +3751,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -3456,6 +3774,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3472,6 +3795,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3490,6 +3818,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3512,6 +3845,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3528,6 +3866,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3546,6 +3889,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3756,6 +4104,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -3773,6 +4126,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         field: string;
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
                                       }
                                   )
                                 | {
@@ -3792,6 +4150,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3808,6 +4171,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3826,6 +4194,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3848,6 +4221,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3864,6 +4242,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3882,6 +4265,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3906,6 +4294,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -3924,6 +4317,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3940,6 +4338,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3958,6 +4361,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -3980,6 +4388,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -3996,6 +4409,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4014,6 +4432,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4224,6 +4647,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -4241,6 +4669,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         field: string;
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
                                       }
                                   )
                                 | {
@@ -4260,6 +4693,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4276,6 +4714,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4294,6 +4737,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4316,6 +4764,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4332,6 +4785,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4350,6 +4808,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4374,6 +4837,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -4392,6 +4860,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4408,6 +4881,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4426,6 +4904,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4448,6 +4931,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4464,6 +4952,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4482,6 +4975,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4692,6 +5190,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -4709,6 +5212,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         field: string;
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
                                       }
                                   )
                                 | {
@@ -4728,6 +5236,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4744,6 +5257,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4762,6 +5280,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4784,6 +5307,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4800,6 +5328,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4818,6 +5351,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4842,6 +5380,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -4860,6 +5403,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4876,6 +5424,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4894,6 +5447,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4916,6 +5474,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -4932,6 +5495,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -4950,6 +5518,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5160,6 +5733,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -5177,6 +5755,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         field: string;
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
                                       }
                                   )
                                 | {
@@ -5196,6 +5779,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5212,6 +5800,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5230,6 +5823,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5252,6 +5850,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5268,6 +5871,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5286,6 +5894,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5310,6 +5923,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -5328,6 +5946,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5344,6 +5967,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5362,6 +5990,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5384,6 +6017,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5400,6 +6038,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5418,6 +6061,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5628,6 +6276,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -5645,6 +6298,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         field: string;
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
+                                      }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
                                       }
                                   )
                                 | {
@@ -5664,6 +6322,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5680,6 +6343,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5698,6 +6366,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5720,6 +6393,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5736,6 +6414,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5754,6 +6437,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5778,6 +6466,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -5796,6 +6489,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5812,6 +6510,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5830,6 +6533,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5852,6 +6560,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                               op: "in" | "notIn";
                                               value: (string | number | boolean)[];
                                             }
+                                          | {
+                                              field: string;
+                                              op: "hasFlag";
+                                              value: string;
+                                            }
                                         )
                                       | {
                                           all: (
@@ -5868,6 +6581,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -5886,6 +6604,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                                 field: string;
                                                 op: "in" | "notIn";
                                                 value: (string | number | boolean)[];
+                                              }
+                                            | {
+                                                field: string;
+                                                op: "hasFlag";
+                                                value: string;
                                               }
                                           )[];
                                         }
@@ -6162,6 +6885,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                             op: "in" | "notIn";
                             value: (string | number | boolean)[];
                           }
+                        | {
+                            field: string;
+                            op: "hasFlag";
+                            value: string;
+                          }
                       )
                     | {
                         all: (
@@ -6179,6 +6907,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   field: string;
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
+                                }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
                                 }
                             )
                           | {
@@ -6198,6 +6931,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6214,6 +6952,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6232,6 +6975,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6254,6 +7002,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6270,6 +7023,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6288,6 +7046,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6312,6 +7075,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -6330,6 +7098,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6346,6 +7119,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6364,6 +7142,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6386,6 +7169,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6402,6 +7190,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6420,6 +7213,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6452,6 +7250,7 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                   };
                   options?:
                     | {
+                        flags?: string[];
                         label: {
                           en: string;
                           key: string;
@@ -6486,6 +7285,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                             op: "in" | "notIn";
                             value: (string | number | boolean)[];
                           }
+                        | {
+                            field: string;
+                            op: "hasFlag";
+                            value: string;
+                          }
                       )
                     | {
                         all: (
@@ -6503,6 +7307,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   field: string;
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
+                                }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
                                 }
                             )
                           | {
@@ -6522,6 +7331,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6538,6 +7352,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6556,6 +7375,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6578,6 +7402,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6594,6 +7423,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6612,6 +7446,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6636,6 +7475,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -6654,6 +7498,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6670,6 +7519,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6688,6 +7542,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6710,6 +7569,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -6726,6 +7590,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6744,6 +7613,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -6976,6 +7850,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                             op: "in" | "notIn";
                             value: (string | number | boolean)[];
                           }
+                        | {
+                            field: string;
+                            op: "hasFlag";
+                            value: string;
+                          }
                       )
                     | {
                         all: (
@@ -6993,6 +7872,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   field: string;
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
+                                }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
                                 }
                             )
                           | {
@@ -7012,6 +7896,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -7028,6 +7917,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7046,6 +7940,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7068,6 +7967,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -7084,6 +7988,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7102,6 +8011,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7126,6 +8040,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                   op: "in" | "notIn";
                                   value: (string | number | boolean)[];
                                 }
+                              | {
+                                  field: string;
+                                  op: "hasFlag";
+                                  value: string;
+                                }
                             )
                           | {
                               all: (
@@ -7144,6 +8063,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -7160,6 +8084,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7178,6 +8107,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7200,6 +8134,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                         op: "in" | "notIn";
                                         value: (string | number | boolean)[];
                                       }
+                                    | {
+                                        field: string;
+                                        op: "hasFlag";
+                                        value: string;
+                                      }
                                   )
                                 | {
                                     all: (
@@ -7216,6 +8155,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7234,6 +8178,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           field: string;
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
+                                        }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
                                         }
                                     )[];
                                   }
@@ -7286,6 +8235,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -7303,6 +8257,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     field: string;
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
+                                  }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
                                   }
                               )
                             | {
@@ -7322,6 +8281,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -7338,6 +8302,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7356,6 +8325,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7378,6 +8352,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -7394,6 +8373,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7412,6 +8396,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7436,6 +8425,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7454,6 +8448,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -7470,6 +8469,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7488,6 +8492,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7510,6 +8519,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -7526,6 +8540,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7544,6 +8563,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -7570,6 +8594,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -7587,6 +8616,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -7606,6 +8640,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7622,6 +8661,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7640,6 +8684,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7662,6 +8711,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7678,6 +8732,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7696,6 +8755,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7720,6 +8784,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -7738,6 +8807,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7754,6 +8828,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7772,6 +8851,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7794,6 +8878,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7810,6 +8899,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7828,6 +8922,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8048,6 +9147,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8065,6 +9169,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     field: string;
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
+                                  }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
                                   }
                               )
                             | {
@@ -8084,6 +9193,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8100,6 +9214,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8118,6 +9237,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8140,6 +9264,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8156,6 +9285,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8174,6 +9308,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8198,6 +9337,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -8216,6 +9360,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8232,6 +9381,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8250,6 +9404,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8272,6 +9431,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8288,6 +9452,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8306,6 +9475,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8346,6 +9520,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8363,6 +9542,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     field: string;
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
+                                  }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
                                   }
                               )
                             | {
@@ -8382,6 +9566,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8398,6 +9587,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8416,6 +9610,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8438,6 +9637,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8454,6 +9658,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8472,6 +9681,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8496,6 +9710,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -8514,6 +9733,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8530,6 +9754,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8548,6 +9777,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8570,6 +9804,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                           op: "in" | "notIn";
                                           value: (string | number | boolean)[];
                                         }
+                                      | {
+                                          field: string;
+                                          op: "hasFlag";
+                                          value: string;
+                                        }
                                     )
                                   | {
                                       all: (
@@ -8586,6 +9825,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8604,6 +9848,11 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
                                             field: string;
                                             op: "in" | "notIn";
                                             value: (string | number | boolean)[];
+                                          }
+                                        | {
+                                            field: string;
+                                            op: "hasFlag";
+                                            value: string;
                                           }
                                       )[];
                                     }
@@ -8662,6 +9911,27 @@ export type GetAdminSdkConfigApiResponse = /** status 200 Default Response */ {
         submitTargets: {
           [key: string]: {
             body: "json" | "multipart";
+            computed?: (
+              | {
+                  fallback?: string;
+                  from: string;
+                  kind: "distanceKm";
+                  payloadKey: string;
+                  to: string;
+                }
+              | {
+                  fallback?: string;
+                  from: string;
+                  kind: "address";
+                  payloadKey: string;
+                }
+              | {
+                  fields: string[];
+                  kind: "joinFields";
+                  payloadKey: string;
+                  sep: string;
+                }
+            )[];
             endpoint: string;
             files?: {
               fileField: string;
@@ -8826,10 +10096,16 @@ export type PostV1AgentsApiResponse = /** status 201 Default Response */ {
     name: string;
     status: string;
   };
-  temporaryPassword: string;
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
 };
 export type PostV1AgentsApiArg = {
   body: {
+    email?: string;
     entitlements?: string[];
     mobile: string;
     name: string;
@@ -9005,7 +10281,12 @@ export type GetV1AgentsByIdMoneySubmissionsApiArg = {
   id: string;
 };
 export type PostV1AgentsByIdPasswordResetApiResponse = /** status 200 Default Response */ {
-  temporaryPassword: string;
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
 };
 export type PostV1AgentsByIdPasswordResetApiArg = {
   id: string;
@@ -12091,6 +13372,7 @@ export type GetV1SettingsSecurityApiResponse = /** status 200 Default Response *
   locationMoneyMaxAgeS: number;
   locationMoneyMaxSpeedKmh: number;
   locationMoneyMinTravelKm: number;
+  singleSession: "off" | "web_and_app_each" | "one_total";
 };
 export type GetV1SettingsSecurityApiArg = void;
 export type PutV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
@@ -12103,6 +13385,7 @@ export type PutV1SettingsSecurityApiResponse = /** status 200 Default Response *
   locationMoneyMaxAgeS: number;
   locationMoneyMaxSpeedKmh: number;
   locationMoneyMinTravelKm: number;
+  singleSession: "off" | "web_and_app_each" | "one_total";
 };
 export type PutV1SettingsSecurityApiArg = {
   body: {
@@ -12116,6 +13399,7 @@ export type PutV1SettingsSecurityApiArg = {
     locationMoneyMaxSpeedKmh: number;
     locationMoneyMinTravelKm: number;
     reason: string;
+    singleSession: "off" | "web_and_app_each" | "one_total";
   };
 };
 export type GetV1SupportRequestsByRequestIdApiResponse = /** status 200 Default Response */ {
@@ -12287,7 +13571,12 @@ export type GetV1UsersApiResponse = /** status 200 Default Response */ {
 }[];
 export type GetV1UsersApiArg = void;
 export type PostV1UsersApiResponse = /** status 201 Default Response */ {
-  temporaryPassword: string;
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
   user: {
     disabledAt: string | null;
     email: string;
@@ -12334,6 +13623,17 @@ export type PatchV1UsersByIdApiArg = {
     role?: "admin" | "manager" | "officer" | "support" | "kyc_officer" | "kyc_manager";
   };
 };
+export type PostV1UsersByIdPasswordResetApiResponse = /** status 200 Default Response */ {
+  delivery: {
+    email: "sent" | "failed" | "none";
+    emailMasked: string | null;
+    sms: "sent" | "failed" | "none";
+    smsMasked: string | null;
+  };
+};
+export type PostV1UsersByIdPasswordResetApiArg = {
+  id: string;
+};
 export type AdminFieldErrors = {
   [key: string]: string;
 };
@@ -12372,6 +13672,8 @@ export const {
   usePublishAdminI18NPackMutation,
   useRetireAdminI18NPackMutation,
   useValidateAdminI18NPackMutation,
+  useListAdminPublicI18NLocalesQuery,
+  useGetAdminPublicI18NPackQuery,
   useGetAdminRolesV1PermissionsQuery,
   useGetAdminRolesV1ResponsibilitiesQuery,
   usePostAdminRolesV1ResponsibilitiesMutation,
@@ -12476,4 +13778,5 @@ export const {
   useGetV1UsersQuery,
   usePostV1UsersMutation,
   usePatchV1UsersByIdMutation,
+  usePostV1UsersByIdPasswordResetMutation,
 } = injectedRtkApi;

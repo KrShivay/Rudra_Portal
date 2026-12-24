@@ -34,6 +34,7 @@ import { registerCreditRoutes } from "./modules/credit/routes.js";
 import { createDownloadRepository } from "./modules/downloads/repository.js";
 import { registerDownloadRoutes } from "./modules/downloads/routes.js";
 import { createI18nRepository } from "./modules/i18n/repository.js";
+import { registerSurfaceI18nRoutes } from "./modules/i18n/public-routes.js";
 import { registerI18nRoutes } from "./modules/i18n/routes.js";
 import { createIibfRepository } from "./modules/iibf/repository.js";
 import { registerIibfRoutes } from "./modules/iibf/routes.js";
@@ -61,6 +62,7 @@ import type { Database } from "./platform/db.js";
 import { reportSentryError } from "@rd/server-kit/sentry";
 import { banners, notices } from "./platform/db-schema.js";
 import { ApplicationError, fieldErrorsSchema, mapError, problemSchema } from "./platform/errors.js";
+import { createRedisOutboxDispatcher, type OutboxDispatcher } from "./platform/outbox.js";
 import { createSealer, SealedIntegrityError } from "./platform/sealed.js";
 import { appendAudit, auditContext } from "./platform/audit.js";
 import { createLogger, createRequestLogController } from "./platform/logger.js";
@@ -86,12 +88,14 @@ export async function buildApp(
     redis,
     core,
     coreReviews,
+    outboxDispatcher,
     logDestination,
   }: {
     database: Database;
     redis: Redis;
     core?: CoreKyc;
     coreReviews?: CoreReviews;
+    outboxDispatcher?: OutboxDispatcher;
     logDestination?: Parameters<typeof createLogger>[1];
   },
 ) {
@@ -182,6 +186,8 @@ export async function buildApp(
           if (
             url === "/v1/login" ||
             url === "/v1/brand" ||
+            url.startsWith("/admin/i18n/v1/public/") ||
+            url.startsWith("/kyc/i18n/v1/") ||
             (!url.startsWith("/v1/") && !url.startsWith("/admin/"))
           )
             operation.security = [];
@@ -226,6 +232,9 @@ export async function buildApp(
   });
   const { db } = database;
   const sealer = createSealer(config);
+  const ownedOutbox = outboxDispatcher ? undefined : createRedisOutboxDispatcher(config, undefined, db);
+  if (ownedOutbox) app.addHook("onClose", ownedOutbox.close);
+  const dispatchOutbox = outboxDispatcher ?? ownedOutbox!.dispatch;
   if (config.ADMIN_BOOTSTRAP_TOKEN) registerBootstrapRoute(app, db, config.ADMIN_BOOTSTRAP_TOKEN);
   const auth = createAuthService(
     createAuthRepository(db),
@@ -247,13 +256,17 @@ export async function buildApp(
       });
       registerAuthSettingsRoutes(api, db, auth);
       registerSecuritySettingsRoutes(api, db, auth, redis, config.DEPLOY_ENV);
-      registerUserRoutes(api, createUserService(createUserRepository(db), config), auth);
+      registerUserRoutes(
+        api,
+        createUserService(createUserRepository(db), config, sealer, dispatchOutbox),
+        auth,
+      );
       const transport = createCoreTransport(config);
       api.addHook("onClose", transport.close);
       const reviewsClient = coreReviews ?? createCoreReviews(transport);
       registerAgentRoutes(
         api,
-        createAgentService(createAgentRepository(db), config, reviewsClient),
+        createAgentService(createAgentRepository(db), config, reviewsClient, sealer, dispatchOutbox),
         auth,
       );
       registerAgentKycRoutes(api, { db, core: core ?? createAgentKycClient(transport) }, auth);
@@ -297,6 +310,34 @@ export async function buildApp(
       registerI18nRoutes(api, createI18nRepository(db), auth, redis, config.DEPLOY_ENV);
     },
     { prefix: "/admin/i18n/v1" },
+  );
+  await app.register(
+    async (api) => {
+      await registerSurfaceI18nRoutes(
+        api,
+        { db, redis, tenant: "rudrapay-default", deployEnv: config.DEPLOY_ENV },
+        {
+          namespace: "admin",
+          operationPrefix: "AdminPublicI18n",
+          descriptionLabel: "admin",
+        },
+      );
+    },
+    { prefix: "/admin/i18n/v1/public" },
+  );
+  await app.register(
+    async (api) => {
+      await registerSurfaceI18nRoutes(
+        api,
+        { db, redis, tenant: "rudrapay-default", deployEnv: config.DEPLOY_ENV },
+        {
+          namespace: "kyc",
+          operationPrefix: "KycI18n",
+          descriptionLabel: "KYC",
+        },
+      );
+    },
+    { prefix: "/kyc/i18n/v1" },
   );
   await app.register(
     async (api) => {

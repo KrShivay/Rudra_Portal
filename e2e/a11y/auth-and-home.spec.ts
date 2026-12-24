@@ -1,6 +1,6 @@
 import { expect, test as base, type Page } from "@playwright/test";
 import { expectNoA11yViolations } from "../support/a11y";
-import { fixtures, solveCaptcha } from "../support/helpers";
+import { fixtures, solvePageCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { credential, signInAgent, type Credentials } from "../support/session";
 
@@ -24,10 +24,7 @@ async function fillLoginCredentials(page: Page, credentials: Credentials) {
   await page.goto("/login");
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await page.getByLabel(/^Password\b/).fill(credential(credentials, "TEST_FIXTURE_PASSWORD"));
-  const question = page.getByText("Captcha challenge:", { exact: false });
-  await expect(question).toContainText(/\d+ \+ \d+/);
-  const challenge = (await question.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(challenge));
+  await page.getByLabel("Captcha answer").fill(await solvePageCaptcha(page));
   await page.getByRole("button", { name: "Sign in" }).click();
 }
 

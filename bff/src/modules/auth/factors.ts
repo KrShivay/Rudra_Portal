@@ -5,7 +5,14 @@ import type { Config } from "../../platform/config.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { setRequestActor } from "../../platform/logger.js";
 import { setRequestAgentId } from "../../platform/integrity/request-checks.js";
-import { sessionCookie, type createSessionStore, type Session } from "../../platform/session.js";
+import {
+  sessionCookie,
+  sessionOwnerKey,
+  type createSessionStore,
+  type Session,
+} from "../../platform/session.js";
+import { defaultSecuritySettings } from "../../platform/integrity/types.js";
+import type { SecuritySettingsStore } from "../../platform/integrity/settings.js";
 import type { AuthRepository } from "./repository.js";
 import type { FactorRepository } from "./factor-repository.js";
 import type { CaptchaProvider } from "./captcha.js";
@@ -68,6 +75,16 @@ export async function readSession(sessions: SessionStore, id: string | undefined
       reason: "WEB_SESSION_ABSOLUTE_EXPIRY",
       session: { agentId: expiry.agentId, deviceId: expiry.deviceId },
     });
+  if (expiry?.kind === "single_session_replaced")
+    throw new ApplicationError(
+      401,
+      "SESSION_REPLACED",
+      "You were signed out because your account signed in on another device.",
+      {
+        reason: "WEB_SESSION_SINGLE_SESSION_REPLACED",
+        session: { agentId: expiry.agentId, deviceId: expiry.deviceId },
+      },
+    );
   if (expiry?.kind === "replaced")
     throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
       reason: "WEB_SESSION_REPLACED",
@@ -117,6 +134,10 @@ export function createFactorService(
   alerts: SecurityAlertChannel = silentAlerts,
   logAlertFailure: () => void = () => {},
   sendResetPush?: (destinations: Array<{ token: string; platform: string }>) => Promise<void>,
+  securitySettings: Pick<SecuritySettingsStore, "get"> = {
+    get: async () => defaultSecuritySettings,
+  },
+  revokeAppSessions?: (agentId: string) => Promise<number>,
 ) {
   const otp = createOtpStore(redis, config);
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -329,10 +350,35 @@ export function createFactorService(
       throw new ApplicationError(401, "INVALID_CREDENTIALS", "Invalid credentials", {
         reason: "AUTH_LOGIN_COMPLETION_STALE",
       });
-    const rotated = await rotate(id, session.agentId, {
-      generation: session.generation,
-      mfaAt: now(),
-    });
+    const settings = await securitySettings.get();
+    const singleSession =
+      session.state === "pending_2fa" && settings.singleSession !== "off"
+        ? settings.singleSession
+        : undefined;
+    const rotated = await rotate(
+      id,
+      session.agentId,
+      {
+        generation: session.generation,
+        mfaAt: now(),
+      },
+      singleSession,
+    );
+    let revokedCount =
+      "revokedWeb" in rotated && typeof rotated.revokedWeb === "number" ? rotated.revokedWeb : 0;
+    const ownerToken =
+      "ownerToken" in rotated && typeof rotated.ownerToken === "string"
+        ? rotated.ownerToken
+        : undefined;
+    const revokedApp =
+      "revokedApp" in rotated && typeof rotated.revokedApp === "number" ? rotated.revokedApp : 0;
+    if (singleSession === "one_total" && revokeAppSessions && ownerToken) {
+      const owner = await redis.get(sessionOwnerKey(session.agentId)).catch(() => null);
+      if (owner === ownerToken) {
+        const revokedAppDb = await revokeAppSessions(session.agentId);
+        revokedCount += Math.max(revokedApp, revokedAppDb);
+      }
+    }
     try {
       await audit({
         ...context,
@@ -340,9 +386,24 @@ export function createFactorService(
         action: "auth.factor.accepted",
         meta: { device, signIn: signInKey(rotated.session) },
       });
+      if (revokedCount > 0) {
+        await audit({
+          ...context,
+          actorId: session.agentId,
+          action: "SESSION_REPLACED",
+          meta: { channel: "web", count: revokedCount },
+        });
+      }
     } catch (error) {
       await sessions.revoke(rotated.id);
       throw error;
+    }
+    if (revokedCount > 0) {
+      try {
+        await alerts.send(session.agentId, "session_replaced");
+      } catch {
+        logAlertFailure();
+      }
     }
     try {
       if (await repository.recordLoginDevice(session.agentId, session.deviceId))
@@ -387,15 +448,16 @@ export function createFactorService(
     id: string,
     agentId: string,
     evidence: { generation: number; mfaAt?: number },
+    singleSession?: "web_and_app_each" | "one_total",
   ) {
     const before = (await sessions.revocationVersion(agentId, id)).version;
-    const rotated = await sessions.rotate(id, "active", evidence);
+    const rotated = await sessions.rotate(id, "active", evidence, singleSession);
     if (!rotated)
       throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
         reason: "WEB_SESSION_ROTATION_LOST",
         session: { agentId },
       });
-    const after = await sessions.revocationVersion(agentId, id);
+    const after = await sessions.revocationVersion(agentId, singleSession ? rotated.id : id);
     if (after.version && after.version !== before && !after.kept) {
       await sessions.revoke(rotated.id);
       throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {

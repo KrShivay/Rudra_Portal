@@ -20,12 +20,14 @@ import dev.rd.kit.core.config.ResultMessageSource
 import dev.rd.kit.core.config.ResultStep
 import dev.rd.kit.core.config.ReviewStep
 import dev.rd.kit.core.config.ScheduleStep
+import dev.rd.kit.core.config.OPTION_FLAGS_SUFFIX
 import dev.rd.kit.core.config.SdkConfigJson
 import dev.rd.kit.core.config.SdkEvalContext
 import dev.rd.kit.core.config.SdkEvaluator
 import dev.rd.kit.core.config.SubmitStep
 import dev.rd.kit.forms.attendance.AttendanceRecovery
 import dev.rd.kit.forms.attendance.AttendanceRules
+import dev.rd.kit.forms.submit.ComputedFields
 import dev.rd.kit.forms.submit.FormSubmitter
 import dev.rd.kit.forms.submit.SubmissionQueue
 import dev.rd.kit.forms.submit.SubmitOutcome
@@ -68,6 +70,10 @@ data class JourneyUiState(
 
     val totalSteps: Int
         get() = journey.steps.size.coerceAtLeast(1)
+
+    /** 1-based position along the path actually taken (steps visited so far + current). Branches make a total unknowable. */
+    val pathStepNumber: Int
+        get() = stepHistory.size + 1
 }
 
 class JourneyViewModel(
@@ -197,6 +203,18 @@ class JourneyViewModel(
         clearSubmitKeys()
         checkpointToSavedState()
         scheduleDraftAutosave()
+    }
+
+    /** Stores the flags of the selected option(s) of [key] under `<key>#flags` (removed when empty). */
+    fun updateOptionFlags(key: String, flags: List<String>) {
+        val flagsKey = key + OPTION_FLAGS_SUFFIX
+        mutableState.update { current ->
+            val next = current.values.toMutableMap().apply {
+                if (flags.isEmpty()) remove(flagsKey) else put(flagsKey, flags)
+            }
+            current.copy(values = next)
+        }
+        checkpointToSavedState()
     }
 
     fun updateAddressPart(fieldKey: String, partName: String, value: String) {
@@ -748,7 +766,10 @@ class JourneyViewModel(
                 prefill = prefill,
                 allowDraftResume = allowDraftResume,
                 draftStore = DraftStore(store),
-                submitter = FormSubmitter.fromFieldKit(freshFix = freshFixProvider(appContext)),
+                submitter = FormSubmitter.fromFieldKit(
+                    freshFix = freshFixProvider(appContext),
+                    addressLookup = ComputedFields.deviceAddressLookup(appContext),
+                ),
                 submissionQueue = SubmissionQueue.shared(appContext),
                 savedStateHandle = savedStateHandle,
             )

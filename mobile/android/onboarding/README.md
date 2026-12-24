@@ -81,7 +81,7 @@ Camera captures go to `filesDir/rd-onboarding/<id>/`, are compressed to JPEG (ma
 - **Body `context`**: every JSON-body onboarding request includes a top-level `context` object (`device`, `app`, `os`, `network`, `geo`, `geocode`); GET requests and raw-body document uploads send headers only. Location fixes older than 2 minutes are refreshed via platform `LocationManager` (~5 s timeout, falling back to the last fix); reverse geocoding is cached per ~100 m (`geocode: null` when unavailable).
 - **Mock-location policy**: the SDK reads `policy.blockMockLocation` from start, resume, re-KYC, and token responses (default `true`). When enabled and the current fix is mock (`Location.isMock` / `isFromMockProvider`), or when any call returns `403 MOCK_LOCATION_BLOCKED`, the SDK shows a full-screen block alert (`en`/`hi`) with only **Check again** and **Exit** actions.
 - **English-only input**: all SDK text fields set `hintLocales = en-IN`, validators reject non-Latin characters (e.g. Devanagari) with an `en`/`hi` "Type in English" hint, and Hindi UI placeholders display English sample values (e.g. `Ramesh Kumar`, `12 MG Road`).
-- **Play Data safety notes**: the SDK collects **Precise / Approximate location** and **Device or other IDs** (`ANDROID_ID` and SDK `installId`) solely for **Fraud prevention, security, and compliance** (verifying where the agent is onboarding). See [docs/ONBOARDING_DATA.md](../../docs/ONBOARDING_DATA.md) for the full data inventory, BFF storage, and redaction details.
+- **Play Data safety notes**: the SDK collects **Precise / Approximate location** and **Device or other IDs** (`ANDROID_ID` and SDK `installId`) solely for **Fraud prevention, security, and compliance** (verifying where the agent is onboarding). See [docs/ONBOARDING_DATA.md](../../../docs/ONBOARDING_DATA.md) for the full data inventory, BFF storage, and redaction details.
 
 ### Host guidance
 
@@ -134,7 +134,7 @@ The SDK uses HTTPS. The demo's debug network config is generated from `demo/src/
 ## Emulator e2e
 
 - Use JDK 17, the Android SDK and build tools listed above, platform-tools, and an AVD named `Pixel_9_Pro` (API 36 supported by the runner's CA setup).
-- Use Node 22 or newer, the installed pnpm workspace dependencies, and `sops` with the local deploy's age key. Start a current local deploy with the BFF, Core simulator and test inbox enabled. The runner checks `https://api.v2.localhost:8443/readyz`. See the [local deployment runbook](../../deploy/RUNBOOK.md).
+- Use Node 22 or newer, the installed pnpm workspace dependencies, and `sops` with the local deploy's age key. Start a current local deploy with the BFF, Core simulator and test inbox enabled. The runner checks `https://api.v2.localhost:8443/readyz`. See the [local deployment runbook](../../../deploy/RUNBOOK.md).
 
 From the repository root, with `ANDROID_HOME` set:
 

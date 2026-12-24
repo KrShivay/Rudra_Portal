@@ -35,8 +35,9 @@ import {
   ActionDialog,
   field,
   QueryError,
-  TemporaryPassword,
+  TemporaryPasswordDelivery,
   TemporaryPasswordExpiry,
+  type TemporaryPasswordDeliveryResult,
 } from "./forms";
 import { AgentKycRecord } from "./kyc-record";
 import { describeError, messages as m } from "./messages";
@@ -85,7 +86,11 @@ export function Agents({ profile }: { profile: AgentProfile }) {
   }
   const query = useGetV1AgentsQuery(agentSearchPattern.test(mobile) ? { mobile } : skipToken);
   const [create, setCreate] = useState(false);
-  const [password, setPassword] = useState<string>();
+  const [deliveryState, setDeliveryState] = useState<{
+    agentId: string;
+    delivery: TemporaryPasswordDeliveryResult;
+  }>();
+  const [retrying, setRetrying] = useState(false);
   const dispatch = useAdminDispatch();
 
   const statusOptions = [...new Set(query.currentData?.map(({ status }) => status))].map(
@@ -125,8 +130,24 @@ export function Agents({ profile }: { profile: AgentProfile }) {
       ),
     ).unwrap();
     setCreate(false);
-    setPassword(result.temporaryPassword);
+    setDeliveryState({ agentId: result.agent.id, delivery: result.delivery });
     if (!query.isUninitialized) void query.refetch();
+  }
+
+  async function retryAgentReset() {
+    if (!deliveryState) return;
+    setRetrying(true);
+    try {
+      const result = await dispatch(
+        api.endpoints.postV1AgentsByIdPasswordReset.initiate(
+          { id: deliveryState.agentId },
+          { track: false },
+        ),
+      ).unwrap();
+      setDeliveryState({ agentId: deliveryState.agentId, delivery: result.delivery });
+    } finally {
+      setRetrying(false);
+    }
   }
 
   const emptyMessage =
@@ -287,7 +308,14 @@ export function Agents({ profile }: { profile: AgentProfile }) {
           )}
         </ActionDialog>
       )}
-      {password && <TemporaryPassword password={password} close={() => setPassword(undefined)} />}
+      {deliveryState && (
+        <TemporaryPasswordDelivery
+          delivery={deliveryState.delivery}
+          close={() => setDeliveryState(undefined)}
+          onRetryReset={() => void retryAgentReset()}
+          retrying={retrying}
+        />
+      )}
     </Stack>
   );
 }
@@ -336,7 +364,8 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
   const submissions = submissionsQuery.currentData ?? [];
   const dispatch = useAdminDispatch();
   const [action, setAction] = useState<keyof typeof actionLabels>();
-  const [password, setPassword] = useState<string>();
+  const [delivery, setDelivery] = useState<TemporaryPasswordDeliveryResult>();
+  const [retrying, setRetrying] = useState(false);
   const [showKyc, setShowKyc] = useState(false);
   const yesNo = (value: boolean) => (value ? m.yes : m.no);
   const date = (value: string | null) => (value ? formatDateTime(value) : m.none);
@@ -370,7 +399,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         const result = await dispatch(
           api.endpoints.postV1AgentsByIdPasswordReset.initiate({ id }, options),
         ).unwrap();
-        setPassword(result.temporaryPassword);
+        setDelivery(result.delivery);
         break;
       }
       case "cooldown":
@@ -915,7 +944,25 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
           }
         </ActionDialog>
       )}
-      {password && <TemporaryPassword password={password} close={() => setPassword(undefined)} />}
+      {delivery && agent && (
+        <TemporaryPasswordDelivery
+          delivery={delivery}
+          close={() => setDelivery(undefined)}
+          onRetryReset={() => {
+            setRetrying(true);
+            void dispatch(
+              api.endpoints.postV1AgentsByIdPasswordReset.initiate({ id: agent.id }, { track: false }),
+            )
+              .unwrap()
+              .then((res) => {
+                setDelivery(res.delivery);
+                void query.refetch();
+              })
+              .finally(() => setRetrying(false));
+          }}
+          retrying={retrying}
+        />
+      )}
     </Stack>
   );
 }

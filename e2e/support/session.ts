@@ -1,6 +1,6 @@
 import { expect, type Page } from "@playwright/test";
 import { geoHeaders } from "./geo";
-import { solveCaptcha } from "./helpers";
+import { solvePageCaptcha } from "./helpers";
 import { localSecrets } from "./local-deploy";
 
 export const simulator = "http://127.0.0.1:3201";
@@ -19,12 +19,7 @@ export async function signInAgent(page: Page, credentials: Credentials, mobile: 
   await page
     .getByTestId("signin-password-input")
     .fill(credential(credentials, "TEST_FIXTURE_PASSWORD"));
-  const question = page
-    .getByTestId("signin-form")
-    .getByText("Captcha challenge:", { exact: false });
-  await expect(question).toContainText(/\d+ \+ \d+/);
-  const challenge = (await question.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByTestId("signin-captcha-input").fill(solveCaptcha(challenge));
+  await page.getByTestId("signin-captcha-input").fill(await solvePageCaptcha(page));
   await page.getByTestId("signin-submit").click();
   await page.getByTestId("factor-choose-pin").click();
   await page.getByTestId("pin-input").fill(credential(credentials, "TEST_FIXTURE_PIN"));

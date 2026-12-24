@@ -12,13 +12,15 @@ import {
   BackofficeShell,
   Box,
   Button,
+  LanguageSwitch,
   Stack,
   ThemeModeSwitch,
   Typography,
+  usePackMessages,
   type BackofficeNavGroup,
 } from "@rd/ui";
 import type { Staff } from "./api";
-import { messages as m } from "./messages";
+import { messages as bundledMessages } from "./messages";
 
 export type PageLink = { path: string; label: string; tools?: boolean };
 
@@ -63,6 +65,7 @@ export function Frame({
   signingOut?: boolean;
   onNavigate?: (path: string) => void;
 }>) {
+  const m = usePackMessages("kyc.messages", bundledMessages);
   if (!pages.length) {
     return (
       <Stack sx={{ bgcolor: "var(--rd-fx-background)", minHeight: "100dvh", pb: 7 }}>
@@ -79,6 +82,7 @@ export function Frame({
             height: 56,
           }}
         >
+          <LanguageSwitch testId="kyc-language-switch" />
           <ThemeModeSwitch />
           {signOut && (
             <Button data-testid="kyc-sign-out" size="small" onClick={signOut} disabled={signingOut}>
@@ -140,7 +144,12 @@ export function Frame({
       navGroups={navGroups}
       navLabel="KYC navigation"
       autoCollapse={caseRoute}
-      themeSwitchSlot={<ThemeModeSwitch />}
+      themeSwitchSlot={
+        <Stack direction="row" alignItems="center" gap={0.5}>
+          <LanguageSwitch testId="kyc-language-switch" />
+          <ThemeModeSwitch />
+        </Stack>
+      }
       topBarStart={
         topLabel && (
           <Typography component="span" variant="body2" color="text.secondary" noWrap>

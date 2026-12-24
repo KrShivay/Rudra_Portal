@@ -12,7 +12,12 @@ import { createAdminStore } from "../src/store";
 
 const origin = "https://admin-api.v2.localhost:8443";
 const path = origin + "/v1/onboarding-config";
-const server = setupServer();
+const server = setupServer(
+  http.get(origin + "/admin/i18n/v1/public/locales", () => HttpResponse.json([])),
+  http.get(origin + "/admin/i18n/v1/public/packs/:locale", () =>
+    HttpResponse.json({ code: "NOT_FOUND" }, { status: 404 }),
+  ),
+);
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => server.resetHandlers());
 afterAll(() => server.close());

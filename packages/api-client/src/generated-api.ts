@@ -2887,7 +2887,8 @@ export type GetReadyzApiResponse = /** status 200 Default Response */ {
 export type GetReadyzApiArg = void;
 export type IssueCaptchaApiResponse = /** status 200 Default Response */ {
   id: string;
-  challenge: string;
+  image: string;
+  length: number;
   expiresIn: number;
 };
 export type IssueCaptchaApiArg = void;
@@ -4658,6 +4659,11 @@ export type GetRegistrationStepApiResponse =
                   op: "in" | "notIn";
                   value: (string | number | boolean)[];
                 }
+              | {
+                  field: string;
+                  op: "hasFlag";
+                  value: string;
+                }
             )
           | {
               all: (
@@ -4675,6 +4681,11 @@ export type GetRegistrationStepApiResponse =
                         field: string;
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
+                      }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
                       }
                   )
                 | {
@@ -4694,6 +4705,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -4710,6 +4726,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4728,6 +4749,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4750,6 +4776,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -4766,6 +4797,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4784,6 +4820,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4808,6 +4849,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -4826,6 +4872,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -4842,6 +4893,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4860,6 +4916,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4882,6 +4943,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -4898,6 +4964,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4916,6 +4987,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -4939,6 +5015,11 @@ export type GetRegistrationStepApiResponse =
                   op: "in" | "notIn";
                   value: (string | number | boolean)[];
                 }
+              | {
+                  field: string;
+                  op: "hasFlag";
+                  value: string;
+                }
             )
           | {
               all: (
@@ -4956,6 +5037,11 @@ export type GetRegistrationStepApiResponse =
                         field: string;
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
+                      }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
                       }
                   )
                 | {
@@ -4975,6 +5061,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -4991,6 +5082,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5009,6 +5105,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5031,6 +5132,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5047,6 +5153,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5065,6 +5176,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5089,6 +5205,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -5107,6 +5228,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5123,6 +5249,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5141,6 +5272,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5163,6 +5299,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5179,6 +5320,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5197,6 +5343,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5220,6 +5371,11 @@ export type GetRegistrationStepApiResponse =
                   op: "in" | "notIn";
                   value: (string | number | boolean)[];
                 }
+              | {
+                  field: string;
+                  op: "hasFlag";
+                  value: string;
+                }
             )
           | {
               all: (
@@ -5237,6 +5393,11 @@ export type GetRegistrationStepApiResponse =
                         field: string;
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
+                      }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
                       }
                   )
                 | {
@@ -5256,6 +5417,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5272,6 +5438,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5290,6 +5461,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5312,6 +5488,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5328,6 +5509,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5346,6 +5532,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5370,6 +5561,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -5388,6 +5584,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5404,6 +5605,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5422,6 +5628,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5444,6 +5655,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5460,6 +5676,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5478,6 +5699,11 @@ export type GetRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -5675,6 +5901,7 @@ export type GetRegistrationStepApiResponse =
                 key: string;
                 en: string;
               };
+              flags?: string[];
             }[]
           | {
               source: string;
@@ -5782,6 +6009,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -5799,6 +6031,11 @@ export type GetRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -5818,6 +6055,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -5834,6 +6076,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -5852,6 +6099,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -5874,6 +6126,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -5890,6 +6147,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -5908,6 +6170,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -5932,6 +6199,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -5950,6 +6222,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -5966,6 +6243,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -5984,6 +6266,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6006,6 +6293,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6022,6 +6314,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6040,6 +6337,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6250,6 +6552,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -6267,6 +6574,11 @@ export type GetRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -6286,6 +6598,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6302,6 +6619,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6320,6 +6642,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6342,6 +6669,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6358,6 +6690,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6376,6 +6713,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6400,6 +6742,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -6418,6 +6765,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6434,6 +6786,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6452,6 +6809,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6474,6 +6836,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6490,6 +6857,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6508,6 +6880,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6718,6 +7095,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -6735,6 +7117,11 @@ export type GetRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -6754,6 +7141,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6770,6 +7162,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6788,6 +7185,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6810,6 +7212,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6826,6 +7233,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6844,6 +7256,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6868,6 +7285,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -6886,6 +7308,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6902,6 +7329,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6920,6 +7352,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6942,6 +7379,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -6958,6 +7400,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -6976,6 +7423,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7186,6 +7638,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -7203,6 +7660,11 @@ export type GetRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -7222,6 +7684,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7238,6 +7705,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7256,6 +7728,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7278,6 +7755,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7294,6 +7776,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7312,6 +7799,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7336,6 +7828,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -7354,6 +7851,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7370,6 +7872,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7388,6 +7895,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7410,6 +7922,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7426,6 +7943,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7444,6 +7966,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7654,6 +8181,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -7671,6 +8203,11 @@ export type GetRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -7690,6 +8227,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7706,6 +8248,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7724,6 +8271,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7746,6 +8298,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7762,6 +8319,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7780,6 +8342,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7804,6 +8371,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -7822,6 +8394,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7838,6 +8415,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7856,6 +8438,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7878,6 +8465,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -7894,6 +8486,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -7912,6 +8509,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8122,6 +8724,11 @@ export type GetRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -8139,6 +8746,11 @@ export type GetRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -8158,6 +8770,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -8174,6 +8791,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8192,6 +8814,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8214,6 +8841,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -8230,6 +8862,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8248,6 +8885,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8272,6 +8914,11 @@ export type GetRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8290,6 +8937,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -8306,6 +8958,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8324,6 +8981,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8346,6 +9008,11 @@ export type GetRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -8362,6 +9029,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8380,6 +9052,11 @@ export type GetRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -8711,6 +9388,11 @@ export type SubmitRegistrationStepApiResponse =
                   op: "in" | "notIn";
                   value: (string | number | boolean)[];
                 }
+              | {
+                  field: string;
+                  op: "hasFlag";
+                  value: string;
+                }
             )
           | {
               all: (
@@ -8728,6 +9410,11 @@ export type SubmitRegistrationStepApiResponse =
                         field: string;
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
+                      }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
                       }
                   )
                 | {
@@ -8747,6 +9434,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8763,6 +9455,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8781,6 +9478,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8803,6 +9505,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8819,6 +9526,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8837,6 +9549,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8861,6 +9578,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -8879,6 +9601,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8895,6 +9622,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8913,6 +9645,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8935,6 +9672,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -8951,6 +9693,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8969,6 +9716,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -8992,6 +9744,11 @@ export type SubmitRegistrationStepApiResponse =
                   op: "in" | "notIn";
                   value: (string | number | boolean)[];
                 }
+              | {
+                  field: string;
+                  op: "hasFlag";
+                  value: string;
+                }
             )
           | {
               all: (
@@ -9009,6 +9766,11 @@ export type SubmitRegistrationStepApiResponse =
                         field: string;
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
+                      }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
                       }
                   )
                 | {
@@ -9028,6 +9790,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9044,6 +9811,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9062,6 +9834,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9084,6 +9861,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9100,6 +9882,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9118,6 +9905,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9142,6 +9934,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -9160,6 +9957,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9176,6 +9978,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9194,6 +10001,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9216,6 +10028,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9232,6 +10049,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9250,6 +10072,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9273,6 +10100,11 @@ export type SubmitRegistrationStepApiResponse =
                   op: "in" | "notIn";
                   value: (string | number | boolean)[];
                 }
+              | {
+                  field: string;
+                  op: "hasFlag";
+                  value: string;
+                }
             )
           | {
               all: (
@@ -9290,6 +10122,11 @@ export type SubmitRegistrationStepApiResponse =
                         field: string;
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
+                      }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
                       }
                   )
                 | {
@@ -9309,6 +10146,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9325,6 +10167,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9343,6 +10190,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9365,6 +10217,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9381,6 +10238,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9399,6 +10261,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9423,6 +10290,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -9441,6 +10313,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9457,6 +10334,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9475,6 +10357,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9497,6 +10384,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -9513,6 +10405,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9531,6 +10428,11 @@ export type SubmitRegistrationStepApiResponse =
                                 field: string;
                                 op: "in" | "notIn";
                                 value: (string | number | boolean)[];
+                              }
+                            | {
+                                field: string;
+                                op: "hasFlag";
+                                value: string;
                               }
                           )[];
                         }
@@ -9728,6 +10630,7 @@ export type SubmitRegistrationStepApiResponse =
                 key: string;
                 en: string;
               };
+              flags?: string[];
             }[]
           | {
               source: string;
@@ -9835,6 +10738,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -9852,6 +10760,11 @@ export type SubmitRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -9871,6 +10784,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -9887,6 +10805,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -9905,6 +10828,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -9927,6 +10855,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -9943,6 +10876,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -9961,6 +10899,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -9985,6 +10928,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -10003,6 +10951,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10019,6 +10972,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10037,6 +10995,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10059,6 +11022,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10075,6 +11043,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10093,6 +11066,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10303,6 +11281,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -10320,6 +11303,11 @@ export type SubmitRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -10339,6 +11327,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10355,6 +11348,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10373,6 +11371,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10395,6 +11398,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10411,6 +11419,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10429,6 +11442,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10453,6 +11471,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -10471,6 +11494,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10487,6 +11515,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10505,6 +11538,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10527,6 +11565,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10543,6 +11586,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10561,6 +11609,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10771,6 +11824,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -10788,6 +11846,11 @@ export type SubmitRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -10807,6 +11870,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10823,6 +11891,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10841,6 +11914,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10863,6 +11941,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10879,6 +11962,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10897,6 +11985,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10921,6 +12014,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -10939,6 +12037,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -10955,6 +12058,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10973,6 +12081,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -10995,6 +12108,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11011,6 +12129,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11029,6 +12152,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11239,6 +12367,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -11256,6 +12389,11 @@ export type SubmitRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -11275,6 +12413,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11291,6 +12434,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11309,6 +12457,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11331,6 +12484,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11347,6 +12505,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11365,6 +12528,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11389,6 +12557,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -11407,6 +12580,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11423,6 +12601,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11441,6 +12624,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11463,6 +12651,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11479,6 +12672,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11497,6 +12695,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11707,6 +12910,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -11724,6 +12932,11 @@ export type SubmitRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -11743,6 +12956,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11759,6 +12977,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11777,6 +13000,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11799,6 +13027,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11815,6 +13048,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11833,6 +13071,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11857,6 +13100,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -11875,6 +13123,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11891,6 +13144,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11909,6 +13167,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11931,6 +13194,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -11947,6 +13215,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -11965,6 +13238,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12175,6 +13453,11 @@ export type SubmitRegistrationStepApiResponse =
                         op: "in" | "notIn";
                         value: (string | number | boolean)[];
                       }
+                    | {
+                        field: string;
+                        op: "hasFlag";
+                        value: string;
+                      }
                   )
                 | {
                     all: (
@@ -12192,6 +13475,11 @@ export type SubmitRegistrationStepApiResponse =
                               field: string;
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
+                            }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
                             }
                         )
                       | {
@@ -12211,6 +13499,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -12227,6 +13520,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12245,6 +13543,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12267,6 +13570,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -12283,6 +13591,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12301,6 +13614,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12325,6 +13643,11 @@ export type SubmitRegistrationStepApiResponse =
                               op: "in" | "notIn";
                               value: (string | number | boolean)[];
                             }
+                          | {
+                              field: string;
+                              op: "hasFlag";
+                              value: string;
+                            }
                         )
                       | {
                           all: (
@@ -12343,6 +13666,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -12359,6 +13687,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12377,6 +13710,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12399,6 +13737,11 @@ export type SubmitRegistrationStepApiResponse =
                                     op: "in" | "notIn";
                                     value: (string | number | boolean)[];
                                   }
+                                | {
+                                    field: string;
+                                    op: "hasFlag";
+                                    value: string;
+                                  }
                               )
                             | {
                                 all: (
@@ -12415,6 +13758,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }
@@ -12433,6 +13781,11 @@ export type SubmitRegistrationStepApiResponse =
                                       field: string;
                                       op: "in" | "notIn";
                                       value: (string | number | boolean)[];
+                                    }
+                                  | {
+                                      field: string;
+                                      op: "hasFlag";
+                                      value: string;
                                     }
                                 )[];
                               }

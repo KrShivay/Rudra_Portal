@@ -184,8 +184,17 @@ export {
   setMessagePack,
   translate,
   useLanguage,
+  usePackMessages,
   useTranslate,
   type Language,
   type Locale,
   type LocaleDescriptor,
 } from "./language";
+export {
+  LocaleProvider,
+  bundledLocales,
+  createPackFetcher,
+  useLocale,
+  type PackFetcher,
+} from "./locale";
+export { LanguageSwitch } from "./LanguageSwitch";

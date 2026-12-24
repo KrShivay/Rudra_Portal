@@ -25,6 +25,7 @@ data class AppMessageSet(
     val passwordErrorEmpty: String,
     val captchaLabel: String,
     val captchaQuestionLabel: String,
+    val captchaImageAlt: String,
     val captchaRefresh: String,
     val captchaErrorEmpty: String,
     val captchaLoadFailed: String,
@@ -128,6 +129,7 @@ data class AppMessageSet(
     val recoveryGoToSignInLabel: String,
     val unlockErrorTitle: String,
     val sessionExpiredDefault: String,
+    val sessionReplaced: String,
     val tpinSetupNoticeTitle: String,
     val tpinSetupNoticeMessage: String,
     val tpinSetupNoticeAcknowledge: String,
@@ -187,9 +189,10 @@ object AppStrings {
     const val passwordLabel = "Password"
     const val passwordErrorEmpty = "Enter your password."
     const val captchaLabel = "Captcha answer"
-    const val captchaQuestionLabel = "Captcha challenge"
+    const val captchaQuestionLabel = "Security code"
+    const val captchaImageAlt = "Captcha image, enter the digits shown"
     const val captchaRefresh = "Refresh captcha"
-    const val captchaErrorEmpty = "Enter the captcha answer."
+    const val captchaErrorEmpty = "Enter the digits shown above."
     const val captchaLoadFailed = "Unable to load captcha. Please try again."
     const val continueLabel = "Continue"
     const val signingInLabel = "Signing in…"
@@ -298,6 +301,7 @@ object AppStrings {
     const val unlockErrorTitle = "Could not unlock"
 
     const val sessionExpiredDefault = "Your session has ended. Please sign in again."
+    const val sessionReplaced = "You were signed out because your account signed in on another device."
     const val tpinSetupNoticeTitle = "TPIN setup required"
     const val tpinSetupNoticeMessage = "Set your TPIN on the web portal before making payments"
     const val tpinSetupNoticeAcknowledge = "Continue browsing"
@@ -358,6 +362,7 @@ object AppStrings {
         passwordErrorEmpty = passwordErrorEmpty,
         captchaLabel = captchaLabel,
         captchaQuestionLabel = captchaQuestionLabel,
+        captchaImageAlt = captchaImageAlt,
         captchaRefresh = captchaRefresh,
         captchaErrorEmpty = captchaErrorEmpty,
         captchaLoadFailed = captchaLoadFailed,
@@ -461,6 +466,7 @@ object AppStrings {
         recoveryGoToSignInLabel = recoveryGoToSignInLabel,
         unlockErrorTitle = unlockErrorTitle,
         sessionExpiredDefault = sessionExpiredDefault,
+        sessionReplaced = sessionReplaced,
         tpinSetupNoticeTitle = tpinSetupNoticeTitle,
         tpinSetupNoticeMessage = tpinSetupNoticeMessage,
         tpinSetupNoticeAcknowledge = tpinSetupNoticeAcknowledge,
@@ -517,9 +523,10 @@ object AppStrings {
         passwordLabel = "पासवर्ड",
         passwordErrorEmpty = "अपना पासवर्ड दर्ज करें।",
         captchaLabel = "कैप्चा उत्तर",
-        captchaQuestionLabel = "कैप्चा प्रश्न",
+        captchaQuestionLabel = "सुरक्षा कोड",
+        captchaImageAlt = "कैप्चा छवि, दिखाए गए अंक दर्ज करें",
         captchaRefresh = "कैप्चा रीफ़्रेश करें",
-        captchaErrorEmpty = "कैप्चा उत्तर दर्ज करें।",
+        captchaErrorEmpty = "ऊपर दिखाए गए अंक दर्ज करें।",
         captchaLoadFailed = "कैप्चा लोड नहीं हो सका। कृपया पुनः प्रयास करें।",
         continueLabel = "आगे बढ़ें",
         signingInLabel = "साइन इन हो रहा है…",
@@ -621,6 +628,7 @@ object AppStrings {
         recoveryGoToSignInLabel = "साइन इन पर जाएँ",
         unlockErrorTitle = "अनलॉक नहीं हो सका",
         sessionExpiredDefault = "आपका सत्र समाप्त हो गया है। कृपया पुनः साइन इन करें।",
+        sessionReplaced = "आपका खाता किसी अन्य डिवाइस पर साइन इन होने के कारण आपको साइन आउट कर दिया गया है।",
         tpinSetupNoticeTitle = "TPIN सेटअप आवश्यक है",
         tpinSetupNoticeMessage = "भुगतान करने से पहले वेब पोर्टल पर अपना TPIN सेट करें",
         tpinSetupNoticeAcknowledge = "ब्राउज़ करना जारी रखें",

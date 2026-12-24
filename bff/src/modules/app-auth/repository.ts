@@ -1,3 +1,4 @@
+import { ApplicationError } from "../../platform/errors.js";
 import { saveSessionGeo } from "../../platform/session-geo.js";
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, ne, sql } from "drizzle-orm";
@@ -190,6 +191,15 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
     if (!row) return { error: sessionExpired("APP_SESSION_IDENTITY_MISSING", ids) };
     if (row.deviceStatus !== "active") {
       const details = { ...ids, revokedReason: row.deviceRevokedReason };
+      if (row.deviceRevokedReason === "single_session")
+        return {
+          error: new ApplicationError(
+            401,
+            "SESSION_REPLACED",
+            "You were signed out because your account signed in on another device.",
+            { reason: "APP_DEVICE_SINGLE_SESSION_REPLACED", session: details },
+          ),
+        };
       return row.deviceRevokedReason === "replaced"
         ? { error: sessionExpired("SESSION_REPLACED", details) }
         : { error: sessionExpired("DEVICE_REVOKED", details) };
@@ -200,6 +210,18 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
       return { error: sessionExpired("CREDENTIAL_CHANGED", ids) };
     if (row.refreshRevokedReason === "reuse")
       return { error: sessionExpired("REFRESH_REUSED", { ...ids, revokedReason: "reuse" }) };
+    if (row.refreshRevokedReason === "single_session")
+      return {
+        error: new ApplicationError(
+          401,
+          "SESSION_REPLACED",
+          "You were signed out because your account signed in on another device.",
+          {
+            reason: "APP_SESSION_SINGLE_SESSION_REPLACED",
+            session: { ...ids, revokedReason: "single_session" },
+          },
+        ),
+      };
     if (row.refreshStatus !== "active")
       return {
         error: sessionExpired("APP_REFRESH_FAMILY_INACTIVE", {
@@ -283,10 +305,23 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
         };
       });
     },
+    async revokeActiveAppTokens(agentId: string) {
+      return db.transaction(async (tx) => {
+        await lockAgent(tx, agentId);
+        const now = clock();
+        const revoked = await tx
+          .update(appRefreshTokens)
+          .set({ status: "revoked", revokedReason: "single_session", revokedAt: now })
+          .where(and(eq(appRefreshTokens.agentId, agentId), eq(appRefreshTokens.status, "active")))
+          .returning({ familyId: appRefreshTokens.familyId });
+        return new Set(revoked.map((r) => r.familyId)).size;
+      });
+    },
     async setupPin(
       app: Pick<AppAccess, "agentId" | "deviceId" | "generation">,
       pin: string,
       tokenHash: string,
+      options?: { revokeOtherTokens?: boolean },
     ) {
       const pinHash = await hashPassword(pin);
       return db.transaction(async (tx) => {
@@ -311,13 +346,24 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
           .insert(appPins)
           .values({ agentId: app.agentId, ...next })
           .onConflictDoUpdate({ target: appPins.agentId, set: next });
-        return issue(tx, identity, tokenHash, now);
+        let revokedFamilies = 0;
+        if (options?.revokeOtherTokens) {
+          const revoked = await tx
+            .update(appRefreshTokens)
+            .set({ status: "revoked", revokedReason: "single_session", revokedAt: now })
+            .where(and(eq(appRefreshTokens.agentId, app.agentId), eq(appRefreshTokens.status, "active")))
+            .returning({ familyId: appRefreshTokens.familyId });
+          revokedFamilies = new Set(revoked.map((r) => r.familyId)).size;
+        }
+        const issued = await issue(tx, identity, tokenHash, now);
+        return { ...issued, revokedFamilies };
       });
     },
     async unlock(
       device: Device,
       input: { pin: string } | { biometricKey: string },
       tokenHash: string,
+      options?: { revokeOtherTokens?: boolean },
     ) {
       const [snapshot] =
         "pin" in input
@@ -359,7 +405,17 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
               : { status: "invalid" as const, attemptsLeft };
           }
         }
-        return issue(tx, identity, tokenHash, now);
+        let revokedFamilies = 0;
+        if (options?.revokeOtherTokens) {
+          const revoked = await tx
+            .update(appRefreshTokens)
+            .set({ status: "revoked", revokedReason: "single_session", revokedAt: now })
+            .where(and(eq(appRefreshTokens.agentId, device.agentId), eq(appRefreshTokens.status, "active")))
+            .returning({ familyId: appRefreshTokens.familyId });
+          revokedFamilies = new Set(revoked.map((r) => r.familyId)).size;
+        }
+        const issued = await issue(tx, identity, tokenHash, now);
+        return { ...issued, revokedFamilies };
       });
     },
     async findRefresh(tokenHash: string) {

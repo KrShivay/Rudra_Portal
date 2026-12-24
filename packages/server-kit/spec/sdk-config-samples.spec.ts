@@ -53,7 +53,7 @@ describe("sdk-config samples", () => {
     ]);
   });
 
-  it.each(["journey-loan-visit.json", "journey-loan-call.json"])(
+  it.each(["journey-loan-visit.json", "journey-loan-call.json", "journey-collection.json"])(
     "%s parses cleanly as a journey",
     (file) => {
       const parsed = parseSdkConfig(loadSample(file)) as JourneyConfig;
@@ -61,4 +61,23 @@ describe("sdk-config samples", () => {
       expect(entryGroups(parsed).length).toBeGreaterThan(0);
     },
   );
+  it("rejects a computed field that references an unknown key", () => {
+    const raw = loadSample("journey-collection.json") as {
+      submitTargets: Record<string, { computed: Array<Record<string, unknown>> }>;
+    };
+    raw.submitTargets.collection.computed.push({
+      payloadKey: "distance",
+      kind: "distanceKm",
+      from: "collection.locationStamp",
+      to: "nope.key",
+    });
+    expect(() => parseSdkConfig(raw)).toThrow(/unknown field: nope.key/);
+  });
+
+  it("loan visit and call carry hasFlag follow-ups and computed wire values", () => {
+    const visit = loadSample("journey-loan-visit.json") as JourneyConfig;
+    const kinds = visit.submitTargets.visit.computed?.map((c) => c.kind);
+    expect(kinds).toEqual(["joinFields", "distanceKm", "address", "address"]);
+    expect(JSON.stringify(visit)).toContain('"op":"hasFlag"');
+  });
 });

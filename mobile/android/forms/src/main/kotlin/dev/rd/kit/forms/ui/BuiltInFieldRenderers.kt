@@ -235,7 +235,10 @@ private fun SelectFieldRenderer(ctx: FieldRenderContext, searchable: Boolean) {
                     label = label,
                     options = s.items,
                     selected = selectedOpt,
-                    onSelect = { ctx.onValueChange(it.value) },
+                    onSelect = {
+                        ctx.onValueChange(it.value)
+                        ctx.onOptionFlags(it.flags)
+                    },
                     optionLabel = { FormsStrings.text(it.label) },
                     placeholder = placeholder,
                     error = ctx.error,
@@ -250,7 +253,10 @@ private fun SelectFieldRenderer(ctx: FieldRenderContext, searchable: Boolean) {
                     label = label,
                     options = s.items,
                     selected = selectedOpt,
-                    onSelect = { ctx.onValueChange(it.value) },
+                    onSelect = {
+                        ctx.onValueChange(it.value)
+                        ctx.onOptionFlags(it.flags)
+                    },
                     optionLabel = { FormsStrings.text(it.label) },
                     placeholder = placeholder,
                     error = ctx.error,
@@ -301,6 +307,7 @@ private fun MultiSelectFieldRenderer(ctx: FieldRenderContext) {
                         val next = selectedKeys.toMutableSet()
                         if (!next.add(item.value)) next.remove(item.value)
                         ctx.onValueChange(next.toList())
+                        ctx.onOptionFlags(s.items.filter { it.value in next }.flatMap { it.flags }.distinct())
                     },
                     optionLabel = { FormsStrings.text(it.label) },
                     enabled = ctx.enabled,
@@ -348,7 +355,10 @@ private fun RadioFieldRenderer(ctx: FieldRenderContext) {
                 KitRadioGroup(
                     options = s.items,
                     selected = selectedOpt,
-                    onSelect = { ctx.onValueChange(it.value) },
+                    onSelect = {
+                        ctx.onValueChange(it.value)
+                        ctx.onOptionFlags(it.flags)
+                    },
                     optionLabel = { FormsStrings.text(it.label) },
                     enabled = ctx.enabled,
                     optionTestTag = { "forms-field-${field.key}-${it.value}" },

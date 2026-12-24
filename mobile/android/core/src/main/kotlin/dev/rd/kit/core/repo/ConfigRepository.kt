@@ -1,5 +1,7 @@
 package dev.rd.kit.core.repo
 
+import dev.rd.kit.core.KIT_SDK_VERSION
+
 import dev.rd.kit.core.KitError
 import dev.rd.kit.core.config.BrandConfig
 import dev.rd.kit.core.config.BrandLocales
@@ -46,7 +48,7 @@ class ConfigRepository<T>(
     private val bundledDefault: () -> T,
     private val decode: (String) -> T,
     private val minSdkVersionOf: (T) -> String? = { null },
-    private val currentSdkVersion: String = "0.1.0",
+    private val currentSdkVersion: String = KIT_SDK_VERSION,
     private val logger: KitLogger = KitLogger.None,
 ) {
     private val mutex = Mutex()

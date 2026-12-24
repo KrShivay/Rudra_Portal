@@ -207,3 +207,4 @@ export function ApiClientProvider({
 }
 
 export { downloadReportFile } from "./report-export";
+export { clearUnauthorizedReason, getUnauthorizedReason } from "./base-api";

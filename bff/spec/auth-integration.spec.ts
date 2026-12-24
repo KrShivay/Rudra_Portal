@@ -83,16 +83,11 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
     const app = await build({ ...config, ...limits }, { database, redis, ...dependencies });
     apps.push(app);
     const challenge = async () => {
-      const captcha = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS).issue();
-      return {
-        id: captcha.id,
-        answer: String(
-          captcha.challenge
-            .split(" + ")
-            .map(Number)
-            .reduce((a, b) => a + b),
-        ),
-      };
+      let answer = "";
+      const captcha = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
+        answer = code;
+      }).issue();
+      return { id: captcha.id, answer };
     };
     const login = async (password = "fictional-password", targetMobile = mobile, cookie?: string) =>
       app.inject({
@@ -633,14 +628,11 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
   );
   it("uses single-use Redis captcha and real Lua session idle/absolute expiry with previous pepper", async () => {
     const { id } = await fixture();
-    const provider = createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS),
+    let answer = "";
+    const provider = createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
+        answer = code;
+      }),
       captcha = await provider.issue();
-    const answer = String(
-      captcha.challenge
-        .split(" + ")
-        .map(Number)
-        .reduce((a, b) => a + b),
-    );
     expect(await provider.consume(captcha.id, answer)).toBe(true);
     expect(await provider.consume(captcha.id, answer)).toBe(false);
     let time = Date.now();

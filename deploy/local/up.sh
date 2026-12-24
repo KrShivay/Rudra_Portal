@@ -194,6 +194,11 @@ sed -E -e '/^(CORE_ADAPTER|STEP_UP_SECONDS|OTP_MAX_SENDS|OTP_SEND_WINDOW_SECONDS
 for setting in FACTOR_DAILY_LOCK_THRESHOLD=3 MONEY_COOLDOWN_SECONDS=21600 PASSWORD_RESET_COOL_OFF_MINUTES=1440 OTP_TTL_SECONDS=300 CAPTCHA_TTL_SECONDS=300 OTP_FLOW_MAX_SENDS=3 OTP_FLOW_MAX_WRONG=6 OTP_FLOW_TTL_SECONDS=900 "IDENTITY_PEPPER_V1=$IDENTITY_PEPPER_V1" IDENTITY_PEPPER_V2= IDENTITY_PEPPER_CURRENT_VERSION=1 ALERT_COALESCE_SECONDS=900 HOSTED_PROVIDERS=; do
     grep -q "^${setting%%=*}=" "$tmp/local-p3a.next" || printf '%s\n' "$setting" >> "$tmp/local-p3a.next"
 done
+# PI-1: per-install key for simulated integrity tokens; never the public dev default.
+if ! grep -Eq '^INTEGRITY_SIM_KEY=.+' "$tmp/local-p3a.next" || grep -qx 'INTEGRITY_SIM_KEY=dev-integrity-sim-key-change-me' "$tmp/local-p3a.next"; then
+    { grep -v '^INTEGRITY_SIM_KEY=' "$tmp/local-p3a.next"; printf 'INTEGRITY_SIM_KEY=%s\n' "$(openssl rand -hex 32)"; } > "$tmp/local-p3a.sim"
+    mv "$tmp/local-p3a.sim" "$tmp/local-p3a.next"
+fi
 if ! cmp -s "$tmp/local-p3a" "$tmp/local-p3a.next"; then
     sops_local --encrypt --age "$recipient" --input-type dotenv --output-type dotenv "$tmp/local-p3a.next" > "$tmp/local-p3a.enc"
     mv "$tmp/local-p3a.enc" "$SECRETS_DIR/local.env.enc"

@@ -5,7 +5,12 @@ import { describe, expect, it } from "vitest";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = resolve(here, "../../../contracts/sdk-config");
-const JOURNEYS = ["journey-shop-visit.json", "journey-loan-visit.json", "journey-loan-call.json"];
+const JOURNEYS = [
+  "journey-shop-visit.json",
+  "journey-loan-visit.json",
+  "journey-loan-call.json",
+  "journey-collection.json",
+];
 
 function collect(node: unknown, out: Record<string, string>): void {
   if (!node || typeof node !== "object") return;

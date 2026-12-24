@@ -353,6 +353,10 @@ object SdkEvaluator {
                         else -> targetList.none { scalarEquals(fieldVal, it) }
                     }
                 }
+                ConditionOp.HAS_FLAG -> {
+                    val flags = unwrap(values["${cond.field}$OPTION_FLAGS_SUFFIX"]) as? List<*>
+                    flags != null && flags.any { scalarEquals(it, target) }
+                }
                 ConditionOp.GT, ConditionOp.LT -> {
                     val na = toFiniteNumber(fieldVal)
                     val nb = toFiniteNumber(target)

@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
+private const val TEST_CAPTCHA_IMAGE =
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SignInScreensTest {
@@ -36,7 +40,7 @@ class SignInScreensTest {
                     state = SignInUiState(
                         step = SignInStep.SIGN_IN,
                         captchaId = "c1",
-                        captchaChallenge = "2 + 3",
+                        captchaImage = TEST_CAPTCHA_IMAGE,
                         mobileError = AppStrings.mobileErrorInvalid,
                         passwordError = AppStrings.passwordErrorEmpty,
                     ),
@@ -66,7 +70,7 @@ class SignInScreensTest {
         composeRule.setContent {
             KitTheme {
                 SignInFlowScreen(
-                    state = SignInUiState(step = SignInStep.SIGN_IN, captchaId = "c1", captchaChallenge = "2 + 3"),
+                    state = SignInUiState(step = SignInStep.SIGN_IN, captchaId = "c1", captchaImage = TEST_CAPTCHA_IMAGE),
                     appVersionLabel = "v0.1.0",
                     onSubmitLogin = { _, _, _ -> },
                     onRefreshCaptcha = {},
@@ -181,7 +185,7 @@ class SignInScreensTest {
         composeRule.setContent {
             KitTheme {
                 SignInFlowScreen(
-                    state = SignInUiState(step = SignInStep.SIGN_IN, captchaChallenge = "2 + 3"),
+                    state = SignInUiState(step = SignInStep.SIGN_IN, captchaImage = TEST_CAPTCHA_IMAGE),
                     appVersionLabel = "v0.1.0",
                     onSubmitLogin = { _, _, _ -> },
                     onRefreshCaptcha = {},
@@ -210,7 +214,7 @@ class SignInScreensTest {
                     state = SignInUiState(
                         step = SignInStep.SIGN_IN,
                         captchaId = "c-1",
-                        captchaChallenge = "4 + 5",
+                        captchaImage = TEST_CAPTCHA_IMAGE,
                     ),
                     developerPanel = null,
                     appVersionLabel = "v1.0.0",
@@ -234,6 +238,47 @@ class SignInScreensTest {
     }
 
     @Test
+    fun captchaImageDisplaysRefreshesAndAutoRefreshesBeforeExpiry() {
+        var refreshes = 0
+        val currentState = androidx.compose.runtime.mutableStateOf(
+            SignInUiState(
+                step = SignInStep.SIGN_IN,
+                captchaId = "c-1",
+                captchaImage = TEST_CAPTCHA_IMAGE,
+                captchaLength = 5,
+                captchaExpiresInSeconds = 10,
+            ),
+        )
+        composeRule.setContent {
+            KitTheme {
+                SignInFlowScreen(
+                    state = currentState.value,
+                    appVersionLabel = "v1.0.0",
+                    onSubmitLogin = { _, _, _ -> },
+                    onRefreshCaptcha = { refreshes += 1 },
+                    onSubmitOtp = {},
+                    onResendOtp = {},
+                    onBackToSignIn = {},
+                    onSubmitPinSetup = { _, _ -> },
+                    onEnableBiometric = {},
+                    onSkipBiometric = {},
+                    onSubmitUnlockPin = {},
+                    onUnlockWithBiometric = {},
+                    onForgotPin = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+        composeRule.onNodeWithTag("signin-captcha-image").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(AppStrings.captchaImageAlt).assertIsDisplayed()
+        composeRule.onNodeWithTag("signin-captcha-refresh").performClick()
+        assert(refreshes == 1)
+        composeRule.mainClock.advanceTimeBy(5_100L)
+        composeRule.waitForIdle()
+        assert(refreshes >= 2)
+    }
+
+    @Test
     fun recoveryScreensHaveTestTagsAndShowProofAttemptsLeft() {
         val steps = listOf(
             SignInUiState(
@@ -254,9 +299,9 @@ class SignInScreensTest {
                 loading = false,
                 simBindingError = "Verification confirmation timed out.",
             ),
-            SignInUiState(step = SignInStep.FORGOT_PASSWORD_MOBILE, captchaId = "c-1", captchaChallenge = "2 + 3"),
+            SignInUiState(step = SignInStep.FORGOT_PASSWORD_MOBILE, captchaId = "c-1", captchaImage = TEST_CAPTCHA_IMAGE),
             SignInUiState(step = SignInStep.FORGOT_PASSWORD_OTP, maskedMobile = "XXXXXX3210", resendInSeconds = 20, sendsLeft = 2),
-            SignInUiState(step = SignInStep.FORGOT_PASSWORD_RESEND, captchaId = "c-2", captchaChallenge = "4 + 1"),
+            SignInUiState(step = SignInStep.FORGOT_PASSWORD_RESEND, captchaId = "c-2", captchaImage = TEST_CAPTCHA_IMAGE),
             SignInUiState(
                 step = SignInStep.FORGOT_PASSWORD_RESET,
                 recoveryProofError = "PAN did not match.",

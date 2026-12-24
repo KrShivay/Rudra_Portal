@@ -48,6 +48,7 @@ internal enum class FieldJourneyOption(val label: String, val asset: String, val
     SHOP_VISIT("Shop visit", "journey-shop-visit.json", mapOf("isAppointment" to "N", "appointmentId" to "")),
     LOAN_VISIT("Loan visit", "journey-loan-visit.json", LOAN_PREFILL),
     LOAN_CALL("Loan call", "journey-loan-call.json", LOAN_PREFILL),
+    COLLECTION("Collection", "journey-collection.json", mapOf("isAppointment" to "N", "appointmentId" to "")),
 }
 
 /** Demo loan row the host would pass (sfrta passes the loan task item and business info). */
@@ -65,6 +66,7 @@ private val LOAN_PREFILL: Map<String, Any?> = mapOf(
     "employeeName" to "Demo Officer",
     "employeeEmail" to "officer@example.test",
     "pageName" to "LoanOverdueTasks",
+    "businessLatLong" to "28.6200,77.2100",
 )
 
 internal enum class ShopVisitTarget(val label: String) {

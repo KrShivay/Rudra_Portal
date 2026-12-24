@@ -1,5 +1,6 @@
 package com.application.rdagent.signin
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -11,6 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -115,7 +120,10 @@ internal fun RecoveryMobileScreen(
                 )
 
                 CaptchaSection(
-                    challenge = state.captchaChallenge,
+                    captchaId = state.captchaId,
+                    image = state.captchaImage,
+                    captchaLength = state.captchaLength,
+                    expiresInSeconds = state.captchaExpiresInSeconds,
                     captcha = captcha,
                     onCaptchaChange = { captcha = it },
                     error = state.captchaError,
@@ -195,7 +203,10 @@ internal fun RecoveryResendScreen(
         ) {
             KitCard(modifier = Modifier.fillMaxWidth()) {
                 CaptchaSection(
-                    challenge = state.captchaChallenge,
+                    captchaId = state.captchaId,
+                    image = state.captchaImage,
+                    captchaLength = state.captchaLength,
+                    expiresInSeconds = state.captchaExpiresInSeconds,
                     captcha = captcha,
                     onCaptchaChange = { captcha = it },
                     error = state.captchaError,
@@ -508,7 +519,10 @@ internal fun RecoverySuccessScreen(
 
 @Composable
 private fun CaptchaSection(
-    challenge: String?,
+    captchaId: String?,
+    image: String?,
+    captchaLength: Int,
+    expiresInSeconds: Int,
     captcha: String,
     onCaptchaChange: (String) -> Unit,
     error: String?,
@@ -520,6 +534,14 @@ private fun CaptchaSection(
 ) {
     val colors = KitTheme.colors
     val strings = rememberAppStrings()
+    val captchaBitmap = remember(image) { decodeCaptchaBitmap(image) }
+
+    LaunchedEffect(captchaId, expiresInSeconds) {
+        if (captchaId != null && expiresInSeconds > 0) {
+            delay((expiresInSeconds - 5).coerceAtLeast(1) * 1000L)
+            onRefreshCaptcha()
+        }
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -532,12 +554,24 @@ private fun CaptchaSection(
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
-            Text(
-                text = challenge ?: "…",
-                style = KitTheme.type.sectionTitle,
-                color = colors.textPrimary,
-                modifier = Modifier.testTag("recovery-captcha-challenge"),
-            )
+            if (captchaBitmap != null) {
+                Image(
+                    bitmap = captchaBitmap,
+                    contentDescription = strings.captchaImageAlt,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .width(160.dp)
+                        .height(52.dp)
+                        .testTag("recovery-captcha-image"),
+                )
+            } else {
+                Text(
+                    text = "…",
+                    style = KitTheme.type.sectionTitle,
+                    color = colors.textPrimary,
+                    modifier = Modifier.testTag("recovery-captcha-challenge"),
+                )
+            }
         }
         IconButton(
             onClick = onRefreshCaptcha,
@@ -554,12 +588,15 @@ private fun CaptchaSection(
 
     KitTextField(
         value = captcha,
-        onValueChange = onCaptchaChange,
+        onValueChange = { next ->
+            onCaptchaChange(next.filter(Char::isDigit).take(captchaLength))
+        },
         label = strings.captchaLabel,
         error = error,
         enabled = !loading,
+        maxLength = captchaLength,
         keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Text,
+            keyboardType = KeyboardType.Number,
             autoCorrectEnabled = false,
             imeAction = ImeAction.Done,
         ),

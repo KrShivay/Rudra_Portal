@@ -179,7 +179,8 @@ export function logRequestFailure(
     agentId: session?.agentId,
     deviceId: session?.deviceId,
     revokedReason:
-      revokedReason && ["admin", "user", "replaced", "reuse", "logout"].includes(revokedReason)
+      revokedReason &&
+      ["admin", "user", "replaced", "reuse", "logout", "single_session"].includes(revokedReason)
         ? revokedReason
         : undefined,
   };

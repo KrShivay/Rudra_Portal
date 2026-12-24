@@ -147,8 +147,8 @@ async function login() {
   fireEvent.change(screen.getByLabelText(/^Password\b/), {
     target: { value: "fictional-password" },
   });
-  await screen.findByText("Captcha challenge: 1 + 2");
-  fireEvent.change(screen.getByLabelText(/Captcha answer/), { target: { value: "3" } });
+  await screen.findByTestId("login-captcha-image");
+  fireEvent.change(screen.getByLabelText(/Captcha answer/), { target: { value: "12345" } });
   fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
 }
 it("opens sign-in with empty, immediately editable fields", async () => {
@@ -252,7 +252,9 @@ it.each([
 });
 it("blocks sign-in after a failed captcha refresh until a new question loads", async () => {
   start();
-  await screen.findByText("Captcha challenge: 1 + 2");
+  const img = await screen.findByTestId("login-captcha-image");
+  expect(img).toHaveAttribute("alt", "Captcha image, enter the digits shown");
+  expect(img.getAttribute("src")).toMatch(/^data:image\/png;base64,/);
   server.use(
     http.get(
       `${url}/v1/captcha`,
@@ -260,19 +262,19 @@ it("blocks sign-in after a failed captcha refresh until a new question loads", a
       { once: true },
     ),
   );
-  fireEvent.click(screen.getByRole("button", { name: "Refresh captcha" }));
+  fireEvent.click(screen.getByTestId("login-captcha-refresh"));
   await expectSingleOutcome("Could not load captcha");
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  const reload = await screen.findByRole("button", { name: "Reload question" });
+  const reload = await screen.findByRole("button", { name: "Reload captcha" });
   expect(screen.getByRole("button", { name: "Sign in" })).toBeDisabled();
-  expect(screen.queryByText("Captcha challenge: 1 + 2")).not.toBeInTheDocument();
+  expect(screen.queryByTestId("login-captcha-image")).not.toBeInTheDocument();
   fireEvent.click(reload);
-  expect(await screen.findByText("Captcha challenge: 1 + 2")).toBeVisible();
+  expect(await screen.findByTestId("login-captcha-image")).toBeVisible();
   expect(screen.getByRole("button", { name: "Sign in" })).toBeEnabled();
 });
 it("shows Retry-After on a limited login", async () => {
   start();
-  await screen.findByText("Captcha challenge: 1 + 2");
+  await screen.findByTestId("login-captcha-image");
   server.use(
     http.post(`${url}/v1/login`, () =>
       HttpResponse.json(
@@ -538,22 +540,30 @@ it("renews the login captcha before expiry and preserves the credentials", async
   const captcha = vi.fn(() =>
     HttpResponse.json({
       id: crypto.randomUUID(),
-      challenge: captcha.mock.calls.length === 1 ? "1 + 2" : "2 + 3",
+      image:
+        captcha.mock.calls.length === 1
+          ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+          : "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      length: 5,
       expiresIn: 300,
     }),
   );
   server.use(http.get(`${url}/v1/captcha`, captcha));
-  await vi.waitFor(() => expect(screen.getByText("Captcha challenge: 1 + 2")).toBeVisible());
+  await vi.waitFor(() => expect(screen.getByTestId("login-captcha-image")).toBeVisible());
+  const firstSrc = screen.getByTestId("login-captcha-image").getAttribute("src");
   const mobile = screen.getByLabelText(/Mobile number/);
   const password = screen.getByLabelText(/^Password\b/);
   const answer = screen.getByLabelText(/Captcha answer/);
   fireEvent.change(mobile, { target: { value: "9000000001" } });
   fireEvent.change(password, { target: { value: "fictional-password" } });
-  fireEvent.change(answer, { target: { value: "3" } });
+  fireEvent.change(answer, { target: { value: "12a3456" } });
+  expect(answer).toHaveValue("12345");
   await act(async () => vi.advanceTimersByTimeAsync(293_000));
   expect(captcha).toHaveBeenCalledTimes(1);
   await act(async () => vi.advanceTimersByTimeAsync(3000));
-  await vi.waitFor(() => expect(screen.getByText("Captcha challenge: 2 + 3")).toBeVisible());
+  await vi.waitFor(() =>
+    expect(screen.getByTestId("login-captcha-image").getAttribute("src")).not.toBe(firstSrc),
+  );
   expect(answer).toHaveValue("");
   expect(mobile).toHaveValue("9000000001");
   expect(password).toHaveValue("fictional-password");
@@ -958,4 +968,24 @@ it("does not show the expired notice on reload after explicit sign-out or loggin
   renderShell(["/dashboard"], everywhereRuntime);
   await screen.findByRole("heading", { name: "Sign in" });
   expect(screen.queryByText(expiredMessage)).not.toBeInTheDocument();
+});
+
+it("shows the session replaced message when a 401 returns SESSION_REPLACED", async () => {
+  const firstVisit = start();
+  await login();
+  expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
+  firstVisit.unmount();
+
+  server.use(
+    http.get(`${url}/v1/me`, () =>
+      HttpResponse.json(
+        { code: "SESSION_REPLACED", reason: "WEB_SESSION_SINGLE_SESSION_REPLACED" },
+        { status: 401 },
+      ),
+    ),
+  );
+  renderShell(["/dashboard"]);
+  expect(
+    await screen.findByText("You were signed out because your account signed in on another device."),
+  ).toBeVisible();
 });

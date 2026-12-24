@@ -1,5 +1,15 @@
-import { lazy, Suspense, useEffect } from "react";
-import { Alert, Button, ThemeModeProvider, ToastProvider, Typography } from "@rd/ui";
+import { lazy, Suspense, useEffect, useMemo } from "react";
+import {
+  Alert,
+  Button,
+  LocaleProvider,
+  ThemeModeProvider,
+  ToastProvider,
+  Typography,
+  createPackFetcher,
+  usePackMessages,
+  type PackFetcher,
+} from "@rd/ui";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { api, useGetV1MeQuery } from "./api/generated-api";
 import { sessionEnded } from "./api/base-api";
@@ -16,7 +26,7 @@ import { SupportTickets } from "./support";
 import { BankAccounts } from "./bank-accounts";
 import { Users } from "./users";
 import { QueryError, useSubmission } from "./forms";
-import { messages as m } from "./messages";
+import { messages as bundledMessages } from "./messages";
 import { signedIn, useAdminDispatch, useProfile } from "./store";
 
 import { onboardingConfigPath } from "./onboarding-config/access";
@@ -33,7 +43,20 @@ const SdkConfigPage = lazy(() => import("./sdk-config/page"));
 const RolesPage = lazy(() => import("./roles/page"));
 const AttendancePage = lazy(() => import("./attendance/page"));
 
-export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId?: string }) {
+export function App({
+  adminApiUrl,
+  releaseId,
+  packFetcher,
+}: {
+  adminApiUrl: string;
+  releaseId?: string;
+  packFetcher?: PackFetcher;
+}) {
+  const m = usePackMessages("admin.messages", bundledMessages);
+  const fetcher = useMemo(
+    () => packFetcher ?? createPackFetcher(`${adminApiUrl}/admin/i18n/v1/public`, "admin"),
+    [adminApiUrl, packFetcher],
+  );
   const dispatch = useAdminDispatch();
   const profile = useProfile();
   const me = useGetV1MeQuery(undefined, { skip: profile !== undefined });
@@ -54,9 +77,10 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
   const landingPath = firstPermittedPath(profile);
   return (
     <ThemeModeProvider>
-      <ToastProvider>
-        <OutcomeHost releaseId={releaseId} />
-        <AdminFrame profile={profile} signOut={signOut} signingOut={logout.busy}>
+      <LocaleProvider fetcher={fetcher}>
+        <ToastProvider>
+          <OutcomeHost releaseId={releaseId} />
+          <AdminFrame profile={profile} signOut={signOut} signingOut={logout.busy}>
           {logout.error && (
             <Alert
               severity="error"
@@ -248,8 +272,9 @@ export function App({ adminApiUrl, releaseId }: { adminApiUrl: string; releaseId
               <Route path="*" element={<Navigate replace to={landingPath} />} />
             </Routes>
           )}
-        </AdminFrame>
-      </ToastProvider>
+          </AdminFrame>
+        </ToastProvider>
+      </LocaleProvider>
     </ThemeModeProvider>
   );
 }

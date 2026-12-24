@@ -10,6 +10,7 @@ export const securityEvents = [
   "factor_locked",
   "tpin_changed",
   "password_reset",
+  "session_replaced",
 ] as const;
 type SecurityEvent = (typeof securityEvents)[number];
 

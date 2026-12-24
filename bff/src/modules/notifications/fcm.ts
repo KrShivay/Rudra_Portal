@@ -81,6 +81,10 @@ const securityAlertCopy: Record<SecurityEvent, { title: string; body: string }> 
     title: "TPIN changed",
     body: "Your account TPIN was changed. If this was not you, contact support immediately.",
   },
+  session_replaced: {
+    title: "Session signed out",
+    body: "An earlier session on your account was signed out because you signed in on another device. If this was not you, contact support immediately.",
+  },
 };
 
 function base64Url(input: string | Buffer): string {

@@ -134,16 +134,11 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
     );
     apps.push(app);
     const captcha = async () => {
-      const c = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS).issue();
-      return {
-        id: c.id,
-        answer: String(
-          c.challenge
-            .split(" + ")
-            .map(Number)
-            .reduce((a, b) => a + b),
-        ),
-      };
+      let answer = "";
+      const c = await createCaptchaProvider(redis, config.CAPTCHA_TTL_SECONDS, async (_id, code) => {
+        answer = code;
+      }).issue();
+      return { id: c.id, answer };
     };
     const post = (url: string, payload?: Record<string, unknown>, sid?: string) =>
       app.inject({

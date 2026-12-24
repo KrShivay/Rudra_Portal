@@ -1,6 +1,6 @@
 import { expect, test as base, type Page } from "@playwright/test";
 import { geoHeaders } from "../support/geo";
-import { apiUrl, baseUrl, fixtures, resetFixtures, solveCaptcha } from "../support/helpers";
+import { apiUrl, baseUrl, fixtures, resetFixtures, solvePageCaptcha } from "../support/helpers";
 import { localSecrets } from "../support/local-deploy";
 import { button, ifsc, main, openSettlement } from "../support/settlement";
 import { primaryNavigation } from "../support/navigation";
@@ -183,10 +183,7 @@ test.beforeAll(async ({ browser, credentials }) => {
   await page.goto("/login");
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await page.getByLabel(/^Password\b/).fill(credential(credentials, "TEST_FIXTURE_PASSWORD"));
-  const question = page.getByText("Captcha challenge:", { exact: false });
-  await expect(question).toContainText(/\d+ \+ \d+/);
-  const challenge = (await question.innerText()).match(/\d+ \+ \d+/)![0];
-  await page.getByLabel("Captcha answer").fill(solveCaptcha(challenge));
+  await page.getByLabel("Captcha answer").fill(await solvePageCaptcha(page));
   await button(page, "Sign in").click();
   await button(page, "Use sign-in PIN").click();
   await expect(page.getByRole("heading", { name: "Verify sign-in PIN" })).toBeVisible();

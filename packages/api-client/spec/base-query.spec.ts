@@ -84,6 +84,24 @@ it("clears cached API data and redirects to login after a 401", async () => {
   first.unsubscribe();
   second.unsubscribe();
 });
+
+it("records SESSION_REPLACED unauthorized reason and clears it on clearUnauthorizedReason", async () => {
+  const { getUnauthorizedReason, clearUnauthorizedReason } = await import("../src/index");
+  const onUnauthorized = vi.fn();
+  const store = createApiStore({ apiUrl, onUnauthorized });
+  server.use(
+    http.get(apiUrl + "/readyz", () =>
+      HttpResponse.json({ code: "SESSION_REPLACED", reason: "WEB_SESSION_SINGLE_SESSION_REPLACED" }, { status: 401 }),
+    ),
+  );
+  const query = store.dispatch(api.endpoints.getReadyz.initiate());
+  await query;
+  expect(onUnauthorized).toHaveBeenCalledOnce();
+  expect(getUnauthorizedReason()).toBe("SESSION_REPLACED");
+  clearUnauthorizedReason();
+  expect(getUnauthorizedReason()).toBeUndefined();
+  query.unsubscribe();
+});
 it.each([429, 503])("waits for Retry-After before one safe retry on %s", async (status) => {
   const times: number[] = [];
   server.use(

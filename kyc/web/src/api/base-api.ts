@@ -20,6 +20,10 @@ export const emptyApi = createApi({
         headers.set("X-Request-ID", requestId);
         headers.set("X-Requested-With", "admin");
         headers.set("X-Client", clientHeader);
+        if (typeof document !== "undefined") {
+          const base = document.documentElement.dataset.rdBaseLanguage;
+          headers.set("Accept-Language", base === "hi" ? "hi" : "en");
+        }
         return headers;
       },
     });
