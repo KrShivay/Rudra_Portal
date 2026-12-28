@@ -44,10 +44,13 @@ import {
   agents,
   auditLog,
   coreFeedCursors,
+  defaultServices,
+  entitlements,
   onboardingBindings,
   onboardingConfigs,
   onboardingDocuments,
   onboardingRequestContext,
+  outbox,
 } from "../src/platform/db-schema.js";
 import {
   defaultOnboardingConfig,
@@ -55,6 +58,7 @@ import {
   onboardingConfigChecksum,
 } from "@rd/server-kit/onboarding-config-server";
 import { createKeyring } from "../src/platform/keyring.js";
+import { seal } from "../src/platform/sealed.js";
 import { createRedis } from "../src/platform/redis.js";
 import { createSessionStore } from "../src/platform/session.js";
 import { testConfig } from "./helpers.js";
@@ -1897,7 +1901,7 @@ describe.skipIf(!available)(
           (
             await portal("POST", "/password/change", {
               currentPassword: password,
-              newPassword: "Monsoon-Lantern-82-Ridge",
+              newPassword: "Monsoon-Lantern-82",
             })
           ).statusCode,
         ).toBe(200);
@@ -1945,6 +1949,703 @@ describe.skipIf(!available)(
             .from(coreFeedCursors)
             .where(eq(coreFeedCursors.name, "kyc_decisions")),
         ).toMatchObject([{ cursor: "next" }]);
+      });
+
+      it("provisions default services for agent and distributor, respects later settings changes, is idempotent on replay, and honours runtime-grants.sql", async () => {
+        const agentId = randomUUID();
+        const distributorId = randomUUID();
+        const laterAgentId = randomUUID();
+        const existingAgentId = randomUUID();
+        await database.db.insert(agents).values({
+          id: existingAgentId,
+          mobile: "9990000090",
+          name: "Existing Agent",
+          role: "agent",
+          status: "active",
+        });
+        await database.db.insert(entitlements).values({
+          agentId: existingAgentId,
+          serviceCode: "aeps",
+          enabled: true,
+        });
+
+        const makeReview = (id: string, mobile: string, agentType: "agent" | "distributor") => ({
+          reviewId: `kr_${id}`,
+          agentId: id,
+          applicationId: id,
+          applicationKind: "onboarding" as const,
+          status: "approved" as const,
+          agentMobile: mobile,
+          agentName: `Name ${agentType}`,
+          agentType,
+          distributorRef: null,
+          documents: [],
+          version: 1,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          resubmissionCount: 0,
+        });
+
+        const firstBatch: KycReviewDecided[] = [
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${agentId}`,
+            agentId,
+            applicationId: agentId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "agent",
+            distributorRef: null,
+          },
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${distributorId}`,
+            agentId: distributorId,
+            applicationId: distributorId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "distributor",
+            distributorRef: null,
+          },
+        ];
+        const reviewsById = new Map([
+          [`kr_${agentId}`, makeReview(agentId, "9990000091", "agent")],
+          [`kr_${distributorId}`, makeReview(distributorId, "9990000092", "distributor")],
+          [`kr_${laterAgentId}`, makeReview(laterAgentId, "9990000093", "agent")],
+        ]);
+
+        let currentBatch: KycReviewDecided[] = firstBatch;
+        const sent: string[] = [];
+        const provisioning = createOnboardingProvisioning({
+          database,
+          config,
+          keyring: createKeyring(config),
+          core: {
+            listKycReviewChanges: async () => ({
+              items: currentBatch,
+              nextCursor: "c1",
+            }),
+            getKycReview: async (id) => {
+              const review = reviewsById.get(id);
+              if (!review) throw new Error(`Missing review ${id}`);
+              return review as never;
+            },
+          },
+          sms: {
+            available: () => true,
+            send: async (mobile) => {
+              sent.push(mobile);
+            },
+          },
+        });
+
+        await provisioning.readFeed("test-defaults-1");
+
+        const enabledCodes = async (id: string) =>
+          (await database.db.select().from(entitlements).where(eq(entitlements.agentId, id)))
+            .filter((r) => r.enabled)
+            .map((r) => r.serviceCode)
+            .sort();
+
+        for (const id of [agentId, distributorId]) {
+          const codes = await enabledCodes(id);
+          expect(codes).toEqual(["bbps", "network", "recharge"]);
+          expect(codes).not.toContain("bc");
+          expect(codes).not.toContain("aeps");
+          expect(codes).not.toContain("settlement");
+        }
+
+        // Change defaults for agent: turn off network, turn on settlement.
+        await database.db
+          .update(defaultServices)
+          .set({ enabled: false, updatedAt: new Date() })
+          .where(
+            sql`${defaultServices.agentType} = 'agent' and ${defaultServices.serviceCode} = 'network'`,
+          );
+        await database.db
+          .insert(defaultServices)
+          .values({ agentType: "agent", serviceCode: "settlement", enabled: true })
+          .onConflictDoUpdate({
+            target: [defaultServices.agentType, defaultServices.serviceCode],
+            set: { enabled: true, updatedAt: new Date() },
+          });
+
+        // Replay firstBatch + approve laterAgentId.
+        currentBatch = [
+          ...firstBatch,
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${laterAgentId}`,
+            agentId: laterAgentId,
+            applicationId: laterAgentId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "agent",
+            distributorRef: null,
+          },
+        ];
+        await database.db.delete(coreFeedCursors).where(eq(coreFeedCursors.name, "kyc_decisions"));
+        await provisioning.readFeed("test-defaults-2");
+
+        // Earlier agent & distributor keep original entitlements; replay duplicates nothing.
+        expect(await enabledCodes(agentId)).toEqual(["bbps", "network", "recharge"]);
+        expect(await enabledCodes(distributorId)).toEqual(["bbps", "network", "recharge"]);
+        // Later agent receives updated defaults.
+        expect(await enabledCodes(laterAgentId)).toEqual(["bbps", "recharge", "settlement"]);
+        // Existing agent is untouched.
+        expect(await enabledCodes(existingAgentId)).toEqual(["aeps"]);
+        expect(sent).toHaveLength(3);
+
+        // Restricted app role can SELECT default_services and INSERT entitlements, but cannot DELETE default_services.
+        const grantsSql = await readFile(
+          new URL("../../deploy/sql/runtime-grants.sql", import.meta.url),
+          "utf8",
+        );
+        await database.db.transaction(async (tx) => {
+          await tx.execute(sql`DO $$ BEGIN
+            IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = 'app') THEN
+              CREATE ROLE app NOLOGIN;
+            END IF;
+          END $$`);
+          await tx.execute(sql.raw(grantsSql));
+          await tx.execute(sql`SET LOCAL ROLE app`);
+          const rows = await tx.select().from(defaultServices);
+          expect(rows.length).toBeGreaterThanOrEqual(6);
+          let deleteError: unknown;
+          try {
+            await tx.transaction(async (savepoint) => {
+              await savepoint.delete(defaultServices);
+            });
+          } catch (err) {
+            deleteError = err;
+          }
+          expect(deleteError).toBeDefined();
+          const detail =
+            deleteError && typeof deleteError === "object" && "cause" in deleteError
+              ? String((deleteError as { cause?: unknown }).cause)
+              : String(deleteError);
+          expect(detail).toMatch(/permission denied/i);
+        });
+      });
+
+      it("sends credentials by SMS and email when verified, SMS-only without email, replays nothing, and leaks no secrets in logs or audit", async () => {
+        const keyring = createKeyring(config);
+        const withEmailId = randomUUID();
+        const withoutEmailId = randomUUID();
+        const secretEmail = "verified.applicant@example.test";
+
+        await database.db.insert(onboardingBindings).values([
+          {
+            scope: `scope-${withEmailId}`,
+            applicationId: withEmailId,
+            verifiedEmailEnc: seal(keyring, secretEmail),
+          },
+          {
+            scope: `scope-${withoutEmailId}`,
+            applicationId: withoutEmailId,
+            verifiedEmailEnc: null,
+          },
+        ]);
+
+        const makeReview = (id: string, mobile: string) => ({
+          reviewId: `kr_${id}`,
+          agentId: id,
+          applicationId: id,
+          applicationKind: "onboarding" as const,
+          status: "approved" as const,
+          agentMobile: mobile,
+          agentName: "Email Test Agent",
+          agentType: "agent" as const,
+          distributorRef: null,
+          documents: [],
+          version: 1,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          resubmissionCount: 0,
+        });
+
+        const batch: KycReviewDecided[] = [
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${withEmailId}`,
+            agentId: withEmailId,
+            applicationId: withEmailId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "agent",
+            distributorRef: null,
+          },
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${withoutEmailId}`,
+            agentId: withoutEmailId,
+            applicationId: withoutEmailId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "agent",
+            distributorRef: null,
+          },
+        ];
+
+        const smsSent: Array<{ mobile: string; password: string; appId: string }> = [];
+        const emailsSent: Array<{ to: string; subject: string; text: string }> = [];
+        const logs: unknown[] = [];
+
+        const provisioning = createOnboardingProvisioning({
+          database,
+          config,
+          keyring,
+          core: {
+            listKycReviewChanges: async () => ({ items: batch, nextCursor: "c-email-1" }),
+            getKycReview: async (id) =>
+              makeReview(
+                id.replace(/^kr_/, ""),
+                id.includes(withEmailId) ? "9990000101" : "9990000102",
+              ) as never,
+          },
+          sms: {
+            available: () => true,
+            send: async (mobile, password, appId) => {
+              smsSent.push({ mobile, password, appId });
+            },
+          },
+          email: {
+            available: () => true,
+            sendMessage: async (msg) => {
+              emailsSent.push({ to: msg.to, subject: msg.subject, text: msg.text });
+            },
+          },
+          logger: {
+            warn: (obj, msg) => logs.push({ obj, msg }),
+          },
+        });
+
+        await provisioning.readFeed("test-email-1");
+        expect(smsSent).toHaveLength(2);
+        expect(emailsSent).toHaveLength(1);
+        expect(emailsSent[0]!.to).toBe(secretEmail);
+        const smsWithEmail = smsSent.find((s) => s.appId === withEmailId)!;
+        expect(emailsSent[0]!.text).toContain(smsWithEmail.password);
+        expect(
+          await database.db
+            .select()
+            .from(outbox)
+            .where(inArray(outbox.id, [withEmailId, withoutEmailId])),
+        ).toHaveLength(0);
+
+        // Replay sends nothing.
+        await database.db.delete(coreFeedCursors).where(eq(coreFeedCursors.name, "kyc_decisions"));
+        await provisioning.readFeed("test-email-replay");
+        expect(smsSent).toHaveLength(2);
+        expect(emailsSent).toHaveLength(1);
+
+        const audits = await database.db
+          .select()
+          .from(auditLog)
+          .where(inArray(auditLog.target, [withEmailId, withoutEmailId]));
+        const serialized = JSON.stringify({ logs, audits });
+        expect(serialized).not.toContain(secretEmail);
+        expect(serialized).not.toContain(smsWithEmail.password);
+        expect(serialized).not.toContain(smsSent[1]!.password);
+      });
+
+      it("isolates SMTP failures so the feed continues, signInReady is unblocked, and retry sends email only", async () => {
+        const keyring = createKeyring(config);
+        const firstId = randomUUID();
+        const secondId = randomUUID();
+        const firstEmail = "smtp.fail.first@example.test";
+        const secondEmail = "smtp.ok.second@example.test";
+
+        await database.db.insert(onboardingBindings).values([
+          {
+            scope: `scope-${firstId}`,
+            applicationId: firstId,
+            verifiedEmailEnc: seal(keyring, firstEmail),
+          },
+          {
+            scope: `scope-${secondId}`,
+            applicationId: secondId,
+            verifiedEmailEnc: seal(keyring, secondEmail),
+          },
+        ]);
+
+        const batch: KycReviewDecided[] = [
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${firstId}`,
+            agentId: firstId,
+            applicationId: firstId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "agent",
+            distributorRef: null,
+          },
+          {
+            type: "kyc_review_decided",
+            reviewId: `kr_${secondId}`,
+            agentId: secondId,
+            applicationId: secondId,
+            applicationKind: "onboarding",
+            outcome: "approved",
+            agentType: "agent",
+            distributorRef: null,
+          },
+        ];
+
+        const smsSent: Array<{ appId: string; password: string }> = [];
+        const emailsSent: Array<{ to: string; text: string }> = [];
+        const logs: unknown[] = [];
+        let firstAttempts = 0;
+
+        const workerConfig = { ...config, TXN_FEED_INTERVAL_MS: 60_000 };
+        const provisioning = createOnboardingProvisioning({
+          database,
+          config: workerConfig,
+          keyring,
+          emailBackoffMs: 100,
+          core: {
+            listKycReviewChanges: async () => ({ items: batch, nextCursor: "c-smtp-recover" }),
+            getKycReview: async (id) => {
+              const appId = id.replace(/^kr_/, "");
+              return {
+                reviewId: id,
+                agentId: appId,
+                applicationId: appId,
+                applicationKind: "onboarding",
+                status: "approved",
+                agentMobile: appId === firstId ? "9990000103" : "9990000104",
+                agentName: "SMTP Recovery Agent",
+                agentType: "agent",
+                distributorRef: null,
+                documents: [],
+                version: 1,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                resubmissionCount: 0,
+              } as never;
+            },
+          },
+          sms: {
+            available: () => true,
+            send: async (_mobile, password, appId) => {
+              smsSent.push({ appId, password });
+            },
+          },
+          email: {
+            available: () => true,
+            sendMessage: async (msg) => {
+              if (msg.to === firstEmail && ++firstAttempts === 1) {
+                throw new Error(`SMTP rejected ${firstEmail}`);
+              }
+              emailsSent.push({ to: msg.to, text: msg.text });
+            },
+          },
+          logger: {
+            warn: (obj, msg) => logs.push({ obj, msg }),
+          },
+        });
+
+        const repo = createOnboardingRepository(database.db);
+        const connection = new Redis(config.REDIS_URL, { maxRetriesPerRequest: null });
+        try {
+          const worker = await createOnboardingProvisioningWorker(
+            connection,
+            workerConfig,
+            provisioning,
+            () => {},
+            () => {},
+          );
+          try {
+            await expect.poll(() => emailsSent.length, { timeout: 10_000 }).toBe(2);
+          } finally {
+            await worker.close();
+          }
+        } finally {
+          connection.disconnect();
+        }
+
+        // Both agents got exactly 1 SMS (no repeat on email retry) and 1 email.
+        expect(smsSent).toHaveLength(2);
+        expect(emailsSent).toHaveLength(2);
+        expect(await repo.signInReady(firstId, firstId)).toBe(true);
+        const firstSms = smsSent.find((s) => s.appId === firstId)!;
+        const firstDelivered = emailsSent.find((e) => e.to === firstEmail)!;
+        expect(firstDelivered.text).toContain(firstSms.password);
+        // Logs never contain the email address or password.
+        expect(JSON.stringify(logs)).not.toContain(firstEmail);
+        expect(JSON.stringify(logs)).not.toContain(firstSms.password);
+      });
+
+      it("retries SMS without repeating a delivered email, renews expired passwords across channels, and drops cancelled emails", async () => {
+        const keyring = createKeyring(config);
+        const smsRetryId = randomUUID();
+        const bothFailId = randomUUID();
+        const expirySmsId = randomUUID();
+        const expiryEmailId = randomUUID();
+        const changedPwId = randomUUID();
+        const disabledAgentId = randomUUID();
+
+        await database.db.insert(onboardingBindings).values([
+          {
+            scope: `s-${smsRetryId}`,
+            applicationId: smsRetryId,
+            verifiedEmailEnc: seal(keyring, "sms.retry@example.test"),
+          },
+          {
+            scope: `s-${bothFailId}`,
+            applicationId: bothFailId,
+            verifiedEmailEnc: seal(keyring, "both.fail@example.test"),
+          },
+          {
+            scope: `s-${expirySmsId}`,
+            applicationId: expirySmsId,
+            verifiedEmailEnc: seal(keyring, "exp.sms@example.test"),
+          },
+          {
+            scope: `s-${expiryEmailId}`,
+            applicationId: expiryEmailId,
+            verifiedEmailEnc: seal(keyring, "exp.email@example.test"),
+          },
+          {
+            scope: `s-${changedPwId}`,
+            applicationId: changedPwId,
+            verifiedEmailEnc: seal(keyring, "pw.changed@example.test"),
+          },
+          {
+            scope: `s-${disabledAgentId}`,
+            applicationId: disabledAgentId,
+            verifiedEmailEnc: seal(keyring, "disabled@example.test"),
+          },
+        ]);
+
+        const smsSent: Array<{ appId: string; password: string }> = [];
+        const emailsSent: Array<{ to: string; text: string }> = [];
+        let failSmsForRetry = true;
+        let failSmsForBoth = false;
+        let failEmail = false;
+
+        const makeProvisioning = (items: KycReviewDecided[], mobiles: Record<string, string>) =>
+          createOnboardingProvisioning({
+            database,
+            config,
+            keyring,
+            emailBackoffMs: 0,
+            core: {
+              listKycReviewChanges: async () => ({ items, nextCursor: `c-${randomUUID()}` }),
+              getKycReview: async (id) => {
+                const appId = id.replace(/^kr_/, "");
+                return {
+                  reviewId: id,
+                  agentId: appId,
+                  applicationId: appId,
+                  applicationKind: "onboarding",
+                  status: "approved",
+                  agentMobile: mobiles[appId] ?? "9990000199",
+                  agentName: "Edge Case Agent",
+                  agentType: "agent",
+                  distributorRef: null,
+                  documents: [],
+                  version: 1,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  resubmissionCount: 0,
+                } as never;
+              },
+            },
+            sms: {
+              available: () => true,
+              send: async (_mobile, password, appId) => {
+                if (appId === bothFailId && failSmsForBoth) throw new Error("SMS down");
+                if (appId === smsRetryId && failSmsForRetry) {
+                  failSmsForRetry = false;
+                  throw new Error("SMS down");
+                }
+                smsSent.push({ appId, password });
+              },
+            },
+            email: {
+              available: () => true,
+              sendMessage: async (msg) => {
+                if (failEmail) throw new Error("SMTP down");
+                emailsSent.push({ to: msg.to, text: msg.text });
+              },
+            },
+          });
+
+        // 1. SMS failure then recovery does not repeat a delivered email.
+        const smsRetryEvent: KycReviewDecided = {
+          type: "kyc_review_decided",
+          reviewId: `kr_${smsRetryId}`,
+          agentId: smsRetryId,
+          applicationId: smsRetryId,
+          applicationKind: "onboarding",
+          outcome: "approved",
+          agentType: "agent",
+          distributorRef: null,
+        };
+        const p1 = makeProvisioning([smsRetryEvent], { [smsRetryId]: "9990000105" });
+        await expect(p1.readFeed("sms-fail-1")).rejects.toThrow("SMS down");
+        const retryEmails = () => emailsSent.filter((e) => e.to === "sms.retry@example.test");
+        // The email went out although the SMS failed.
+        expect(retryEmails()).toHaveLength(1);
+        await p1.readFeed("sms-recover-2");
+        const retrySms = smsSent.filter((s) => s.appId === smsRetryId);
+        expect(retrySms).toHaveLength(1);
+        expect(retryEmails()).toHaveLength(1);
+        expect(retryEmails()[0]!.text).toContain(retrySms[0]!.password);
+
+        // Both channels fail until the email gives up: the SMS still goes out once it recovers.
+        failEmail = true;
+        const bothFailEvent: KycReviewDecided = {
+          ...smsRetryEvent,
+          reviewId: `kr_${bothFailId}`,
+          agentId: bothFailId,
+          applicationId: bothFailId,
+        };
+        const pBoth = makeProvisioning([bothFailEvent], { [bothFailId]: "9990000110" });
+        failSmsForBoth = true;
+        for (let attempt = 0; attempt < 4; attempt++)
+          await expect(pBoth.readFeed(`both-fail-${attempt}`)).rejects.toThrow("SMS down");
+        failSmsForBoth = false;
+        await pBoth.readFeed("both-recover");
+        failEmail = false;
+        expect(smsSent.filter((s) => s.appId === bothFailId)).toHaveLength(1);
+        expect(
+          await database.db.select().from(outbox).where(eq(outbox.id, bothFailId)),
+        ).toHaveLength(0);
+
+        // 2. Expiry before delivery on SMS channel renews password for both SMS and waiting email.
+        const expSmsEvent: KycReviewDecided = {
+          type: "kyc_review_decided",
+          reviewId: `kr_${expirySmsId}`,
+          agentId: expirySmsId,
+          applicationId: expirySmsId,
+          applicationKind: "onboarding",
+          outcome: "approved",
+          agentType: "agent",
+          distributorRef: null,
+        };
+        const p2 = makeProvisioning([expSmsEvent], { [expirySmsId]: "9990000106" });
+        // Force initial SMS to fail so outbox row exists, then expire credential before retry.
+        failSmsForRetry = false;
+        const p2Fail = createOnboardingProvisioning({
+          database,
+          config,
+          keyring,
+          emailBackoffMs: 0,
+          core: {
+            listKycReviewChanges: async () => ({ items: [expSmsEvent], nextCursor: "c-exp-1" }),
+            getKycReview: async () =>
+              ({
+                reviewId: `kr_${expirySmsId}`,
+                agentId: expirySmsId,
+                applicationId: expirySmsId,
+                applicationKind: "onboarding",
+                status: "approved",
+                agentMobile: "9990000106",
+                agentName: "Exp SMS",
+                agentType: "agent",
+                distributorRef: null,
+                documents: [],
+                version: 1,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                resubmissionCount: 0,
+              }) as never,
+          },
+          sms: {
+            available: () => true,
+            send: async () => {
+              throw new Error("SMS temporary failure");
+            },
+          },
+        });
+        await expect(p2Fail.readFeed("exp-sms-fail")).rejects.toThrow("SMS temporary failure");
+        const oldExpiry = new Date(Date.now() - 10_000);
+        await database.db
+          .update(agentCredentials)
+          .set({ temporaryExpiresAt: oldExpiry })
+          .where(eq(agentCredentials.agentId, expirySmsId));
+        await database.db
+          .update(outbox)
+          .set({
+            payload: sql`jsonb_set(${outbox.payload}, '{expiresAt}', to_jsonb(${oldExpiry.toISOString()}::text))`,
+          })
+          .where(eq(outbox.id, expirySmsId));
+        await p2.readFeed("exp-sms-renew");
+        const renewedSms = smsSent.find((s) => s.appId === expirySmsId)!;
+        const renewedEmail = emailsSent.find((e) => e.to === "exp.sms@example.test")!;
+        expect(renewedEmail.text).toContain(renewedSms.password);
+
+        // 3. Expiry before email retry renews password and delivers the new password.
+        failEmail = true;
+        const p3 = makeProvisioning(
+          [
+            {
+              ...expSmsEvent,
+              reviewId: `kr_${expiryEmailId}`,
+              agentId: expiryEmailId,
+              applicationId: expiryEmailId,
+            },
+          ],
+          { [expiryEmailId]: "9990000107" },
+        );
+        await p3.readFeed("exp-email-initial");
+        const firstSmsPw = smsSent.find((s) => s.appId === expiryEmailId)!.password;
+        failEmail = false;
+        await database.db
+          .update(agentCredentials)
+          .set({ temporaryExpiresAt: oldExpiry })
+          .where(eq(agentCredentials.agentId, expiryEmailId));
+        await database.db
+          .update(outbox)
+          .set({
+            payload: sql`jsonb_set(${outbox.payload}, '{expiresAt}', to_jsonb(${oldExpiry.toISOString()}::text))`,
+          })
+          .where(eq(outbox.id, expiryEmailId));
+        await p3.deliverPendingEmail(expiryEmailId, true);
+        const recoveredEmail = emailsSent.find((e) => e.to === "exp.email@example.test")!;
+        expect(recoveredEmail.text).not.toContain(firstSmsPw);
+
+        // 4. Password changed or agent disabled before email goes drops the pending message.
+        failEmail = true;
+        const p4 = makeProvisioning(
+          [
+            {
+              ...expSmsEvent,
+              reviewId: `kr_${changedPwId}`,
+              agentId: changedPwId,
+              applicationId: changedPwId,
+            },
+            {
+              ...expSmsEvent,
+              reviewId: `kr_${disabledAgentId}`,
+              agentId: disabledAgentId,
+              applicationId: disabledAgentId,
+            },
+          ],
+          { [changedPwId]: "9990000108", [disabledAgentId]: "9990000109" },
+        );
+        await p4.readFeed("drop-pending-initial");
+        failEmail = false;
+        await database.db
+          .update(agentCredentials)
+          .set({ mustChange: false })
+          .where(eq(agentCredentials.agentId, changedPwId));
+        await database.db
+          .update(agents)
+          .set({ status: "suspended" })
+          .where(eq(agents.id, disabledAgentId));
+        await p4.deliverPendingEmail(changedPwId, true);
+        await p4.deliverPendingEmail(disabledAgentId, true);
+        expect(emailsSent.find((e) => e.to === "pw.changed@example.test")).toBeUndefined();
+        expect(emailsSent.find((e) => e.to === "disabled@example.test")).toBeUndefined();
+        expect(
+          await database.db
+            .select()
+            .from(outbox)
+            .where(inArray(outbox.id, [changedPwId, disabledAgentId])),
+        ).toHaveLength(0);
       });
 
       it("blocks submit until the agreement is signed", async () => {
@@ -2060,7 +2761,12 @@ describe.skipIf(!available)(
         });
         expect(rekyc.application.corrections).toEqual(
           expect.arrayContaining([
-            { kind: "document", key: "bank_proof", reasonCode: "DOCUMENT_UNREADABLE" },
+            expect.objectContaining({
+              kind: "document",
+              key: "bank_proof",
+              reasonCode: "DOCUMENT_UNREADABLE",
+              reasonLabel: "Document is unreadable",
+            }),
           ]),
         );
         const rekycToken = rekyc.accessToken as string;
@@ -2121,6 +2827,19 @@ describe.skipIf(!available)(
           geocode: { line: deviceContext.geocode.line },
           serverIp: "127.0.0.1",
         });
+        expect(correctedDetail.changes).toMatchObject({
+          sourceReviewId: detail.reviewId,
+          removedDocumentTypes: [],
+        });
+        expect(
+          correctedDetail.changes.documents.find((d: { type: string }) => d.type === "bank_proof")
+            ?.change,
+        ).toBe("replaced");
+        expect(
+          correctedDetail.changes.documents
+            .filter((d: { type: string }) => d.type !== "bank_proof")
+            .every((d: { change: string }) => d.change === "unchanged"),
+        ).toBe(true);
         // The first token still sees its own, separate application only.
         expect((await current(token)).applicationId).toBe(state.applicationId);
         expect(rekyc.application.applicationId).not.toBe(state.applicationId);

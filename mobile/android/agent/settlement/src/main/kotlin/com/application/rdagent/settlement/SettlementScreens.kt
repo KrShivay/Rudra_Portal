@@ -30,11 +30,9 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Send
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -73,6 +71,7 @@ import com.application.rdagent.common.ui.ReceiptRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.rememberAmountInWords
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
@@ -128,6 +127,7 @@ fun SettlementHomeScreen(
     onDismissOutcome: () -> Unit,
 ) {
     val strings = rememberSettlementStrings()
+    val agentStrings = rememberAgentStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     var showDeleted by remember { mutableStateOf(false) }
@@ -150,7 +150,7 @@ fun SettlementHomeScreen(
                         label = strings.reviewPayoutButton,
                         onClick = onReviewPayout,
                         loading = state.quotingPayout,
-                        busyLabel = "Getting quote…",
+                        busyLabel = strings.gettingQuote,
                         enabled = !state.submitting,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
@@ -174,8 +174,8 @@ fun SettlementHomeScreen(
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
                         title = strings.pendingSettlementFoundTitle,
-                        message = "A previous settlement may still be processing. Check status before starting a new payout.",
-                        actionLabel = "Check status",
+                        message = strings.pendingBannerMessage,
+                        actionLabel = strings.checkStatusButton,
                         onAction = onResumePending,
                     )
                 }
@@ -268,7 +268,7 @@ fun SettlementHomeScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = "Active accounts (${state.activeAccounts.size})",
+                                    text = "${strings.activeAccountsHeader} (${state.activeAccounts.size})",
                                     style = KitTheme.type.sectionTitle,
                                     color = colors.textPrimary,
                                 )
@@ -352,12 +352,12 @@ fun SettlementHomeScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Text(
-                                        text = "Deleted accounts (${state.deletedAccounts.size})",
+                                        text = "${strings.deletedAccountsHeader} (${state.deletedAccounts.size})",
                                         style = KitTheme.type.bodyMedium,
                                         color = colors.textPrimary,
                                     )
                                     KitButton(
-                                        label = if (showDeleted) "Hide" else "Show",
+                                        label = if (showDeleted) strings.hideButton else strings.showButton,
                                         onClick = { showDeleted = !showDeleted },
                                         variant = KitButtonVariant.Text,
                                         leadingIcon = if (showDeleted) {
@@ -372,7 +372,7 @@ fun SettlementHomeScreen(
                                     KitDivider()
                                     if (state.deletedAccounts.isEmpty()) {
                                         Text(
-                                            text = "No deleted accounts.",
+                                            text = strings.noDeletedAccounts,
                                             style = KitTheme.type.small,
                                             color = colors.textSecondary,
                                         )
@@ -402,7 +402,7 @@ fun SettlementHomeScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Today's payouts",
+                                text = strings.todaysPayoutsTitle,
                                 style = KitTheme.type.sectionTitle,
                                 color = colors.textPrimary,
                             )
@@ -448,12 +448,17 @@ fun SettlementHomeScreen(
                                 title = formatRupees(txn.amount),
                                 subtitle = buildString {
                                     append(ms?.let { formatIstDateTime(it) } ?: txn.createdAt)
-                                    txn.partnerRef?.let { append(" · Ref: $it") }
+                                    txn.partnerRef?.let { append(" · ${strings.receiptReference}: $it") }
                                 },
                                 trailing = {
                                     KitStatusPill(
                                         status = status,
-                                        label = txn.state.name.lowercase().replaceFirstChar { it.uppercase() },
+                                        label = when (status) {
+                                            KitStatus.Success -> agentStrings.statusSuccess
+                                            KitStatus.Pending -> agentStrings.statusPending
+                                            KitStatus.Reversed -> strings.reversedStatus
+                                            else -> agentStrings.statusFailed
+                                        },
                                     )
                                 },
                                 onClick = { onOpenTransaction(txn.id) },
@@ -467,19 +472,23 @@ fun SettlementHomeScreen(
 
     val deleteAccount = state.activeAccounts.firstOrNull { it.id == state.deleteConfirmationAccountId }
     if (deleteAccount != null) {
-        AlertDialog(
+        KitModalDialog(
+            title = strings.deleteAccountDialogTitle,
             onDismissRequest = onCancelDeleteAccount,
-            title = { Text(strings.deleteAccountDialogTitle) },
-            text = { Text("${deleteAccount.holderName} · ${deleteAccount.bankName} · ${deleteAccount.accountNumber}") },
-            confirmButton = {
-                TextButton(onClick = { onConfirmDeleteAccount(deleteAccount.id) }) {
-                    Text(strings.continueToTpinButton)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = onCancelDeleteAccount) { Text(strings.cancelButton) }
-            },
-        )
+            confirmLabel = strings.continueToTpinButton,
+            onConfirm = { onConfirmDeleteAccount(deleteAccount.id) },
+            dismissLabel = strings.cancelButton,
+            onDismiss = onCancelDeleteAccount,
+            modifier = Modifier.testTag("settlement-delete-dialog"),
+        ) {
+            KitKeyValueList(
+                rows = listOf(
+                    KitKeyValueRow(strings.receiptAccountHolder, deleteAccount.holderName),
+                    KitKeyValueRow(strings.receiptBank, "${deleteAccount.bankName} · ${deleteAccount.ifsc}"),
+                    KitKeyValueRow(strings.receiptAccountNumber, "•••• ${deleteAccount.accountNumber.takeLast(4)}"),
+                ),
+            )
+        }
     }
 
     state.outcomeDialog?.let { dialog ->
@@ -540,14 +549,14 @@ private fun PayoutFormCard(
             onSelect = onSelectAccount,
             optionLabel = { acc ->
                 val cooldown = if (SettlementValidation.isCoolingDown(acc)) {
-                    " (${SettlementValidation.availableFromLabel(acc.payoutAllowedAt)})"
+                    " (${SettlementValidation.availableFromLabel(acc.payoutAllowedAt, strings)})"
                 } else {
                     ""
                 }
                 "${acc.holderName} · ${acc.bankName} · ${acc.accountNumber}$cooldown"
             },
             placeholder = strings.selectBankAccountPlaceholder,
-            searchPlaceholder = "Search account or bank…",
+            searchPlaceholder = strings.searchAccountPlaceholder,
             modifier = Modifier.testTag("settlement-account-picker"),
         )
 
@@ -601,7 +610,7 @@ private fun PayoutFormCard(
         }
 
         Text(
-            text = "Transfer mode",
+            text = strings.transferModeLabel,
             style = KitTheme.type.small,
             fontWeight = FontWeight.Medium,
             color = colors.textPrimary,
@@ -702,7 +711,7 @@ private fun AccountRowCard(account: AppListSettlementAccountsResponseItemsItem, 
             Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs)) {
                 KitStatusPill(
                     status = if (cooling) KitStatus.Pending else KitStatus.Success,
-                    label = if (cooling) SettlementValidation.availableFromLabel(account.payoutAllowedAt) else "Active",
+                    label = if (cooling) SettlementValidation.availableFromLabel(account.payoutAllowedAt, strings) else strings.activeStatus,
                 )
                 KitButton(
                     label = strings.deleteButton,
@@ -746,7 +755,7 @@ fun SettlementPayoutConfirmScreen(
                             label = strings.getNewQuoteButton,
                             onClick = onRefreshQuote,
                             loading = state.quotingPayout,
-                            busyLabel = "Refreshing quote…",
+                            busyLabel = strings.refreshingQuote,
                             leadingIcon = Icons.Filled.Refresh,
                             size = KitButtonSize.Lg,
                             modifier = Modifier
@@ -758,7 +767,7 @@ fun SettlementPayoutConfirmScreen(
                             label = strings.continueToTpinButton,
                             onClick = onAuthorizePayout,
                             loading = state.submitting,
-                            busyLabel = "Submitting…",
+                            busyLabel = strings.submittingLabel,
                             leadingIcon = Icons.Filled.Send,
                             size = KitButtonSize.Lg,
                             modifier = Modifier
@@ -781,7 +790,7 @@ fun SettlementPayoutConfirmScreen(
                 KitEmptyState(
                     title = strings.quoteUnavailableTitle,
                     description = strings.quoteUnavailableDesc,
-                    actionLabel = "Back",
+                    actionLabel = strings.backButton,
                     onAction = onBack,
                 )
             } else {
@@ -802,27 +811,27 @@ fun SettlementPayoutConfirmScreen(
                 KitCard {
                     KitKeyValueList(
                         rows = listOf(
-                            KitKeyValueRow("Account holder", account.holderName),
-                            KitKeyValueRow("Bank", "${account.bankName} · ${account.ifsc}"),
-                            KitKeyValueRow("Account number", account.accountNumber),
-                            KitKeyValueRow("Mode", state.mode.label),
-                            KitKeyValueRow("Bank receives", formatRupees(quote.amount)),
-                            KitKeyValueRow("Fee", formatRupees(quote.fee)),
-                            KitKeyValueRow("GST", formatRupees(quote.gst)),
-                            KitKeyValueRow("Total wallet debit", formatRupees(quote.total)),
+                            KitKeyValueRow(strings.receiptAccountHolder, account.holderName),
+                            KitKeyValueRow(strings.receiptBank, "${account.bankName} · ${account.ifsc}"),
+                            KitKeyValueRow(strings.receiptAccountNumber, account.accountNumber),
+                            KitKeyValueRow(strings.receiptMode, state.mode.label),
+                            KitKeyValueRow(strings.receiptBankReceives, formatRupees(quote.amount)),
+                            KitKeyValueRow(strings.receiptFee, formatRupees(quote.fee)),
+                            KitKeyValueRow(strings.receiptGst, formatRupees(quote.gst)),
+                            KitKeyValueRow(strings.totalWalletDebit, formatRupees(quote.total)),
                         ),
                     )
                 }
 
                 Text(
-                    text = SettlementValidation.formatCountdown(state.quoteRemainingSeconds),
+                    text = SettlementValidation.formatCountdown(state.quoteRemainingSeconds, lang),
                     style = KitTheme.type.small,
                     color = if (state.quoteExpired) colors.error else colors.textSecondary,
                     modifier = Modifier.testTag("settlement-quote-countdown"),
                 )
 
                 Text(
-                    text = "You will be asked to enter your 6-digit TPIN to authorize this payout.",
+                    text = strings.payoutTpinHint,
                     style = KitTheme.type.caption,
                     color = colors.textSecondary,
                 )
@@ -880,7 +889,7 @@ fun AddAccountScreen(
     val colors = KitTheme.colors
     val context = LocalContext.current
     val scrollState = rememberScrollState()
-    val steps = listOf("Account details", "Review verification", "Confirm account")
+    val steps = listOf(strings.stepAccountDetails, strings.stepReviewVerification, strings.stepConfirmAccount)
 
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap ->
         if (bitmap != null) {
@@ -945,7 +954,7 @@ fun AddAccountScreen(
                             label = strings.nextButton,
                             onClick = onNextToVerifyQuote,
                             loading = state.quotingVerify,
-                            busyLabel = "Getting quote…",
+                            busyLabel = strings.gettingQuote,
                             size = KitButtonSize.Lg,
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -966,7 +975,7 @@ fun AddAccountScreen(
                                 label = strings.continueToTpinButton,
                                 onClick = onVerifyAccount,
                                 loading = state.submitting || state.quotingVerify,
-                                busyLabel = "Verifying…",
+                                busyLabel = strings.verifyingLabel,
                                 modifier = Modifier
                                     .weight(1f)
                                     .testTag("add-account-verify"),
@@ -984,7 +993,7 @@ fun AddAccountScreen(
                                 label = strings.sendOtpButton,
                                 onClick = onSendOtp,
                                 loading = state.addingAccount,
-                                busyLabel = "Sending OTP…",
+                                busyLabel = strings.sendingOtpLabel,
                                 size = KitButtonSize.Lg,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -994,7 +1003,7 @@ fun AddAccountScreen(
                                 label = strings.verifyOtpButton,
                                 onClick = onVerifyOtp,
                                 loading = state.addingAccount,
-                                busyLabel = "Verifying…",
+                                busyLabel = strings.verifyingLabel,
                                 size = KitButtonSize.Lg,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1004,7 +1013,7 @@ fun AddAccountScreen(
                                 label = strings.confirmAndAddButton,
                                 onClick = onConfirmAdd,
                                 loading = state.addingAccount,
-                                busyLabel = "Adding account…",
+                                busyLabel = strings.addingAccountLabel,
                                 size = KitButtonSize.Lg,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1223,20 +1232,20 @@ fun AddAccountScreen(
                         if (state.verifyFeeUpdated) {
                             KitAlertBanner(
                                 severity = KitAlertSeverity.Info,
-                                message = "Verification fee was updated. Please review before continuing.",
+                                message = strings.verificationFeeUpdated,
                             )
                         }
                         if (quote != null) {
                             KitCard {
                                 KitKeyValueList(
                                     rows = listOf(
-                                        KitKeyValueRow("Bank", state.ifscBank?.bank ?: "—"),
-                                        KitKeyValueRow("IFSC", state.ifscInput),
-                                        KitKeyValueRow("Account number", state.accountNumberInput),
-                                        KitKeyValueRow("Verification amount", formatRupees(quote.amount)),
-                                        KitKeyValueRow("Fee", formatRupees(quote.fee)),
-                                        KitKeyValueRow("GST", formatRupees(quote.gst)),
-                                        KitKeyValueRow("Total", formatRupees(quote.total)),
+                                        KitKeyValueRow(strings.receiptBank, state.ifscBank?.bank ?: "—"),
+                                        KitKeyValueRow(strings.ifscLabel, state.ifscInput),
+                                        KitKeyValueRow(strings.accountNumberLabel, state.accountNumberInput),
+                                        KitKeyValueRow(strings.verificationAmountLabel, formatRupees(quote.amount)),
+                                        KitKeyValueRow(strings.receiptFee, formatRupees(quote.fee)),
+                                        KitKeyValueRow(strings.receiptGst, formatRupees(quote.gst)),
+                                        KitKeyValueRow(strings.totalLabel, formatRupees(quote.total)),
                                     ),
                                 )
                             }
@@ -1247,7 +1256,7 @@ fun AddAccountScreen(
                         if (state.verificationInvalid) {
                             KitAlertBanner(
                                 severity = KitAlertSeverity.Error,
-                                message = "Account verification is invalid or has expired. Verify again, then confirm and add the account within 30 minutes.",
+                                message = strings.verificationExpiredMessage,
                             )
                         }
                         KitCard {
@@ -1255,10 +1264,10 @@ fun AddAccountScreen(
                             Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                             KitKeyValueList(
                                 rows = listOf(
-                                    KitKeyValueRow("Name at bank", state.verifiedName ?: "—"),
-                                    KitKeyValueRow("Bank", state.ifscBank?.bank ?: "—"),
-                                    KitKeyValueRow("IFSC", state.ifscInput),
-                                    KitKeyValueRow("Account number", state.accountNumberInput),
+                                    KitKeyValueRow(strings.nameAtBankLabel, state.verifiedName ?: "—"),
+                                    KitKeyValueRow(strings.receiptBank, state.ifscBank?.bank ?: "—"),
+                                    KitKeyValueRow(strings.ifscLabel, state.ifscInput),
+                                    KitKeyValueRow(strings.accountNumberLabel, state.accountNumberInput),
                                 ),
                             )
                         }
@@ -1287,7 +1296,7 @@ fun AddAccountScreen(
                                     color = colors.textPrimary,
                                 )
                                 Text(
-                                    text = "Registered mobile: ${otp.mobileMasked}",
+                                    text = strings.registeredMobile(otp.mobileMasked),
                                     style = KitTheme.type.small,
                                     color = colors.textSecondary,
                                 )
@@ -1320,9 +1329,9 @@ fun AddAccountScreen(
                                         val canResend = otp.resendRemainingSeconds <= 0L && otp.sendsLeft > 0 && !state.addingAccount
                                         Text(
                                             text = if (otp.resendRemainingSeconds > 0L) {
-                                                "Resend in ${otp.resendRemainingSeconds}s (${otp.sendsLeft} left)"
+                                                strings.resendIn(otp.resendRemainingSeconds, otp.sendsLeft)
                                             } else {
-                                                "${otp.sendsLeft} resends left"
+                                                strings.resendsLeft(otp.sendsLeft)
                                             },
                                             style = KitTheme.type.caption,
                                             color = colors.textSecondary,
@@ -1349,7 +1358,7 @@ fun AddAccountScreen(
         KitModalDialog(
             title = strings.bankDirectoryTitle,
             onDismissRequest = onCloseDirectory,
-            confirmLabel = "Close",
+            confirmLabel = strings.closeButton,
             onConfirm = onCloseDirectory,
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
@@ -1362,7 +1371,7 @@ fun AddAccountScreen(
                     selected = state.selectedDirectoryBank,
                     onSelect = onSelectDirectoryBank,
                     optionLabel = { it.name },
-                    placeholder = if (state.loadingDirectoryBanks) "Loading banks…" else "Choose bank",
+                    placeholder = if (state.loadingDirectoryBanks) strings.loadingBanks else strings.chooseBank,
                     modifier = Modifier.testTag("directory-bank-select"),
                 )
                 if (state.selectedDirectoryBank != null) {
@@ -1372,7 +1381,7 @@ fun AddAccountScreen(
                         selected = state.selectedDirectoryState,
                         onSelect = onSelectDirectoryState,
                         optionLabel = { it.name },
-                        placeholder = if (state.loadingDirectoryStates) "Loading states…" else "Choose state",
+                        placeholder = if (state.loadingDirectoryStates) strings.loadingStates else strings.chooseState,
                         modifier = Modifier.testTag("directory-state-select"),
                     )
                 }
@@ -1383,7 +1392,7 @@ fun AddAccountScreen(
                         selected = state.selectedDirectoryDistrict,
                         onSelect = onSelectDirectoryDistrict,
                         optionLabel = { it.name },
-                        placeholder = if (state.loadingDirectoryDistricts) "Loading districts…" else "Choose district",
+                        placeholder = if (state.loadingDirectoryDistricts) strings.loadingDistricts else strings.chooseDistrict,
                         modifier = Modifier.testTag("directory-district-select"),
                     )
                 }
@@ -1394,7 +1403,7 @@ fun AddAccountScreen(
                         selected = null,
                         onSelect = onSelectDirectoryBranch,
                         optionLabel = { "${it.name} (${it.ifsc})" },
-                        placeholder = if (state.loadingDirectoryBranches) "Loading branches…" else "Choose branch",
+                        placeholder = if (state.loadingDirectoryBranches) strings.loadingBranches else strings.chooseBranch,
                         modifier = Modifier.testTag("directory-branch-select"),
                     )
                 }
@@ -1431,7 +1440,7 @@ private fun IfscWithDirectoryField(
         label = strings.ifscLabel,
         placeholder = strings.ifscPlaceholder,
         helperText = when {
-            state.lookingUpIfsc -> "Looking up IFSC…"
+            state.lookingUpIfsc -> strings.lookingUpIfsc
             state.ifscBank != null -> "${state.ifscBank.bank} · ${state.ifscBank.branch}"
             else -> null
         },
@@ -1504,7 +1513,7 @@ fun SettlementPendingScreen(
                     label = strings.checkStatusButton,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
-                    busyLabel = "Checking…",
+                    busyLabel = strings.checkingLabel,
                     leadingIcon = Icons.Filled.Refresh,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
@@ -1525,17 +1534,17 @@ fun SettlementPendingScreen(
                 KitStatusPill(status = KitStatus.Pending, label = strings.pendingStatus)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
-                    text = pending?.message ?: "The settlement status is still pending.",
+                    text = pending?.message ?: strings.stillPendingMessage,
                     style = KitTheme.type.body,
                     color = colors.textPrimary,
                 )
                 pending?.transactionId?.let { txnId ->
-                    KitKeyValueList(rows = listOf(KitKeyValueRow("Transaction ID", txnId)))
+                    KitKeyValueList(rows = listOf(KitKeyValueRow(strings.transactionIdLabel, txnId)))
                 }
             }
             KitAlertBanner(
                 severity = KitAlertSeverity.Warning,
-                message = "Do not retry this payout until you check the final status.",
+                message = strings.doNotRetryMessage,
             )
         }
     }
@@ -1571,7 +1580,7 @@ fun SettlementReceiptScreen(
         containerColor = KitTheme.colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Settlement receipt",
+                title = rememberSettlementStrings().receiptTitle,
                 onBack = onBack,
             )
         },
@@ -1594,9 +1603,9 @@ fun SettlementReceiptScreen(
                 state.receiptError != null && txn == null -> {
                     Column(modifier = Modifier.padding(KitTheme.spacing.lg)) {
                         KitErrorState(
-                            title = "Receipt unavailable",
+                            title = strings.receiptUnavailableTitle,
                             message = state.receiptError,
-                            retryLabel = "Retry",
+                            retryLabel = strings.retryButton,
                             onRetry = onRetry,
                         )
                     }

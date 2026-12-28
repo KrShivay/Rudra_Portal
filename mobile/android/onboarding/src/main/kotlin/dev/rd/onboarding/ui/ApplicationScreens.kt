@@ -795,7 +795,7 @@ private fun Requirements(
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        val resolution = ReasonCatalogue.resolve(correction.reasonCode, correction.remark)
+                        val resolution = ReasonCatalogue.resolve(correction.reasonCode, correction.remark, correction.reasonLabel)
                         val originalReason = resolution.customMessage ?: resolution.messageRes?.let { stringResource(it) }.orEmpty()
                         if (originalReason.isNotBlank()) {
                             Text(
@@ -804,9 +804,13 @@ private fun Requirements(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                        ReviewerRemark(resolution.note, "correction-remark-${correction.key.name.lowercase()}")
                     } else {
                         CorrectionFieldLabel(correction.field)
-                        Reason(correction.reasonCode, correction.remark, step.support, reference)
+                        Reason(
+                            correction.reasonCode, correction.remark, step.support, reference,
+                            correction.reasonLabel, "correction-remark-${correction.key.name.lowercase()}",
+                        )
                     }
                 }
             }
@@ -823,7 +827,10 @@ private fun Requirements(
                     },
                 ) {
                     CorrectionFieldLabel(correction.field)
-                    Reason(correction.reasonCode, correction.remark, step.support, reference)
+                    Reason(
+                        correction.reasonCode, correction.remark, step.support, reference,
+                        correction.reasonLabel, "correction-remark-${correction.key.name.lowercase()}",
+                    )
                 }
             }
         }
@@ -833,7 +840,7 @@ private fun Requirements(
 @Composable
 internal fun CorrectionFieldLabel(field: String?) {
     if (field.isNullOrBlank()) return
-    val label = ReasonCatalogue.fieldLabelRes(field)?.let { stringResource(it) } ?: field
+    val label = stringResource(ReasonCatalogue.fieldLabelRes(field) ?: R.string.rd_field_other)
     Text(
         text = stringResource(R.string.rd_correction_field, label),
         style = MaterialTheme.typography.bodySmall,
@@ -848,13 +855,16 @@ internal fun Reason(
     remark: String? = null,
     support: SupportContact? = null,
     reference: String? = null,
+    reasonLabel: String? = null,
+    remarkTag: String = "correction-remark",
 ) {
-    val resolution = ReasonCatalogue.resolve(reasonCode, remark)
+    val resolution = ReasonCatalogue.resolve(reasonCode, remark, reasonLabel)
     val message = resolution.customMessage ?: resolution.messageRes?.let { stringResource(it) }.orEmpty()
     Text(
         text = message,
         style = MaterialTheme.typography.bodyMedium,
     )
+    ReviewerRemark(resolution.note, remarkTag)
     if (resolution.isUnknown) {
         ReasonCatalogue.formatSupport(support)?.let { supportText ->
             Text(
@@ -871,6 +881,16 @@ internal fun Reason(
             )
         }
     }
+}
+
+@Composable
+internal fun ReviewerRemark(remark: String?, testTag: String) {
+    if (remark == null) return
+    Text(
+        text = stringResource(R.string.rd_reviewer_remark, remark),
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.testTag(testTag),
+    )
 }
 
 @Composable
@@ -992,8 +1012,11 @@ private fun Review(
                 if (docInfo?.reviewStatus == DocumentAcceptanceStatus.REJECTED && docInfo.reasonCode != null) {
                     Reason(
                         reasonCode = docInfo.reasonCode,
+                        remark = docInfo.remark,
                         support = step.support,
                         reference = step.reviewId ?: step.applicationRef,
+                        reasonLabel = docInfo.reasonLabel,
+                        remarkTag = "correction-remark-${kind.name.lowercase()}",
                     )
                 }
                 DocumentThumbnailRow(

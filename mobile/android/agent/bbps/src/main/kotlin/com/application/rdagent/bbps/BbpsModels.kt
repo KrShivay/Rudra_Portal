@@ -104,7 +104,6 @@ object BbpsValidation {
     private val PAN_REGEX = Regex("^[A-Z]{5}[0-9]{4}[A-Z]$")
     private val DOC_REGEX = Regex("^[A-Z0-9][A-Z0-9-]{4,19}$")
 
-    val genders = listOf("female" to "Female", "male" to "Male", "other" to "Other")
     val documentTypes = listOf(
         "pan" to "PAN",
         "passport" to "Passport",
@@ -112,10 +111,26 @@ object BbpsValidation {
         "driving_licence" to "Driving licence",
     )
 
-    fun amountRuleLabel(rule: AppListBbpsBillersResponseItemsItemAmountRule): String = when (rule) {
-        AppListBbpsBillersResponseItemsItemAmountRule.EXACT -> "Exact amount"
-        AppListBbpsBillersResponseItemsItemAmountRule.PARTIAL -> "Partial payment allowed"
-        AppListBbpsBillersResponseItemsItemAmountRule.ANY -> "Any amount"
+    fun genderOptions(strings: BbpsMessageSet): List<Pair<String, String>> = listOf(
+        "female" to strings.genderFemale,
+        "male" to strings.genderMale,
+        "other" to strings.genderOther,
+    )
+
+    fun documentTypeOptions(strings: BbpsMessageSet): List<Pair<String, String>> = listOf(
+        "pan" to "PAN",
+        "passport" to strings.docPassport,
+        "voter_id" to strings.docVoterId,
+        "driving_licence" to strings.docDrivingLicence,
+    )
+
+    fun amountRuleLabel(
+        rule: AppListBbpsBillersResponseItemsItemAmountRule,
+        strings: BbpsMessageSet = BbpsStrings.en,
+    ): String = when (rule) {
+        AppListBbpsBillersResponseItemsItemAmountRule.EXACT -> strings.ruleExact
+        AppListBbpsBillersResponseItemsItemAmountRule.PARTIAL -> strings.rulePartial
+        AppListBbpsBillersResponseItemsItemAmountRule.ANY -> strings.ruleAny
     }
 
     fun validParam(param: AppListBbpsBillersResponseItemsItemParamsItem, input: String): Boolean {
@@ -182,10 +197,11 @@ object BbpsValidation {
     fun amountHint(
         rule: AppListBbpsBillersResponseItemsItemAmountRule,
         bill: AppFetchBbpsBillResponse?,
+        strings: BbpsMessageSet = BbpsStrings.en,
     ): String? {
         if (bill == null) return null
         if (rule == AppListBbpsBillersResponseItemsItemAmountRule.EXACT) {
-            return "Pay the exact bill amount."
+            return strings.payExactAmount
         }
         if (rule == AppListBbpsBillersResponseItemsItemAmountRule.ANY &&
             bill.minAmount == null &&
@@ -194,7 +210,7 @@ object BbpsValidation {
             return null
         }
         val (min, max) = bounds(rule, bill)
-        return "Enter an amount from ${formatRupees(min)} to ${formatRupees(max)}."
+        return strings.amountRangeHint(formatRupees(min), formatRupees(max))
     }
 
     fun isExpired(expiresAtIso: String, nowEpochMs: Long = System.currentTimeMillis()): Boolean = try {
@@ -208,12 +224,13 @@ object BbpsValidation {
         input: String,
         bill: AppFetchBbpsBillResponse?,
         nowEpochMs: Long = System.currentTimeMillis(),
+        strings: BbpsMessageSet = BbpsStrings.en,
     ): Pair<Long?, String?> {
         if (biller.fetchRequired && (bill == null || isExpired(bill.expiresAt, nowEpochMs))) {
-            return null to "Fetch the current bill before paying."
+            return null to strings.fetchBeforePaying
         }
         val paise = parseRupeesToPaise(input)
-            ?: return null to "Enter an amount from ₹0.01 to ₹10,00,000 with up to two decimal places."
+            ?: return null to strings.amountFormatError
         if (bill != null) {
             val (min, max) = bounds(biller.amountRule, bill)
             val allowed = if (biller.amountRule == AppListBbpsBillersResponseItemsItemAmountRule.EXACT) {
@@ -221,7 +238,7 @@ object BbpsValidation {
             } else {
                 paise in min..max
             }
-            if (!allowed) return null to amountHint(biller.amountRule, bill)
+            if (!allowed) return null to amountHint(biller.amountRule, bill, strings)
         }
         return paise to null
     }
@@ -230,55 +247,56 @@ object BbpsValidation {
         values: PayerFormValues,
         availableOffices: List<String>,
         todayIso: String = LocalDate.now(ZoneId.of("UTC")).toString(),
+        strings: BbpsMessageSet = BbpsStrings.en,
     ): PayerFieldErrors {
         val mobileErr = when {
-            values.mobile.isBlank() -> "Enter payer mobile number."
-            !MOBILE_REGEX.matches(values.mobile.trim()) -> "Enter a valid 10-digit mobile number."
+            values.mobile.isBlank() -> strings.payerMobileRequired
+            !MOBILE_REGEX.matches(values.mobile.trim()) -> strings.payerMobileInvalid
             else -> null
         }
         val nameErr = when {
-            values.name.isBlank() -> "Enter payer name."
-            !NAME_REGEX.matches(values.name.trim()) -> "Enter the payer name in English."
+            values.name.isBlank() -> strings.payerNameRequired
+            !NAME_REGEX.matches(values.name.trim()) -> strings.payerNameEnglish
             else -> null
         }
         val dobErr = when {
-            values.dob.isBlank() -> "Enter date of birth."
-            values.dob >= todayIso -> "Enter a date before today."
+            values.dob.isBlank() -> strings.dobRequired
+            values.dob >= todayIso -> strings.dobPast
             else -> null
         }
         val genderErr = if (values.gender !in setOf("female", "male", "other")) {
-            "Enter gender."
+            strings.genderRequired
         } else {
             null
         }
         val line1Err = when {
-            values.line1.isBlank() -> "Enter address."
-            !ADDRESS_REGEX.matches(values.line1.trim()) -> "Enter the address in English."
+            values.line1.isBlank() -> strings.addressRequired
+            !ADDRESS_REGEX.matches(values.line1.trim()) -> strings.addressEnglish
             else -> null
         }
         val pinErr = when {
-            values.pinCode.isBlank() -> "Enter pincode."
-            !PIN_REGEX.matches(values.pinCode.trim()) -> "Enter a valid six-digit pincode."
-            availableOffices.isEmpty() -> "Check the pincode."
+            values.pinCode.isBlank() -> strings.pincodeRequired
+            !PIN_REGEX.matches(values.pinCode.trim()) -> strings.pincodeInvalid
+            availableOffices.isEmpty() -> strings.pincodeCheck
             else -> null
         }
         val poErr = if (availableOffices.isNotEmpty() && values.postOffice !in availableOffices) {
-            "Choose a post office."
+            strings.postOfficeRequired
         } else {
             null
         }
         val docTypeErr = if (values.documentType !in documentTypes.map { it.first }) {
-            "Enter ID document type."
+            strings.docTypeRequired
         } else {
             null
         }
         val normalizedDoc = values.documentNumber.trim().uppercase(Locale.ROOT)
         val docNumErr = when {
-            normalizedDoc.isBlank() -> "Enter ID document number."
+            normalizedDoc.isBlank() -> strings.docNumberRequired
             values.documentType == "pan" && !PAN_REGEX.matches(normalizedDoc) ->
-                "Enter a valid ID document number."
+                strings.docNumberInvalid
             values.documentType != "pan" && !DOC_REGEX.matches(normalizedDoc) ->
-                "Enter a valid ID document number."
+                strings.docNumberInvalid
             else -> null
         }
         return PayerFieldErrors(
@@ -351,6 +369,9 @@ fun formatIstDate(isoDate: String): String = try {
 } catch (_: Exception) {
     isoDate
 }
+
+fun istTodayDate(nowMillis: Long = System.currentTimeMillis()): String =
+    Instant.ofEpochMilli(nowMillis).atZone(istZone).toLocalDate().toString()
 
 fun encodeQuery(vararg pairs: Pair<String, String?>): String =
     pairs.mapNotNull { (k, v) ->

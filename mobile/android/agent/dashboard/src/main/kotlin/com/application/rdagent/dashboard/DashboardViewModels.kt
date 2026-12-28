@@ -17,7 +17,6 @@ import com.application.rdagent.common.api.generated.AppGetCommissionEarningsResp
 import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponse
 import com.application.rdagent.common.api.generated.AppGetDashboardSummaryResponse
 import com.application.rdagent.common.api.generated.AppGetHomeResponse
-import com.application.rdagent.common.api.generated.AppGetIibfCertificateResponse
 import com.application.rdagent.common.api.generated.AppGetProfileDetailsResponse
 import com.application.rdagent.common.api.generated.AppGetProfileReferralsResponse
 import com.application.rdagent.common.api.generated.AppGetProfileResponse
@@ -50,12 +49,16 @@ import com.application.rdagent.common.api.generated.AppListTransactionsResponse
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
 import com.application.rdagent.common.api.generated.AppRoutes
+import com.application.rdagent.common.auth.NewPasswordRule
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
 import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
+import com.application.rdagent.common.net.download
+import com.application.rdagent.common.ui.SaveFile
+import com.application.rdagent.common.ui.SaveResult
 import com.application.rdagent.common.ui.ReceiptAudience
 import com.application.rdagent.common.ui.ReceiptModel
 import com.application.rdagent.common.ui.ReceiptRow
@@ -230,6 +233,11 @@ data class ReportsUiState(
     val refreshing: Boolean = false,
     val error: UiError? = null,
     val outcomeError: UiError? = null,
+    val exporting: Boolean = false,
+    val exportError: String? = null,
+    /** A fetched CSV waiting for the agent to pick where to save it. */
+    val exportFile: SaveFile? = null,
+    val exportSaved: Boolean = false,
 ) {
     val endReached: Boolean get() = nextCursor == null
     val filterKey: String
@@ -274,7 +282,11 @@ class ReportsViewModel(
 
     val availableServices: List<String>
         get() {
-            val enabled = host.services.value.enabledServices
+            val config = host.services.value
+            // A switched-off service keeps its filter: earlier payments stay open.
+            // Reports name money transfer "bc"; the app's service config calls it "dmt".
+            val enabled = (config.enabledServices + config.switchedOffServices)
+                .mapNotNull(SupportMapping::normalizeServiceCode)
             val filtered = DashboardServiceLabels.allReportServices.filter { it == "credit" || it in enabled }
             return filtered.ifEmpty { DashboardServiceLabels.allReportServices }
         }
@@ -337,6 +349,9 @@ class ReportsViewModel(
                 searchQuery = searchQuery,
                 serviceFilters = cleanFilters,
                 availableServiceFilters = if (service == it.selectedService) it.availableServiceFilters else emptyList(),
+                exportError = null,
+                exportFile = null,
+                exportSaved = false,
             )
         }
         DashboardFilterCache.setReports(
@@ -362,6 +377,56 @@ class ReportsViewModel(
             searchQuery = "",
             serviceFilters = emptyMap(),
         )
+    }
+
+    /** CSV of the selected service for the current filters; the screen then asks where to save it. */
+    suspend fun export() {
+        val snapshot = _state.value
+        val service = snapshot.selectedService ?: return
+        if (snapshot.exporting) return
+        _state.update { it.copy(exporting = true, exportError = null, exportFile = null, exportSaved = false) }
+        val route = AppRoutes.appExportReport()
+        val path = buildQueryPath(
+            route.path,
+            buildList {
+                add("service" to service)
+                add("from" to snapshot.range.from)
+                add("to" to snapshot.range.to)
+                add("search" to snapshot.searchQuery.trim())
+                snapshot.serviceFilters.forEach { (key, value) -> add(key to value) }
+            },
+        )
+        try {
+            val csv = host.download(route, path)
+            val strings = DashboardFormStrings.forLang(host.language.value)
+            _state.update {
+                when {
+                    // The filters changed while the file was on its way: drop it.
+                    it.filterKey != snapshot.filterKey -> it.copy(exporting = false)
+                    // A header line alone means no row matched.
+                    csv.decodeToString().trim().lines().size <= 1 ->
+                        it.copy(exporting = false, exportError = strings.exportEmpty)
+                    else -> it.copy(exporting = false, exportFile = SaveFile("$service-report.csv", "text/csv", csv))
+                }
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(exporting = false, exportError = t.toUiError().message.takeIf { _ -> it.filterKey == snapshot.filterKey })
+            }
+        }
+    }
+
+    fun onExportSaved(result: SaveResult) {
+        val strings = DashboardFormStrings.forLang(host.language.value)
+        _state.update {
+            it.copy(
+                exportFile = null,
+                exportSaved = result == SaveResult.SAVED,
+                exportError = if (result == SaveResult.FAILED) strings.saveFailed else null,
+            )
+        }
     }
 
     fun itemById(id: String): AppListReportResponseItemsItem? =
@@ -679,8 +744,6 @@ data class ProfileUiState(
     val profile: AppGetProfileResponse? = null,
     val details: AppGetProfileDetailsResponse? = null,
     val terms: List<AppGetProfileTermsResponseDocumentsItem> = emptyList(),
-    val iibf: AppGetIibfCertificateResponse? = null,
-    val iibfLoading: Boolean = false,
     val referrals: AppGetProfileReferralsResponse? = null,
     val referralsLoading: Boolean = false,
     val acceptingDocument: String? = null,
@@ -795,18 +858,6 @@ class ProfileViewModel(private val host: AgentHost) {
             }
         } finally {
             _state.update { it.copy(biometricBusy = false) }
-        }
-    }
-
-    suspend fun loadIibf() {
-        if (_state.value.iibfLoading) return
-        _state.update { it.copy(iibfLoading = true) }
-        try {
-            val res = host.call(AppRoutes.appGetIibfCertificate(), AppGetIibfCertificateResponse.serializer())
-            _state.update { it.copy(iibfLoading = false, iibf = res) }
-        } catch (t: Throwable) {
-            handlePossibleExpiry(host, t)
-            _state.update { it.copy(iibfLoading = false) }
         }
     }
 
@@ -1728,7 +1779,7 @@ class SecurityChangeViewModel(private val host: AgentHost) {
         if (_state.value.busy) return false
         val strings = SecurityChangeStrings.forLang(lang)
         val currentErr = if (currentPassword.isEmpty()) strings.currentPasswordRequired else null
-        val newErr = if (newPassword.length < 12) strings.newPasswordTooShort else null
+        val newErr = if (!NewPasswordRule.isValid(newPassword)) strings.newPasswordTooShort else null
         val confirmErr = if (confirmPassword != newPassword) strings.confirmPasswordMismatch else null
         if (currentErr != null || newErr != null || confirmErr != null) {
             _state.update {

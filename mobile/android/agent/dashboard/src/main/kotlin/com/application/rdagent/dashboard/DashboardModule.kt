@@ -1,5 +1,6 @@
 package com.application.rdagent.dashboard
 
+import com.application.rdagent.common.PAYMENT_SERVICE_IDS
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
@@ -80,15 +81,7 @@ object DashboardModule : AgentModule {
         }
 
         graph.composable(DashboardRoutes.PROFILE_DETAILS) {
-            val vm = remember(host) { ProfileViewModel(host) }
-            val state by vm.state.collectAsState()
-            val scope = rememberCoroutineScope()
-            LaunchedEffect(vm) { vm.load() }
-            ProfileDetailsScreen(
-                state = state,
-                onBack = host.navigator::back,
-                onRefresh = { scope.launch { vm.load() } },
-            )
+            DashboardProfileDetailsRoute(host)
         }
 
         graph.composable(DashboardRoutes.PROFILE_SECURITY) {
@@ -258,15 +251,7 @@ object DashboardModule : AgentModule {
         }
 
         graph.composable(DashboardRoutes.PROFILE_IIBF) {
-            val vm = remember(host) { ProfileViewModel(host) }
-            val state by vm.state.collectAsState()
-            val scope = rememberCoroutineScope()
-            LaunchedEffect(vm) { vm.loadIibf() }
-            ProfileIibfScreen(
-                state = state,
-                onBack = host.navigator::back,
-                onRefresh = { scope.launch { vm.loadIibf() } },
-            )
+            DashboardIibfRoute(host)
         }
 
         graph.composable(DashboardRoutes.PROFILE_PRIVACY) {
@@ -381,6 +366,16 @@ object DashboardModule : AgentModule {
 }
 
 /**
+ * Home shortcuts for the [offered] services, in the usual order. One without a module in this build
+ * (insurance) would do nothing on tap, so it is left out.
+ */
+internal fun homeShortcuts(offered: Set<String>, moduleIds: Set<String>?): List<String> {
+    val known = DashboardServiceLabels.allReportServices.filter { it in offered }
+    val extras = offered.filter { it !in DashboardServiceLabels.allReportServices && it != "dashboard" }
+    return (known + extras).filter { moduleIds?.contains(it) != false }
+}
+
+/**
  * Home screen with its view model. Used by the pushed route (with Back) and by the app frame's
  * bottom tab (no Back; the frame passes its own top-bar actions).
  */
@@ -399,11 +394,11 @@ fun DashboardHomeRoute(
     val scope = rememberCoroutineScope()
     val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
-    val orderedServices = remember(services.enabledServices) {
-        val enabled = services.enabledServices
-        val known = DashboardServiceLabels.allReportServices.filter { it in enabled }
-        val extras = enabled.filter { it !in DashboardServiceLabels.allReportServices && it != "dashboard" }
-        known + extras
+    val orderedServices = remember(services) {
+        val unfinished = PAYMENT_SERVICE_IDS.filter {
+            services.enabledServices.isNotEmpty() && host.money.pendingRecords(it).isNotEmpty()
+        }
+        homeShortcuts(services.enabledServices + services.registerServices + unfinished, host.moduleIds)
     }
 
     LaunchedEffect(vm) {
@@ -413,6 +408,7 @@ fun DashboardHomeRoute(
     HomeScreen(
         state = state,
         enabledServiceCodes = orderedServices,
+        registerServiceCodes = services.registerServices - services.enabledServices,
         agentCode = agentCode,
         sessionLocked = sessionState !is SessionState.Active,
         onBack = onBack,
@@ -487,6 +483,8 @@ fun DashboardReportsRoute(
         },
         onOpenStatement = { host.navigator.openService(DashboardModule.id, DashboardRoutes.STATEMENT) },
         onDismissOutcome = vm::dismissOutcomeError,
+        onExport = { scope.launch { vm.export() } },
+        onExportSaved = vm::onExportSaved,
     )
 
     val strings = rememberDashboardStrings()

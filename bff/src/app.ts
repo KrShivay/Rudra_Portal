@@ -23,6 +23,7 @@ import { rawBodyHashHook } from "./platform/integrity/hash.js";
 import { createIntegrityEnforcer, createIntegrityVerifier } from "./platform/integrity/policy.js";
 import { runWithRequestChecks } from "./platform/integrity/request-checks.js";
 import { createSecuritySettingsStore } from "./platform/integrity/settings.js";
+import { createServiceCatalogueStore } from "./platform/service-access.js";
 import { createMoneyLocationEnforcer } from "./platform/location-check.js";
 import { Counter } from "prom-client";
 import swagger from "@fastify/swagger";
@@ -594,6 +595,13 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   });
   const stopSecurityInvalidation = await securitySettingsStore.startInvalidationListener();
   app.addHook("onClose", stopSecurityInvalidation);
+  const serviceCatalogue = createServiceCatalogueStore(
+    dependencies.database.db,
+    dependencies.redis,
+    config.DEPLOY_ENV,
+  );
+  const stopServiceCatalogueInvalidation = await serviceCatalogue.startInvalidationListener();
+  app.addHook("onClose", stopServiceCatalogueInvalidation);
   app.addHook("preParsing", function (request, reply, payload, done) {
     if (
       classifyRouteSurface(request.url) === "app" &&
@@ -935,6 +943,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         ),
         hub,
         core,
+        serviceCatalogue,
       },
       appSurface,
     ),
@@ -960,6 +969,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       redis: dependencies.redis,
       factors,
       keyring,
+      serviceCatalogue,
     }),
   );
   await mountService("bbps", (api) =>
@@ -968,6 +978,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       database: dependencies.database as Database,
       redis: dependencies.redis,
       factors,
+      serviceCatalogue,
     }),
   );
   await mountService("dmt", (api) =>
@@ -978,6 +989,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       redis: dependencies.redis,
       keyring,
       factors,
+      serviceCatalogue,
     }),
   );
   await mountService("settlement", (api) =>
@@ -991,6 +1003,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       config,
       limits: settlementLimits,
       smsSender,
+      serviceCatalogue,
     }),
   );
   await mountService("aeps", (api) =>
@@ -1000,6 +1013,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       database: dependencies.database as Database,
       redis: dependencies.redis,
       factors,
+      serviceCatalogue,
     }),
   );
   await mountService("registration", (api, appSurface) =>
@@ -1014,6 +1028,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         redis: dependencies.redis,
         config,
         factors,
+        serviceCatalogue,
       },
       appSurface,
     ),
@@ -1048,6 +1063,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       config,
       factors,
       events,
+      serviceCatalogue,
     }),
   );
   const credit = dependencies.database.db
@@ -1079,6 +1095,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       config,
       factors,
       events,
+      serviceCatalogue,
     }),
   );
   await mountService("cms", (api) =>
@@ -1089,6 +1106,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       config,
       factors,
       events,
+      serviceCatalogue,
     }),
   );
   await mountService("network", (api) =>
@@ -1100,6 +1118,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       factors,
       smsSender,
       events,
+      serviceCatalogue,
     }),
   );
   await app.register(
@@ -1111,6 +1130,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         config,
         factors,
         events,
+        serviceCatalogue,
       }),
     { prefix: "/portal/insurance/v1" },
   );

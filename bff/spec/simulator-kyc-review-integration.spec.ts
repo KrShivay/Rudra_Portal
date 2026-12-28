@@ -91,7 +91,7 @@ describe.skipIf(!docker)("KYC review simulator", () => {
     });
   const decide = (
     review: KycReviewDetail,
-    payload: { clientRef: string } = officerDecision(review),
+    payload: Record<string, unknown> & { clientRef: string } = officerDecision(review),
   ) =>
     app.inject({
       method: "POST",
@@ -128,6 +128,7 @@ describe.skipIf(!docker)("KYC review simulator", () => {
       ...officerDecision(second),
       outcome: "rejected",
       reasonCode: "INFORMATION_MISMATCH",
+      field: "personal.dob",
     };
     expect((await decide(first, approved)).statusCode).toBe(200);
     expect((await decide(first, approved)).statusCode).toBe(200);
@@ -503,7 +504,7 @@ describe.skipIf(!docker)("KYC review simulator", () => {
                 ...approved.documents.slice(1),
               ],
             }
-          : { ...approved, outcome: "rejected", reasonCode: code };
+          : { ...approved, outcome: "rejected", reasonCode: code, field: "personal.dob" };
       expect((await decide(review, payload)).statusCode).toBe(200);
       const summary = (await list({ status: "rejected", agentMobile: review.agentMobile }))
         .items[0]!;
@@ -547,5 +548,451 @@ describe.skipIf(!docker)("KYC review simulator", () => {
       decisionHistory: [],
     });
     expect((await decide(reseeded, payload)).statusCode).toBe(200);
+  });
+
+  it("manages the reason catalogue with versions/idempotency, resolves labels, and refuses retired codes for new decisions", async () => {
+    const createKey = randomUUID();
+    const createBody = {
+      clientRef: createKey,
+      actorRef: "admin_1",
+      code: "CUSTOM_GLARE_ON_ID",
+      labelEn: "Flash glare on ID",
+      labelHi: "आईडी पर चमक है",
+      scope: "document",
+    };
+    const created = await app.inject({
+      method: "POST",
+      url: "/v1/kyc/reasons",
+      headers: { "idempotency-key": createKey },
+      payload: createBody,
+    });
+    expect(created.statusCode).toBe(200);
+    expect(created.json()).toMatchObject({
+      code: "CUSTOM_GLARE_ON_ID",
+      label: "Flash glare on ID",
+      labelEn: "Flash glare on ID",
+      labelHi: "आईडी पर चमक है",
+      status: "active",
+      scope: "document",
+      version: 1,
+    });
+    const replayedCreate = await app.inject({
+      method: "POST",
+      url: "/v1/kyc/reasons",
+      headers: { "idempotency-key": createKey },
+      payload: createBody,
+    });
+    expect(replayedCreate.statusCode).toBe(200);
+    expect(replayedCreate.json()).toEqual(created.json());
+
+    const editRes = await app.inject({
+      method: "PUT",
+      url: "/v1/kyc/reasons/CUSTOM_GLARE_ON_ID",
+      headers: { "idempotency-key": randomUUID() },
+      payload: {
+        clientRef: randomUUID(),
+        actorRef: "admin_1",
+        expectedVersion: 1,
+        labelEn: "Strong glare on ID",
+        labelHi: "आईडी पर तेज़ चमक",
+      },
+    });
+    // idempotency-key mismatch returns 422
+    expect(editRes.statusCode).toBe(422);
+
+    const editKey = randomUUID();
+    const edited = await app.inject({
+      method: "PUT",
+      url: "/v1/kyc/reasons/CUSTOM_GLARE_ON_ID",
+      headers: { "idempotency-key": editKey },
+      payload: {
+        clientRef: editKey,
+        actorRef: "admin_1",
+        expectedVersion: 1,
+        labelEn: "Strong glare on ID",
+        labelHi: "आईडी पर तेज़ चमक",
+      },
+    });
+    expect(edited.statusCode).toBe(200);
+    expect(edited.json()).toMatchObject({ version: 2, labelEn: "Strong glare on ID" });
+
+    // Stale version -> 409
+    const staleKey = randomUUID();
+    const stale = await app.inject({
+      method: "PUT",
+      url: "/v1/kyc/reasons/CUSTOM_GLARE_ON_ID",
+      headers: { "idempotency-key": staleKey },
+      payload: {
+        clientRef: staleKey,
+        actorRef: "admin_1",
+        expectedVersion: 1,
+        labelEn: "Stale",
+        labelHi: "पुराना",
+      },
+    });
+    expect(stale.statusCode).toBe(409);
+
+    // Reject a document with the new code and a remark
+    const review = await get({ agentMobile: agents[0]!.mobile });
+    const approved = officerDecision(review);
+    const decideRes = await decide(review, {
+      ...approved,
+      outcome: "rejected",
+      documents: [
+        {
+          ...approved.documents[0]!,
+          outcome: "rejected",
+          reasonCode: "CUSTOM_GLARE_ON_ID",
+          remark: "Retake without flash",
+        },
+        ...approved.documents.slice(1),
+      ],
+    });
+    expect(decideRes.statusCode).toBe(200);
+    const closed = await get({ status: "rejected", agentMobile: review.agentMobile });
+    expect(closed.documents[0]).toMatchObject({
+      reasonCode: "CUSTOM_GLARE_ON_ID",
+      reasonLabel: { en: "Strong glare on ID", hi: "आईडी पर तेज़ चमक" },
+      remark: "Retake without flash",
+    });
+
+    // Retire the reason
+    const retireKey = randomUUID();
+    const retired = await app.inject({
+      method: "POST",
+      url: "/v1/kyc/reasons/CUSTOM_GLARE_ON_ID/retire",
+      headers: { "idempotency-key": retireKey },
+      payload: { clientRef: retireKey, actorRef: "admin_1", expectedVersion: 2 },
+    });
+    expect(retired.statusCode).toBe(200);
+    expect(retired.json()).toMatchObject({ status: "retired", version: 3 });
+
+    // Default list omits retired; includeRetired=true includes it
+    const activeList = (await app.inject("/v1/kyc/reasons")).json().items;
+    expect(activeList.some((r: { code: string }) => r.code === "CUSTOM_GLARE_ON_ID")).toBe(false);
+    const fullList = (await app.inject("/v1/kyc/reasons?includeRetired=true")).json().items;
+    expect(fullList.some((r: { code: string }) => r.code === "CUSTOM_GLARE_ON_ID")).toBe(true);
+
+    // Retired code refused for new decision (422), but old case still returns its label
+    const review2 = await get({ agentMobile: agents[1]!.mobile });
+    const approved2 = officerDecision(review2);
+    const refused = await decide(review2, {
+      ...approved2,
+      outcome: "rejected",
+      documents: [
+        { ...approved2.documents[0]!, outcome: "rejected", reasonCode: "CUSTOM_GLARE_ON_ID" },
+        ...approved2.documents.slice(1),
+      ],
+    });
+    expect(refused.statusCode).toBe(422);
+    const oldCaseAgain = await get({ status: "rejected", agentMobile: review.agentMobile });
+    expect(oldCaseAgain.documents[0]?.reasonLabel).toEqual({
+      en: "Strong glare on ID",
+      hi: "आईडी पर तेज़ चमक",
+    });
+
+    // Restore works
+    const restoreKey = randomUUID();
+    const restored = await app.inject({
+      method: "POST",
+      url: "/v1/kyc/reasons/CUSTOM_GLARE_ON_ID/restore",
+      headers: { "idempotency-key": restoreKey },
+      payload: { clientRef: restoreKey, actorRef: "admin_1", expectedVersion: 3 },
+    });
+    expect(restored.statusCode).toBe(200);
+    expect(restored.json()).toMatchObject({ status: "active", version: 4 });
+  });
+
+  it("tracks review changes across document replacement, field edits, unchanged resubmissions, rounds, and replays", async () => {
+    const first = await get({ agentMobile: agents[0]!.mobile });
+    expect(first.changes).toBeUndefined();
+
+    // Close first review as rejected so we can submit a correction
+    const rejectedPayload = {
+      ...officerDecision(first),
+      outcome: "rejected",
+      reasonCode: "INFORMATION_MISMATCH",
+      field: "personal.dob",
+    };
+    expect((await decide(first, rejectedPayload)).statusCode).toBe(200);
+
+    // 1. Replace one document with new bytes + change one field (dob); remaining docs are unchanged
+    const sourceFile = kycDocumentFileSchema.parse(
+      (
+        await app.inject(`${base}/${first.reviewId}/documents/${first.documents[0]!.documentId}`)
+      ).json(),
+    );
+    const pngB = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 9, 8, 7, 6]);
+    const round1Key = randomUUID();
+    const round1Res = await app.inject({
+      method: "POST",
+      url: `${base}/${first.reviewId}/corrections`,
+      headers: { "idempotency-key": round1Key },
+      payload: {
+        clientRef: round1Key,
+        actorRef: "staff_e1",
+        expectedVersion: 2,
+        reasonCode: "INFORMATION_MISMATCH",
+        reason: "Updated DOB and first document",
+        fields: { dob: "1992-05-14" },
+        replacements: [
+          {
+            ...sourceFile,
+            filename: "replaced-doc.png",
+            sizeBytes: pngB.length,
+            contentBase64: pngB.toString("base64"),
+          },
+        ],
+      },
+    });
+    expect(round1Res.statusCode).toBe(200);
+
+    // Replay returns identical response
+    const round1Replay = await app.inject({
+      method: "POST",
+      url: `${base}/${first.reviewId}/corrections`,
+      headers: { "idempotency-key": round1Key },
+      payload: {
+        clientRef: round1Key,
+        actorRef: "staff_e1",
+        expectedVersion: 2,
+        reasonCode: "INFORMATION_MISMATCH",
+        reason: "Updated DOB and first document",
+        fields: { dob: "1992-05-14" },
+        replacements: [
+          {
+            ...sourceFile,
+            filename: "replaced-doc.png",
+            sizeBytes: pngB.length,
+            contentBase64: pngB.toString("base64"),
+          },
+        ],
+      },
+    });
+    expect(round1Replay.statusCode).toBe(200);
+    expect(round1Replay.json()).toEqual(round1Res.json());
+
+    const round1Detail = await get({ agentMobile: agents[0]!.mobile, status: "pending" });
+    expect(round1Detail.changes).toBeDefined();
+    expect(round1Detail.changes?.sourceReviewId).toBe(first.reviewId);
+    expect(round1Detail.changes?.fields).toEqual(["personal.dob"]);
+    expect(round1Detail.changes?.removedDocumentTypes).toEqual([]);
+    expect(round1Detail.changes?.documents[0]?.change).toBe("replaced");
+    for (const docChange of round1Detail.changes?.documents.slice(1) ?? []) {
+      expect(docChange.change).toBe("unchanged");
+    }
+
+    // Reject round 1 and submit round 2 with identical bytes (nothing changed) -> marked unchanged, compares against round1Detail
+    expect(
+      (
+        await decide(round1Detail, {
+          ...officerDecision(round1Detail),
+          outcome: "rejected",
+          reasonCode: "DOCUMENT_UNREADABLE",
+          field: "personal.dob",
+        })
+      ).statusCode,
+    ).toBe(200);
+    const round1File0 = kycDocumentFileSchema.parse(
+      (
+        await app.inject(
+          `${base}/${round1Detail.reviewId}/documents/${round1Detail.documents[0]!.documentId}`,
+        )
+      ).json(),
+    );
+    const round2Key = randomUUID();
+    const round2Res = await app.inject({
+      method: "POST",
+      url: `${base}/${round1Detail.reviewId}/corrections`,
+      headers: { "idempotency-key": round2Key },
+      payload: {
+        clientRef: round2Key,
+        actorRef: "staff_e2",
+        expectedVersion: 2,
+        reasonCode: "DOCUMENT_UNREADABLE",
+        reason: "Resubmitted unchanged",
+        fields: { dob: "1992-05-14" },
+        replacements: [{ ...round1File0, filename: "same-bytes-new-name.png" }],
+      },
+    });
+    expect(round2Res.statusCode).toBe(200);
+    const round2Detail = await get({ agentMobile: agents[0]!.mobile, status: "pending" });
+    expect(round2Detail.changes?.sourceReviewId).toBe(round1Detail.reviewId);
+    expect(round2Detail.changes?.fields).toEqual([]);
+    expect(round2Detail.changes?.previousField).toBe("personal.dob");
+    expect(round2Detail.changes?.documents.every((d) => d.change === "unchanged")).toBe(true);
+
+    // Old stored review without changes column populated still loads cleanly
+    await store.sql`update kyc_reviews set changes = null where review_id = ${first.reviewId}`;
+    const legacyReload = kycReviewDetailSchema.parse(
+      (await app.inject(`${base}/${first.reviewId}`)).json(),
+    );
+    expect(legacyReload.changes).toBeUndefined();
+  });
+
+  it("ONB-2 G follow-ups: previousDecision on unchanged docs, OTHER retire protection, specific reason errors, and targetless rejection", async () => {
+    const first = await get();
+    // 1. Rejection that names no rejected document and no field is refused
+    const targetless = await decide(first, {
+      ...officerDecision(first),
+      outcome: "rejected",
+      reasonCode: "OTHER",
+      remark: "Whole case rejection without target",
+      documents: first.documents.map((doc) => ({
+        documentId: doc.documentId,
+        outcome: "approved",
+      })),
+    });
+    expect(targetless.statusCode).toBe(422);
+
+    // 2. Unknown reason in decision gets KYC_REASON_UNKNOWN
+    const unknownReason = await decide(first, {
+      ...officerDecision(first),
+      outcome: "rejected",
+      reasonCode: "NONEXISTENT_REASON_XYZ",
+      remark: "Unknown reason check",
+      documents: first.documents.map((doc, i) =>
+        i === 0
+          ? {
+              documentId: doc.documentId,
+              outcome: "rejected",
+              reasonCode: "NONEXISTENT_REASON_XYZ",
+            }
+          : { documentId: doc.documentId, outcome: "approved" },
+      ),
+    });
+    expect(unknownReason.statusCode).toBe(422);
+    expect(unknownReason.json().code).toBe("KYC_REASON_UNKNOWN");
+
+    // 3. Refuses to retire OTHER with KYC_REASON_PROTECTED
+    const retireOtherKey = randomUUID();
+    const retireOther = await app.inject({
+      method: "POST",
+      url: "/v1/kyc/reasons/OTHER/retire",
+      headers: { "idempotency-key": retireOtherKey },
+      payload: {
+        clientRef: retireOtherKey,
+        actorRef: "staff_g1",
+        expectedVersion: 1,
+      },
+    });
+    expect(retireOther.statusCode).toBe(422);
+    expect(retireOther.json().code).toBe("KYC_REASON_PROTECTED");
+
+    // 4. Create + retire a custom reason, then use it in a decision -> KYC_REASON_RETIRED
+    const customCode = "TEMP_RETIRED_REASON";
+    const createKey = randomUUID();
+    const createdReason = await app.inject({
+      method: "POST",
+      url: "/v1/kyc/reasons",
+      headers: { "idempotency-key": createKey },
+      payload: {
+        clientRef: createKey,
+        actorRef: "staff_g1",
+        code: customCode,
+        labelEn: "Temp reason",
+        labelHi: "अस्थायी कारण",
+        scope: "both",
+      },
+    });
+    expect(createdReason.statusCode).toBe(200);
+    const retireKey = randomUUID();
+    const retiredReason = await app.inject({
+      method: "POST",
+      url: `/v1/kyc/reasons/${customCode}/retire`,
+      headers: { "idempotency-key": retireKey },
+      payload: {
+        clientRef: retireKey,
+        actorRef: "staff_g1",
+        expectedVersion: 1,
+      },
+    });
+    expect(retiredReason.statusCode).toBe(200);
+
+    const retiredDecision = await decide(first, {
+      ...officerDecision(first),
+      outcome: "rejected",
+      reasonCode: customCode,
+      remark: "Retired reason check",
+      documents: first.documents.map((doc, i) =>
+        i === 0
+          ? { documentId: doc.documentId, outcome: "rejected", reasonCode: customCode }
+          : { documentId: doc.documentId, outcome: "approved" },
+      ),
+    });
+    expect(retiredDecision.statusCode).toBe(422);
+    expect(retiredDecision.json().code).toBe("KYC_REASON_RETIRED");
+
+    // 5. Reject doc[0] with remark+field, approve doc[1..], then correct doc[0] -> unchanged docs carry previousDecision
+    const rejRes = await decide(first, {
+      ...officerDecision(first),
+      outcome: "rejected",
+      remark: "Check doc 0",
+      documents: first.documents.map((doc, i) =>
+        i === 0
+          ? {
+              documentId: doc.documentId,
+              outcome: "rejected",
+              reasonCode: "DOCUMENT_UNREADABLE",
+              remark: "Blurry corner",
+              field: "shop.address",
+            }
+          : { documentId: doc.documentId, outcome: "approved" },
+      ),
+    });
+    expect(rejRes.statusCode).toBe(200);
+
+    const file0 = kycDocumentFileSchema.parse(
+      (
+        await app.inject(`${base}/${first.reviewId}/documents/${first.documents[0]!.documentId}`)
+      ).json(),
+    );
+    const corrKey = randomUUID();
+    const corrRes = await app.inject({
+      method: "POST",
+      url: `${base}/${first.reviewId}/corrections`,
+      headers: { "idempotency-key": corrKey },
+      payload: {
+        clientRef: corrKey,
+        actorRef: "staff_g2",
+        expectedVersion: 2,
+        reasonCode: "OTHER",
+        reason: "Updated doc 0",
+        fields: {},
+        replacements: [
+          {
+            ...file0,
+            contentBase64: Buffer.concat([
+              Buffer.from(file0.contentBase64, "base64"),
+              Buffer.from("updated"),
+            ]).toString("base64"),
+            sizeBytes: file0.sizeBytes + 7,
+          },
+        ],
+      },
+    });
+    expect(corrRes.statusCode).toBe(200);
+    const nextDetail = await get({ agentMobile: agents[0]!.mobile, status: "pending" });
+    expect(nextDetail.changes?.documents[0]?.change).toBe("replaced");
+    expect(nextDetail.changes?.documents[0]?.previousDecision).toBeUndefined();
+    for (const unchangedDoc of nextDetail.changes?.documents.slice(1) ?? []) {
+      expect(unchangedDoc.change).toBe("unchanged");
+      expect(unchangedDoc.previousDecision).toEqual({ outcome: "approved" });
+    }
+
+    // Old stored review with changes lacking previousDecision still loads cleanly
+    const strippedChanges = {
+      ...nextDetail.changes!,
+      documents: nextDetail.changes!.documents.map(({ documentId, type, change }) => ({
+        documentId,
+        type,
+        change,
+      })),
+    };
+    await store.sql`update kyc_reviews set changes = ${store.sql.json(strippedChanges)} where review_id = ${nextDetail.reviewId}`;
+    const oldChangesDetail = kycReviewDetailSchema.parse(
+      (await app.inject(`${base}/${nextDetail.reviewId}`)).json(),
+    );
+    expect(oldChangesDetail.changes?.documents[1]?.previousDecision).toBeUndefined();
   });
 });

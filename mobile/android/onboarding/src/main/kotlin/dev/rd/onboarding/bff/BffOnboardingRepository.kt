@@ -911,7 +911,10 @@ internal class BffOnboardingRepository(
                     DocumentReviewStatus.REJECTED -> DocumentAcceptanceStatus.REJECTED
                     DocumentReviewStatus.UPLOADED -> DocumentAcceptanceStatus.UPLOADED
                 }
-                it.type to DocumentReviewInfo(status, it.reasonCode)
+                // A document carries only the code; its label and remark come with the correction.
+                val correction = a.corrections.filterIsInstance<Correction.Document>()
+                    .firstOrNull { c -> c.key == it.type && c.reasonCode == it.reasonCode }
+                it.type to DocumentReviewInfo(status, it.reasonCode, correction?.reasonLabel, correction?.remark)
             },
             aadhaarVerified = a.aadhaar != null,
             agreementConsent = a.agreementConsent != null && !termsReset,

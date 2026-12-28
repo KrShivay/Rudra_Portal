@@ -307,16 +307,7 @@ export function MobileNavigation({
                               component={NavLink}
                               to={path}
                               selected={currentPath === path}
-                              onClick={(event) => {
-                                if (availability === "not_enabled") event.preventDefault();
-                                else close();
-                              }}
-                              aria-disabled={availability === "not_enabled" || undefined}
-                              title={
-                                availability === "not_enabled"
-                                  ? "Ask your distributor or support to enable it"
-                                  : undefined
-                              }
+                              onClick={close}
                               sx={{
                                 flex: 1,
                                 minWidth: 0,
@@ -348,9 +339,7 @@ export function MobileNavigation({
                                 {name}
                                 {availability !== "available" && (
                                   <Typography component="span" variant="caption" display="block">
-                                    {availability === "not_enabled"
-                                      ? "Not enabled for your account"
-                                      : "Temporarily unavailable"}
+                                    Temporarily unavailable
                                   </Typography>
                                 )}
                               </Box>

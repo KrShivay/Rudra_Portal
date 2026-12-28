@@ -91,7 +91,14 @@ describe("agent report routes", () => {
     expect(current).toHaveBeenCalledWith("example", true);
     expect(core.listRefunds).toHaveBeenCalledWith(
       agentId,
-      { from, to, status: "reversed", limit: 10, cursor: "opaque", services: "recharge,bbps" },
+      {
+        from,
+        to,
+        status: "reversed",
+        limit: 10,
+        cursor: "opaque",
+        services: "recharge,bbps,bc,settlement,aeps",
+      },
       { requestId: expect.any(String), traceparent: "trace" },
     );
     expect(response.json()).toEqual({
@@ -106,20 +113,25 @@ describe("agent report routes", () => {
       ],
       nextCursor: "next",
     });
-    expect(
-      (await app.inject(`/portal/transactions/v1/refunds?${window}&service=settlement`)).statusCode,
-    ).toBe(403);
-    expect(core.listRefunds).toHaveBeenCalledTimes(1);
+    core.listRefunds.mockResolvedValueOnce({
+      items: [{ ...details, service: "settlement" }],
+      nextCursor: null,
+    });
+    const disabledService = await app.inject(
+      `/portal/transactions/v1/refunds?${window}&service=settlement`,
+    );
+    expect(disabledService.statusCode).toBe(200);
+    expect(core.listRefunds).toHaveBeenCalledTimes(2);
   });
 
-  it("returns refund details only for enabled services and maps Core errors", async () => {
+  it("returns refund details even for disabled services and maps Core errors", async () => {
     const { core } = await setup();
     core.getRefund
       .mockResolvedValueOnce({ ...details, service: "settlement" })
       .mockRejectedValueOnce(new CoreProblemError(404, "NOT_FOUND"))
       .mockRejectedValueOnce(new CoreUnavailableError("connect_failed"));
     const url = "/portal/transactions/v1/refunds/refund-1";
-    expect((await app.inject(url)).statusCode).toBe(404);
+    expect((await app.inject(url)).statusCode).toBe(200);
     expect((await app.inject(url)).statusCode).toBe(404);
     expect((await app.inject(url)).json()).toMatchObject({
       status: 503,
@@ -140,7 +152,7 @@ describe("agent report routes", () => {
     expect(earnings.json()).toMatchObject({ earned: 125, from, to });
     expect(core.getCommissionEarnings).toHaveBeenCalledWith(
       agentId,
-      { from, to, services: "recharge,bbps" },
+      { from, to, services: "recharge,bbps,settlement" },
       { requestId: expect.any(String) },
     );
     core.getCommissionEarnings.mockResolvedValueOnce({ from, to, earned: 3200, items: [] });

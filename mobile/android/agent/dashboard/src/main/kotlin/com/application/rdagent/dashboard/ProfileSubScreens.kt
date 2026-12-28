@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import com.application.rdagent.common.auth.NewPasswordRule
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
@@ -54,7 +55,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.application.rdagent.common.BiometricState
 import com.application.rdagent.common.api.generated.AppGetCommissionPlanResponseItemsItemSlabsItemKind
-import com.application.rdagent.common.api.generated.AppGetIibfCertificateResponseStatus
 import com.application.rdagent.common.api.generated.AppGetProfileTermsResponseDocumentsItemDocument
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemModelKind
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItemStatus
@@ -94,110 +94,6 @@ import dev.rd.kit.ui.theme.KitTheme
 private fun copySupportText(context: Context, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText("support", text))
-}
-
-@Composable
-fun ProfileDetailsScreen(
-    state: ProfileUiState,
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val colors = KitTheme.colors
-    val strings = rememberDashboardStrings()
-    val securityStrings = rememberSecurityChangeStrings()
-    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
-    val spacing = KitTheme.spacing
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .testTag("profile-details-screen"),
-    ) {
-        KitTopAppBar(
-            title = strings.myDetailsTitle,
-            onBack = onBack,
-            backContentDescription = strings.backLabel,
-        )
-        when {
-            state.loading && state.details == null -> {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(spacing.md),
-                ) {
-                    repeat(2) { KitSkeletonCard() }
-                }
-            }
-            state.error != null && state.details == null -> {
-                KitErrorState(
-                    title = strings.errorTitle,
-                    message = state.error.message,
-                    retryLabel = strings.retryLabel,
-                    onRetry = onRefresh,
-                    modifier = Modifier.padding(spacing.lg),
-                )
-            }
-            else -> {
-                LazyColumn(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentPadding = PaddingValues(spacing.lg),
-                    verticalArrangement = Arrangement.spacedBy(spacing.lg),
-                ) {
-                    state.details?.let { details ->
-                        item(key = "details-card") {
-                            KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-details-card")) {
-                                Text(
-                                    text = strings.detailsSection,
-                                    style = KitTheme.type.sectionTitle,
-                                    color = colors.textPrimary,
-                                    modifier = Modifier.semantics { heading() },
-                                )
-                                KitDivider()
-                                val addr = details.address
-                                val rows = buildList {
-                                    add(KitKeyValueRow(strings.ownerNameLabel, details.ownerName))
-                                    details.businessName?.let { add(KitKeyValueRow(strings.businessNameLabel, it)) }
-                                    details.email?.let { add(KitKeyValueRow(strings.emailLabel, it)) }
-                                    add(KitKeyValueRow(strings.mobileLabel, "XXXXXX${details.mobileLast4}"))
-                                    if (addr != null) {
-                                        val fullAddress = listOfNotNull(addr.line1, addr.line2, addr.postOffice)
-                                            .filter { it.isNotBlank() }
-                                            .joinToString(", ")
-                                        add(KitKeyValueRow(strings.addressLabel, fullAddress))
-                                        add(KitKeyValueRow(strings.pinCodeLabel, addr.pinCode))
-                                        add(KitKeyValueRow(strings.districtLabel, addr.district))
-                                        add(KitKeyValueRow(strings.stateLabel, addr.state))
-                                    }
-                                    details.updatedAt?.let {
-                                        add(KitKeyValueRow(strings.lastUpdatedLabel, formatIstDateTimeSafe(it)))
-                                    }
-                                }
-                                KitKeyValueList(rows = rows)
-                            }
-                        }
-                    }
-                    state.profile?.entitlements?.takeIf { it.isNotEmpty() }?.let { list ->
-                        item(key = "services-card") {
-                            KitCard(modifier = Modifier.fillMaxWidth()) {
-                                Text(
-                                    text = strings.servicesEnabledLabel,
-                                    style = KitTheme.type.sectionTitle,
-                                    color = colors.textPrimary,
-                                    modifier = Modifier.semantics { heading() },
-                                )
-                                KitDivider()
-                                Text(
-                                    text = list.joinToString(", ") { DashboardServiceLabels.label(it, lang) },
-                                    style = KitTheme.type.body,
-                                    color = colors.textPrimary,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable
@@ -421,6 +317,8 @@ fun ProfileChangePasswordScreen(
                         label = strings.currentPasswordLabel,
                         error = state.currentPasswordError,
                         enabled = !state.busy,
+                        blockPaste = true,
+                        pasteBlockedHint = strings.passwordPasteBlocked,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Next,
@@ -436,6 +334,9 @@ fun ProfileChangePasswordScreen(
                         label = strings.newPasswordLabel,
                         error = state.newPasswordError,
                         enabled = !state.busy,
+                        maxLength = NewPasswordRule.MAX_LENGTH,
+                        blockPaste = true,
+                        pasteBlockedHint = strings.passwordPasteBlocked,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Next,
@@ -451,6 +352,9 @@ fun ProfileChangePasswordScreen(
                         label = strings.confirmPasswordLabel,
                         error = state.confirmPasswordError,
                         enabled = !state.busy,
+                        maxLength = NewPasswordRule.MAX_LENGTH,
+                        blockPaste = true,
+                        pasteBlockedHint = strings.passwordPasteBlocked,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done,
@@ -1430,86 +1334,6 @@ fun ProfileTermsReadScreen(
             null
         },
     )
-}
-
-@Composable
-fun ProfileIibfScreen(
-    state: ProfileUiState,
-    onBack: () -> Unit,
-    onRefresh: () -> Unit,
-) {
-    val colors = KitTheme.colors
-    val strings = rememberDashboardStrings()
-    val securityStrings = rememberSecurityChangeStrings()
-    val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
-    val spacing = KitTheme.spacing
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background)
-            .testTag("profile-iibf-screen"),
-    ) {
-        KitTopAppBar(
-            title = strings.iibfTitle,
-            onBack = onBack,
-            backContentDescription = strings.backLabel,
-        )
-        LazyColumn(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            contentPadding = PaddingValues(spacing.lg),
-            verticalArrangement = Arrangement.spacedBy(spacing.lg),
-        ) {
-            item(key = "iibf-card") {
-                KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-iibf-card")) {
-                    Text(
-                        text = strings.iibfSection,
-                        style = KitTheme.type.sectionTitle,
-                        color = colors.textPrimary,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    KitDivider()
-                    val iibf = state.iibf
-                    when {
-                        state.iibfLoading && iibf == null -> KitSkeletonCard()
-                        iibf == null -> {
-                            Text(
-                                text = "IIBF certificate status is unavailable right now.",
-                                style = KitTheme.type.small,
-                                color = colors.textSecondary,
-                            )
-                            KitButton(
-                                label = strings.retryLabel,
-                                onClick = onRefresh,
-                                variant = KitButtonVariant.Outline,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.testTag("profile-iibf-retry"),
-                            )
-                        }
-                        else -> {
-                            val statusLabel = when (iibf.status) {
-                                AppGetIibfCertificateResponseStatus.NOT_UPLOADED -> "Not uploaded"
-                                AppGetIibfCertificateResponseStatus.PENDING_REVIEW -> "Pending review"
-                                AppGetIibfCertificateResponseStatus.APPROVED -> "Approved"
-                                AppGetIibfCertificateResponseStatus.REJECTED -> "Rejected"
-                            }
-                            KitKeyValueList(
-                                rows = buildList {
-                                    add(KitKeyValueRow(strings.iibfStatusLabel, statusLabel))
-                                    iibf.uploadedAt?.let {
-                                        add(KitKeyValueRow(strings.iibfUploadedLabel, formatIstDateTimeSafe(it)))
-                                    }
-                                    iibf.reviewReason?.takeIf { it.isNotBlank() }?.let {
-                                        add(KitKeyValueRow(strings.iibfReviewReasonLabel, it))
-                                    }
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }
 
 @Composable

@@ -17,6 +17,8 @@ object RechargeRoutes {
     const val PENDING = "recharge/pending"
 }
 
+enum class RechargeHomeTab { RECHARGE, TODAY }
+
 enum class RechargeKind(val apiValue: String, val label: String) {
     PREPAID("prepaid", "Prepaid"),
     POSTPAID("postpaid", "Postpaid"),
@@ -164,11 +166,11 @@ object RechargeValidation {
         }
     }
 
-    fun planCategoryLabel(raw: String): String = when (raw.lowercase(Locale.ROOT)) {
-        "unlimited" -> "Unlimited"
-        "data" -> "Data"
-        "talktime" -> "Talktime"
-        "topup" -> "Top-up"
+    fun planCategoryLabel(raw: String, strings: RechargeMessageSet = RechargeStrings.en): String = when (raw.lowercase(Locale.ROOT)) {
+        "unlimited" -> strings.planUnlimited
+        "data" -> strings.planData
+        "talktime" -> strings.planTalktime
+        "topup" -> strings.planTopUp
         else -> raw.replace('_', ' ').replaceFirstChar { it.uppercaseChar() }
     }
 }
@@ -187,6 +189,9 @@ fun formatIstDate(iso: String): String = try {
 } catch (_: Exception) {
     iso
 }
+
+fun istTodayDate(nowMillis: Long = System.currentTimeMillis()): String =
+    Instant.ofEpochMilli(nowMillis).atZone(istZone).toLocalDate().toString()
 
 fun encodeQuery(vararg pairs: Pair<String, String?>): String =
     pairs.mapNotNull { (k, v) ->

@@ -20,8 +20,11 @@ export function describeApiError(
   retryAfter?: number;
   requestId?: string;
 } {
-  const { networkError: NETWORK_ERROR_MESSAGE, genericError: GENERIC_ERROR_MESSAGE } =
-    platformMessages.get(language);
+  const {
+    networkError: NETWORK_ERROR_MESSAGE,
+    genericError: GENERIC_ERROR_MESSAGE,
+    serviceUnavailable,
+  } = platformMessages.get(language);
   if (!error || typeof error !== "object") return { message: GENERIC_ERROR_MESSAGE };
   const value = error as {
     status?: unknown;
@@ -33,7 +36,12 @@ export function describeApiError(
   };
   const problem =
     value.data && typeof value.data === "object"
-      ? (value.data as { detail?: unknown; title?: unknown; requestId?: unknown })
+      ? (value.data as {
+          code?: unknown;
+          detail?: unknown;
+          title?: unknown;
+          requestId?: unknown;
+        })
       : {};
   const isNonGenericErrorInstance = error instanceof Error && error.name !== "Error";
   const statusMessage =
@@ -41,7 +49,9 @@ export function describeApiError(
       ? NETWORK_ERROR_MESSAGE
       : value.status === "PARSING_ERROR"
         ? GENERIC_ERROR_MESSAGE
-        : undefined;
+        : problem.code === "SERVICE_NOT_ENABLED"
+          ? serviceUnavailable
+          : undefined;
   const message =
     statusMessage ??
     [

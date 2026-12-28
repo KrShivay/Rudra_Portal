@@ -813,6 +813,7 @@ export const kycReviews = pgTable(
     files: jsonb().notNull(),
     decision: jsonb(),
     correction: jsonb(),
+    changes: jsonb(),
   },
   (t) => [
     uniqueIndex("kyc_reviews_open_agent_idx")
@@ -845,6 +846,31 @@ export const kycReviewWrites = pgTable(
     createdAt: time("created_at").notNull().defaultNow(),
   },
   (t) => [primaryKey({ columns: [t.reviewId, t.clientRef] })],
+);
+
+export const kycReviewReasons = pgTable("kyc_review_reasons", {
+  code: text().primaryKey(),
+  labelEn: text("label_en").notNull(),
+  labelHi: text("label_hi").notNull(),
+  status: text().notNull().default("active"),
+  scope: text().notNull().default("both"),
+  version: integer().notNull().default(1),
+  createdAt: time("created_at").notNull().defaultNow(),
+  updatedAt: time("updated_at").notNull().defaultNow(),
+});
+
+export const kycReviewReasonWrites = pgTable(
+  "kyc_review_reason_writes",
+  {
+    code: text().notNull(),
+    clientRef: uuid("client_ref").notNull(),
+    actorRef: text("actor_ref").notNull(),
+    action: text().notNull(),
+    requestHash: text("request_hash").notNull(),
+    response: jsonb().notNull(),
+    createdAt: time("created_at").notNull().defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.code, t.clientRef] })],
 );
 
 export const onboardingApplications = pgTable(

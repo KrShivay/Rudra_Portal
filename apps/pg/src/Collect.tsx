@@ -63,6 +63,20 @@ const formFields = {
   "intent.expectedFee": "expectedFee",
 } as const;
 
+function limitSuggestions(value: number, range: { minAmount: number; maxAmount: number }) {
+  const { minAmount, maxAmount } = range;
+  const below = value < minAmount;
+  const limit = below ? minAmount : maxAmount;
+  const step = 10_000; // ₹100, in paise
+  const first = below ? Math.ceil(limit / step) * step : Math.floor(limit / step) * step;
+  return [
+    ...new Set([limit, ...Array.from({ length: 5 }, (_, i) => first + (below ? i : -i) * step)]),
+  ]
+    .filter((amount) => amount >= minAmount && amount <= maxAmount)
+    .slice(0, 5)
+    .sort((a, b) => b - a);
+}
+
 export function Collect({
   config,
   customer,
@@ -94,6 +108,13 @@ export function Collect({
   const [create, creating] = useCreatePgSessionMutation();
   const busy = looking.isLoading || quoting.isLoading || creating.isLoading;
   const category = config.categories.find(({ id }) => id === categoryId);
+  const typedAmount = parsePaise(amount);
+  const outsideLimits =
+    !!customer &&
+    !!category &&
+    typedAmount !== undefined &&
+    (typedAmount < category.minAmount || typedAmount > category.maxAmount);
+  const suggestions = outsideLimits ? limitSuggestions(typedAmount, category) : undefined;
 
   const guard = useLeaveGuard(
     !target &&
@@ -241,7 +262,7 @@ export function Collect({
             spacing={2}
             onSubmit={(event) => {
               event.preventDefault();
-              if (!busy) void review();
+              if (!busy && !outsideLimits) void review();
             }}
           >
             {customer ? (
@@ -373,7 +394,11 @@ export function Collect({
               value={amount}
               disabled={busy}
               inputProps={{ inputMode: "decimal", "data-testid": "pg-collect-amount" }}
-              feedback={form.helperFor("amount") ?? form.helperFor("expectedFee")}
+              feedback={
+                form.helperFor("amount") ??
+                form.helperFor("expectedFee") ??
+                (outsideLimits ? amountError(amount, category, msg) : undefined)
+              }
               onChange={(event) => {
                 setAmount(event.target.value);
                 form.clearError("amount");
@@ -382,11 +407,11 @@ export function Collect({
             />
             {category && (
               <QuickAmounts
-                amounts={category.suggestedAmounts}
-                value={parsePaise(amount)}
+                amounts={suggestions ?? category.suggestedAmounts}
+                value={typedAmount}
                 max={category.maxAmount}
                 disabled={busy}
-                testId="pg-collect-quick-amounts"
+                testId={suggestions ? "pg-collect-limit-amounts" : "pg-collect-quick-amounts"}
                 onChange={(value) => {
                   setAmount(String(value / 100));
                   form.clearError("amount");
@@ -400,7 +425,12 @@ export function Collect({
                   {msg.back}
                 </Button>
               )}
-              <Button type="submit" variant="contained" disabled={busy} testId="pg-collect-review">
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={busy || outsideLimits}
+                testId="pg-collect-review"
+              >
                 {msg.review}
               </Button>
             </Stack>

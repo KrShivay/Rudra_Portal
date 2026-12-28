@@ -178,7 +178,7 @@ describe.skipIf(!available)("test-server auth with real Postgres and Redis", () 
       code = await inbox().take(id);
     const verified = await c.post("/recovery/password/verify", { mobile, id, code });
     expect(verified.statusCode).toBe(200);
-    const newPassword = "Monsoon-Lantern-82-Ridge";
+    const newPassword = "Monsoon-Lantern-82";
     const reset = await c.post("/recovery/password/reset", {
       resetToken: verified.json().resetToken,
       newPassword,

@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
-import { useSession } from "@rd/platform";
-import { Alert, PageHeader } from "@rd/ui";
+import { ServiceRegister, useSession } from "@rd/platform";
+import { PageHeader } from "@rd/ui";
 
 export function AepsAccess({ children }: PropsWithChildren) {
   const session = useSession();
@@ -19,9 +19,7 @@ export function AepsAccess({ children }: PropsWithChildren) {
     return (
       <>
         <PageHeader title="AePS" description="Offer Aadhaar-enabled banking services." />
-        <Alert severity="info" data-testid="aeps-access-unavailable">
-          AePS is unavailable for this account.
-        </Alert>
+        <ServiceRegister testId="aeps-access-unavailable" />
       </>
     );
   return <>{children}</>;

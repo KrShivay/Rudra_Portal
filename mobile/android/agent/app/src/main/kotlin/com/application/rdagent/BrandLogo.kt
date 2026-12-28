@@ -1,5 +1,7 @@
 package com.application.rdagent
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -24,11 +27,14 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
@@ -37,6 +43,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.application.rdagent.common.legal.LegalBrand
+import dev.rd.kit.ui.components.KitButton
+import dev.rd.kit.ui.components.KitButtonSize
+import dev.rd.kit.ui.components.KitButtonVariant
+import dev.rd.kit.ui.components.KitSegmentedTabs
 import dev.rd.kit.ui.theme.KitTheme
 import java.time.Instant
 import java.time.ZoneId
@@ -305,6 +316,36 @@ internal fun AgentGreetingBadge(
     }
 }
 
+/** Set by the signed-out screens; where it is set the footer offers the language switch and helpline. */
+internal val LocalPreAuthLanguage = staticCompositionLocalOf<((String) -> Unit)?> { null }
+
+@Composable
+private fun PreAuthHelp(onSelectLanguage: (String) -> Unit) {
+    val context = LocalContext.current
+    val strings = rememberAppStrings()
+    val selected = if (LocalConfiguration.current.locales[0]?.language == "hi") "hi" else "en"
+    // The tenant's published support number, or the bundled one until it has loaded.
+    val phone = LegalBrand.phone
+    KitSegmentedTabs(
+        tabs = listOf("en", "hi"),
+        selected = selected,
+        onSelect = onSelectLanguage,
+        tabLabel = { if (it == "hi") strings.drawerLanguageHi else strings.drawerLanguageEn },
+        modifier = Modifier.widthIn(max = 240.dp).testTag("auth-language-tabs"),
+        tabTestTag = { "auth-language-$it" },
+    )
+    KitButton(
+        label = strings.helpline.format(phone),
+        onClick = {
+            // Opens the dialler with the number filled in; needs no call permission.
+            runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) }
+        },
+        variant = KitButtonVariant.Text,
+        size = KitButtonSize.Sm,
+        modifier = Modifier.testTag("auth-helpline"),
+    )
+}
+
 @Composable
 internal fun AuthTrustFooter(
     appVersionLabel: String,
@@ -321,6 +362,7 @@ internal fun AuthTrustFooter(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(spacing.xxs),
     ) {
+        LocalPreAuthLanguage.current?.let { PreAuthHelp(it) }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(spacing.xxs),

@@ -23,6 +23,7 @@ data class AppMessageSet(
     val mobileErrorInvalid: String,
     val passwordLabel: String,
     val passwordErrorEmpty: String,
+    val passwordPasteBlocked: String,
     val captchaLabel: String,
     val captchaQuestionLabel: String,
     val captchaImageAlt: String,
@@ -150,6 +151,7 @@ data class AppMessageSet(
     val drawerLanguageLabel: String,
     val drawerLanguageEn: String,
     val drawerLanguageHi: String,
+    val helpline: String,
     val drawerSecurity: String,
     val drawerDevices: String,
     val drawerSupport: String,
@@ -164,6 +166,8 @@ data class AppMessageSet(
     val drawerCloseLabel: String,
     val drawerCancelLabel: String,
     val aboutBody: String,
+    val posterBillsRecharge: String,
+    val posterMoneyTransfer: String,
 )
 
 /**
@@ -188,6 +192,7 @@ object AppStrings {
     const val mobileErrorInvalid = "Enter a valid 10-digit mobile number starting with 6–9."
     const val passwordLabel = "Password"
     const val passwordErrorEmpty = "Enter your password."
+    const val passwordPasteBlocked = "Paste is off for passwords. Please type it."
     const val captchaLabel = "Captcha answer"
     const val captchaQuestionLabel = "Security code"
     const val captchaImageAlt = "Captcha image, enter the digits shown"
@@ -290,8 +295,8 @@ object AppStrings {
     const val recoveryPanErrorInvalid = "Enter a valid 10-character PAN (e.g. ABCDE1234F)."
     const val recoveryDobErrorInvalid = "Enter date of birth as YYYY-MM-DD."
     const val recoveryNewPasswordLabel = "New password"
-    const val recoveryPasswordHint = "12–128 characters with uppercase, lowercase, a digit, and a symbol."
-    const val recoveryPasswordErrorLength = "Password must be 12 to 128 characters."
+    const val recoveryPasswordHint = "8–20 characters, at least one letter and one digit."
+    const val recoveryPasswordErrorLength = "Use 8–20 characters, at least one letter and one digit."
     const val recoveryResetSubmitLabel = "Reset password"
     const val recoveryResettingLabel = "Resetting…"
     const val recoveryErrorTitle = "Password recovery failed"
@@ -326,6 +331,7 @@ object AppStrings {
     const val drawerLanguageLabel = "Language"
     const val drawerLanguageEn = "English"
     const val drawerLanguageHi = "हिन्दी"
+    const val helpline = "Helpline: %s"
     const val drawerSecurity = "Security"
     const val drawerDevices = "Devices"
     const val drawerSupport = "Help & support"
@@ -340,6 +346,9 @@ object AppStrings {
     const val drawerCloseLabel = "Close"
     const val drawerCancelLabel = "Cancel"
     const val aboutBody = "Native agent app for payments, banking, and reports."
+
+    const val posterBillsRecharge = "Bills & Recharge"
+    const val posterMoneyTransfer = "Money Transfer"
 
     val en = AppMessageSet(
         appDescriptor = appDescriptor,
@@ -360,6 +369,7 @@ object AppStrings {
         mobileErrorInvalid = mobileErrorInvalid,
         passwordLabel = passwordLabel,
         passwordErrorEmpty = passwordErrorEmpty,
+        passwordPasteBlocked = passwordPasteBlocked,
         captchaLabel = captchaLabel,
         captchaQuestionLabel = captchaQuestionLabel,
         captchaImageAlt = captchaImageAlt,
@@ -487,6 +497,7 @@ object AppStrings {
         drawerLanguageLabel = drawerLanguageLabel,
         drawerLanguageEn = drawerLanguageEn,
         drawerLanguageHi = drawerLanguageHi,
+        helpline = helpline,
         drawerSecurity = drawerSecurity,
         drawerDevices = drawerDevices,
         drawerSupport = drawerSupport,
@@ -501,6 +512,8 @@ object AppStrings {
         drawerCloseLabel = drawerCloseLabel,
         drawerCancelLabel = drawerCancelLabel,
         aboutBody = aboutBody,
+        posterBillsRecharge = posterBillsRecharge,
+        posterMoneyTransfer = posterMoneyTransfer,
     )
 
     val hi = AppMessageSet(
@@ -522,6 +535,7 @@ object AppStrings {
         mobileErrorInvalid = "6–9 से शुरू होने वाला मान्य 10 अंकों का मोबाइल नंबर दर्ज करें।",
         passwordLabel = "पासवर्ड",
         passwordErrorEmpty = "अपना पासवर्ड दर्ज करें।",
+        passwordPasteBlocked = "पासवर्ड पेस्ट नहीं किया जा सकता। कृपया टाइप करें।",
         captchaLabel = "कैप्चा उत्तर",
         captchaQuestionLabel = "सुरक्षा कोड",
         captchaImageAlt = "कैप्चा छवि, दिखाए गए अंक दर्ज करें",
@@ -618,8 +632,8 @@ object AppStrings {
         recoveryPanErrorInvalid = "मान्य 10-अक्षर का पैन दर्ज करें (जैसे ABCDE1234F)।",
         recoveryDobErrorInvalid = "जन्म तिथि YYYY-MM-DD के रूप में दर्ज करें।",
         recoveryNewPasswordLabel = "नया पासवर्ड",
-        recoveryPasswordHint = "12–128 अक्षर, जिसमें बड़ा अक्षर, छोटा अक्षर, अंक और प्रतीक शामिल हो।",
-        recoveryPasswordErrorLength = "पासवर्ड 12 से 128 अक्षरों का होना चाहिए।",
+        recoveryPasswordHint = "8–20 अक्षर, जिनमें कम से कम एक अंग्रेज़ी अक्षर और एक अंक हो।",
+        recoveryPasswordErrorLength = "8–20 अक्षर रखें, जिनमें कम से कम एक अंग्रेज़ी अक्षर और एक अंक हो।",
         recoveryResetSubmitLabel = "पासवर्ड रीसेट करें",
         recoveryResettingLabel = "रीसेट हो रहा है…",
         recoveryErrorTitle = "पासवर्ड रीसेट विफल",
@@ -649,6 +663,7 @@ object AppStrings {
         drawerLanguageLabel = "भाषा",
         drawerLanguageEn = "English",
         drawerLanguageHi = "हिन्दी",
+        helpline = "हेल्पलाइन: %s",
         drawerSecurity = "सुरक्षा",
         drawerDevices = "डिवाइस",
         drawerSupport = "सहायता और समर्थन",
@@ -663,6 +678,8 @@ object AppStrings {
         drawerCloseLabel = "बंद करें",
         drawerCancelLabel = "रद्द करें",
         aboutBody = "भुगतान, बैंकिंग और रिपोर्ट के लिए नेटिव एजेंट ऐप।",
+        posterBillsRecharge = "बिल और रिचार्ज",
+        posterMoneyTransfer = "मनी ट्रांसफर",
     )
 
     fun forLang(lang: String): AppMessageSet =

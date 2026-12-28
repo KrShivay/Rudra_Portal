@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -113,10 +115,15 @@ fun DmtSenderScreen(
     onContinueToBeneficiaries: () -> Unit,
     onResumePending: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onSelectTab: (DmtHomeTab) -> Unit = {},
+    onRefreshToday: () -> Unit = {},
+    onLoadMoreToday: () -> Unit = {},
+    onOpenTodayReceipt: (String) -> Unit = {},
 ) {
     val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
     val senderActive = state.sender?.status == DmtSenderStatus.ACTIVE
+    val today = state.homeTab == DmtHomeTab.TODAY
 
     Scaffold(
         containerColor = colors.background,
@@ -127,7 +134,7 @@ fun DmtSenderScreen(
             )
         },
         bottomBar = {
-            if (senderActive && !state.showKyc) {
+            if (senderActive && !state.showKyc && !today) {
                 KitStickyBottomBar {
                     KitButton(
                         label = dmtStrings.nextBeneficiary,
@@ -150,11 +157,32 @@ fun DmtSenderScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             item {
+                KitSegmentedTabs(
+                    tabs = DmtHomeTab.entries,
+                    selected = state.homeTab,
+                    onSelect = onSelectTab,
+                    tabLabel = {
+                        when (it) {
+                            DmtHomeTab.TRANSFER -> dmtStrings.tabTransfer
+                            DmtHomeTab.TODAY -> dmtStrings.tabToday
+                        }
+                    },
+                    tabTestTag = { "dmt-tab-${it.name.lowercase()}" },
+                    modifier = Modifier.testTag("dmt-tabs"),
+                )
+            }
+
+            if (today) {
+                todayTransfers(state, dmtStrings, onRefreshToday, onLoadMoreToday, onOpenTodayReceipt)
+                return@LazyColumn
+            }
+
+            item {
                 KitStepperHeader(
-                    stageLabel = "Sender",
+                    stageLabel = dmtStrings.stageSender,
                     currentStep = 1,
                     totalSteps = 4,
-                    upNext = "Beneficiary",
+                    upNext = dmtStrings.stageBeneficiary,
                 )
             }
 
@@ -163,8 +191,8 @@ fun DmtSenderScreen(
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
                         title = dmtStrings.pendingTransferFound,
-                        message = "A previous transfer may still be processing. Check status before starting a new transfer.",
-                        actionLabel = "Check status",
+                        message = dmtStrings.pendingBannerMessage,
+                        actionLabel = dmtStrings.checkStatus,
                         onAction = onResumePending,
                     )
                 }
@@ -191,7 +219,7 @@ fun DmtSenderScreen(
                                     onValueChange = onMobileChange,
                                     label = dmtStrings.customerMobileLabel,
                                     placeholder = dmtStrings.customerMobilePlaceholder,
-                                    helperText = "The customer sending the money",
+                                    helperText = dmtStrings.senderMobileHelper,
                                     error = state.mobileError,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     singleLine = true,
@@ -262,7 +290,7 @@ fun DmtSenderScreen(
                         KitErrorState(
                             title = dmtStrings.senderUnavailableTitle,
                             message = state.senderLookupError,
-                            retryLabel = "Retry",
+                            retryLabel = dmtStrings.retryLabel,
                             onRetry = onLookupSender,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -288,6 +316,78 @@ fun DmtSenderScreen(
             onClose = onDismissOutcome,
             support = SupportDetails(agentCode = agentCode, requestId = dialog.requestId),
         )
+    }
+}
+
+private fun LazyListScope.todayTransfers(
+    state: DmtUiState,
+    strings: DmtMessageSet,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenReceipt: (String) -> Unit,
+) {
+    item {
+        KitButton(
+            label = strings.refreshLabel,
+            onClick = onRefresh,
+            enabled = !state.todayLoading,
+            variant = KitButtonVariant.Outline,
+            size = KitButtonSize.Sm,
+            leadingIcon = Icons.Filled.Refresh,
+            modifier = Modifier.testTag("dmt-today-refresh"),
+        )
+    }
+    items(state.todayItems, key = { it.id }) { item ->
+        KitCard(modifier = Modifier.fillMaxWidth().testTag("dmt-today-row-${item.id}")) {
+            Text(
+                text = formatRupees(item.amount),
+                style = KitTheme.type.sectionTitle,
+                color = KitTheme.colors.textPrimary,
+            )
+            KitStatusPill(status = KitStatus.Success, label = strings.statusSuccess)
+            Text(
+                text = listOfNotNull(formatIstDateTime(item.createdAt), item.partnerRef?.takeIf { it.isNotBlank() })
+                    .joinToString(" · "),
+                style = KitTheme.type.caption,
+                color = KitTheme.colors.textSecondary,
+            )
+            KitButton(
+                label = strings.invoiceLabel,
+                onClick = { onOpenReceipt(item.id) },
+                variant = KitButtonVariant.Text,
+                size = KitButtonSize.Sm,
+                modifier = Modifier.testTag("dmt-today-invoice-${item.id}"),
+            )
+        }
+    }
+    when {
+        state.todayLoading -> item { KitSkeletonCard(modifier = Modifier.testTag("dmt-today-loading")) }
+        state.todayError != null -> item {
+            KitErrorState(
+                title = strings.todayUnavailableTitle,
+                message = state.todayError,
+                retryLabel = strings.retryLabel,
+                onRetry = onRefresh,
+                modifier = Modifier.testTag("dmt-today-error"),
+            )
+        }
+        state.todayItems.isEmpty() -> item {
+            KitEmptyState(
+                title = strings.todayEmptyTitle,
+                description = strings.todayEmptyDesc,
+                actionLabel = strings.refreshLabel,
+                onAction = onRefresh,
+                modifier = Modifier.testTag("dmt-today-empty"),
+            )
+        }
+        state.todayNextCursor != null -> item {
+            KitButton(
+                label = strings.loadMoreLabel,
+                onClick = onLoadMore,
+                variant = KitButtonVariant.Outline,
+                modifier = Modifier.fillMaxWidth().testTag("dmt-today-more"),
+            )
+        }
     }
 }
 
@@ -318,7 +418,7 @@ private fun SenderCardSection(
                 KitStatusPill(status = KitStatus.Success, label = dmtStrings.activeStatus)
                 KitStatusPill(
                     status = if (sender.kyc == DmtKycStatus.VERIFIED) KitStatus.Success else KitStatus.Pending,
-                    label = if (sender.kyc == DmtKycStatus.VERIFIED) "KYC verified" else "KYC pending",
+                    label = if (sender.kyc == DmtKycStatus.VERIFIED) dmtStrings.kycVerified else dmtStrings.kycPending,
                 )
             }
             HorizontalDivider(color = colors.border)
@@ -372,7 +472,7 @@ fun SenderLimitMeter(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Sender's monthly limit",
+                text = dmtStrings.monthlyLimitLabel,
                 style = KitTheme.type.small,
                 color = colors.textPrimary,
             )
@@ -393,19 +493,19 @@ fun SenderLimitMeter(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = "Used: ${formatRupees(usedPaise)}",
+                text = dmtStrings.usedAmount(formatRupees(usedPaise)),
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
             if (thisTransferPaise > 0L) {
                 Text(
-                    text = "This: ${formatRupees(thisTransferPaise)}",
+                    text = dmtStrings.thisAmount(formatRupees(thisTransferPaise)),
                     style = KitTheme.type.caption,
                     color = colors.textSecondary,
                 )
             }
             Text(
-                text = "Available: ${formatRupees(leftAfter)}",
+                text = dmtStrings.availableAmount(formatRupees(leftAfter)),
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
@@ -433,13 +533,13 @@ private fun SenderRegistrationSection(
     KitCard(modifier = Modifier.fillMaxWidth().testTag("dmt-sender-register-card")) {
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md)) {
             Text(
-                text = if (state.registerOtpRef != null) "Verify the customer's mobile" else "Register sender",
+                text = if (state.registerOtpRef != null) dmtStrings.verifyMobileTitle else dmtStrings.registerSenderTitle,
                 style = KitTheme.type.sectionTitle,
                 color = colors.textPrimary,
             )
             if (state.registerOtpRef == null) {
                 Text(
-                    text = "No sender was found for $mobile. Register the customer to continue.",
+                    text = dmtStrings.noSenderFound(mobile),
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
@@ -491,13 +591,13 @@ private fun SenderRegistrationSection(
                     label = dmtStrings.registerAndSendOtp,
                     onClick = onRegister,
                     loading = state.registeringSender,
-                    busyLabel = "Sending OTP…",
+                    busyLabel = dmtStrings.sendingOtp,
                     size = KitButtonSize.Lg,
                     modifier = Modifier.fillMaxWidth().testTag("dmt-register-submit"),
                 )
             } else {
                 Text(
-                    text = "Enter the 6-digit OTP sent to $mobile.",
+                    text = dmtStrings.senderOtpSent(mobile),
                     style = KitTheme.type.body,
                     color = colors.textSecondary,
                 )
@@ -519,7 +619,7 @@ private fun SenderRegistrationSection(
                     label = dmtStrings.verifyOtp,
                     onClick = onVerifyOtp,
                     loading = state.verifyingSenderOtp,
-                    busyLabel = "Verifying…",
+                    busyLabel = dmtStrings.verifyingLabel,
                     size = KitButtonSize.Lg,
                     modifier = Modifier.fillMaxWidth().testTag("dmt-register-verify-otp"),
                 )
@@ -556,12 +656,12 @@ private fun KycPanelSection(
     KitCard(modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-panel")) {
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md)) {
             Text(
-                text = "Complete Aadhaar KYC",
+                text = dmtStrings.completeAadhaarKyc,
                 style = KitTheme.type.sectionTitle,
                 color = colors.textPrimary,
             )
             Text(
-                text = "Verified customers get a higher monthly transfer limit.",
+                text = dmtStrings.kycLimitHint,
                 style = KitTheme.type.small,
                 color = colors.textSecondary,
             )
@@ -569,7 +669,7 @@ private fun KycPanelSection(
                 tabs = DmtKycTab.entries,
                 selected = state.kycTab,
                 onSelect = onSelectTab,
-                tabLabel = { it.label },
+                tabLabel = { dmtStrings.kycTabLabel(it) },
                 tabTestTag = { "dmt-kyc-tab-${it.name.lowercase()}" },
             )
 
@@ -578,7 +678,7 @@ private fun KycPanelSection(
                     if (state.kycRef == null) {
                         if (state.kycSends > 0) {
                             Text(
-                                text = "Enter the Aadhaar number again to send a new OTP.",
+                                text = dmtStrings.aadhaarAgainHint,
                                 style = KitTheme.type.small,
                                 color = colors.textSecondary,
                             )
@@ -596,7 +696,7 @@ private fun KycPanelSection(
                         KitCheckbox(
                             checked = state.kycConsent,
                             onCheckedChange = onConsentChange,
-                            label = DmtValidation.KYC_CONSENT,
+                            label = dmtStrings.kycConsent,
                             modifier = Modifier.testTag("dmt-kyc-consent"),
                         )
                         if (state.kycConsentError != null) {
@@ -610,14 +710,14 @@ private fun KycPanelSection(
                             label = dmtStrings.sendAadhaarOtp,
                             onClick = onStartOtp,
                             loading = state.startingKycOtp,
-                            busyLabel = "Sending OTP…",
+                            busyLabel = dmtStrings.sendingOtp,
                             enabled = state.kycSends < DmtValidation.MAX_OTP_SENDS,
                             size = KitButtonSize.Lg,
                             modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-send-otp"),
                         )
                     } else {
                         Text(
-                            text = "Enter the 6-digit OTP sent to the mobile number linked with the customer's Aadhaar.",
+                            text = dmtStrings.aadhaarOtpSentHint,
                             style = KitTheme.type.body,
                             color = colors.textSecondary,
                         )
@@ -639,7 +739,7 @@ private fun KycPanelSection(
                             label = dmtStrings.verifyEkyc,
                             onClick = onVerifyOtp,
                             loading = state.verifyingKycOtp,
-                            busyLabel = "Verifying…",
+                            busyLabel = dmtStrings.verifyingLabel,
                             size = KitButtonSize.Lg,
                             modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-verify-otp"),
                         )
@@ -659,7 +759,7 @@ private fun KycPanelSection(
                     KitCheckbox(
                         checked = state.kycConsent,
                         onCheckedChange = onConsentChange,
-                        label = DmtValidation.KYC_CONSENT,
+                        label = dmtStrings.kycConsent,
                         modifier = Modifier.testTag("dmt-kyc-consent"),
                     )
                     if (state.kycConsentError != null) {
@@ -690,7 +790,7 @@ private fun KycPanelSection(
                         label = dmtStrings.verifyEkyc,
                         onClick = onSubmitBiometric,
                         loading = state.submittingKycBiometric,
-                        busyLabel = "Verifying…",
+                        busyLabel = dmtStrings.verifyingLabel,
                         size = KitButtonSize.Lg,
                         modifier = Modifier.fillMaxWidth().testTag("dmt-kyc-submit-biometric"),
                     )
@@ -771,10 +871,10 @@ fun DmtBeneficiariesScreen(
         ) {
             item {
                 KitStepperHeader(
-                    stageLabel = "Beneficiary",
+                    stageLabel = dmtStrings.stageBeneficiary,
                     currentStep = 2,
                     totalSteps = 4,
-                    upNext = "Amount",
+                    upNext = dmtStrings.stageAmount,
                 )
             }
 
@@ -793,7 +893,7 @@ fun DmtBeneficiariesScreen(
                                     color = colors.textPrimary,
                                 )
                                 Text(
-                                    text = "${maskedNumber(sender.mobile)} · Available ${formatRupees(sender.availableLimitPaise)}",
+                                    text = "${maskedNumber(sender.mobile)} · ${dmtStrings.availableAmount(formatRupees(sender.availableLimitPaise))}",
                                     style = KitTheme.type.caption,
                                     color = colors.textSecondary,
                                 )
@@ -857,7 +957,7 @@ fun DmtBeneficiariesScreen(
                         KitErrorState(
                             title = dmtStrings.beneficiariesUnavailableTitle,
                             message = state.beneficiariesError,
-                            retryLabel = "Retry",
+                            retryLabel = dmtStrings.retryLabel,
                             onRetry = onRetryBeneficiaries,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -867,9 +967,9 @@ fun DmtBeneficiariesScreen(
                     item {
                         KitEmptyState(
                             icon = Icons.Filled.Person,
-                            title = if (state.beneficiaries.isEmpty()) "No beneficiaries yet" else "No matching beneficiaries",
+                            title = if (state.beneficiaries.isEmpty()) dmtStrings.noBeneficiariesTitle else dmtStrings.noMatchingBeneficiariesTitle,
                             description = dmtStrings.beneficiariesEmptyDesc,
-                            actionLabel = "Add beneficiary",
+                            actionLabel = dmtStrings.addBeneficiaryTitle,
                             onAction = onOpenAddBeneficiary,
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -921,14 +1021,14 @@ fun DmtBeneficiariesScreen(
         KitModalDialog(
             title = dmtStrings.deleteBeneficiaryTitle,
             onDismissRequest = onCancelDelete,
-            confirmLabel = if (state.deletingInProgress) "Deleting…" else "Delete beneficiary",
+            confirmLabel = if (state.deletingInProgress) dmtStrings.deletingLabel else dmtStrings.deleteBeneficiaryTitle,
             onConfirm = onConfirmDelete,
-            dismissLabel = "Keep",
+            dismissLabel = dmtStrings.keepLabel,
             onDismiss = onCancelDelete,
             dismissible = !state.deletingInProgress,
         ) {
             Text(
-                text = "Delete ${deleting.name} (${state.accountDisplay(deleting)})? This cannot be undone.",
+                text = dmtStrings.deleteQuestion(deleting.name, state.accountDisplay(deleting)),
                 style = KitTheme.type.body,
                 color = colors.textPrimary,
             )
@@ -987,7 +1087,7 @@ private fun BeneficiaryRowCard(
                         )
                         KitStatusPill(
                             status = if (item.verified) KitStatus.Success else KitStatus.Neutral,
-                            label = if (item.verified) "Verified" else "Not verified",
+                            label = if (item.verified) dmtStrings.verifiedPill else dmtStrings.notVerifiedPill,
                         )
                     }
                     Text(
@@ -997,7 +1097,7 @@ private fun BeneficiaryRowCard(
                     )
                     if (!item.verifiedName.isNullOrBlank()) {
                         Text(
-                            text = "Account holder ${item.verifiedName}",
+                            text = dmtStrings.accountHolder(item.verifiedName.orEmpty()),
                             style = KitTheme.type.caption,
                             color = colors.textSecondary,
                         )
@@ -1048,10 +1148,10 @@ private fun AddBeneficiaryDialog(
     val dmtStrings = rememberDmtStrings()
     val colors = KitTheme.colors
     val ifscHelper = when {
-        state.ifscNotFound -> "IFSC not found"
+        state.ifscNotFound -> dmtStrings.ifscNotFound
         state.ifscLookup != null -> "${state.ifscLookup.bank}, ${state.ifscLookup.branch}"
-        state.ifscLoading -> "Checking IFSC…"
-        else -> "11 characters, for example FICT0000001"
+        state.ifscLoading -> dmtStrings.ifscChecking
+        else -> dmtStrings.ifscHelper
     }
 
     val formFocus = rememberKitFormFocusState("name", "accountNumber", "confirmAccountNumber", "ifsc")
@@ -1071,7 +1171,7 @@ private fun AddBeneficiaryDialog(
                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
             ) {
                 Text(
-                    text = "Add beneficiary",
+                    text = dmtStrings.addBeneficiaryTitle,
                     style = KitTheme.type.sectionTitle,
                     color = colors.textPrimary,
                 )
@@ -1138,7 +1238,7 @@ private fun AddBeneficiaryDialog(
                     onValueChange = onIfscChange,
                     label = dmtStrings.ifscLabel,
                     helperText = if (state.addFieldErrors.ifsc == null && !state.ifscNotFound) ifscHelper else null,
-                    error = state.addFieldErrors.ifsc ?: if (state.ifscNotFound) "IFSC not found" else null,
+                    error = state.addFieldErrors.ifsc ?: if (state.ifscNotFound) dmtStrings.ifscNotFound else null,
                     keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
                     singleLine = true,
                     modifier = Modifier.kitFormField(formFocus, "ifsc").testTag("dmt-add-ifsc"),
@@ -1197,7 +1297,7 @@ private fun VerifyBeneficiaryDialog(
                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
             ) {
                 Text(
-                    text = if (dialog.isDraft) "Verify & add" else "Verify account",
+                    text = if (dialog.isDraft) dmtStrings.verifyAndAdd else dmtStrings.verifyAccount,
                     style = KitTheme.type.sectionTitle,
                     color = colors.textPrimary,
                 )
@@ -1212,7 +1312,7 @@ private fun VerifyBeneficiaryDialog(
                         when {
                             dialog.quoteLoading -> {
                                 Text(
-                                    text = "Getting the fee…",
+                                    text = dmtStrings.gettingFee,
                                     style = KitTheme.type.body,
                                     color = colors.textSecondary,
                                 )
@@ -1234,9 +1334,9 @@ private fun VerifyBeneficiaryDialog(
                                 val feeLabel = formatRupees(dialog.quote.fee)
                                 Text(
                                     text = if (dialog.isDraft) {
-                                        "A verification fee of $feeLabel is charged even if you do not add the account."
+                                        dmtStrings.draftFeeNotice(feeLabel)
                                     } else {
-                                        "Verification fee $feeLabel. It is debited from your wallet."
+                                        dmtStrings.verifyFeeNotice(feeLabel)
                                     },
                                     style = KitTheme.type.body,
                                     color = colors.textPrimary,
@@ -1245,7 +1345,7 @@ private fun VerifyBeneficiaryDialog(
                                     label = dmtStrings.continueToTpin,
                                     onClick = onStartVerify,
                                     loading = dialog.submitting,
-                                    busyLabel = "Verifying…",
+                                    busyLabel = dmtStrings.verifyingLabel,
                                     modifier = Modifier.fillMaxWidth().testTag("dmt-verify-continue-tpin"),
                                 )
                             }
@@ -1259,34 +1359,41 @@ private fun VerifyBeneficiaryDialog(
                         )
                     }
                     ReceiptStatus.SUCCESS -> {
+                        val vName = dialog.verifiedName ?: dialog.existingBeneficiary?.verifiedName
+                        val differs = !vName.isNullOrBlank() && !DmtValidation.sameName(dialog.name, vName)
+                        val headlineColor = if (differs) colors.warning else colors.success
                         Row(
+                            modifier = Modifier.testTag("dmt-verify-result"),
                             horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(Icons.Filled.CheckCircle, contentDescription = null, tint = colors.success)
+                            Icon(
+                                if (differs) Icons.Filled.Warning else Icons.Filled.CheckCircle,
+                                contentDescription = null,
+                                tint = headlineColor,
+                            )
                             Text(
-                                text = "Verification successful",
+                                text = if (differs) dmtStrings.nameDiffersTitle else dmtStrings.verificationSuccessful,
                                 style = KitTheme.type.bodyMedium,
-                                color = colors.success,
+                                color = headlineColor,
                             )
                         }
-                        val vName = dialog.verifiedName ?: dialog.existingBeneficiary?.verifiedName
                         if (!vName.isNullOrBlank()) {
-                            val match = DmtValidation.sameName(dialog.name, vName)
-                            Text(
-                                text = "Bank account holder: $vName" +
-                                    if (!match) " (different from the entered name)" else "",
-                                style = KitTheme.type.bodyMedium,
-                                color = if (match) colors.textPrimary else colors.warning,
+                            KitKeyValueList(
+                                rows = listOf(
+                                    KitKeyValueRow(dmtStrings.enteredNameLabel, dialog.name),
+                                    KitKeyValueRow(dmtStrings.bankHolderLabel, vName),
+                                ),
+                                modifier = Modifier.testTag("dmt-verify-names"),
                             )
                         }
                         if (dialog.isDraft && dialog.draft != null) {
                             KitKeyValueList(
-                                rows = listOf(
-                                    KitKeyValueRow("Entered name", dialog.draft.name),
-                                    KitKeyValueRow("Account number", dialog.draft.accountNumber),
-                                    KitKeyValueRow("IFSC", dialog.draft.ifsc),
-                                    KitKeyValueRow("Bank", dialog.draft.bankName),
+                                rows = listOfNotNull(
+                                    KitKeyValueRow(dmtStrings.enteredNameLabel, dialog.draft.name).takeIf { vName.isNullOrBlank() },
+                                    KitKeyValueRow(dmtStrings.accountNumberLabel, dialog.draft.accountNumber),
+                                    KitKeyValueRow(dmtStrings.ifscLabel, dialog.draft.ifsc),
+                                    KitKeyValueRow(dmtStrings.bankLabel, dialog.draft.bankName),
                                 ),
                             )
                             if (dialog.verificationRef != null) {
@@ -1314,7 +1421,7 @@ private fun VerifyBeneficiaryDialog(
                     }
                     ReceiptStatus.PENDING, ReceiptStatus.FAILED -> {
                         Text(
-                            text = dialog.outcomeMessage ?: "Verification could not be completed.",
+                            text = dialog.outcomeMessage ?: dmtStrings.verificationIncomplete,
                             style = KitTheme.type.body,
                             color = colors.textPrimary,
                         )

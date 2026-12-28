@@ -1,7 +1,7 @@
 import { useId, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, useSearchParams, useLocation } from "react-router-dom";
 import { ServicePageLayout } from "@rd/history";
-import { useLanguage, useSession } from "@rd/platform";
+import { isEarlierPaymentsView, useServiceOff, useLanguage, useSession } from "@rd/platform";
 import {
   Alert,
   Button,
@@ -22,6 +22,8 @@ const tabs = [
 
 export function Component() {
   const session = useSession();
+  const off = useServiceOff();
+  const { pathname } = useLocation();
   const { language } = useLanguage();
   const msg = networkMessages[language];
   const [params, setParams] = useSearchParams();
@@ -38,14 +40,40 @@ export function Component() {
       </Typography>
     );
   if (
+    off ||
     session.status !== "active" ||
     !session.agent.entitlements.some((item) => item.enabled && item.serviceCode === "network")
-  )
+  ) {
+    if (session.status === "active" && isEarlierPaymentsView(pathname, params))
+      return (
+        <Stack spacing={2} data-testid="network-earlier">
+          <SegmentedTabs
+            testId="network"
+            revealOptions
+            label="Network transfers"
+            value={tab}
+            onChange={(value) => setParams({ view: "history", tab: value })}
+            tabs={[...tabs, { value: "reversal", label: msg.reversal } as const].map((item) => ({
+              ...item,
+              id: id + item.value,
+              panelId: id,
+            }))}
+          />
+          <Stack id={id} role="tabpanel" aria-labelledby={id + tab} sx={{ minWidth: 0 }}>
+            <TransferHistory
+              key={tab}
+              kind={tab}
+              receivedOnly={session.agent.role !== "distributor" && tab !== "reversal"}
+            />
+          </Stack>
+        </Stack>
+      );
     return (
       <Alert data-testid="network-unavailable" severity="info">
         Network transfers are unavailable for this account.
       </Alert>
     );
+  }
   const canSend = session.agent.role === "distributor";
   const allTabs = [...tabs, { value: "reversal", label: msg.reversal } as const];
 

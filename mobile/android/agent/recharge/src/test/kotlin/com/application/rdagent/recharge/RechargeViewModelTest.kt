@@ -1,5 +1,13 @@
 package com.application.rdagent.recharge
 
+import com.application.rdagent.common.net.AppJson
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertNotEquals
+import com.application.rdagent.common.money.PendingMoneyRecord
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentNavigator
 import com.application.rdagent.common.AgentSession
@@ -172,7 +180,7 @@ class RechargeViewModelTest {
         assertTrue(vm.validateForConfirm())
         vm.submitPayment()
 
-        assertEquals(listOf("dashboard" to "dashboard/receipt/txn-1"), host.openedRoutes)
+        assertEquals(listOf("recharge" to "dashboard/receipt/txn-1"), host.openedRoutes)
     }
 
     @Test
@@ -253,4 +261,154 @@ class RechargeViewModelTest {
 
         assertEquals(1, host.sessionExpiredCalls)
     }
+
+    @Test
+    fun leaveGuardBlocksOnlyWhileARequestIsInFlight() {
+        val idle = RechargeUiState()
+        assertNull(rechargeLeavePolicy(idle, RechargeStrings.en))
+        assertTrue(rechargeLeavePolicy(idle.copy(submitting = true), RechargeStrings.en) is AgentLeavePolicy.Block)
+        assertTrue(rechargeLeavePolicy(idle.copy(dthInfoLoading = true), RechargeStrings.hi) is AgentLeavePolicy.Block)
+        assertNull(rechargeLeavePolicy(idle.copy(pending = RechargePendingState(message = "Processing")), RechargeStrings.en))
+    }
+
+    @Test
+    fun lateSuggestionsForAnOldOperatorAreDropped() = runTest {
+        var changeOperatorWhileLoading = false
+        lateinit var vm: RechargeViewModel
+        val host = FakeRechargeHost(
+            getHandler = { path ->
+                if (changeOperatorWhileLoading && path.startsWith("/app/recharge/v1/suggestions")) {
+                    vm.selectOperator("AIRTEL")
+                }
+                baseGet(path)
+            },
+        )
+        vm = RechargeViewModel(host)
+        vm.loadCatalogue()
+        vm.updateNumber("9876543210")
+        vm.selectOperator("JIO")
+        vm.reloadSuggestions()
+        assertNotNull(vm.state.value.suggestions)
+        assertEquals("", vm.state.value.amountInput)
+
+        vm.selectCircle("MUM")
+        assertNull(vm.state.value.suggestions)
+
+        changeOperatorWhileLoading = true
+        vm.reloadSuggestions()
+        assertNull(vm.state.value.suggestions)
+    }
+
+    @Test
+    fun todayListAsksForIstTodayAndAppendsTheNextPage() = runTest {
+        val paths = mutableListOf<String>()
+        val host = FakeRechargeHost(
+            getHandler = { path ->
+                paths.add(path)
+                ok("""{"items":[],"nextCursor":"next-1"}""")
+            },
+        )
+        val vm = RechargeViewModel(host, clock = { java.time.Instant.parse("2026-12-27T20:00:00Z").toEpochMilli() })
+        vm.loadToday()
+        vm.loadToday(vm.state.value.todayNextCursor)
+
+        assertTrue(paths[0].contains("service=recharge"))
+        assertTrue(paths[0].contains("from=2026-12-28&to=2026-12-28"))
+        assertTrue(paths[1].contains("cursor=next-1"))
+    }
+
+    @Test
+    fun pendingPollerIsSharedPerIdAndStopsAfterTheFinalStatus() = runTest {
+        val vm = RechargeViewModel(FakeRechargeHost())
+        val poller = vm.pendingPoller("txn-1")
+        assertSame(poller, vm.pendingPoller("txn-1"))
+
+        var checks = 0
+        poller.poll { ++checks == 3 }
+        poller.checkNow { ++checks > 0 }
+        assertEquals(3, checks)
+    }
+
+    private suspend fun review(vm: RechargeViewModel, amount: Long) {
+        vm.loadCatalogue()
+        vm.updateNumber("9876543210")
+        vm.selectOperator("JIO")
+        vm.selectCircle("DEL")
+        vm.pickPlan(
+            AppListRechargePlansResponseItemsItem(
+                id = "p-$amount",
+                category = "unlimited",
+                amount = amount,
+                validity = "28 days",
+                description = "2 GB/day",
+            ),
+        )
+        assertTrue(vm.validateForConfirm())
+    }
+
+    private fun moneyHost(sent: MutableList<Pair<String?, String>>, answer: () -> RawHttpResponse) =
+        FakeRechargeHost(
+            getHandler = ::baseGet,
+            postHandler = { path, body, key ->
+                if (path == "/app/transactions/v1/transactions") {
+                    sent.add(key to body)
+                    answer()
+                } else {
+                    ok("{}")
+                }
+            },
+        )
+
+    @Test
+    fun sentRechargeIsSpentUntilANewReviewAndResumeUsesItsOwnRecord() = runTest {
+        val sent = mutableListOf<Pair<String?, String>>()
+        val host = moneyHost(sent) { err(409, "OUTCOME_UNKNOWN", "Outcome unknown") }
+        val vm = RechargeViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("recharge") })
+        review(vm, 29_900L)
+        vm.submitPayment()
+        val first = host.money.pendingRecords("recharge").single()
+        assertEquals(first, vm.state.value.pending?.record)
+
+        vm.submitPayment()
+        assertEquals(1, sent.size)
+        assertEquals(listOf(first), host.money.pendingRecords("recharge"))
+
+        review(vm, 49_900L)
+        vm.submitPayment()
+        assertEquals(2, sent.size)
+        assertNotEquals(sent[0].first, sent[1].first)
+
+        vm.resumePending(first)
+        assertEquals(first.idempotencyKey, sent[2].first)
+        assertEquals(withoutTpin(first.bodyWithoutTpinJson), withoutTpin(sent[2].second))
+    }
+
+    @Test
+    fun failedResumeRechecksTheBannerAndStopsChecking() = runTest {
+        val sent = mutableListOf<Pair<String?, String>>()
+        var fail = false
+        val host = moneyHost(sent) {
+            if (fail) err(422, "LIMIT_EXCEEDED", "Rejected") else err(409, "OUTCOME_UNKNOWN", "Outcome unknown")
+        }
+        val vm = RechargeViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("recharge") })
+        review(vm, 29_900L)
+        vm.submitPayment()
+        vm.checkStoredPendingRecords()
+        fail = true
+        vm.resumePending()
+        assertNull(vm.state.value.availablePendingRecord)
+        assertFalse(vm.state.value.pending?.checking == true)
+    }
+
+    @Test
+    fun unreadableSavedBodyShowsAMessageAndKeepsTheRecord() = runTest {
+        val host = FakeRechargeHost()
+        val vm = RechargeViewModel(host)
+        vm.resumePending(PendingMoneyRecord("recharge", "key-1", "/app/transactions/v1/transactions", "not json", 0L))
+        assertEquals(RechargeStrings.en.cannotResumeTitle, vm.state.value.outcomeDialog?.title)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    private fun withoutTpin(body: String) =
+        JsonObject(AppJson.parseToJsonElement(body).jsonObject.filterKeys { it != "tpin" })
 }

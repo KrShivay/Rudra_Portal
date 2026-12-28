@@ -303,14 +303,12 @@ function RefundResults({ filters }: { filters: ListRefundsApiArg }) {
 export function Component() {
   const session = useSession();
   const { params, update, range, dates, panel } = useDashboardReportFilters("refunds", periods);
-  const enabled = serviceCodes.filter(
+  const entitled = serviceCodes.filter(
     (code) =>
       session.status === "active" &&
-      session.agent.entitlements.some(
-        ({ serviceCode, enabled }) => enabled && serviceCode === code,
-      ),
+      session.agent.entitlements.some(({ serviceCode }) => serviceCode === code),
   );
-  const service = enabled.find((code) => code === params.get("service"));
+  const service = entitled.find((code) => code === params.get("service"));
   const status = statusCodes.find((code) => code === params.get("status"));
   return (
     <Stack spacing={2} sx={{ minWidth: 0 }}>
@@ -333,7 +331,7 @@ export function Component() {
                 >
                   {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
                   <MenuItem value="">All services</MenuItem>
-                  {enabled.map((code) => (
+                  {entitled.map((code) => (
                     // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
                     <MenuItem key={code} value={code}>
                       {services[code]}

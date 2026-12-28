@@ -57,7 +57,7 @@ function formatIst(value: string | null | undefined) {
 
 const localDate = (value: string) => toLocalDateInput(value, 16);
 
-function serviceName(serviceCode: string) {
+export function serviceName(serviceCode: string) {
   return serviceLabels[serviceCode] ?? serviceCode;
 }
 

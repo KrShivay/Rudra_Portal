@@ -2121,19 +2121,9 @@
     "meaning": "Core could not find the requested refund report record."
   },
   {
-    "reason": "REFUNDS_DETAIL_NO_ALLOWED_SERVICES",
-    "code": "NOT_FOUND",
-    "meaning": "The agent has no enabled services eligible for refund details."
-  },
-  {
     "reason": "REFUNDS_DETAIL_SERVICE_OUT_OF_SCOPE",
     "code": "NOT_FOUND",
     "meaning": "The refund belongs to a service outside the agent's allowed scope."
-  },
-  {
-    "reason": "REFUNDS_SERVICE_DISABLED",
-    "code": "SERVICE_NOT_ENABLED",
-    "meaning": "The requested service is outside the agent's allowed refund services."
   },
   {
     "reason": "REFUND_REPORT_RETURNED_OUT_OF_SCOPE_SERVICE",
@@ -2164,11 +2154,6 @@
     "reason": "REPORTS_MERGED_EXPORT_ROW_LIMIT_EXCEEDED",
     "code": "VALIDATION_ERROR",
     "meaning": "The merged report rows exceeded the CSV export limit."
-  },
-  {
-    "reason": "REPORTS_SERVICE_DISABLED",
-    "code": "SERVICE_NOT_ENABLED",
-    "meaning": "The agent does not have the service for this report enabled."
   },
   {
     "reason": "REPORTS_SOURCE_EXPORT_ROW_LIMIT_EXCEEDED",
@@ -3172,7 +3157,7 @@
   },
   {
     "reason": "SIM_KYC_REVIEW_DECISION_REASON_UNKNOWN",
-    "code": "VALIDATION_ERROR",
+    "code": "KYC_REASON_UNKNOWN",
     "meaning": "KYC review decision reason unknown."
   },
   {
@@ -4992,5 +4977,55 @@
     "reason": "SDK_ATTENDANCE_INSERT_MISSING",
     "code": "INTERNAL_ERROR",
     "meaning": "Attendance event insert returned no row."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DECISION_REASON_SCOPE_INVALID",
+    "code": "KYC_REASON_SCOPE_INVALID",
+    "meaning": "KYC review reason code scope does not allow use on this target."
+  },
+  {
+    "reason": "SIM_KYC_REASON_WRITE_IDEMPOTENCY_KEY_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Idempotency-Key header did not match clientRef on a reason catalogue write."
+  },
+  {
+    "reason": "SIM_KYC_REASON_WRITE_REPLAY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "A replayed reason catalogue write used a different payload for the same clientRef."
+  },
+  {
+    "reason": "SIM_KYC_REASON_CREATE_CODE_EXISTS",
+    "code": "KYC_REASON_CODE_EXISTS",
+    "meaning": "A reason code with the same identifier already exists in the catalogue."
+  },
+  {
+    "reason": "SIM_KYC_REASON_UPDATE_TARGET_UNKNOWN",
+    "code": "KYC_REASON_NOT_FOUND",
+    "meaning": "The target KYC reason code for update was not found."
+  },
+  {
+    "reason": "SIM_KYC_REASON_UPDATE_VERSION_CHANGED",
+    "code": "KYC_REASON_VERSION_MISMATCH",
+    "meaning": "The KYC reason version changed before the update was applied."
+  },
+  {
+    "reason": "SIM_KYC_REASON_STATUS_TARGET_UNKNOWN",
+    "code": "KYC_REASON_NOT_FOUND",
+    "meaning": "The target KYC reason code for retire/restore was not found."
+  },
+  {
+    "reason": "SIM_KYC_REASON_STATUS_VERSION_CHANGED",
+    "code": "KYC_REASON_VERSION_MISMATCH",
+    "meaning": "The KYC reason version changed before retire/restore was applied."
+  },
+  {
+    "reason": "SIM_KYC_REVIEW_DECISION_REASON_RETIRED",
+    "code": "KYC_REASON_RETIRED",
+    "meaning": "KYC review decision or correction used a retired reason code."
+  },
+  {
+    "reason": "SIM_KYC_REASON_RETIRE_OTHER_PROTECTED",
+    "code": "KYC_REASON_PROTECTED",
+    "meaning": "The OTHER KYC rejection reason cannot be retired because quick upload depends on it."
   }
 ]

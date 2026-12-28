@@ -12,6 +12,8 @@ import androidx.navigation.compose.composable
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import java.util.WeakHashMap
 import kotlinx.coroutines.launch
 
@@ -30,6 +32,11 @@ object CreditModule : AgentModule {
         viewModels.getOrPut(host) {
             CreditViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("credit") })
         }
+    }
+
+    /** Takes Confirm off the stack, so Back cannot reach it after a sent request. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, CreditRoutes.PENDING, CreditRoutes.HOME, inclusive = false)
     }
 
     override fun onSessionEnded() {
@@ -67,11 +74,11 @@ object CreditModule : AgentModule {
                     CreditNavEvent.OpenHome -> vm.consumeNavEvent()
                     CreditNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CreditRoutes.RECEIPT)
+                        host.navigator.completeAndOpen(id, CreditRoutes.RECEIPT)
                     }
                     CreditNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CreditRoutes.PENDING)
+                        openPending(host)
                     }
                     CreditNavEvent.OpenDetail -> {
                         vm.consumeNavEvent()
@@ -80,6 +87,8 @@ object CreditModule : AgentModule {
                     CreditNavEvent.SessionExpired, null -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, creditLeavePolicy(state, rememberCreditStrings()))
 
             CreditHomeScreen(
                 state = state,
@@ -123,6 +132,7 @@ object CreditModule : AgentModule {
                 onCancelRemarksChange = vm::updateCancelRemarks,
                 onConfirmCancelRequest = { scope.launch { vm.confirmCancelRequest() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onLoadMoreRequests = { scope.launch { vm.loadRequests(loadMore = true) } },
             )
         }
 
@@ -137,19 +147,21 @@ object CreditModule : AgentModule {
                 when (navEvent) {
                     CreditNavEvent.OpenHome -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CreditRoutes.HOME)
+                        host.navigator.completeAndOpen(id, CreditRoutes.HOME)
                     }
                     CreditNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CreditRoutes.RECEIPT)
+                        host.navigator.completeAndOpen(id, CreditRoutes.RECEIPT)
                     }
                     CreditNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CreditRoutes.PENDING)
+                        openPending(host)
                     }
                     CreditNavEvent.OpenDetail, CreditNavEvent.SessionExpired, null -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, creditLeavePolicy(state, rememberCreditStrings()))
 
             CreditConfirmScreen(
                 state = state,
@@ -171,7 +183,7 @@ object CreditModule : AgentModule {
             LaunchedEffect(navEvent) {
                 if (navEvent == CreditNavEvent.OpenReceipt) {
                     vm.consumeNavEvent()
-                    host.navigator.openService(id, CreditRoutes.RECEIPT)
+                    host.navigator.completeAndOpen(id, CreditRoutes.RECEIPT)
                 } else {
                     vm.consumeNavEvent()
                 }
@@ -275,4 +287,10 @@ object CreditModule : AgentModule {
             )
         }
     }
+}
+
+internal fun creditLeavePolicy(state: CreditUiState, strings: CreditMessageSet): AgentLeavePolicy? = when {
+    state.submitting || state.cancellingId != null -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    state.loadingEdit -> AgentLeavePolicy.Block(strings.leaveFetching)
+    else -> null
 }

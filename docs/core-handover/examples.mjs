@@ -807,18 +807,36 @@ const upiBadAmount = error(
 );
 
 const pgCard = { network: "Visa", type: "debit" };
-const pgQuoteInput = { amount: 50000, method: "card", bin: "400000" };
-const pgQuote = { amount: 50000, method: "card", fee: 250, settlementAmount: 49750, card: pgCard };
+const pgQuoteInput = {
+  amount: 100000,
+  category: "UTILITY",
+  method: "card",
+  bin: "400000",
+  last4: "1111",
+};
+const pgQuote = {
+  amount: 100000,
+  method: "card",
+  fee: 500,
+  settlementAmount: 99500,
+  card: pgCard,
+  category: "UTILITY",
+  last4: "1111",
+};
 const pgCreate = {
   ...pgQuoteInput,
-  clientRef,
+  expectedFee: 500,
+  mode: "settle_later",
   accountId: null,
-  expectedFee: 250,
+  customerMobile: mobile,
+  clientRef,
   returnUrl: "https://portal.v2.localhost:8443/pg/return",
 };
 const pgPayment = {
   ...pgQuote,
   id: txId,
+  mode: "settle_later",
+  customerMobile: mobile,
   accountId: null,
   accountLast4: null,
   status: "pending",
@@ -1541,8 +1559,1716 @@ const onboardingExamples = {
   ),
 };
 
+// Drafts 31–39. Some operations share one OpenAPI error set; a status the simulator never
+// returns for an operation is marked `declared` instead of an invented wire example.
+const declared = {
+  declaredOnly:
+    "OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).",
+};
+const unused = (...statuses) => Object.fromEntries(statuses.map((status) => [status, declared]));
+const badAgent = invalid("Use a non-UUID agent ID.");
+
+const chunkId = "3c9e7a51-6b2d-4f08-9a14-5d7e2c8b1f63";
+const intentId = "b81f2c6d-4e7a-4d39-8c05-a2e9f6b3d710";
+const intentPath = { agentId, intentId };
+const qrRef = "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86";
+const qrCreate = { clientRef: qrRef, amount: 100000, payable: 100500 };
+const qrPending = {
+  id: qrRef,
+  clientRef: qrRef,
+  amount: 100000,
+  fee: 500,
+  payable: 100500,
+  commission: 0,
+  status: "pending",
+  reason: null,
+  qrPayload:
+    "upi://pay?pa=5f2a8c1e@simbank&pn=Fictional%20Merchant&tr=5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86&am=1005.00&cu=INR&tn=Merchant%20payment",
+  expiresAt: "2026-11-21T09:02:00.000Z",
+  utr: null,
+  walletCredit: null,
+  createdAt: now,
+  updatedAt: now,
+  paidAt: null,
+  completedAt: null,
+};
+const qrPaid = {
+  ...qrPending,
+  status: "success",
+  utr: "UPI000000000043",
+  walletCredit: 100000,
+  updatedAt: later,
+  paidAt: later,
+  completedAt: later,
+};
+
+const renewalId = "0e5b9d3f-6a2c-4d81-9b7e-4f1a8c6d2e93";
+const customerId = "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14";
+const customerPath = { agentId, customerId };
+const pgVerificationId = "e9a1c5d3-7f2b-4a68-9c4e-0b8d3f6a2e71";
+const pgCustomer = {
+  id: customerId,
+  mobile,
+  status: "verified",
+  name: "Ravi Fictional",
+  email: "customer@example.test",
+  digiLockerVerified: true,
+};
+const pgNewCustomer = {
+  ...pgCustomer,
+  status: "otp_required",
+  name: null,
+  email: null,
+  digiLockerVerified: false,
+};
+const pgOtpChallenge = { otpRef, expiresAt: expiry, resendAvailableAt: "2026-11-21T09:00:30.000Z" };
+const pgPayIntent = {
+  amount: 100000,
+  category: "UTILITY",
+  expectedFee: 500,
+  accountId: settlementAccountId,
+  bin: "400000",
+  last4: "1111",
+};
+const pennyDropInput = { accountNumber, ifsc, accountType: "savings" };
+const pgVerification = {
+  ...pennyDropInput,
+  verificationId: pgVerificationId,
+  holderName: verifiedName,
+  bankName,
+  expiresAt: expiry,
+};
+const pgSavedAccount = {
+  ...pgActive,
+  accountNumber,
+  bankName,
+  accountType: "savings",
+};
+const pgCustomerMissing = error(
+  404,
+  "PG_CUSTOMER_NOT_FOUND",
+  "Customer not found",
+  "Use a customer ID that this agent did not create with the lookup.",
+);
+const pgCustomerState = (scenario) =>
+  error(409, "PG_CUSTOMER_STATE", "Complete the required customer step", scenario);
+const pgIfscMissing = error(
+  422,
+  "PG_IFSC_NOT_FOUND",
+  "IFSC not found",
+  "Use a well-formed IFSC outside the simulator directory, such as `ABCD0000001`.",
+);
+const pgPennyDropFailed = error(
+  422,
+  "PG_PENNY_DROP_FAILED",
+  "The bank could not verify the account",
+  "Use an account number ending 00.",
+);
+const pgOtpExpired = error(
+  409,
+  "PG_OTP_EXPIRED",
+  "Request a new OTP",
+  "Use an unknown, replaced or expired `otpRef`.",
+);
+const pgOtpLimit = error(
+  429,
+  "PG_OTP_LIMIT",
+  "OTP attempt limit reached",
+  "Submit three wrong OTPs for the same `otpRef`, then try again.",
+);
+const pgOtpSendLimit = error(
+  429,
+  "PG_OTP_LIMIT",
+  "OTP send limit reached",
+  "Send three OTPs for the same purpose within ten minutes, then ask for a fourth.",
+);
+const pgOtpCooldown = error(
+  429,
+  "PG_OTP_COOLDOWN",
+  "Wait before requesting another OTP",
+  "Ask for a second OTP within 30 seconds of the first.",
+);
+const pgSettlementInput = { accountId: settlementAccountId, amount: 100000 };
+const pgSettlementQuote = {
+  ...pgSettlementInput,
+  serviceFee: 1000,
+  gst: 180,
+  totalCharges: 1180,
+  debitAmount: 101180,
+  availableBalance: 500000,
+};
+const pgSettlement = {
+  ...pgSettlementQuote,
+  accountNumber,
+  holderName: verifiedName,
+  bankName,
+  ifsc,
+  accountType: "savings",
+  id: txId,
+  status: "success",
+  createdAt: now,
+};
+const pgFunded =
+  "Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page).";
+const pgLowBalance = error(
+  422,
+  "INSUFFICIENT_BALANCE",
+  "PG wallet balance is too low",
+  "Leave the PG wallet balance below the amount plus charges.",
+);
+const reportQuery = { from: "2026-11-01", to: "2026-11-21" };
+const reportPath = { agentId, reportId: "settle-history" };
+const reportHeader = [
+  "Settlement ID",
+  "Completed at (UTC)",
+  "Amount (INR)",
+  "Service fee (INR)",
+  "GST (INR)",
+  "Wallet debit (INR)",
+  "Account number",
+  "Account holder",
+  "Bank",
+  "IFSC",
+  "Account type",
+];
+const reportRow = [
+  txId,
+  now,
+  "1000.00",
+  "10.00",
+  "1.80",
+  "1011.80",
+  accountNumber,
+  verifiedName,
+  bankName,
+  ifsc,
+  "savings",
+];
+const reportMissing = error(
+  404,
+  "PG_REPORT_NOT_FOUND",
+  "Report not found",
+  "Use a report ID that is not in the catalogue.",
+);
+const reportSearchInvalid = error(
+  422,
+  "PG_REPORT_SEARCH_INVALID",
+  "Choose a report search field and value",
+  "Send `searchField` without `search`, or a field the report does not list.",
+);
+
+const bbpsConsentText =
+  "I confirm that I am authorized to collect and submit Bharat Bill Payment System (BBPS) bill payments on behalf of customers and agree to BBPS operating guidelines.";
+const complaintId = "d4b7e1a9-2c58-4f63-9e0a-6b3c8d2f7e15";
+const complaint = {
+  id: complaintId,
+  complaintRef: "CMP-D4B7E1A9",
+  transactionId: txId,
+  disposition: "TXN_NOT_CREDITED",
+  dispositionLabel: "Amount debited but biller has not updated payment",
+  description: "Customer paid but the biller still shows the bill as due.",
+  status: "open",
+  resolution: null,
+  createdAt: now,
+  updatedAt: now,
+};
+
+const slipId = "a7c3e9f1-5b2d-4e86-b4a0-1d9f6c3e8b27";
+const settlementCheck = {
+  agentId,
+  accountNumber,
+  ifsc,
+  verificationRef: txId,
+  holderName: "Ravi Fictional",
+};
+const manualAccount = {
+  agentId,
+  accountNumber,
+  ifsc,
+  holderName: "Ravi Fictional",
+  bankName,
+  slipId,
+};
+const creditEditRef = "7f4b1d8e-3a6c-4e92-b5d1-8c0a7e3f9b46";
+const creditEdit = {
+  agentId,
+  clientRef: creditEditRef,
+  depositDate: "2026-11-21",
+  utr: "UTR998877",
+};
+
+const impsSender = { mobile, service: "SENDER_TRANSFER" };
+const impsProfile = {
+  firstName: "Asha",
+  lastName: "Rao",
+  dob: "1990-04-12",
+  gender: "female",
+  pincode: "110001",
+  stateName: "Delhi",
+  address1: "12 Example Road",
+  district: "Fictional Central",
+  city: "New Delhi",
+  documentType: "aadhaar",
+};
+const impsBeneficiary = {
+  id: beneficiaryId,
+  bankName,
+  accountNumber,
+  ifsc,
+  nickname: "Ravi savings",
+  holderName: verifiedName,
+  status: "active",
+};
+const impsFound = {
+  status: "found",
+  name: "Asha Rao",
+  mobile,
+  profile: { ...impsProfile, idLast4: "0124" },
+  remainingDailyLimit: 2500000,
+  dailyLimit: 2500000,
+  beneficiaries: [impsBeneficiary],
+};
+const impsVerificationId = "f3b6d9a2-8c1e-4f57-a3b0-9e2d5c7a4f18";
+const impsPennyInput = {
+  ...impsSender,
+  bankName,
+  accountNumber,
+  ifsc,
+  nickname: "Ravi savings",
+  expectedCharges: 236,
+  clientRef,
+};
+const impsVerified = {
+  bankName,
+  accountNumber,
+  ifsc,
+  nickname: "Ravi savings",
+  fee: 200,
+  gst: 36,
+  totalCharges: 236,
+  verificationId: impsVerificationId,
+  holderName: verifiedName,
+  expiresAt: expiry,
+};
+const impsQuoteInput = { ...impsSender, beneficiaryId, amount: 100000 };
+const impsQuote = {
+  fee: 1000,
+  gst: 180,
+  totalCharges: 1180,
+  amount: 100000,
+  debitAmount: 101180,
+  remainingDailyLimit: 2500000,
+};
+const impsTransferId = "1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364";
+const impsTransferInput = {
+  ...impsQuoteInput,
+  nickname: "Ravi savings",
+  expectedCharges: 1180,
+  isMerchantOtp: false,
+  otpRef,
+  clientRef,
+};
+const impsTransfer = {
+  ...impsQuote,
+  id: impsTransferId,
+  service: "SENDER_TRANSFER",
+  mobile,
+  beneficiary: impsBeneficiary,
+  nickname: "Ravi savings",
+  status: "success",
+  reason: null,
+  createdAt: now,
+};
+const impsReady =
+  "Register the sender, verify and confirm the beneficiary, fund the PG wallet, then send and verify a transfer OTP for the same details.";
+const impsSenderMissing = error(
+  404,
+  "SENDER_NOT_FOUND",
+  "PG sender unavailable",
+  "Use a mobile that this agent has not registered or unlocked with a view OTP.",
+);
+const impsBeneficiaryMissing = error(
+  404,
+  "BENEFICIARY_NOT_FOUND",
+  "Beneficiary unavailable",
+  "Use an unknown, inactive or other sender's beneficiary ID.",
+);
+const impsChargesChanged = error(
+  422,
+  "QUOTE_INVALID",
+  "Charges changed",
+  "Send `expectedCharges` that differ from the current quote.",
+);
+const impsAmount = error(
+  422,
+  "AMOUNT_OUT_OF_RANGE",
+  "Amount outside the configured PG limits",
+  "Send less than ₹100, more than ₹5,000, or more than the sender's remaining daily limit.",
+);
+const pgTransferLow = error(
+  422,
+  "INSUFFICIENT_BALANCE",
+  "Insufficient PG balance",
+  "Leave the PG wallet balance below the amount to debit.",
+);
+const transferConflict = error(
+  409,
+  "IDEMPOTENCY_CONFLICT",
+  "PG transfer details changed",
+  "Reuse the clientRef with a different body.",
+);
+const intraInput = { recipientId: otherId, amount: 100000, customBasisPoints: 50 };
+const intraParty = { id: otherId, name: "Asha Fictional", mobile: "9000000010", zone: "DL" };
+const intraQuote = {
+  ...intraInput,
+  fixedBasisPoints: 20,
+  fixedCharge: 200,
+  customCharge: 500,
+  finalAmount: 99300,
+  balance: 500000,
+};
+const intraTransfer = {
+  ...intraQuote,
+  id: "6a9d2f4c-8e1b-4c37-9f60-b5e3a7d1c829",
+  recipient: intraParty,
+  status: "success",
+  createdAt: now,
+};
+const recipientInvalid = error(
+  422,
+  "PG_RECIPIENT_INVALID",
+  "Agent unavailable",
+  "Use a mobile or ID that is not an active sub-agent or approved agent.",
+);
+const selfTransfer = error(
+  422,
+  "PG_SELF_TRANSFER",
+  "Choose a different agent",
+  "Use the sending agent's own mobile or ID.",
+);
+const interAgent = { ...intraParty, balance: 250000, relationship: "sub_agent" };
+const interPushId = "9b4e7c2a-5f1d-4a86-b3c9-e0a6d8f2b571";
+const interPush = {
+  id: interPushId,
+  counterparty: intraParty,
+  amount: 50000,
+  mode: "push",
+  originalTransferId: null,
+  remaining: 50000,
+  status: "success",
+  createdAt: now,
+};
+const topUpId = "8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396";
+const topUpInput = {
+  amount: 100000,
+  returnUrl: "https://portal.v2.localhost:8443/pg/add-funds/return",
+  clientRef,
+};
+const topUp = {
+  id: topUpId,
+  amount: 100000,
+  status: "pending",
+  redirectUrl: "http://127.0.0.1:3201/_sim/pg/top-up/4c1f8a3e-6d9b-4b25-9e70-a3d5f2c8b614",
+  expiresAt: "2026-11-21T09:03:00.000Z",
+  createdAt: now,
+  completedAt: null,
+};
+const transferCreate = (body) =>
+  request({ path: agentPath, body, headers: { "Idempotency-Key": body.clientRef } });
+
+const laterExamples = {
+  // Draft 39: DMT, AePS and merchant QR parity.
+  getDmtConfig: entry(request(), {
+    200: outcome(
+      {
+        splitEnabled: true,
+        chunkAmount: 500000,
+        requiredSenderFields: ["address", "dateOfBirth", "pincode"],
+      },
+      "Read the configuration. Large transfers split into chunks of at most `chunkAmount`.",
+    ),
+    ...unused(403, 404, 409, 422),
+  }),
+  listDmtBanks: entry(request(), {
+    200: outcome(
+      {
+        items: [
+          { name: "Fictional Bank", ifscPrefix: "FICT" },
+          { name: "Sample Co-operative Bank", ifscPrefix: "SAMP" },
+          { name: "Demo Bank of India", ifscPrefix: "DEMO" },
+        ],
+      },
+      "Read the bank master. The portal fills the IFSC prefix from the chosen bank.",
+    ),
+    ...unused(403, 404, 409, 422),
+  }),
+  getDmtChunk: entry(readPath({ agentId, clientRef, chunkId }), {
+    200: outcome(
+      {
+        id: chunkId,
+        amount: 500000,
+        fee: 5000,
+        reference: bankRef,
+        state: "success",
+        reasonCode: null,
+        completedAt: later,
+      },
+      "Create a split DMT transfer above ₹5,000 and read one of the chunk IDs on its result.",
+    ),
+    404: error(
+      404,
+      "NOT_FOUND",
+      "Transfer chunk not found",
+      "Use a chunk ID that is not on this agent's transfer.",
+    ),
+    422: invalid("Use a non-UUID chunk ID."),
+    ...unused(403, 409),
+  }),
+  getAepsLimits: entry(request(), {
+    200: outcome(
+      { minAmount: 10000, maxAmount: 1000000, step: 5000, bankSteps: { 900002: 10000 } },
+      "Read the limits. A bank in `bankSteps` overrides the default step.",
+    ),
+    ...unused(403, 404, 409, 422),
+  }),
+  startAepsIntent: entry(
+    bodyRequest(
+      { kind: "withdrawal", iin: "900002", customerMobile: mobile, amount: 100000 },
+      agentPath,
+    ),
+    {
+      200: outcome(
+        {
+          intentId,
+          customerOtpRequired: true,
+          perTxn2faRequired: false,
+          ekycRequired: false,
+          expiresAt: "2026-11-21T09:10:00.000Z",
+        },
+        "Start a withdrawal at IIN 900002, which requires a customer OTP. The intent lasts ten minutes.",
+      ),
+      422: [
+        error(
+          422,
+          "AMOUNT_OUT_OF_RANGE",
+          "Amount is outside AePS bank limits",
+          "Send an amount below ₹100, above ₹10,000 or off the bank's step.",
+        ),
+        error(422, "VALIDATION_ERROR", "Unknown AePS bank", "Use an IIN outside the bank list."),
+      ],
+      ...unused(403, 404, 409),
+    },
+    "IIN 900002 and 900004 require a customer OTP for withdrawals and Aadhaar Pay. IIN 900003 and 900004 require agent capture on each transaction. IIN 900004 requires one-time agent eKYC.",
+  ),
+  proveAepsIntent: entry(
+    bodyRequest({ action: "verify_otp", otp: "123456" }, intentPath),
+    {
+      200: outcome({ accepted: true }, "Send `send_otp` first, then verify with OTP `123456`."),
+      422: [
+        error(
+          422,
+          "AEPS_INTENT_REQUIRED",
+          "Start a new AePS intent",
+          "Use an unknown, expired or already used intent.",
+        ),
+        error(
+          422,
+          "OTP_INVALID",
+          "Customer OTP is invalid",
+          "Verify before sending the OTP, use a wrong OTP, or exceed five attempts.",
+        ),
+        error(
+          422,
+          "KYC_FAILED",
+          "Agent eKYC failed",
+          "Send `ekyc` on an IIN 900004 intent with a PID block whose qScore is below 40.",
+        ),
+        error(
+          422,
+          "VALIDATION_ERROR",
+          "OTP is not required for this intent",
+          "Send an OTP action on an intent whose bank needs no customer OTP.",
+        ),
+      ],
+      ...unused(403, 404, 409),
+    },
+    undefined,
+    [
+      {
+        title: "Send the customer OTP",
+        request: bodyRequest({ action: "send_otp" }, intentPath),
+        status: 200,
+        body: { accepted: true },
+        scenario: "Repeated sends reuse the same challenge.",
+      },
+      {
+        title: "Agent eKYC",
+        request: bodyRequest({ action: "ekyc", ...capture }, intentPath),
+        status: 200,
+        body: { accepted: true },
+        scenario: "Start an intent at IIN 900004 and send a PID block with qScore 40 or more.",
+      },
+    ],
+  ),
+  getDynamicQrLimits: entry(readPath(agentPath), {
+    200: outcome(
+      { minAmount: 10000, maxAmount: 1000000, step: 100, qrValiditySeconds: 120, fee: 500 },
+      "Read the merchant QR limits and flat fee.",
+    ),
+    403: upiDisabled,
+    422: badAgent,
+    ...unused(404, 409),
+  }),
+  createDynamicQr: entry(
+    request({ path: agentPath, body: qrCreate, headers: { "Idempotency-Key": qrRef } }),
+    {
+      200: outcome(qrPending, "Replay the same clientRef and body."),
+      201: outcome(
+        qrPending,
+        "Send `payable` equal to amount plus the ₹5 fee. The QR ID equals the clientRef.",
+      ),
+      403: upiDisabled,
+      409: error(
+        409,
+        "IDEMPOTENCY_CONFLICT",
+        "Idempotency conflict",
+        "Reuse the clientRef with another amount.",
+      ),
+      422: [
+        error(
+          422,
+          "AMOUNT_OUT_OF_RANGE",
+          "Amount is outside the allowed limits",
+          "Send an amount below ₹100 or above ₹10,000.",
+        ),
+        error(
+          422,
+          "QUOTE_INVALID",
+          "The fee changed; request a new quote",
+          "Send a `payable` that is not amount plus the current fee.",
+        ),
+      ],
+      503: unavailable,
+      ...unused(404),
+    },
+    "The customer pays the QR outside Core. Poll `getDynamicQr`; a paid QR credits the amount to the agent wallet.",
+  ),
+  listDynamicQr: entry(readQuery({ from: "2026-11-21", to: "2026-11-21" }, agentPath), {
+    200: outcome(
+      { items: [qrPaid], nextCursor: null },
+      "Use the IST creation date. The list shows successful payments only.",
+    ),
+    422: invalid("Select dates more than 31 days apart."),
+    ...unused(403, 404, 409),
+  }),
+  getDynamicQr: entry(readPath({ agentId, id: qrRef }), {
+    200: outcome(qrPaid, "Read a QR after the simulated customer payment."),
+    404: error(
+      404,
+      "UPI_COLLECTION_NOT_FOUND",
+      "Collection not found",
+      "Use an ID that is not one of this agent's merchant QRs.",
+    ),
+    422: invalid("Use a non-UUID QR ID."),
+    ...unused(403, 409),
+  }),
+
+  // Draft 32: lookups by client reference after an unknown outcome.
+  findNetworkTransfer: entry(readPath({ agentId, clientRef }), {
+    200: outcome(netTransfer, "Look up a transfer the agent sent or received."),
+    404: error(
+      404,
+      "NETWORK_TRANSFER_NOT_FOUND",
+      "Transfer not found",
+      "Use a clientRef that is unknown or belongs to another agent's transfer.",
+    ),
+    422: invalid("Use a non-UUID clientRef."),
+  }),
+  findCmsPayment: entry(readPath({ agentId, clientRef }), {
+    200: outcome(cmsPaid, "Look up a CMS payment by the clientRef sent on submit."),
+    404: error(
+      404,
+      "CMS_PAYMENT_NOT_FOUND",
+      "Payment not found",
+      "Use an unknown clientRef or another agent's.",
+    ),
+    422: invalid("Use a non-UUID clientRef."),
+  }),
+  findLicPayment: entry(readPath({ agentId, clientRef }), {
+    200: outcome(licPaid, "Look up an LIC payment by the clientRef sent on submit."),
+    404: error(
+      404,
+      "LIC_PAYMENT_NOT_FOUND",
+      "Payment not found",
+      "Use an unknown clientRef or another agent's.",
+    ),
+    422: invalid("Use a non-UUID clientRef."),
+  }),
+  findPgPayment: entry(readPath({ agentId, clientRef }), {
+    200: outcome(pgPaid, "Look up a PG payment by the clientRef sent on session creation."),
+    404: error(
+      404,
+      "PG_PAYMENT_NOT_FOUND",
+      "Payment not found",
+      "Use an unknown clientRef or another agent's.",
+    ),
+    422: invalid("Use a non-UUID clientRef."),
+  }),
+
+  // Draft 33: settlement accounts and credit edits.
+  checkSettlementAccount: entry(bodyRequest(settlementCheck), {
+    200: [
+      outcome(
+        { otpFlag: 0, verifiedName },
+        settlementVerify + " Send a holder name that matches the verified name.",
+        "Name matches",
+      ),
+      outcome(
+        { otpFlag: 1, verifiedName },
+        settlementVerify + " Send a different holder name; the BFF then asks for an OTP.",
+        "Name differs",
+      ),
+    ],
+    422: badVerification,
+  }),
+  addManualSettlementAccount: entry(bodyRequest(manualAccount), {
+    201: outcome(
+      {
+        id: settlementAccountId,
+        bankName,
+        ifsc,
+        accountMasked: "XXXXXX4567",
+        holderName: "Ravi Fictional",
+        status: "pending",
+        addedAt: now,
+        payoutAllowedAt: null,
+        deletedAt: null,
+      },
+      "Submit a new account with a fresh slip ID. Replaying the same slip returns the same account. Decide it with `/_sim/settlement/accounts/{id}/decision`.",
+    ),
+    409: [
+      error(
+        409,
+        "IDEMPOTENCY_CONFLICT",
+        "Slip already used for another account",
+        "Reuse the slip ID with other account details.",
+      ),
+      error(
+        409,
+        "ACCOUNT_EXISTS",
+        "Settlement account already exists",
+        "Submit an account number and IFSC that are already active or pending.",
+      ),
+      error(
+        409,
+        "ACCOUNT_LIMIT",
+        "Three settlement accounts allowed",
+        "Submit a fourth account while three are active or pending.",
+      ),
+    ],
+    422: error(
+      422,
+      "BANK_IFSC_MISMATCH",
+      "IFSC does not belong to the selected bank",
+      "Send a bank name that does not own the IFSC.",
+    ),
+  }),
+  listSettlementBanks: entry(request(), {
+    200: outcome(
+      {
+        items: [
+          { id: "DEMO", name: "Demo Bank of India" },
+          { id: "FICT", name: "Fictional Bank" },
+          { id: "SAMP", name: "Sample Co-operative Bank" },
+        ],
+      },
+      "Read the bank directory.",
+    ),
+  }),
+  listSettlementBankStates: entry(readPath({ bankId: "FICT" }), {
+    200: outcome(
+      {
+        items: [
+          { id: "DELHI", name: "Delhi" },
+          { id: "MAHARASHTRA", name: "Maharashtra" },
+        ],
+      },
+      "Use a bank ID from the directory. An unknown bank returns an empty list.",
+    ),
+    422: invalid("Use a lowercase bank ID."),
+  }),
+  listSettlementBankDistricts: entry(readPath({ bankId: "FICT", stateId: "DELHI" }), {
+    200: outcome(
+      { items: [{ id: "NEW_DELHI", name: "New Delhi" }] },
+      "Use bank and state IDs from the directory.",
+    ),
+    422: invalid("Use a lowercase state ID."),
+  }),
+  listSettlementBankBranches: entry(
+    readPath({ bankId: "FICT", stateId: "DELHI", districtId: "NEW_DELHI" }),
+    {
+      200: outcome(
+        { items: [{ id: "FICT0000001", name: "Main Branch", ifsc: "FICT0000001" }] },
+        "Use bank, state and district IDs from the directory.",
+      ),
+      422: invalid("Use a lowercase district ID."),
+    },
+  ),
+  updateCreditRequest: entry(
+    request({
+      path: { id: creditId },
+      body: creditEdit,
+      headers: { "Idempotency-Key": creditEditRef },
+    }),
+    {
+      204: outcome(
+        undefined,
+        "Edit a pending bank credit request. Replaying the same key and body also returns 204.",
+      ),
+      404: error(
+        404,
+        "TRANSACTION_NOT_FOUND",
+        "Credit request not found",
+        "Use an unknown ID or another agent's credit request.",
+      ),
+      409: [
+        error(
+          409,
+          "IDEMPOTENCY_CONFLICT",
+          "Idempotency conflict",
+          "Reuse the edit clientRef with another request or body.",
+        ),
+        error(
+          409,
+          "ALREADY_DECIDED",
+          "Credit request already decided",
+          "Edit a request that is already approved or rejected.",
+        ),
+        error(
+          409,
+          "DUPLICATE_UTR",
+          "Reference already used for this account",
+          "Send a UTR that another pending or approved request uses for the same account.",
+        ),
+      ],
+      422: error(
+        422,
+        "VALIDATION_ERROR",
+        "Bank transfers require a UTR",
+        "Send `utr: null` on a bank transfer request.",
+      ),
+      503: unavailable,
+    },
+    "The edit `clientRef` is a new UUID, distinct from the original request's reference.",
+  ),
+
+  // Draft 35: recharge, BBPS and insurance additions.
+  listOttPlans: entry(readQuery({ operatorCode: "STREAM_PLUS" }), {
+    200: outcome(
+      {
+        items: [
+          {
+            id: "STREAM_PLUS_OTT_1",
+            category: "monthly",
+            amount: 14900,
+            validity: "30 days",
+            description: "Ad-free HD streaming on 1 screen",
+          },
+          {
+            id: "STREAM_PLUS_OTT_2",
+            category: "quarterly",
+            amount: 39900,
+            validity: "90 days",
+            description: "Full HD streaming on 2 screens",
+          },
+        ],
+        version: "sim-1",
+      },
+      "Use an OTT operator code. An unknown operator returns an empty list.",
+    ),
+    422: invalid("Send a lowercase operator code."),
+  }),
+  getDthCustomerInfo: entry(bodyRequest({ operatorCode: "DEMO_DTH", number: "3012345678" }), {
+    200: outcome(
+      {
+        operatorCode: "DEMO_DTH",
+        number: "3012345678",
+        customerName: "Asha Rao",
+        balance: 24500,
+        nextDueDate: "2026-12-01",
+        planName: "Family HD Pack",
+        status: "active",
+      },
+      "Use a DTH operator code and a subscriber number that does not end 0000.",
+    ),
+    404: error(
+      404,
+      "CUSTOMER_NOT_FOUND",
+      "Subscriber details not found",
+      "Use a subscriber number ending 0000.",
+    ),
+    422: error(422, "VALIDATION_ERROR", "Unknown DTH operator", "Use a non-DTH operator code."),
+  }),
+  getBbpsConsent: entry(readPath(agentPath), {
+    200: outcome(
+      { status: "pending", message: bbpsConsentText, acceptedAt: null },
+      "Read the consent of an agent that has not accepted it.",
+    ),
+  }),
+  submitBbpsConsent: entry(bodyRequest({ accepted: true }, agentPath), {
+    200: outcome(
+      { status: "accepted", message: bbpsConsentText, acceptedAt: now },
+      "Accept the consent. Accepting again refreshes the timestamp.",
+    ),
+    422: invalid("Send `accepted: false`."),
+  }),
+  listBbpsComplaintReasons: entry(request(), {
+    200: outcome(
+      {
+        items: [
+          { code: "TXN_NOT_CREDITED", label: "Amount debited but biller has not updated payment" },
+          { code: "DUPLICATE_DEBIT", label: "Customer charged twice for the same bill" },
+          { code: "WRONG_ACCOUNT", label: "Payment posted to an incorrect consumer account" },
+          { code: "DELAYED_CONFIRMATION", label: "Confirmation pending beyond expected SLA" },
+        ],
+      },
+      "Read the complaint dispositions.",
+    ),
+  }),
+  raiseBbpsComplaint: entry(
+    bodyRequest(
+      {
+        transactionId: txId,
+        disposition: "TXN_NOT_CREDITED",
+        description: complaint.description,
+      },
+      agentPath,
+    ),
+    {
+      201: outcome(complaint, "Raise a complaint for a successful BBPS payment of this agent."),
+      404: error(
+        404,
+        "TRANSACTION_NOT_FOUND",
+        "BBPS transaction not found",
+        "Use an ID that is not one of this agent's BBPS payments.",
+      ),
+      409: [
+        error(
+          409,
+          "COMPLAINT_NOT_ALLOWED",
+          "Complaints can only be raised for successful BBPS transactions",
+          "Use a pending or failed BBPS payment.",
+        ),
+        error(
+          409,
+          "COMPLAINT_ALREADY_EXISTS",
+          "A complaint has already been raised for this transaction",
+          "Raise a second complaint for the same payment.",
+        ),
+      ],
+      422: error(
+        422,
+        "VALIDATION_ERROR",
+        "Invalid complaint disposition",
+        "Send a disposition code that is not in the reason list.",
+      ),
+    },
+  ),
+  listBbpsComplaints: entry(readQuery({ status: "open", limit: 25 }, agentPath), {
+    200: outcome(
+      { items: [complaint], nextCursor: null },
+      "List this agent's complaints, newest first.",
+    ),
+    422: error(
+      422,
+      "VALIDATION_ERROR",
+      "Invalid complaint cursor",
+      "Send a cursor that is not one of this agent's complaint IDs.",
+    ),
+  }),
+  listInsurancePartners: entry(request(), {
+    200: outcome(
+      {
+        items: [
+          { code: "zopper", name: "Zopper", countdownSeconds: 5 },
+          { code: "insurancedekho", name: "InsuranceDekho", countdownSeconds: 5 },
+          { code: "gibl", name: "GIBL", countdownSeconds: 5 },
+        ],
+      },
+      "Read the renewal partners and the countdown before redirect.",
+    ),
+  }),
+  getInsuranceRenewalRedirect: entry(readPath({ agentId, id: renewalId }), {
+    200: outcome(
+      {
+        id: renewalId,
+        partner: "zopper",
+        partnerName: "Zopper",
+        vehicleNumber: "DL01AB1234",
+        redirectUrl:
+          "https://sandbox.zopper.example.com/renew?policy=10000000001&vehicle=DL01AB1234",
+      },
+      "Use a renewal ID returned by `listInsuranceRenewals` for this agent.",
+    ),
+    404: error(
+      404,
+      "RENEWAL_NOT_FOUND",
+      "Insurance renewal not found",
+      "Use a renewal ID that is not in this agent's list.",
+    ),
+    422: invalid("Use a non-UUID renewal ID."),
+  }),
+
+  // Draft 36: PG Settle Now customers, accounts, wallet, stats and reports.
+  lookupPgIfsc: entry(bodyRequest({ ifsc }, agentPath), {
+    200: outcome({ ifsc, bankName }, "Use an IFSC in the simulator directory."),
+    422: [pgIfscMissing, invalid("Send a lowercase IFSC.")],
+    ...unused(404),
+  }),
+  verifyPgBankAccount: entry(bodyRequest(pennyDropInput, agentPath), {
+    200: outcome(
+      pgVerification,
+      "Verify an account number that does not end 00. The verification lasts five minutes.",
+    ),
+    422: [pgIfscMissing, pgPennyDropFailed],
+    ...unused(404),
+  }),
+  lookupPgCustomer: entry(bodyRequest({ mobile }, agentPath), {
+    200: [
+      outcome(pgNewCustomer, "Look up a new mobile; Core creates the customer.", "New customer"),
+      outcome(
+        pgCustomer,
+        "Look up a customer that finished the OTP and DigiLocker steps.",
+        "Verified customer",
+      ),
+    ],
+    422: invalid("Send a mobile that does not start with 6 to 9."),
+  }),
+  sendPgCustomerOtp: entry(
+    bodyRequest({ purpose: "onboarding" }, customerPath),
+    {
+      200: outcome(
+        pgOtpChallenge,
+        "Send an onboarding OTP to a customer whose mobile is unverified.",
+      ),
+      404: pgCustomerMissing,
+      409: [
+        pgCustomerState(
+          "Send an onboarding OTP to a verified mobile, or a payment OTP before DigiLocker.",
+        ),
+        error(
+          409,
+          "PG_EMAIL_REQUIRED",
+          "Add the customer email first",
+          "Send a payment OTP to a verified customer without an email.",
+        ),
+      ],
+      422: invalid("Send `purpose: payment` without an intent."),
+      429: [pgOtpSendLimit, pgOtpCooldown],
+    },
+    "A payment OTP binds the intent. The session creation must use the same account, amount, category, card and fee.",
+    [
+      {
+        title: "Payment OTP",
+        request: bodyRequest({ purpose: "payment", intent: pgPayIntent }, customerPath),
+        status: 200,
+        body: pgOtpChallenge,
+        scenario: "Send to a verified customer with an email and an active account.",
+      },
+    ],
+  ),
+  verifyPgCustomerOtp: entry(bodyRequest({ otpRef, otp: "123456" }, customerPath), {
+    200: outcome(
+      { customer: { ...pgNewCustomer, status: "kyc_required" }, otpRef },
+      "Verify an onboarding OTP with `123456`. The customer moves to DigiLocker.",
+    ),
+    404: pgCustomerMissing,
+    409: pgOtpExpired,
+    422: wrongOtp,
+    429: pgOtpLimit,
+  }),
+  startPgCustomerKyc: entry(
+    bodyRequest({ returnUrl: "https://portal.v2.localhost:8443/pg/kyc/return" }, customerPath),
+    {
+      200: outcome(
+        {
+          redirectUrl: `http://127.0.0.1:3201/_sim/pg/digilocker/${otherId}`,
+          expiresAt: "2026-11-21T09:10:00.000Z",
+        },
+        "Start DigiLocker for a customer with a verified mobile. An open session is reused.",
+      ),
+      404: pgCustomerMissing,
+      409: pgCustomerState("Start DigiLocker before the OTP step, or after it is complete."),
+      422: invalid("Send a relative return URL."),
+    },
+    "Core returns the customer to `returnUrl` with `customerId` added. There is no public route to complete the hosted step.",
+  ),
+  getPgCustomerKyc: entry(readPath(customerPath), {
+    200: outcome(pgCustomer, "Poll after the customer completes the hosted DigiLocker page."),
+    404: pgCustomerMissing,
+    422: invalid("Use a non-UUID customer ID."),
+  }),
+  updatePgCustomerProfile: entry(
+    request({ path: customerPath, body: { email: "customer@example.test" } }),
+    {
+      200: outcome(pgCustomer, "Set the email of a DigiLocker-verified customer."),
+      404: pgCustomerMissing,
+      409: pgCustomerState("Update a customer that has not completed DigiLocker."),
+      422: invalid("Send an invalid email."),
+    },
+  ),
+  listPgCustomerAccounts: entry(readPath(customerPath), {
+    200: outcome({ items: [pgSavedAccount] }, "List the accounts of a verified customer."),
+    404: pgCustomerMissing,
+    409: pgCustomerState("List accounts before DigiLocker is complete."),
+    422: invalid("Use a non-UUID customer ID."),
+  }),
+  addPgCustomerAccount: entry(bodyRequest({ verificationId: pgVerificationId }, customerPath), {
+    200: outcome(
+      pgSavedAccount,
+      "Confirm a live penny-drop for this customer. Confirming it again returns the same account.",
+    ),
+    404: [
+      pgCustomerMissing,
+      error(
+        404,
+        "PG_ACCOUNT_NOT_FOUND",
+        "Beneficiary not found",
+        "Use a verification ID that is unknown or belongs to another customer.",
+      ),
+    ],
+    409: [
+      error(
+        409,
+        "PG_VERIFICATION_EXPIRED",
+        "Run penny-drop again",
+        "Confirm a verification more than five minutes old.",
+      ),
+      error(
+        409,
+        "PG_ACCOUNT_LIMIT",
+        "Beneficiary limit reached",
+        "Add an eleventh account for the same customer.",
+      ),
+      pgCustomerState("Add an account before DigiLocker is complete."),
+    ],
+    422: invalid("Send a non-UUID verification ID."),
+  }),
+  verifyPgCustomerBankAccount: entry(bodyRequest(pennyDropInput, customerPath), {
+    200: outcome(pgVerification, "Verify an account for a DigiLocker-verified customer."),
+    404: pgCustomerMissing,
+    409: pgCustomerState("Verify an account before DigiLocker is complete."),
+    422: [pgIfscMissing, pgPennyDropFailed],
+  }),
+  getPgWallet: entry(readPath(agentPath), {
+    200: outcome({ balance: 500000, currency: "INR" }, pgFunded + " A new agent reads 0."),
+    422: badAgent,
+  }),
+  quotePgSettlement: entry(bodyRequest(pgSettlementInput, agentPath), {
+    200: outcome(
+      pgSettlementQuote,
+      pgFunded + " Quote a payout to an active account. The fee is 1% plus 18% GST.",
+    ),
+    404: pgMissingAccount,
+    409: error(
+      409,
+      "PG_ACCOUNT_NOT_ACTIVE",
+      "Choose an active penny-drop verified account",
+      "Quote to an inactive account.",
+    ),
+    422: [
+      error(
+        422,
+        "AMOUNT_OUT_OF_RANGE",
+        "Amount outside PG payout limits",
+        "Quote below ₹100 or above ₹2,00,000.",
+      ),
+      pgLowBalance,
+    ],
+  }),
+  createPgSettlement: entry(
+    request({
+      path: agentPath,
+      body: { ...pgSettlementInput, expectedCharges: 1180, clientRef },
+      headers: { "Idempotency-Key": clientRef },
+    }),
+    {
+      200: outcome(pgSettlement, "Replay the same clientRef and body."),
+      201: outcome(
+        pgSettlement,
+        pgFunded +
+          " Submit the quoted charges. `availableBalance` is the balance before the debit.",
+      ),
+      404: pgMissingAccount,
+      409: [
+        error(
+          409,
+          "IDEMPOTENCY_CONFLICT",
+          "Settlement details changed",
+          "Reuse the clientRef with another amount or account.",
+        ),
+        error(
+          409,
+          "PG_ACCOUNT_NOT_ACTIVE",
+          "Choose an active penny-drop verified account",
+          "Pay out to an inactive account.",
+        ),
+      ],
+      422: [
+        error(
+          422,
+          "QUOTE_INVALID",
+          "Settlement charges have changed",
+          "Send `expectedCharges` that differ from the quote.",
+        ),
+        pgLowBalance,
+      ],
+      503: unavailable,
+    },
+  ),
+  getPgStats: entry(readQuery({ period: "daily" }, agentPath), {
+    200: outcome(
+      {
+        period: "daily",
+        from: "2026-11-21",
+        to: "2026-11-21",
+        totals: [
+          { category: "TRAVEL", count: 0, amount: 0, fee: 0, settlementAmount: 0 },
+          { category: "UTILITY", count: 1, amount: 100000, fee: 500, settlementAmount: 99500 },
+          { category: "FASTAG", count: 0, amount: 0, fee: 0, settlementAmount: 0 },
+          { category: "EDUCATION", count: 0, amount: 0, fee: 0, settlementAmount: 0 },
+        ],
+      },
+      "Read today's successful payments by category (IST). `monthly` starts on the first of the month.",
+    ),
+    422: invalid("Send `period: weekly`."),
+  }),
+  listPgReports: entry(readPath(agentPath), {
+    200: outcome(
+      {
+        items: [
+          {
+            id: "settle-history",
+            label: "Settle History",
+            filters: [
+              { name: "from", label: "From date", type: "date", required: true },
+              { name: "to", label: "To date", type: "date", required: true },
+              {
+                name: "searchField",
+                label: "Search by",
+                type: "select",
+                required: false,
+                options: [
+                  { value: "id", label: "Settlement ID" },
+                  { value: "accountNumber", label: "Account number" },
+                ],
+              },
+              { name: "search", label: "Search value", type: "text", required: false },
+            ],
+          },
+          {
+            id: "ledger",
+            label: "Ledger Report",
+            filters: [
+              { name: "from", label: "From date", type: "date", required: true },
+              { name: "to", label: "To date", type: "date", required: true },
+            ],
+          },
+        ],
+      },
+      "Read the catalogue. The simulator lists eleven reports; two are shown.",
+    ),
+    422: badAgent,
+  }),
+  getPgReport: entry(readQuery({ ...reportQuery, limit: 50 }, reportPath), {
+    200: outcome(
+      { rows: [reportHeader, reportRow], nextCursor: null },
+      "Read the report after one PG payout. The first row holds the column labels.",
+    ),
+    404: reportMissing,
+    422: [
+      reportSearchInvalid,
+      error(
+        422,
+        "PG_REPORT_CURSOR_INVALID",
+        "Invalid report cursor",
+        "Send a cursor that is not a row ID from this report.",
+      ),
+    ],
+  }),
+  exportPgReport: entry(readQuery(reportQuery, reportPath), {
+    200: outcome(
+      {
+        csv:
+          "﻿" +
+          [reportHeader, reportRow]
+            .map((row) => row.map((cell) => `"${cell}"`).join(","))
+            .join("\r\n"),
+      },
+      "Export the same report as CSV with a byte-order mark and CRLF line ends.",
+    ),
+    404: reportMissing,
+    422: [
+      reportSearchInvalid,
+      error(
+        422,
+        "PG_REPORT_EXPORT_LIMIT",
+        "Use a shorter report date range",
+        "Export more than 10,000 rows.",
+      ),
+    ],
+  }),
+
+  // Draft 37: PG wallet transfers.
+  getPgTransferConfig: entry(readPath(agentPath), {
+    200: outcome(
+      {
+        imps: {
+          minAmount: 10000,
+          maxAmount: 500000,
+          dailyLimit: 2500000,
+          pennyDropFee: 200,
+          feeBasisPoints: 100,
+          gstBasisPoints: 1800,
+        },
+        intra: { minAmount: 1, maxAmount: 999999999, fixedBasisPoints: 20 },
+        inter: { minAmount: 100, maxAmount: 999999900, step: 100 },
+        topUp: { minAmount: 20000, maxAmount: 500000, step: 10000, sessionValiditySeconds: 180 },
+      },
+      "Read the limits, steps and rates.",
+    ),
+    422: badAgent,
+    ...unused(404, 409, 429),
+  }),
+  lookupPgImpsSender: entry(bodyRequest(impsSender, agentPath), {
+    200: [
+      outcome(impsFound, "Look up a sender this agent registered or unlocked.", "Found"),
+      outcome(
+        { status: "otp_required" },
+        "Look up a sender another agent registered. A view OTP unlocks it.",
+        "OTP required",
+      ),
+      outcome(
+        { status: "registration_required" },
+        "Look up an unregistered mobile.",
+        "Registration required",
+      ),
+    ],
+    422: invalid("Send an unknown service."),
+    ...unused(404, 409, 429),
+  }),
+  lookupPgImpsPincode: entry(bodyRequest({ pincode: "110001" }, agentPath), {
+    200: outcome(
+      {
+        pincode: "110001",
+        state: "Delhi",
+        district: "Fictional Central",
+        tehsils: ["Example Centre"],
+      },
+      "Use a postal code in the simulated directory.",
+    ),
+    422: error(
+      422,
+      "PG_PINCODE_NOT_FOUND",
+      "Postal code not found",
+      "Use a well-formed postal code outside the directory.",
+    ),
+    ...unused(404, 409, 429),
+  }),
+  registerPgImpsSender: entry(
+    bodyRequest({ ...impsSender, ...impsProfile, idNumber: aadhaar }, agentPath),
+    {
+      200: outcome(
+        { ...impsFound, beneficiaries: [] },
+        "Register a new sender aged 18 to 120. Registering again returns the sender.",
+      ),
+      422: error(
+        422,
+        "PG_IMPS_AGE",
+        "Sender must be 18 to 120",
+        "Send a date of birth less than 18 years ago.",
+      ),
+      ...unused(404, 409, 429),
+    },
+    "Core keeps only the last four characters of `idNumber`.",
+  ),
+  sendPgImpsOtp: entry(
+    bodyRequest({ ...impsSender, purpose: "view" }, agentPath),
+    {
+      200: outcome(pgOtpChallenge, "Send a view OTP for a registered sender."),
+      404: [
+        error(404, "SENDER_NOT_FOUND", "Sender not found", "Use an unregistered mobile."),
+        impsBeneficiaryMissing,
+      ],
+      422: [impsChargesChanged, impsAmount, pgTransferLow],
+      429: [
+        error(
+          429,
+          "PG_OTP_LIMIT",
+          "OTP send limit reached",
+          "Send three OTPs for the same purpose within ten minutes, then ask for a fourth.",
+        ),
+        error(
+          429,
+          "PG_OTP_COOLDOWN",
+          "Wait before asking for another OTP",
+          "Ask for a second OTP within 30 seconds.",
+        ),
+      ],
+      ...unused(409),
+    },
+    "A transfer OTP binds the beneficiary, amount, nickname, charges and OTP type. The customer OTP is `123456` and the merchant OTP is `654321`.",
+    [
+      {
+        title: "Transfer OTP",
+        request: bodyRequest(
+          {
+            ...impsQuoteInput,
+            nickname: "Ravi savings",
+            expectedCharges: 1180,
+            isMerchantOtp: false,
+            purpose: "transfer",
+          },
+          agentPath,
+        ),
+        status: 200,
+        body: pgOtpChallenge,
+        scenario: impsReady.replace(
+          ", then send and verify a transfer OTP for the same details",
+          "",
+        ),
+      },
+    ],
+  ),
+  verifyPgImpsOtp: entry(bodyRequest({ ...impsSender, otpRef, otp: "123456" }, agentPath), {
+    200: outcome({ otpRef, purpose: "view" }, "Verify a view OTP with `123456`."),
+    409: error(
+      409,
+      "PG_OTP_EXPIRED",
+      "Request a new OTP",
+      "Use an unknown, replaced or expired `otpRef`.",
+    ),
+    422: error(422, "OTP_INVALID", "Invalid OTP", "Send a wrong OTP."),
+    429: error(
+      429,
+      "PG_OTP_LIMIT",
+      "OTP attempt limit reached",
+      "Submit three wrong OTPs, then try again.",
+    ),
+    ...unused(404),
+  }),
+  listPgImpsBanks: entry(readPath(agentPath), {
+    200: outcome(
+      {
+        items: [
+          { bankName, ifsc: "FICT0000001" },
+          { bankName, ifsc: "FICT0000002" },
+          { bankName: "Sample Co-operative Bank", ifsc: "SAMP0000001" },
+          { bankName: "Demo Bank of India", ifsc: "DEMO0000001" },
+        ],
+      },
+      "Read the bank directory.",
+    ),
+    422: badAgent,
+    ...unused(404, 409, 429),
+  }),
+  quotePgImpsPennyDrop: entry(bodyRequest(impsSender, agentPath), {
+    200: outcome({ fee: 200, gst: 36, totalCharges: 236 }, "Quote for a registered sender."),
+    404: impsSenderMissing,
+    422: invalid("Send an unknown service."),
+    ...unused(409, 429),
+  }),
+  verifyPgImpsBeneficiary: entry(transferCreate(impsPennyInput), {
+    200: outcome(impsVerified, "Replay the same clientRef and body."),
+    201: outcome(
+      impsVerified,
+      pgFunded + " Verify an account that does not end 00. The charges are debited.",
+    ),
+    404: impsSenderMissing,
+    409: [
+      error(
+        409,
+        "BENEFICIARY_EXISTS",
+        "Beneficiary already active",
+        "Verify an account already active for this sender.",
+      ),
+      transferConflict,
+    ],
+    422: [
+      impsChargesChanged,
+      error(
+        422,
+        "BANK_IFSC_MISMATCH",
+        "Bank and IFSC do not match",
+        "Send a bank name that does not own the IFSC.",
+      ),
+      error(
+        422,
+        "PG_PENNY_DROP_FAILED",
+        "Bank verification failed",
+        "Use an account number ending 00.",
+      ),
+      pgTransferLow,
+    ],
+    503: unavailable,
+    ...unused(429),
+  }),
+  confirmPgImpsBeneficiary: entry(
+    bodyRequest({ ...impsSender, verificationId: impsVerificationId }, agentPath),
+    {
+      200: outcome(
+        impsBeneficiary,
+        "Confirm a live verification. Confirming it again returns the saved beneficiary.",
+      ),
+      409: [
+        error(
+          409,
+          "PG_VERIFICATION_EXPIRED",
+          "Verification expired",
+          "Use an unknown verification, or one more than five minutes old.",
+        ),
+        error(
+          409,
+          "BENEFICIARY_EXISTS",
+          "Beneficiary already active",
+          "Confirm an account that became active through another verification.",
+        ),
+      ],
+      422: invalid("Send a non-UUID verification ID."),
+      ...unused(404, 429),
+    },
+  ),
+  deactivatePgImpsBeneficiary: entry(
+    request({ path: agentPath, body: { ...impsSender, beneficiaryId } }),
+    {
+      200: outcome({ ...impsBeneficiary, status: "inactive" }, "Deactivate a saved beneficiary."),
+      404: impsBeneficiaryMissing,
+      422: invalid("Send a non-UUID beneficiary ID."),
+      ...unused(409, 429),
+    },
+  ),
+  quotePgImpsTransfer: entry(bodyRequest(impsQuoteInput, agentPath), {
+    200: outcome(
+      impsQuote,
+      pgFunded + " Quote to an active beneficiary. The fee is 1% plus 18% GST.",
+    ),
+    404: impsBeneficiaryMissing,
+    422: [impsAmount, pgTransferLow],
+    ...unused(409, 429),
+  }),
+  createPgImpsTransfer: entry(transferCreate(impsTransferInput), {
+    200: outcome(impsTransfer, "Replay the same clientRef and body."),
+    201: [
+      outcome(impsTransfer, impsReady, "Success"),
+      outcome(
+        { ...impsTransfer, status: "failed", reason: "PARTNER_DECLINED" },
+        impsReady + " Use a beneficiary account ending 01. Nothing is debited.",
+        "Declined",
+      ),
+    ],
+    404: impsBeneficiaryMissing,
+    409: [
+      error(409, "PG_OTP_EXPIRED", "Request a new OTP", "Use an unknown or expired `otpRef`."),
+      transferConflict,
+    ],
+    422: [
+      error(
+        422,
+        "PG_OTP_REQUIRED",
+        "Verify an OTP for these transfer details",
+        "Use a view OTP, an unverified OTP, or change any bound field.",
+      ),
+      impsChargesChanged,
+      impsAmount,
+      pgTransferLow,
+    ],
+    429: error(
+      429,
+      "PG_OTP_LIMIT",
+      "OTP attempt limit reached",
+      "Use an OTP challenge with three failed attempts.",
+    ),
+    503: unavailable,
+  }),
+  listPgImpsTransfers: entry(readQuery({ service: "SENDER_TRANSFER" }, agentPath), {
+    200: outcome({ items: [impsTransfer] }, "List the last five successful transfers."),
+    422: invalid("Send an unknown service."),
+    ...unused(404, 409, 429),
+  }),
+  getPgImpsTransfer: entry(readPath({ agentId, id: impsTransferId }), {
+    200: outcome(impsTransfer, "Read the receipt of a transfer."),
+    404: error(
+      404,
+      "TRANSACTION_NOT_FOUND",
+      "PG IMPS receipt unavailable",
+      "Use an unknown ID or another agent's.",
+    ),
+    422: invalid("Use a non-UUID transfer ID."),
+    ...unused(409, 429),
+  }),
+  lookupPgIntraRecipient: entry(bodyRequest({ mobile: "9000000010" }, agentPath), {
+    200: outcome(intraParty, "Use the mobile of an active sub-agent or approved agent."),
+    422: [recipientInvalid, selfTransfer],
+    ...unused(404, 409, 429),
+  }),
+  quotePgIntraTransfer: entry(bodyRequest(intraInput, agentPath), {
+    200: outcome(
+      intraQuote,
+      pgFunded + " The fixed 0.2% and the agent's custom charge come off the amount.",
+    ),
+    422: [
+      selfTransfer,
+      recipientInvalid,
+      error(
+        422,
+        "PG_CUSTOM_CHARGE_INVALID",
+        "Fees leave no transfer amount",
+        "Send a custom charge that, with the fixed charge, uses the whole amount.",
+      ),
+      pgTransferLow,
+    ],
+    ...unused(404, 409, 429),
+  }),
+  createPgIntraTransfer: entry(
+    transferCreate({ ...intraInput, expectedFinalAmount: 99300, clientRef }),
+    {
+      200: outcome(intraTransfer, "Replay the same clientRef and body."),
+      201: outcome(
+        intraTransfer,
+        pgFunded + " Submit the quoted final amount. The recipient's PG wallet is credited.",
+      ),
+      409: transferConflict,
+      422: [
+        error(
+          422,
+          "QUOTE_INVALID",
+          "Review the current net amount",
+          "Send `expectedFinalAmount` that differs from the quote.",
+        ),
+        selfTransfer,
+        pgTransferLow,
+      ],
+      503: unavailable,
+      ...unused(404, 429),
+    },
+  ),
+  listPgInterAgents: entry(readPath(agentPath), {
+    200: outcome(
+      { items: [interAgent] },
+      "List the agent's manager and active sub-agents with PG balances.",
+    ),
+    422: badAgent,
+    ...unused(404, 409, 429),
+  }),
+  searchPgInterAgent: entry(bodyRequest({ mobile: "9000000010" }, agentPath), {
+    200: outcome(interAgent, "Search the mobile of a mapped agent."),
+    422: error(
+      422,
+      "PG_RECIPIENT_INVALID",
+      "Mapped agent unavailable",
+      "Search a mobile outside the agent's manager and sub-agents.",
+    ),
+    ...unused(404, 409, 429),
+  }),
+  createPgInterTransfer: entry(
+    transferCreate({ counterpartyId: otherId, amount: 50000, mode: "push", clientRef }),
+    {
+      200: outcome(interPush, "Replay the same clientRef and body."),
+      201: outcome(interPush, pgFunded + " Push funds to a mapped agent."),
+      409: transferConflict,
+      422: [
+        error(
+          422,
+          "PG_RECIPIENT_INVALID",
+          "Mapped agent unavailable for this transfer",
+          "Use an unmapped agent, or `pull_any` from the agent's manager.",
+        ),
+        error(
+          422,
+          "PG_ORIGINAL_TRANSFER_INVALID",
+          "Original push unavailable",
+          "Pull against an unknown push or another counterparty's push.",
+        ),
+        error(
+          422,
+          "AMOUNT_OUT_OF_RANGE",
+          "Amount exceeds the remaining push principal",
+          "Pull more than remains of the original push.",
+        ),
+        pgTransferLow,
+      ],
+      503: unavailable,
+      ...unused(404, 429),
+    },
+    "`push` debits this agent. `pull` takes back part of an earlier push and needs `originalTransferId`. `pull_any` takes funds from a sub-agent.",
+    [
+      {
+        title: "Pull back part of a push",
+        request: transferCreate({
+          counterpartyId: otherId,
+          amount: 20000,
+          mode: "pull",
+          originalTransferId: interPushId,
+          clientRef: creditEditRef,
+        }),
+        status: 201,
+        body: {
+          ...interPush,
+          id: "2d8f5b1e-7a3c-4e69-8b04-f6c1a9e3d752",
+          amount: 20000,
+          mode: "pull",
+          originalTransferId: interPushId,
+          remaining: 30000,
+        },
+        scenario:
+          "Pull from the counterparty of an earlier push. `remaining` is what can still be pulled.",
+      },
+    ],
+  ),
+  createPgTopUp: entry(transferCreate(topUpInput), {
+    200: outcome(topUp, "Replay the same clientRef and body. The replay shows the current state."),
+    201: outcome(
+      topUp,
+      "Create a session in ₹100 steps between ₹200 and ₹5,000. Open `redirectUrl` to pay.",
+    ),
+    409: transferConflict,
+    422: error(
+      422,
+      "AMOUNT_OUT_OF_RANGE",
+      "Amount outside the configured PG limits",
+      "Send an amount off the ₹100 step or outside the limits.",
+    ),
+    503: unavailable,
+    ...unused(404, 429),
+  }),
+  getPgTopUp: entry(readPath({ agentId, id: topUpId }), {
+    200: [
+      outcome(topUp, "Poll before the customer pays.", "Pending"),
+      outcome(
+        { ...topUp, status: "success", redirectUrl: null, completedAt: later },
+        "Confirm the hosted page. The PG wallet is credited.",
+        "Success",
+      ),
+      outcome(
+        { ...topUp, status: "expired", redirectUrl: null, completedAt: "2026-11-21T09:03:00.000Z" },
+        "Poll after the session expires unpaid.",
+        "Expired",
+      ),
+    ],
+    404: error(
+      404,
+      "PG_PAYMENT_NOT_FOUND",
+      "Top-up unavailable",
+      "Use an unknown session ID or another agent's.",
+    ),
+    422: invalid("Use a non-UUID session ID."),
+    ...unused(409, 429),
+  }),
+};
+
 export const examples = {
   ...onboardingExamples,
+  ...laterExamples,
   listNetworkMembers: entry(bodyRequest({ search: "Asha", limit: 25 }, agentPath), {
     200: outcome(
       { items: [netMember], nextCursor: null },
@@ -1749,16 +3475,13 @@ export const examples = {
     },
     "Use a live fetchRef. If the outcome is unknown, retry the original payment payload and key.",
   ),
-  listCmsPayments: entry(
-    readQuery({ from: "2026-11-21", to: "2026-11-21", status: "success" }, agentPath),
-    {
-      200: outcome(
-        { items: [cmsPaid], nextCursor: null },
-        "Use the IST creation date of the payment.",
-      ),
-      422: invalid("Select dates more than 31 days apart."),
-    },
-  ),
+  listCmsPayments: entry(readQuery({ from: "2026-11-21", to: "2026-11-21" }, agentPath), {
+    200: outcome(
+      { items: [cmsPaid], nextCursor: null },
+      "Use the IST creation date of the payment.",
+    ),
+    422: invalid("Select dates more than 31 days apart."),
+  }),
   getCmsPayment: entry(readPath({ ...agentPath, id: txId }), {
     200: outcome(cmsPaid, "Read the payment or poll a pending payment until it settles."),
     404: error(
@@ -1783,6 +3506,8 @@ export const examples = {
               dueDate: "2026-11-18",
               amount: 260000,
               status: "overdue",
+              partner: "insurancedekho",
+              vehicleNumber: null,
             },
           ],
           nextCursor: null,
@@ -1859,7 +3584,7 @@ export const examples = {
     "Replace the example fetchRef with the live reference from the fetch. Replay the same Idempotency-Key and clientRef if submission outcome is unknown.",
   ),
   listLicPayments: entry(
-    readQuery({ from: "2026-11-21", to: "2026-11-21", status: "success", limit: 25 }, agentPath),
+    readQuery({ from: "2026-11-21", to: "2026-11-21", limit: 25 }, agentPath),
     {
       200: outcome({ items: [licPaid], nextCursor: null }, "Use the IST date of the payment."),
       422: invalid("Use a date range longer than 31 days."),
@@ -1881,39 +3606,82 @@ export const examples = {
   getPgConfig: entry(readPath(agentPath), {
     200: outcome(
       {
-        minAmount: 10000,
-        maxAmount: 5000000,
+        minAmount: 100000,
+        maxAmount: 20000000,
         sessionValiditySeconds: 180,
         feeSlabs: [
           {
             method: "card",
             cardType: "debit",
-            minAmount: 10000,
+            minAmount: 100000,
             maxAmount: 200000,
             basisPoints: 50,
+            scheme: "Visa",
           },
           {
             method: "card",
             cardType: "debit",
             minAmount: 200001,
-            maxAmount: 5000000,
+            maxAmount: 20000000,
             basisPoints: 90,
+            scheme: "Visa",
+          },
+          {
+            method: "card",
+            cardType: "debit",
+            minAmount: 100000,
+            maxAmount: 20000000,
+            basisPoints: 40,
+            scheme: "RuPay",
           },
           {
             method: "card",
             cardType: "credit",
-            minAmount: 10000,
-            maxAmount: 5000000,
+            minAmount: 100000,
+            maxAmount: 20000000,
             basisPoints: 200,
+            scheme: "Mastercard",
           },
           {
             method: "net_banking",
             cardType: null,
-            minAmount: 10000,
-            maxAmount: 5000000,
+            minAmount: 100000,
+            maxAmount: 20000000,
             basisPoints: 100,
           },
         ],
+        categories: [
+          {
+            id: "TRAVEL",
+            minAmount: 100000,
+            maxAmount: 1500000,
+            suggestedAmounts: [100000, 200000, 300000, 400000, 500000],
+          },
+          {
+            id: "UTILITY",
+            minAmount: 100000,
+            maxAmount: 20000000,
+            suggestedAmounts: [100000, 200000, 300000, 400000, 500000],
+          },
+          {
+            id: "FASTAG",
+            minAmount: 100000,
+            maxAmount: 1500000,
+            suggestedAmounts: [100000, 200000, 300000, 400000, 500000],
+          },
+          {
+            id: "EDUCATION",
+            minAmount: 1000000,
+            maxAmount: 10000000,
+            suggestedAmounts: [1000000, 2000000, 3000000, 4000000, 5000000],
+          },
+        ],
+        settlement: {
+          minAmount: 10000,
+          maxAmount: 20000000,
+          serviceFeeBasisPoints: 100,
+          gstBasisPoints: 1800,
+        },
       },
       "Read for any simulator agent.",
     ),
@@ -1934,8 +3702,11 @@ export const examples = {
     },
     {
       200: outcome(pgSession, "Replay the same request before confirmation."),
-      201: outcome(pgSession, "Create the session with a fresh reference."),
-      404: pgMissingAccount,
+      201: outcome(
+        pgSession,
+        "Create a Settle Later session with a fresh reference. Success credits the net amount to the PG wallet.",
+      ),
+      404: [pgMissingAccount, pgCustomerMissing],
       409: [
         error(
           409,
@@ -1946,8 +3717,21 @@ export const examples = {
         error(
           409,
           "PG_ACCOUNT_NOT_ACTIVE",
-          "Choose an active beneficiary",
-          "Choose an unverified beneficiary.",
+          "Choose an active penny-drop verified account",
+          "Settle Now to an inactive account.",
+        ),
+        pgCustomerState("Settle Now for a customer that has not completed DigiLocker."),
+        error(
+          409,
+          "PG_EMAIL_REQUIRED",
+          "Add the customer email first",
+          "Settle Now for a customer without an email.",
+        ),
+        error(
+          409,
+          "PG_OTP_REQUIRED",
+          "Verify an OTP for this payment",
+          "Settle Now with an unverified or used payment OTP, or change a bound field.",
         ),
       ],
       422: error(
@@ -1959,21 +3743,54 @@ export const examples = {
       503: unavailable,
     },
     "Open the returned hosted URL in a top-level browser navigation. Confirm the test payment there. Send the same Idempotency-Key and clientRef on retry after an unknown outcome.",
+    [
+      {
+        title: "Settle Now to the customer's account",
+        request: request({
+          path: agentPath,
+          body: {
+            ...pgQuoteInput,
+            expectedFee: 500,
+            mode: "settle_now",
+            accountId: settlementAccountId,
+            customerId,
+            otpRef,
+            clientRef: creditEditRef,
+            returnUrl: pgCreate.returnUrl,
+          },
+          headers: { "Idempotency-Key": creditEditRef },
+        }),
+        status: 201,
+        body: {
+          ...pgSession,
+          mode: "settle_now",
+          accountId: settlementAccountId,
+          accountLast4: "4567",
+          accountNumber,
+          holderName: verifiedName,
+          bankName,
+          ifsc,
+          accountType: "savings",
+        },
+        scenario:
+          "Use a DigiLocker-verified customer with an email and active account, and a payment OTP verified for the same intent. Success pays the net amount to that account.",
+      },
+    ],
   ),
   getPgPayment: entry(readPath({ agentId, id: txId }), {
     200: [
-      outcome(pgPaid, "Use the returned ID after confirming a payment of ₹500."),
+      outcome(pgPaid, "Use the returned ID after confirming a payment of ₹1,000."),
       outcome(
         { ...pgPayment, status: "failed", reason: "PAYMENT_DECLINED", completedAt: later },
-        "Confirm ₹501.",
+        "Confirm ₹1,001.",
       ),
       outcome(
         pgPayment,
-        "Read a new session or confirm ₹502 and poll before eight seconds elapse.",
+        "Read a new session or confirm ₹1,002 and poll before eight seconds elapse.",
       ),
       outcome(
         { ...pgPayment, status: "expired", reason: "SESSION_EXPIRED", completedAt: later },
-        "Read a ₹503 session after ten seconds.",
+        "Read a ₹1,003 session after ten seconds.",
       ),
     ],
     404: error(
@@ -2001,15 +3818,32 @@ export const examples = {
     200: outcome({ items: [pgActive] }, "Add and verify the example beneficiary first."),
     422: badPgAgentId,
   }),
-  addPgAccount: entry(bodyRequest({ holderName: verifiedName, ifsc, accountNumber }, agentPath), {
-    200: outcome(pgPendingAccount, "Add a fresh account to issue a simulator OTP."),
-    409: error(
-      409,
-      "PG_ACCOUNT_LIMIT",
-      "Beneficiary limit reached",
-      "Register ten distinct accounts first.",
+  addPgAccount: entry(bodyRequest({ verificationId: pgVerificationId }, agentPath), {
+    200: outcome(
+      pgSavedAccount,
+      "Confirm a live `verifyPgBankAccount` result. Confirming it again returns the same account.",
     ),
-    422: error(422, "VALIDATION_ERROR", "Invalid account details", "Send an invalid IFSC."),
+    404: error(
+      404,
+      "PG_ACCOUNT_NOT_FOUND",
+      "Beneficiary not found",
+      "Use a verification ID that is unknown or belongs to another agent.",
+    ),
+    409: [
+      error(
+        409,
+        "PG_VERIFICATION_EXPIRED",
+        "Run penny-drop again",
+        "Confirm a verification more than five minutes old.",
+      ),
+      error(
+        409,
+        "PG_ACCOUNT_LIMIT",
+        "Beneficiary limit reached",
+        "Register ten distinct accounts first.",
+      ),
+    ],
+    422: invalid("Send a non-UUID verification ID."),
   }),
   verifyPgAccount: entry(bodyRequest({ otp: "123456" }, { agentId, id: settlementAccountId }), {
     200: outcome(pgActive, "Use the account ID from the add response."),
@@ -2312,9 +4146,20 @@ export const examples = {
     422: invalid("Omit the `agentId` query parameter."),
   }),
   addSettlementAccount: entry(
-    bodyRequest({ agentId, accountNumber, ifsc, verificationRef: otherId }),
+    bodyRequest({
+      agentId,
+      accountNumber,
+      ifsc,
+      verificationRef: otherId,
+      holderName: "Ravi Fictional",
+      otpVerified: false,
+    }),
     {
-      201: outcome(account, settlementVerify + " Submit the matching account."),
+      201: outcome(
+        account,
+        settlementVerify +
+          " Submit the matching account. If `checkSettlementAccount` returned `otpFlag: 1`, the BFF verifies the agent's OTP and sends `otpVerified: true`.",
+      ),
       409: [
         error(
           409,
@@ -2330,7 +4175,15 @@ export const examples = {
           "Verify and add three distinct accounts for the same agent. Obtain a valid verification for a fourth and submit it.",
         ),
       ],
-      422: badVerification,
+      422: [
+        badVerification,
+        error(
+          422,
+          "VERIFICATION_INVALID",
+          "Name mismatch requires OTP verification",
+          "Send a holder name that differs from the verified name with `otpVerified: false`.",
+        ),
+      ],
     },
     "A successful add consumes the verification reference. The account is unavailable for payouts during the 24-hour cooldown.",
   ),

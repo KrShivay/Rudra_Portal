@@ -4,13 +4,17 @@ import {
   coreAgentLookupSchema,
   kycReviewClassificationSchema,
   kycReviewDetailSchema,
+  kycReviewReasonItemSchema,
   kycReviewReasonsSchema,
   kycReviewsPageSchema,
   kycReviewSummarySchema,
   profileCorrectionResult,
+  type CreateKycReasonInput,
+  type KycReasonStateInput,
   type ProfileCorrection,
   type Classification,
   type Decision,
+  type UpdateKycReasonInput,
 } from "./core-schemas.js";
 
 const reviews = "/v1/kyc/reviews";
@@ -63,7 +67,59 @@ export function createCoreReviews(read: CoreTransport) {
         method: "POST",
         body: { ...body, actorRef },
       }),
-    reasons: (requestId: string) => read("/v1/kyc/reasons", kycReviewReasonsSchema, requestId),
+    reasons: (requestId: string, includeRetired?: "true" | "false") => {
+      const query = includeRetired ? `?includeRetired=${includeRetired}` : "";
+      return read(`/v1/kyc/reasons${query}`, kycReviewReasonsSchema, requestId);
+    },
+    createReason: (
+      body: Omit<CreateKycReasonInput, "reason">,
+      actorRef: string,
+      requestId: string,
+    ) =>
+      read("/v1/kyc/reasons", kycReviewReasonItemSchema, requestId, {
+        method: "POST",
+        body: { ...body, actorRef },
+      }),
+    updateReason: (
+      code: string,
+      body: Omit<UpdateKycReasonInput, "reason">,
+      actorRef: string,
+      requestId: string,
+    ) =>
+      read(`/v1/kyc/reasons/${encodeURIComponent(code)}`, kycReviewReasonItemSchema, requestId, {
+        method: "PUT",
+        body: { ...body, actorRef },
+      }),
+    retireReason: (
+      code: string,
+      body: Omit<KycReasonStateInput, "reason">,
+      actorRef: string,
+      requestId: string,
+    ) =>
+      read(
+        `/v1/kyc/reasons/${encodeURIComponent(code)}/retire`,
+        kycReviewReasonItemSchema,
+        requestId,
+        {
+          method: "POST",
+          body: { ...body, actorRef },
+        },
+      ),
+    restoreReason: (
+      code: string,
+      body: Omit<KycReasonStateInput, "reason">,
+      actorRef: string,
+      requestId: string,
+    ) =>
+      read(
+        `/v1/kyc/reasons/${encodeURIComponent(code)}/restore`,
+        kycReviewReasonItemSchema,
+        requestId,
+        {
+          method: "POST",
+          body: { ...body, actorRef },
+        },
+      ),
   };
 }
 

@@ -44,6 +44,8 @@ import {
   StatusBadge,
   Typography,
   useFieldErrors,
+  useLanguage,
+  usePackMessages,
 } from "@rd/ui";
 import { Link, useLocation, useParams } from "react-router-dom";
 import {
@@ -60,12 +62,23 @@ import {
 import { DocumentViewer } from "./DocumentViewer";
 import { Loading, RequestError, useQuery, useSubmission } from "./forms";
 import { messages as m, statuses } from "./messages";
+import {
+  correctableSections,
+  correctionPath,
+  fieldPath,
+  needsSourceReview,
+  reviewChangeMarks,
+  type DocumentMark,
+  type ReviewChangeMarks,
+} from "./review-changes";
 import { showOutcome } from "./outcome";
 import { CaseBadge, dateTime } from "./tables";
 
 const panel = { p: { xs: 2, sm: 2.5 }, minWidth: 0, overflowWrap: "anywhere" } as const;
-const reasonLabel = (reasons: Reason[], code: string) =>
-  reasons.find((reason) => reason.code === code)?.label ?? code;
+const offered = (reasons: Reason[], target: "document" | "case") =>
+  reasons.filter(
+    (reason) => reason.status === "active" && (reason.scope === target || reason.scope === "both"),
+  );
 
 const sectionLabels: Record<string, string> = {
   personal: "Personal details",
@@ -186,6 +199,7 @@ function capturedRows(section: CaseDetail["captured"][number]) {
   const knownFields = sectionFields[section.key];
   if (!knownFields) {
     return section.fields.map((field) => ({
+      path: fieldPath(section.key, field.key),
       label: fieldLabel(field.key, field.label),
       value: formatValue(field.value),
     }));
@@ -194,14 +208,67 @@ function capturedRows(section: CaseDetail["captured"][number]) {
   const values = new Map(section.fields.map((field) => [normalizeKey(field.key), field]));
   const rows = knownFields.flatMap(({ key, label }) => {
     const field = values.get(normalizeKey(key));
-    return field ? [{ label, value: formatValue(field.value) }] : [];
+    return field
+      ? [{ path: fieldPath(section.key, field.key), label, value: formatValue(field.value) }]
+      : [];
   });
   const knownKeys = new Set(knownFields.map(({ key }) => normalizeKey(key)));
   return rows.concat(
     section.fields
       .filter((field) => !knownKeys.has(normalizeKey(field.key)))
-      .map((field) => ({ label: fieldLabel(field.key), value: formatValue(field.value) })),
+      .map((field) => ({
+        path: fieldPath(section.key, field.key),
+        label: fieldLabel(field.key),
+        value: formatValue(field.value),
+      })),
   );
+}
+
+function pathLabel(path: string) {
+  const [section = "", key = ""] = path.split(".");
+  const loose = (value: string) => value.replaceAll("_", "").toLowerCase();
+  const known = sectionFields[section]?.find((item) => loose(item.key) === loose(path));
+  return `${sectionLabels[section] ?? sentenceCase(section)}: ${known?.label ?? fieldLabel(key)}`;
+}
+
+/** Read-only captured values; on a resubmission changed ones are marked and the rest stay quiet. */
+function markedRows(
+  section: CaseDetail["captured"][number],
+  marks: ReviewChangeMarks | undefined,
+  text: { markChanged: string; markUnchanged: string; markRejectedUnchanged: string },
+) {
+  return capturedRows(section).map(({ path, label, value }) => {
+    if (!marks) return { label, value };
+    const changed = marks.changedFields.has(path);
+    const rejected = marks.rejectedFields.has(path);
+    return {
+      label,
+      value: (
+        <Box
+          component="span"
+          data-testid={`kyc-case-field-${testIdSuffix(path)}`}
+          sx={{
+            display: "inline-flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            gap: 1,
+            color: changed || rejected ? undefined : "text.secondary",
+          }}
+        >
+          <span>{value}</span>
+          {changed ? (
+            <StatusBadge status="pending" label={text.markChanged} />
+          ) : rejected ? (
+            <StatusBadge status="failed" label={text.markRejectedUnchanged} />
+          ) : (
+            <Typography component="span" variant="caption">
+              {text.markUnchanged}
+            </Typography>
+          )}
+        </Box>
+      ),
+    };
+  });
 }
 
 const documentSection: Record<string, string> = {
@@ -413,6 +480,36 @@ function testIdSuffix(value: string) {
   return value.replace(/[._]/g, "-").replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase());
 }
 
+function DocumentChangeMark({
+  mark,
+  text,
+}: {
+  mark: DocumentMark;
+  text: {
+    markAdded: string;
+    markReplaced: string;
+    markUnchanged: string;
+    markRejectedUnchanged: string;
+  };
+}) {
+  return (
+    <Box data-testid="kyc-doc-change" sx={{ display: "flex" }}>
+      {mark === "unchanged" ? (
+        <Typography variant="caption" color="text.secondary">
+          {text.markUnchanged}
+        </Typography>
+      ) : mark === "rejectedUnchanged" ? (
+        <StatusBadge status="failed" label={text.markRejectedUnchanged} />
+      ) : (
+        <StatusBadge
+          status="pending"
+          label={mark === "added" ? text.markAdded : text.markReplaced}
+        />
+      )}
+    </Box>
+  );
+}
+
 function ReasonSelect({
   label,
   reasons,
@@ -426,6 +523,7 @@ function ReasonSelect({
   change: (code: string) => void;
   testId: string;
 }) {
+  const { language } = useLanguage();
   return (
     <TextField
       data-testid={`${testId}-field`}
@@ -444,13 +542,13 @@ function ReasonSelect({
       <MenuItem data-testid={`${testId}-placeholder`} value="" disabled>
         Select a reason
       </MenuItem>
-      {reasons.map(({ code, label }) => (
+      {reasons.map(({ code, labelEn, labelHi }) => (
         <MenuItem
           data-testid={`${testId}-option-${code.replaceAll("_", "-")}`}
           key={code}
           value={code}
         >
-          {label}
+          {language === "hi" ? labelHi : labelEn}
         </MenuItem>
       ))}
     </TextField>
@@ -471,7 +569,11 @@ export function CaseReview({
     async (signal: AbortSignal) => {
       const detail = await api.detail(caseId, signal);
       const { items: reasons } = await api.reasons(signal);
-      return { detail, reasons };
+      // Without the source decision the page only marks what changed and prefills nothing.
+      const source = needsSourceReview(detail)
+        ? await api.sourceDetail(detail.changes!.sourceReviewId, signal).catch(() => undefined)
+        : undefined;
+      return { detail, reasons, source };
     },
     [api, caseId],
   );
@@ -514,6 +616,7 @@ export function CaseReview({
           key={`${query.data.detail.reviewId}:${query.data.detail.version}`}
           current={query.data.detail}
           reasons={query.data.reasons}
+          source={query.data.source}
           staff={staff}
           api={api}
           mode={mode}
@@ -528,13 +631,15 @@ export function CaseReview({
 
 function Review({
   current,
-  reasons,
+  reasons: loadedReasons,
+  source,
   staff,
   api,
   mode,
   reload,
 }: {
   current: CaseDetail;
+  source?: CaseDetail;
   reasons: Reason[];
   staff: Staff;
   api: KycApi;
@@ -542,11 +647,23 @@ function Review({
   reload: () => void;
 }) {
   const theme = useTheme();
+  const t = usePackMessages("kyc.messages", m);
+  const { language } = useLanguage();
+  const [reasons, setReasons] = useState(loadedReasons);
+  const [reasonRetired, setReasonRetired] = useState(false);
+  const [remarkErrors, setRemarkErrors] = useState<string[]>([]);
+  const [reviewAgain, setReviewAgain] = useState<string[]>([]);
+  const marks = reviewChangeMarks(current, source);
   const desktop = useMediaQuery(theme.breakpoints.up("md"));
   const isSplit = useMediaQuery(theme.breakpoints.up("lg"));
   const expandFacts = useMediaQuery("(min-width: 600px)");
   const [draft, setDraft] = useState<
-    Partial<Record<string, { outcome: Outcome; reasonCode?: Reason["code"]; field?: string }>>
+    Partial<
+      Record<
+        string,
+        { outcome: Outcome; reasonCode?: Reason["code"]; field?: string; remark?: string }
+      >
+    >
   >({});
   const [remark, setRemark] = useState("");
   const [reasonCode, setReason] = useState<Reason["code"] | "">("");
@@ -621,22 +738,34 @@ function Review({
 
   const editable =
     mode === "queue" && current.status === "ASSIGNED" && current.officer?.id === staff.id;
+  const keptApproved = (documentId: string) =>
+    editable && !!marks?.approvedBefore.has(documentId) && !reviewAgain.includes(documentId);
+  const decisionFor = (documentId: string) =>
+    keptApproved(documentId) ? { outcome: "approved" as const } : draft[documentId];
   const documents = current.documents.flatMap<DocumentDecision>(({ documentId }) => {
-    const selected = draft[documentId];
+    const selected = keptApproved(documentId)
+      ? { outcome: "approved" as const, reasonCode: undefined }
+      : draft[documentId];
     if (selected?.outcome === "approved") return [{ documentId, outcome: "approved" }];
-    if (selected?.reasonCode)
+    if (selected?.reasonCode) {
+      const note = selected.remark?.trim();
       return [
         {
           documentId,
           outcome: "rejected",
           reasonCode: selected.reasonCode,
           ...(selected.field ? { field: selected.field } : {}),
+          ...(note ? { remark: note } : {}),
         },
       ];
+    }
     return [];
   });
   const reviewed = documents.length === current.documents.length;
-  const unviewed = current.documents.filter((file) => !viewed.includes(file.documentId));
+  const unviewed = current.documents.filter(
+    (file) => !viewed.includes(file.documentId) && !keptApproved(file.documentId),
+  );
+  const carriedOver = current.documents.filter((file) => keptApproved(file.documentId));
   const reviewedCount = editable
     ? documents.length
     : current.documents.filter((file) => file.status !== "pending").length;
@@ -646,7 +775,11 @@ function Review({
     staff.grants?.includes("kyc_document_verification");
   const allApproved = reviewed && documents.every((item) => item.outcome === "approved");
   const canApprove = editable && allApproved && acceptedTerms && !!remark.trim();
-  const canReject = editable && reviewed && acceptedTerms && !!reasonCode && !!remark.trim();
+  // A rejection naming no document and no field leaves the applicant nothing to correct.
+  const namesTarget = !!caseField || documents.some((item) => item.outcome === "rejected");
+  const canReject =
+    editable && reviewed && acceptedTerms && !!reasonCode && !!remark.trim() && namesTarget;
+  const correctable = correctableSections(current.captured);
 
   function jumpToSection(key: string) {
     if (key !== "documents" && key !== "decision") {
@@ -674,24 +807,84 @@ function Review({
   }
 
   function mark(file: CaseDocument, outcome: Outcome, code?: Reason["code"], field?: string) {
+    setReasonRetired(false);
     setDraft((previous) => ({
       ...previous,
-      [file.documentId]: { outcome, reasonCode: code, field },
+      [file.documentId]: {
+        outcome,
+        reasonCode: code,
+        field,
+        remark: previous[file.documentId]?.remark,
+      },
     }));
+  }
+
+  function note(documentId: string, value: string) {
+    setRemarkErrors((previous) => previous.filter((id) => id !== documentId));
+    setDraft((previous) => ({
+      ...previous,
+      [documentId]: { ...previous[documentId], outcome: "rejected", remark: value },
+    }));
+  }
+
+  /** Puts a refused decision back on the form. Returns false when the dialog should report it. */
+  async function refused(failure: ApiError) {
+    const invalid = Object.keys(failure.fieldErrors ?? {});
+    const bad = invalid.flatMap((path) => {
+      const index = /^documents\[(\d+)\]\.remark$/.exec(path)?.[1];
+      const documentId = index ? documents[Number(index)]?.documentId : undefined;
+      return documentId ? [documentId] : [];
+    });
+    if (invalid.includes("remark")) bad.push("");
+    if (bad.length) {
+      setRemarkErrors(bad);
+      return true;
+    }
+    // The server does not say which reason it refused, so compare with a fresh catalogue.
+    const fresh = await api
+      .reasons(new AbortController().signal)
+      .then((result) => result.items)
+      .catch(() => undefined);
+    if (!fresh) return false;
+    setReasons(fresh);
+    const stillOffered = (code: string, target: "document" | "case") =>
+      offered(fresh, target).some((reason) => reason.code === code);
+    const retiredDocuments = documents.filter(
+      (item) => item.outcome === "rejected" && !stillOffered(item.reasonCode, "document"),
+    );
+    const retiredCase = !!reasonCode && !stillOffered(reasonCode, "case");
+    if (!retiredDocuments.length && !retiredCase) return false;
+    if (retiredCase) setReason("");
+    setDraft((previous) => {
+      const next = { ...previous };
+      for (const { documentId } of retiredDocuments)
+        next[documentId] = { ...next[documentId]!, reasonCode: undefined };
+      return next;
+    });
+    setReasonRetired(true);
+    return true;
   }
 
   function decide() {
     if (!confirmation || !(confirmation.outcome === "approved" ? canApprove : canReject)) return;
     void submission.run(async () => {
-      await api.decide(current.reviewId, {
-        expectedVersion: current.version,
-        clientRef: confirmation.clientRef,
-        outcome: confirmation.outcome,
-        reasonCode: confirmation.outcome === "rejected" && reasonCode ? reasonCode : undefined,
-        field: confirmation.outcome === "rejected" && caseField ? caseField : undefined,
-        remark: remark.trim(),
-        documents,
-      });
+      try {
+        await api.decide(current.reviewId, {
+          expectedVersion: current.version,
+          clientRef: confirmation.clientRef,
+          outcome: confirmation.outcome,
+          reasonCode: confirmation.outcome === "rejected" && reasonCode ? reasonCode : undefined,
+          field: confirmation.outcome === "rejected" && caseField ? caseField : undefined,
+          remark: remark.trim(),
+          documents,
+        });
+      } catch (failure) {
+        if (failure instanceof ApiError && failure.status === 422 && (await refused(failure))) {
+          setConfirmation(undefined);
+          return;
+        }
+        throw failure;
+      }
       showOutcome({
         severity: "success",
         title: confirmation.outcome === "approved" ? "Case approved" : "Case rejected",
@@ -749,6 +942,34 @@ function Review({
           ]}
         />
       </Paper>
+
+      {marks && (
+        <Alert severity="info" data-testid="kyc-case-changes">
+          <Typography variant="body2" fontWeight={600}>
+            {t.changesSummary
+              .replace("{changed}", String(marks.changed))
+              .replace("{total}", String(marks.total))}
+          </Typography>
+          {!!marks.removedDocumentTypes.length && (
+            <Typography variant="body2" data-testid="kyc-case-changes-removed-documents">
+              {t.removedDocuments}:{" "}
+              {marks.removedDocumentTypes
+                .map((type) => documentTypeLabels[type] ?? sentenceCase(type))
+                .join(", ")}
+            </Typography>
+          )}
+          {!!marks.removedFields.length && (
+            <Typography variant="body2" data-testid="kyc-case-changes-removed-fields">
+              {t.removedFields}: {marks.removedFields.map(pathLabel).join(", ")}
+            </Typography>
+          )}
+          {!source && editable && needsSourceReview(current) && (
+            <Typography variant="body2" data-testid="kyc-case-changes-no-source">
+              {t.changesNoSource}
+            </Typography>
+          )}
+        </Alert>
+      )}
 
       <Paper
         component="nav"
@@ -849,7 +1070,7 @@ function Review({
               >
                 {current.documents.map((file, index) => {
                   const selectedTab = viewer?.documentId === file.documentId;
-                  const docDraft = draft[file.documentId];
+                  const docDraft = decisionFor(file.documentId);
                   const isPdf = file.contentType === "application/pdf";
                   const isViewed = viewed.includes(file.documentId);
                   return (
@@ -984,6 +1205,15 @@ function Review({
                           {section.title}
                         </Typography>
                         {manualAddress && <StatusBadge status="pending" label="Entered manually" />}
+                        {section.fields.some((field) =>
+                          marks?.rejectedFields.has(fieldPath(section.key, field.key)),
+                        ) ? (
+                          <StatusBadge status="failed" label={t.markRejectedUnchanged} />
+                        ) : (
+                          section.fields.some((field) =>
+                            marks?.changedFields.has(fieldPath(section.key, field.key)),
+                          ) && <StatusBadge status="pending" label={t.markChanged} />
+                        )}
                       </Stack>
                     </AccordionSummary>
                     <AccordionDetails sx={{ pt: 0 }}>
@@ -993,7 +1223,7 @@ function Review({
                             Check the entered state, district and tehsil against the address proof.
                           </Alert>
                         )}
-                        <KeyValueList layout="grid" rows={capturedRows(section)} />
+                        <KeyValueList layout="grid" rows={markedRows(section, marks, t)} />
                       </Stack>
                     </AccordionDetails>
                   </Accordion>
@@ -1033,16 +1263,23 @@ function Review({
             )}
             <Stack gap={1}>
               {current.documents.map((file) => {
-                const selected = draft[file.documentId];
+                const selected = decisionFor(file.documentId);
+                const draftDecision = draft[file.documentId];
                 const isActiveDoc = viewer?.documentId === file.documentId;
+                const change = marks?.documents.get(file.documentId);
+                const locked = keptApproved(file.documentId);
+                const remarkError = remarkErrors.includes(file.documentId);
                 return (
                   <Paper
                     key={file.documentId}
                     variant="outlined"
+                    data-testid={`kyc-doc-${file.documentId}`}
                     sx={{
                       ...panel,
                       p: { xs: 1.5, sm: 2 },
                       borderColor: isActiveDoc ? "var(--rd-p-primary)" : "var(--rd-p-border)",
+                      ...(change === "unchanged" && { bgcolor: "var(--rd-fx-surface-raised)" }),
+                      ...(change === "rejectedUnchanged" && { borderWidth: 2 }),
                     }}
                   >
                     <Stack gap={1}>
@@ -1065,13 +1302,16 @@ function Review({
                               {file.label}
                             </Typography>
                             <Typography variant="body2" color="text.secondary">
-                              {viewed.includes(file.documentId)
-                                ? "Opened by you"
-                                : editable
-                                  ? "Open the document before approving"
-                                  : "Not opened by you yet"}
+                              {locked
+                                ? t.approvedBefore
+                                : viewed.includes(file.documentId)
+                                  ? "Opened by you"
+                                  : editable
+                                    ? "Open the document before approving"
+                                    : "Not opened by you yet"}
                             </Typography>
                           </Stack>
+                          {change && <DocumentChangeMark mark={change} text={t} />}
                           <Stack
                             direction="row"
                             role="group"
@@ -1087,7 +1327,22 @@ function Review({
                             >
                               View document
                             </Button>
-                            {editable && (
+                            {locked && (
+                              <>
+                                <CaseBadge status="APPROVED" />
+                                <Button
+                                  size="small"
+                                  testId="kyc-doc-review-again"
+                                  aria-label={`${t.reviewAgain}: ${file.label}`}
+                                  onClick={() =>
+                                    setReviewAgain((previous) => [...previous, file.documentId])
+                                  }
+                                >
+                                  {t.reviewAgain}
+                                </Button>
+                              </>
+                            )}
+                            {editable && !locked && (
                               <>
                                 <Button
                                   size="small"
@@ -1129,24 +1384,36 @@ function Review({
                           <ReasonSelect
                             label={`${file.label} rejection reason`}
                             testId="kyc-doc-reason"
-                            reasons={reasons}
-                            value={selected.reasonCode ?? ""}
+                            reasons={offered(reasons, "document")}
+                            value={draftDecision?.reasonCode ?? ""}
                             change={(code) =>
-                              mark(file, "rejected", code as Reason["code"], selected.field)
+                              mark(file, "rejected", code as Reason["code"], draftDecision?.field)
                             }
                           />
-                          {selected.reasonCode && documentSection[file.type] && (
+                          <TextField
+                            data-testid="kyc-doc-remark-field"
+                            size="small"
+                            label={`${file.label}: ${t.documentRemark}`}
+                            value={draftDecision?.remark ?? ""}
+                            onChange={(event) => note(file.documentId, event.target.value)}
+                            error={remarkError}
+                            helperText={remarkError ? t.remarkRejected : t.documentRemarkHint}
+                            multiline
+                            maxRows={3}
+                            inputProps={{ maxLength: 300, "data-testid": "kyc-doc-remark" }}
+                          />
+                          {draftDecision?.reasonCode && documentSection[file.type] && (
                             <TextField
                               data-testid="kyc-case-doc-field"
                               select
                               size="small"
                               label={`${file.label} field to correct`}
-                              value={selected.field ?? ""}
+                              value={draftDecision.field ?? ""}
                               onChange={(event) =>
                                 mark(
                                   file,
                                   "rejected",
-                                  selected.reasonCode,
+                                  draftDecision.reasonCode,
                                   event.target.value || undefined,
                                 )
                               }
@@ -1176,12 +1443,17 @@ function Review({
                           />
                           {file.reasonCode && (
                             <Typography variant="body2">
-                              {reasonLabel(reasons, file.reasonCode)}
+                              {file.reasonLabel?.[language] ?? file.reasonCode}
                             </Typography>
                           )}
                           {file.field && (
                             <Typography variant="body2" color="text.secondary">
                               Field: {file.field}
+                            </Typography>
+                          )}
+                          {file.remark && (
+                            <Typography variant="body2" data-testid="kyc-doc-saved-remark">
+                              {t.remarkLabel}: {file.remark}
                             </Typography>
                           )}
                         </Stack>
@@ -1229,7 +1501,12 @@ function Review({
                   label="Final remark"
                   size="small"
                   value={remark}
-                  onChange={(event) => setRemark(event.target.value)}
+                  onChange={(event) => {
+                    setRemark(event.target.value);
+                    setRemarkErrors((previous) => previous.filter((id) => id));
+                  }}
+                  error={remarkErrors.includes("")}
+                  helperText={remarkErrors.includes("") ? t.remarkRejected : undefined}
                   required
                   multiline
                   minRows={1}
@@ -1250,6 +1527,7 @@ function Review({
                   onChange={(event) => {
                     const next = event.target.value as Reason["code"] | "";
                     setReason(next);
+                    setReasonRetired(false);
                     if (!next) {
                       setCaseSection("");
                       setCaseField("");
@@ -1259,13 +1537,13 @@ function Review({
                   <MenuItem data-testid="kyc-case-reject-reason-all" value="">
                     Select a reason
                   </MenuItem>
-                  {reasons.map((reason) => (
+                  {offered(reasons, "case").map((reason) => (
                     <MenuItem
                       data-testid={`kyc-case-reject-reason-option-${reason.code.replaceAll("_", "-")}`}
                       key={reason.code}
                       value={reason.code}
                     >
-                      {reason.label}
+                      {language === "hi" ? reason.labelHi : reason.labelEn}
                     </MenuItem>
                   ))}
                 </TextField>
@@ -1273,7 +1551,7 @@ function Review({
                   <TextField
                     data-testid="kyc-case-reject-section"
                     select
-                    label="Section to correct (optional)"
+                    label={t.sectionToCorrect}
                     size="small"
                     value={caseSection}
                     onChange={(event) => {
@@ -1284,13 +1562,13 @@ function Review({
                     <MenuItem data-testid="kyc-case-reject-section-all" value="">
                       No specific section
                     </MenuItem>
-                    {Object.entries(sectionLabels).map(([key, label]) => (
+                    {correctable.map(({ key, title }) => (
                       <MenuItem
                         data-testid={`kyc-case-reject-section-option-${key}`}
                         key={key}
                         value={key}
                       >
-                        {label}
+                        {sectionLabels[key] ?? title}
                       </MenuItem>
                     ))}
                   </TextField>
@@ -1299,7 +1577,7 @@ function Review({
                   <TextField
                     data-testid="kyc-case-reject-field"
                     select
-                    label="Field to correct (optional)"
+                    label={t.fieldToCorrect}
                     size="small"
                     value={caseField}
                     onChange={(event) => setCaseField(event.target.value)}
@@ -1307,15 +1585,20 @@ function Review({
                     <MenuItem data-testid="kyc-case-reject-field-all" value="">
                       Whole section / no specific field
                     </MenuItem>
-                    {(sectionFields[caseSection] ?? []).map(({ key, label }) => (
-                      <MenuItem
-                        data-testid={`kyc-case-reject-field-option-${testIdSuffix(key)}`}
-                        key={key}
-                        value={key}
-                      >
-                        {label}
-                      </MenuItem>
-                    ))}
+                    {correctable
+                      .find(({ key }) => key === caseSection)
+                      ?.fields.map((field) => {
+                        const path = correctionPath(fieldPath(caseSection, field.key));
+                        return (
+                          <MenuItem
+                            data-testid={`kyc-case-reject-field-option-${testIdSuffix(path)}`}
+                            key={path}
+                            value={path}
+                          >
+                            {fieldLabel(field.key, field.label)}
+                          </MenuItem>
+                        );
+                      })}
                   </TextField>
                 )}
                 <FormControlLabel
@@ -1333,6 +1616,18 @@ function Review({
                   <Typography variant="caption" color="error" role="alert">
                     {m.termsRequired}
                   </Typography>
+                )}
+                <Typography
+                  variant="caption"
+                  color={reasonCode && !namesTarget ? "error" : "text.secondary"}
+                  data-testid="kyc-case-reject-target-hint"
+                >
+                  {t.rejectNeedsTarget}
+                </Typography>
+                {reasonRetired && (
+                  <Alert severity="warning" data-testid="kyc-case-reason-retired">
+                    {t.reasonRetired}
+                  </Alert>
                 )}
                 <Stack direction="row" gap={1} flexWrap="wrap">
                   <Button
@@ -1379,7 +1674,7 @@ function Review({
                       ? [
                           {
                             label: "Reason",
-                            value: reasonLabel(reasons, decision.reasonCode),
+                            value: decision.reasonLabel?.[language] ?? decision.reasonCode,
                           },
                         ]
                       : []),
@@ -1422,6 +1717,11 @@ function Review({
                 <Alert severity="info">
                   All documents are marked approved. Confirm that you still want to reject this
                   case.
+                </Alert>
+              )}
+              {!!carriedOver.length && (
+                <Alert severity="info" data-testid="kyc-case-confirm-carried-over">
+                  {t.carriedOver} {carriedOver.map((file) => file.label).join(", ")}
                 </Alert>
               )}
               {!!unviewed.length && (

@@ -166,6 +166,21 @@ describe.skipIf(!available)("Agent reports through Core and the BFF", () => {
     const held = await get(`/portal/transactions/v1/refunds/${released.json().items[0]?.id}`);
     expect(held.json()).toMatchObject({ creditedAt: null, refundReference: null });
     expect((await get(`/portal/transactions/v1/refunds/${id}`, otherSession)).statusCode).toBe(404);
+
+    // Disabling the entitlement still leaves the agent's own refund list and detail readable.
+    await database.db
+      .update(entitlements)
+      .set({ enabled: false })
+      .where(sql`agent_id = ${agentId} and service_code = 'recharge'`);
+    const disabledList = await get(`/portal/transactions/v1/refunds?${range}&service=recharge`);
+    expect(disabledList.statusCode).toBe(200);
+    expect(disabledList.json().items.length).toBeGreaterThan(0);
+    expect((await get(`/portal/transactions/v1/refunds/${id}`)).statusCode).toBe(200);
+    expect((await get(`/portal/transactions/v1/refunds/${id}`, otherSession)).statusCode).toBe(404);
+    await database.db
+      .update(entitlements)
+      .set({ enabled: true })
+      .where(sql`agent_id = ${agentId} and service_code = 'recharge'`);
   });
 
   it("counts earned commission before the exclusive upper IST boundary and filters other services", async () => {

@@ -28,7 +28,7 @@ const errors = {
 const submissionLimit = 5;
 const windowSeconds = 3600;
 const transactionId = z.uuid();
-type Access = Pick<Awaited<ReturnType<typeof requireReportAccess>>, "agentId" | "services">;
+type Access = Pick<Awaited<ReturnType<typeof requireReportAccess>>, "agentId" | "pastServices">;
 
 export async function registerSupportRoutes(
   app: FastifyInstance,
@@ -46,10 +46,10 @@ export async function registerSupportRoutes(
   });
 
   async function lookup(
-    { agentId, services }: Access,
+    { agentId, pastServices }: Access,
     { serviceCode, transactionRef }: z.infer<typeof supportLookupParams>,
   ) {
-    if (!services.includes(serviceCode))
+    if (!pastServices.includes(serviceCode))
       throw new ApplicationError(422, "VALIDATION_ERROR", "Service unavailable", {
         reason: "SUPPORT_LOOKUP_SERVICE_DISABLED",
         fieldErrors: { serviceCode: "FIELD_SUPPORT_SERVICE" },

@@ -50,6 +50,7 @@ import dev.rd.onboarding.flow.OnboardingUiState
 import dev.rd.onboarding.flow.OnboardingViewModel
 import dev.rd.onboarding.flow.PincodeLookup
 import dev.rd.onboarding.flow.StepError
+import dev.rd.onboarding.ui.CorrectionFieldLabel
 import dev.rd.onboarding.ui.LocalHostedBrowserLauncher
 import dev.rd.onboarding.flow.StepInput
 import dev.rd.onboarding.flow.StepState
@@ -259,6 +260,16 @@ class ApplicationScreensTest {
         compose.onNodeWithText("Check that the document matches your details and upload the correct document.").assertIsDisplayed()
         compose.onNodeWithText("Upload a current, unexpired document.").assertIsDisplayed()
         compose.onNodeWithText("Check and correct the submitted details to match your documents.").assertIsDisplayed()
+    }
+
+    @Test fun serverReasonShowsItsRemarkAndAnUnknownFieldStaysPlain() {
+        compose.setContent { OnboardingTheme { Column {
+            CorrectionFieldLabel("shop.newThing")
+            Reason("BLURRED", "Retake in daylight", reasonLabel = "Photo is blurred", remarkTag = "correction-remark-shop_photo")
+        } } }
+        compose.onNodeWithText("Field: Other details").assertIsDisplayed()
+        compose.onNodeWithText("Photo is blurred").assertIsDisplayed()
+        compose.onNodeWithTag("correction-remark-shop_photo").assertTextEquals("Remark: Retake in daylight")
     }
 
     @Test fun rekycUsesTheSharedConsentAndSigningScreens() {

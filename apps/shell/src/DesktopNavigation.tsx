@@ -45,9 +45,7 @@ export function DesktopNavigation({
   const menuId = useId();
   const groups = groupServices(services);
   const ordered = groups.flatMap(([, entries]) => entries);
-  const settlement = services.find(
-    ({ code, availability }) => code === "settlement" && availability !== "not_enabled",
-  );
+  const settlement = services.find(({ code }) => code === "settlement");
   const servicesCurrent = Boolean(currentPath && currentPath !== settlement?.path);
   const close = () => setAnchor(null);
 
@@ -240,16 +238,7 @@ export function DesktopNavigation({
                     end={!current}
                     tabIndex={-1}
                     aria-keyshortcuts={shortcut <= 9 ? String(shortcut) : undefined}
-                    onClick={(event) => {
-                      if (availability === "not_enabled") event.preventDefault();
-                      else close();
-                    }}
-                    aria-disabled={availability === "not_enabled" || undefined}
-                    title={
-                      availability === "not_enabled"
-                        ? "Ask your distributor or support to enable it"
-                        : undefined
-                    }
+                    onClick={close}
                     sx={{
                       gap: 1,
                       px: 1,
@@ -286,9 +275,7 @@ export function DesktopNavigation({
                           color="text.secondary"
                           display="block"
                         >
-                          {availability === "not_enabled"
-                            ? "Not enabled for your account"
-                            : "Temporarily unavailable"}
+                          Temporarily unavailable
                         </Typography>
                       )}
                     </Box>

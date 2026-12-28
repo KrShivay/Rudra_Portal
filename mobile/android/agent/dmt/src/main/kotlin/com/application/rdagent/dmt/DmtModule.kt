@@ -12,6 +12,8 @@ import androidx.navigation.compose.composable
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.ForegroundPendingStatus
 import java.util.WeakHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -23,6 +25,11 @@ object DmtModule : AgentModule {
     override fun localizedTitle(lang: String): String = DmtStrings.forLang(lang).moneyTransferTitle
     override val icon = Icons.Filled.Send
     override val startRoute: String = DmtRoutes.HOME
+
+    /** Opens Pending over Home only, so Back can never return to a sent payment's Confirm step. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, DmtRoutes.PENDING, DmtRoutes.HOME, inclusive = false)
+    }
 
     private val viewModels = WeakHashMap<AgentHost, DmtViewModel>()
 
@@ -62,7 +69,11 @@ object DmtModule : AgentModule {
                     }
                     DmtNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, DmtRoutes.PENDING)
+                        openPending(host)
+                    }
+                    DmtNavEvent.OpenSplitResult -> {
+                        vm.consumeNavEvent()
+                        host.navigator.completeAndOpen(id, DmtRoutes.PENDING)
                     }
                     DmtNavEvent.OpenAmount,
                     DmtNavEvent.OpenConfirm,
@@ -72,6 +83,12 @@ object DmtModule : AgentModule {
                     -> vm.consumeNavEvent()
                 }
             }
+
+            LaunchedEffect(state.homeTab) {
+                if (state.homeTab == DmtHomeTab.TODAY) vm.loadToday()
+            }
+
+            AgentLeaveGuard(host.navigator, dmtLeavePolicy(state, rememberDmtStrings()))
 
             DmtSenderScreen(
                 state = state,
@@ -101,6 +118,10 @@ object DmtModule : AgentModule {
                 onContinueToBeneficiaries = { scope.launch { vm.proceedToBeneficiaries() } },
                 onResumePending = { host.scope.launch { vm.resumePending() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                onSelectTab = vm::selectHomeTab,
+                onRefreshToday = { scope.launch { vm.loadToday() } },
+                onLoadMoreToday = { scope.launch { vm.loadToday(state.todayNextCursor) } },
+                onOpenTodayReceipt = { txnId -> host.navigator.openService("dashboard", "dashboard/receipt/$txnId") },
             )
         }
 
@@ -127,11 +148,13 @@ object DmtModule : AgentModule {
                     }
                     DmtNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, DmtRoutes.PENDING)
+                        openPending(host)
                     }
                     else -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, dmtLeavePolicy(state, rememberDmtStrings()))
 
             DmtBeneficiariesScreen(
                 state = state,
@@ -192,6 +215,8 @@ object DmtModule : AgentModule {
                 }
             }
 
+            AgentLeaveGuard(host.navigator, dmtLeavePolicy(state, rememberDmtStrings()))
+
             DmtAmountScreen(
                 state = state,
                 wallet = wallet,
@@ -219,11 +244,17 @@ object DmtModule : AgentModule {
                 when (navEvent) {
                     DmtNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, DmtRoutes.PENDING)
+                        openPending(host)
+                    }
+                    DmtNavEvent.OpenSplitResult -> {
+                        vm.consumeNavEvent()
+                        host.navigator.completeAndOpen(id, DmtRoutes.PENDING)
                     }
                     else -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, dmtLeavePolicy(state, rememberDmtStrings()))
 
             DmtConfirmScreen(
                 state = state,
@@ -245,16 +276,22 @@ object DmtModule : AgentModule {
             val scope = rememberCoroutineScope()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
+            AgentLeaveGuard(host.navigator, dmtLeavePolicy(state, rememberDmtStrings()))
+            val transactionId = state.pending?.transactionId
+            val poller = transactionId?.let { vm.pendingPoller(it) }
+            if (transactionId != null && poller != null) {
+                ForegroundPendingStatus(poller) { vm.checkPendingStatusById(transactionId, automatic = true) }
+            }
+
             DmtPendingScreen(
                 state = state,
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onCheckStatus = {
-                    val txnId = state.pending?.transactionId
-                    if (txnId != null) {
-                        scope.launch { vm.checkPendingStatusById(txnId) }
+                    if (transactionId != null && poller != null) {
+                        host.scope.launch { poller.checkNow { vm.checkPendingStatusById(transactionId) } }
                     } else {
-                        host.scope.launch { vm.resumePending() }
+                        host.scope.launch { vm.resumePending(state.pending?.record ?: state.availablePendingRecord) }
                     }
                 },
                 onCheckChunkStatus = { chunkId -> scope.launch { vm.checkChunkStatus(chunkId) } },

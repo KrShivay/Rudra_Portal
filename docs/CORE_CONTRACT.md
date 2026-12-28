@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, agent onboarding, and registration. The current version is `1.0.0-draft.46`.
+back-office KYC reviews and profile corrections, agent onboarding, and registration. The current version is `1.0.0-draft.50`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -37,6 +37,9 @@ English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
 
+- `1.0.0-draft.50` adds optional `previousDecision` on unchanged entries in `changes.documents` and `changes.previousField` (the field named by the source review's case rejection) (`GET /v1/kyc/reviews/{reviewId}`), requires a rejected document or `field` on `POST /v1/kyc/reviews/{reviewId}/decision` rejections, protects `OTHER` from retirement (`KYC_REASON_PROTECTED`), and adds specific 422 error codes (`KYC_REASON_UNKNOWN`, `KYC_REASON_RETIRED`, `KYC_REASON_SCOPE_INVALID`) for invalid decision reasons.
+- `1.0.0-draft.49` adds an optional `changes` diff block (`sourceReviewId`, `documents` with `added | replaced | unchanged`, `removedDocumentTypes`, and changed `fields` paths without values) on `GET /v1/kyc/reviews/{reviewId}` for onboarding resubmissions, re-KYC, and staff profile corrections.
+- `1.0.0-draft.48` adds per-document rejection remarks, Core-resolved EN/HI reason labels on decisions and documents, and an editable, versioned KYC review reason catalogue (`POST /v1/kyc/reasons`, `PUT /v1/kyc/reasons/{code}`, `retire`, `restore`) with open reason codes.
 - `1.0.0-draft.46` adds server-driven registration and allowlisted redirects.
 - `1.0.0-draft.45` adds optional device-location metadata on agent writes.
 - `1.0.0-draft.44` adds device subscription status and distributor dispatch to active sub-agents.
@@ -1856,3 +1859,6 @@ Can Java Core populate `problem.reason` with a stable identifier at each throw s
 99. PG destination accounts (owner, 14 Dec 2026): the portal added full destination account number, verified holder name, bank name, IFSC and account type to the PG contract and simulator in draft.36. Java confirmation is still needed that Core can supply these agent-scoped fields for accounts, payouts and their reports. Pre-draft records may lack some destination fields.
 100. PG Inter FT pull: confirm that Java Core can return the optional `pull` action context with the same `counterpartyId` accepted by the transfer endpoint and `remainingPaise` after prior pulls, with the original push transfer ID as `reference`.
 101. Play Integrity and location check audit (`PI-1`): BFF defines optional header `x-agent-integrity` (`coreHeaders.agentIntegrity`) for money writes. Does Java Core want to store this integrity/location check summary or ignore it? (Simulator currently accepts and ignores it.)
+102. KYC review reason catalogue (`ONB-2` slice D, `draft.48`): Core owns the editable KYC review reason catalogue (`code`, `labelEn`, `labelHi`, `status`, `scope`, `version`) with add, label/scope edit, retire and restore operations, and resolves EN/HI labels on decisions and documents. Confirm that Java Core will own this catalogue as the source of truth (refusing unknown or retired codes on new decisions with 422 while preserving labels on historical decisions) and whether any additional reason scopes or audit fields are needed.
+103. KYC review `changes` diff block (`ONB-2` slice E, `draft.49`): Core computes and stores `changes` (`sourceReviewId`, `documents`, `removedDocumentTypes`, `fields` paths only) at review creation time against the direct source review for onboarding resubmissions, re-KYC, and staff profile corrections (omitted on initial reviews). Confirm that document equality is decided by SHA-256 content hash of the decoded file bytes (not filename or `documentId`), so an unchanged re-upload is marked `unchanged`. Compare real values, never masked ones: two bank accounts can share their last four digits. The simulator keeps only masked values, so it lists a masked field as changed whenever the applicant entered that section again.
+104. KYC review follow-ups (`ONB-2` slice G, `draft.50`): confirm that Java Core (a) includes `previousDecision` on each `unchanged` entry in `changes.documents` (outcome, reasonCode, reasonLabel, remark, field when rejected) and `changes.previousField`, (b) refuses to retire `OTHER` with 422 `KYC_REASON_PROTECTED`, (c) returns 422 `KYC_REASON_UNKNOWN` / `KYC_REASON_RETIRED` / `KYC_REASON_SCOPE_INVALID` when a decision or correction names an unknown, retired, or wrong-scope reason, and (d) refuses a rejection with no rejected document and no case `field`.

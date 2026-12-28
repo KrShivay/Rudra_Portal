@@ -67,6 +67,7 @@ import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.formatIstDateTime
 import com.application.rdagent.common.ui.shareReceipt
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -139,6 +140,9 @@ fun PgHomeScreen(
     onSelectSuggestedAmount: (Long) -> Unit,
     onContinue: () -> Unit,
     onDismissOutcome: () -> Unit,
+    onRefreshToday: () -> Unit = {},
+    onLoadMoreToday: () -> Unit = {},
+    onOpenTodayReceipt: (String) -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberPgStrings()
@@ -243,6 +247,7 @@ fun PgHomeScreen(
         ) {
             // 0: PG Wallet Balance + Settle button
             item {
+                LocalPgPendingBanner.current()
                 KitCard(modifier = Modifier.fillMaxWidth()) {
                     Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                         MaskedBalance(
@@ -596,6 +601,10 @@ fun PgHomeScreen(
                     }
                 }
             }
+
+            item(key = "pg-today") {
+                PgTodaySection(state, strings, onRefreshToday, onLoadMoreToday, onOpenTodayReceipt, onOpenReports)
+            }
         }
     }
 
@@ -875,7 +884,7 @@ fun PgConfirmScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = strings.confirmTitle, onBack = onBack) },
+        topBar = { PgPendingTopBar { KitTopAppBar(title = strings.confirmTitle, onBack = onBack) } },
         bottomBar = {
             if (quote != null) {
                 KitStickyBottomBar {
@@ -919,7 +928,9 @@ fun PgConfirmScreen(
         if (quote == null) {
             KitEmptyState(
                 title = strings.quoteFailedTitle,
-                description = strings.configLoadFailed,
+                description = strings.quoteMissingDescription,
+                actionLabel = strings.back,
+                onAction = onBack,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(padding),
@@ -1156,7 +1167,12 @@ fun PgStatusScreen(
                     KitCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                             KitStatusPill(
-                                label = payment.status.name.lowercase().replaceFirstChar { it.uppercase() },
+                                label = when (payment.status) {
+                                    AppGetPgPaymentResponseStatus.SUCCESS -> tStrings.statusSuccess
+                                    AppGetPgPaymentResponseStatus.PENDING -> tStrings.statusPending
+                                    AppGetPgPaymentResponseStatus.FAILED -> tStrings.statusFailed
+                                    AppGetPgPaymentResponseStatus.EXPIRED -> tStrings.statusExpired
+                                },
                                 status = kitStatus,
                             )
                             Text(
@@ -1169,12 +1185,12 @@ fun PgStatusScreen(
                             }
                             KitKeyValueList(
                                 rows = listOfNotNull(
-                                    KitKeyValueRow("Payment ID", payment.id),
-                                    KitKeyValueRow(strings.summaryMethod, payment.methodLabel()),
+                                    KitKeyValueRow(strings.receiptPaymentId, payment.id),
+                                    KitKeyValueRow(strings.summaryMethod, payment.methodLabel(strings)),
                                     KitKeyValueRow(strings.summaryFee, formatRupees(payment.fee)),
                                     KitKeyValueRow(strings.summaryNetSettlement, formatRupees(payment.settlementAmount)),
-                                    KitKeyValueRow(strings.summaryDestination, payment.destinationLabel()),
-                                    payment.providerRef?.let { KitKeyValueRow("Reference", it) },
+                                    KitKeyValueRow(strings.summaryDestination, payment.destinationLabel(strings)),
+                                    payment.providerRef?.let { KitKeyValueRow(strings.referenceLabel, it) },
                                 ),
                             )
                         }
@@ -1202,11 +1218,14 @@ fun PgReceiptScreen(
     onRaiseComplaint: ((String?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
+    val strings = rememberPgStrings()
     val receipt = state.receipt
     if (receipt == null) {
         KitEmptyState(
-            title = "No receipt",
-            description = "Complete a payment or settlement to view its receipt.",
+            title = strings.noReceiptTitle,
+            description = strings.noReceiptDescription,
+            actionLabel = strings.back,
+            onAction = onDone,
             modifier = Modifier.fillMaxSize(),
         )
         return
@@ -1265,12 +1284,12 @@ fun PgAccountsScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = {
+        topBar = { PgPendingTopBar {
             KitTopAppBar(
                 title = if (state.accountScope == PgAccountOwnerScope.CUSTOMER) strings.customerAccountsTitle else strings.accountsTitle,
                 onBack = onBack,
             )
-        },
+        } },
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -1541,7 +1560,7 @@ fun PgSettleScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = strings.settleTitle, onBack = onBack) },
+        topBar = { PgPendingTopBar { KitTopAppBar(title = strings.settleTitle, onBack = onBack) } },
         bottomBar = {
             KitStickyBottomBar {
                 if (state.settlementQuote == null) {
@@ -1814,6 +1833,8 @@ fun PgReportsScreen(
                     KitEmptyState(
                         title = strings.reportsTitle,
                         description = strings.noReportsAvailable,
+                        actionLabel = strings.back,
+                        onAction = onBack,
                     )
                 }
             } else {
@@ -1827,6 +1848,8 @@ fun PgReportsScreen(
                         KitEmptyState(
                             title = activeReport?.let { strings.reportLabel(it.id, it.label) } ?: strings.reportsTitle,
                             description = strings.noReportRows,
+                            actionLabel = strings.retry,
+                            onAction = onApplyFilters,
                         )
                     }
                 } else {
@@ -1884,12 +1907,13 @@ fun PgReportsScreen(
                                                 horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
                                                 modifier = Modifier.width(100.dp),
                                             ) {
-                                                rowActions.forEach { action ->
+                                                rowActions.forEachIndexed { actionIndex, action ->
                                                     KitButton(
                                                         label = action.label,
                                                         onClick = { onRowAction(action) },
                                                         variant = KitButtonVariant.Secondary,
                                                         size = KitButtonSize.Sm,
+                                                        modifier = Modifier.testTag("pg-report-action-${action.reference}-$actionIndex"),
                                                     )
                                                 }
                                             }
@@ -1953,3 +1977,82 @@ internal fun formatMillisToIstIsoDate(millis: Long): String =
         .atZone(pgIstZone)
         .toLocalDate()
         .toString()
+
+@Composable
+private fun PgTodaySection(
+    state: PgUiState,
+    strings: PgMessageSet,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenReceipt: (String) -> Unit,
+    onOpenReports: () -> Unit,
+) {
+    val colors = KitTheme.colors
+    KitCard(modifier = Modifier.fillMaxWidth().testTag("pg-today")) {
+        Text(strings.todayTitle, style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+        KitButton(
+            label = strings.reportsAction,
+            onClick = onOpenReports,
+            variant = KitButtonVariant.Text,
+            size = KitButtonSize.Sm,
+            modifier = Modifier.testTag("pg-today-reports"),
+        )
+        when {
+            state.todayError != null -> KitErrorState(
+                title = strings.todayErrorTitle,
+                message = state.todayError,
+                retryLabel = strings.retry,
+                onRetry = onRefresh,
+            )
+            state.todayLoading && state.todayItems.isEmpty() -> KitSkeletonCard()
+            state.todayItems.isEmpty() -> KitEmptyState(
+                title = strings.todayEmpty,
+                actionLabel = strings.retry,
+                onAction = onRefresh,
+                modifier = Modifier.testTag("pg-today-empty"),
+            )
+        }
+        state.todayItems.forEach { payment ->
+            Column(modifier = Modifier.fillMaxWidth().testTag("pg-today-row-${payment.id}")) {
+                val method = payment.card?.let { "${it.network} ${it.type.name.lowercase()}" } ?: strings.methodNetBanking
+                val destination = when {
+                    !payment.accountNumber.isNullOrBlank() ->
+                        listOfNotNull(payment.holderName, payment.accountNumber, payment.bankName, payment.ifsc).joinToString(" · ")
+                    !payment.accountLast4.isNullOrBlank() -> strings.accountEndingIn(payment.accountLast4!!)
+                    else -> strings.pgWalletDestination
+                }
+                KitKeyValueList(
+                    rows = listOf(
+                        KitKeyValueRow(strings.receiptPaymentId, payment.id),
+                        KitKeyValueRow(strings.receiptMethod, method),
+                        KitKeyValueRow(strings.receiptDestination, destination),
+                        KitKeyValueRow(strings.amountLabel, formatRupees(payment.amount)),
+                        KitKeyValueRow(
+                            strings.dateTimeLabel,
+                            formatIstDateTime(parseIsoMillis(payment.completedAt ?: payment.createdAt)),
+                        ),
+                    ),
+                )
+                if (payment.completedAt != null) {
+                    KitButton(
+                        label = strings.todayReceipt,
+                        onClick = { onOpenReceipt(payment.id) },
+                        variant = KitButtonVariant.Outline,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("pg-today-receipt-${payment.id}"),
+                    )
+                }
+                HorizontalDivider(color = colors.border)
+            }
+        }
+        if (state.todayNextCursor != null) {
+            KitButton(
+                label = strings.loadMore,
+                onClick = onLoadMore,
+                loading = state.todayLoading,
+                variant = KitButtonVariant.Outline,
+                modifier = Modifier.fillMaxWidth().testTag("pg-today-next"),
+            )
+        }
+    }
+}

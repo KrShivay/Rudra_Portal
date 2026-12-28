@@ -24,6 +24,7 @@ sealed interface AgentLeavePolicy {
 @Composable
 fun AgentLeaveGuard(navigator: AgentNavigator, policy: AgentLeavePolicy?) {
     val owner = LocalLifecycleOwner.current
+    val strings = rememberAgentStrings()
     var prompt by remember(owner, policy) { mutableStateOf<(() -> Unit)?>(null) }
 
     if (policy != null) {
@@ -39,14 +40,14 @@ fun AgentLeaveGuard(navigator: AgentNavigator, policy: AgentLeavePolicy?) {
         val confirm = policy is AgentLeavePolicy.Confirm
         val dismiss = { prompt = null }
         KitModalDialog(
-            title = if (confirm) AgentStrings.leaveTitle else AgentStrings.leaveWaitTitle,
+            title = if (confirm) strings.leaveTitle else strings.leaveWaitTitle,
             onDismissRequest = dismiss,
-            confirmLabel = if (confirm) AgentStrings.leave else AgentStrings.outcomeClose,
+            confirmLabel = if (confirm) strings.leave else strings.outcomeClose,
             onConfirm = {
                 dismiss()
                 if (confirm) leave()
             },
-            dismissLabel = if (confirm) AgentStrings.stay else null,
+            dismissLabel = if (confirm) strings.stay else null,
         ) {
             Text(text = policy.explanation, style = KitTheme.type.body, color = KitTheme.colors.textPrimary)
         }

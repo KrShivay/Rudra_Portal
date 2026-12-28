@@ -52,7 +52,7 @@ export const backofficeRoles = adminSchema.table(
   "backoffice_roles",
   {
     id: uuid().primaryKey().defaultRandom(),
-    portal: text({ enum: ["admin", "kyc", "support"] }).notNull(),
+    portal: text({ enum: ["admin", "kyc", "support", "sales"] }).notNull(),
     name: text().notNull(),
     description: text().notNull().default(""),
     isSystem: boolean("is_system").notNull().default(false),
@@ -67,7 +67,10 @@ export const backofficeRoles = adminSchema.table(
       table.portal,
       sql`lower(${table.name})`,
     ),
-    check("backoffice_roles_portal_check", sql`${table.portal} in ('admin','kyc','support')`),
+    check(
+      "backoffice_roles_portal_check",
+      sql`${table.portal} in ('admin','kyc','support','sales')`,
+    ),
     check("backoffice_roles_status_check", sql`${table.status} in ('active','disabled')`),
   ],
 );

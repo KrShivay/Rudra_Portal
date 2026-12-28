@@ -63,6 +63,10 @@
     "./permissions": {
       "types": "./src/permissions.d.ts",
       "default": "./src/permissions.js"
+    },
+    "./csv": {
+      "types": "./src/csv.d.ts",
+      "default": "./src/csv.js"
     }
   },
   "scripts": {

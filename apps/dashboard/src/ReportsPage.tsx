@@ -564,8 +564,8 @@ function Reports({ available }: { available: readonly ReportService[] }) {
 export function Component() {
   const session = useSession();
   const entitlements = session.status === "active" ? session.agent.entitlements : [];
-  const enabled = (service: string) =>
-    entitlements.some(({ serviceCode, enabled }) => serviceCode === service && enabled);
+  const entitled = (service: string) =>
+    entitlements.some(({ serviceCode }) => serviceCode === service);
 
   return (
     <Stack
@@ -578,7 +578,7 @@ export function Component() {
       <PageHeader title="Reports" />
       {session.status === "active" && (
         <Reports
-          available={reportServices.filter((service) => service === "credit" || enabled(service))}
+          available={reportServices.filter((service) => service === "credit" || entitled(service))}
         />
       )}
     </Stack>

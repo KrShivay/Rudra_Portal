@@ -683,7 +683,6 @@ List cash collections in an inclusive IST date range
 | query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
 | query  | `cursor`       | No       | string, uuid                                      | —            |
 | query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
-| query  | `status`       | No       | `"pending"`, `"success"`, `"failed"`              | —            |
 | header | `X-Request-ID` | Yes      | string                                            | —            |
 | header | `traceparent`  | No       | string                                            | —            |
 
@@ -837,6 +836,111 @@ Media type `application/problem+json` using schema `Problem`.
 #### HTTP 422 `VALIDATION_ERROR`
 
 Simulator — Use a non-UUID payment ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/cms/payments/by-client-ref/{clientRef}`
+
+CMS payment by the BFF clientRef (resolves timeouts)
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `clientRef`    | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/payments/by-client-ref/48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Look up a CMS payment by the clientRef sent on submit.
+
+Media type `application/json` using schema `CmsPayment`.
+
+```json
+{
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "billerId": "loan",
+  "billerName": "Example Finance",
+  "reference": "LOAN1000",
+  "amount": 125000,
+  "fee": 500,
+  "total": 125500,
+  "status": "success",
+  "reason": null,
+  "providerRef": "CMS-ecab0cce-94ad-4294-a365-ed650504a574",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:03.000Z"
+}
+```
+
+#### HTTP 404 `CMS_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown clientRef or another agent's.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Payment not found",
+  "status": 404,
+  "code": "CMS_PAYMENT_NOT_FOUND",
+  "detail": "Payment not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID clientRef.
 
 Media type `application/problem+json` using schema `Problem`.
 

@@ -19,11 +19,17 @@ import {
 } from "./content.js";
 import type { CoreReviews } from "./core.js";
 import {
+  adminCreateKycReviewReasonSchema,
+  adminKycReviewReasonStateSchema,
+  adminUpdateKycReviewReasonSchema,
   classifyKycReviewDocumentSchema,
   decideKycReviewSchema,
   documentParams,
   isPanInput,
   kycReviewClassificationSchema,
+  kycReviewReasonItemSchema,
+  kycReviewReasonParamsSchema,
+  kycReviewReasonsQuerySchema,
   kycReviewReasonsSchema,
   kycReviewSummarySchema,
   mobileSchema,
@@ -138,6 +144,9 @@ export function registerKycRoutes(
   const decide = auth.requirePermission("kyc.cases.decide");
   const manager = auth.requirePermission("kyc.cases.manage");
   const read = auth.requirePermission("kyc.cases.read");
+  const reasonsManage = auth.requirePermission("kyc.reasons.manage");
+  // Admins edit the reason list without having access to KYC cases.
+  const reasonsRead = auth.requireAnyPermission("kyc.cases.read", "kyc.reasons.manage");
   const errors = { ...targetErrors, 503: problemSchema };
   const writeErrors = { ...errors, 409: problemSchema };
   const csvType = "text/csv";
@@ -474,13 +483,121 @@ export function registerKycRoutes(
   api.get(
     "/reasons",
     {
-      preHandler: read,
+      preHandler: reasonsRead,
       schema: {
         summary: "List Core KYC rejection reasons",
+        querystring: kycReviewReasonsQuerySchema,
         response: { 200: kycReviewReasonsSchema, ...errors },
       },
     },
-    (request) => service.reasons(request.id),
+    (request) => service.reasons(request.id, request.query.includeRetired),
+  );
+
+  api.post(
+    "/reasons",
+    {
+      preHandler: reasonsManage,
+      schema: {
+        operationId: "createKycReviewReason",
+        summary: "Add a KYC review rejection reason to Core catalogue",
+        body: adminCreateKycReviewReasonSchema,
+        response: { 200: kycReviewReasonItemSchema, ...writeErrors },
+      },
+    },
+    async (request) => {
+      const { reason, ...body } = request.body;
+      const context = auditContext(request, request.staff!.user);
+      const item = await core.createReason(body, request.staff!.user.id, request.id);
+      await appendAudit(db, context, "kyc.reason.create", item.code, reason);
+      return item;
+    },
+  );
+
+  api.put(
+    "/reasons/:code",
+    {
+      preHandler: reasonsManage,
+      schema: {
+        operationId: "updateKycReviewReason",
+        summary: "Edit labels or scope on a KYC review rejection reason",
+        params: kycReviewReasonParamsSchema,
+        body: adminUpdateKycReviewReasonSchema,
+        response: { 200: kycReviewReasonItemSchema, ...writeErrors },
+      },
+    },
+    async (request) => {
+      const { reason, ...body } = request.body;
+      const context = auditContext(request, request.staff!.user);
+      const item = await core.updateReason(
+        request.params.code,
+        body,
+        request.staff!.user.id,
+        request.id,
+      );
+      await appendAudit(db, context, "kyc.reason.update", item.code, reason);
+      return item;
+    },
+  );
+
+  api.post(
+    "/reasons/:code/retire",
+    {
+      preHandler: reasonsManage,
+      schema: {
+        operationId: "retireKycReviewReason",
+        summary: "Retire a KYC review rejection reason",
+        params: kycReviewReasonParamsSchema,
+        body: adminKycReviewReasonStateSchema,
+        response: { 200: kycReviewReasonItemSchema, ...writeErrors },
+      },
+    },
+    async (request) => {
+      const { reason, ...body } = request.body;
+      if (request.params.code === "OTHER") {
+        throw new ApplicationError(
+          422,
+          "KYC_REASON_PROTECTED",
+          "The OTHER rejection reason cannot be retired.",
+          ["code"],
+          { reason: "STAFF_KYC_REASON_RETIRE_OTHER_PROTECTED" },
+        );
+      }
+      const context = auditContext(request, request.staff!.user);
+      const item = await core.retireReason(
+        request.params.code,
+        body,
+        request.staff!.user.id,
+        request.id,
+      );
+      await appendAudit(db, context, "kyc.reason.retire", item.code, reason);
+      return item;
+    },
+  );
+
+  api.post(
+    "/reasons/:code/restore",
+    {
+      preHandler: reasonsManage,
+      schema: {
+        operationId: "restoreKycReviewReason",
+        summary: "Restore a retired KYC review rejection reason",
+        params: kycReviewReasonParamsSchema,
+        body: adminKycReviewReasonStateSchema,
+        response: { 200: kycReviewReasonItemSchema, ...writeErrors },
+      },
+    },
+    async (request) => {
+      const { reason, ...body } = request.body;
+      const context = auditContext(request, request.staff!.user);
+      const item = await core.restoreReason(
+        request.params.code,
+        body,
+        request.staff!.user.id,
+        request.id,
+      );
+      await appendAudit(db, context, "kyc.reason.restore", item.code, reason);
+      return item;
+    },
   );
 
   api.post(

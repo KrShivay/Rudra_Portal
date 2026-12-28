@@ -25,7 +25,7 @@ export const messages = {
   quickUploadSuccess: "Replacement image submitted for KYC review.",
   emailRequired: "Enter a valid staff email address.",
   passwordRequired: "Enter your password.",
-  newPasswordRequired: "Enter a new password of at least 12 characters.",
+  newPasswordRequired: "Use 8–20 characters, at least one letter and one digit.",
   weakPassword: "Choose a stronger password.",
   quickUploadMobileRequired: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
   quickUploadTypeRequired: "Select an image type.",
@@ -33,6 +33,28 @@ export const messages = {
   reassignOfficerRequired: "Select an officer.",
   reassignReasonRequired: "Enter a reason for the reassignment.",
   quickUploadRemarksRequired: "Enter remarks for replacing this image.",
+  documentRemark: "Remark to the applicant (optional)",
+  documentRemarkHint: "The applicant will read this. Do not include an Aadhaar or PAN number.",
+  remarkRejected: "Remove any Aadhaar or PAN number from this remark, then try again.",
+  remarkLabel: "Remark",
+  reasonRetired: "A reason you picked is no longer offered. Choose another reason.",
+  rejectNeedsTarget:
+    "To reject, reject at least one document or choose a field to correct, so the applicant has something to fix.",
+  sectionToCorrect: "Section to correct",
+  fieldToCorrect: "Field to correct",
+  changesSummary: "{changed} of {total} items changed since the last review.",
+  changesNoSource:
+    "The previous decision is not available, so no document is filled in. Check unchanged documents again.",
+  removedDocuments: "Documents removed since the last review",
+  removedFields: "Fields removed since the last review",
+  markAdded: "Added",
+  markReplaced: "Replaced",
+  markChanged: "Changed",
+  markUnchanged: "Unchanged",
+  markRejectedUnchanged: "Rejected last time, not changed",
+  approvedBefore: "Approved in the last review",
+  reviewAgain: "Review again",
+  carriedOver: "Documents kept as approved from the last review:",
 };
 
 export const statuses = {

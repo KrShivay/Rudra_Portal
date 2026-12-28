@@ -300,6 +300,21 @@
     "meaning": "Staff Core KYC idempotency conflict."
   },
   {
+    "reason": "STAFF_CORE_KYC_REASON_LOOKUP_EMPTY",
+    "code": "KYC_REASON_NOT_FOUND",
+    "meaning": "Core KYC reason lookup empty."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REASON_WRITE_CODE_EXISTS",
+    "code": "KYC_REASON_CODE_EXISTS",
+    "meaning": "Core KYC reason write code exists."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REASON_WRITE_VERSION_CHANGED",
+    "code": "KYC_REASON_VERSION_MISMATCH",
+    "meaning": "Core KYC reason write version changed."
+  },
+  {
     "reason": "STAFF_CORE_KYC_REVIEW_LOOKUP_EMPTY",
     "code": "KYC_REVIEW_NOT_FOUND",
     "meaning": "Core KYC review lookup empty."
@@ -948,5 +963,385 @@
     "reason": "KYC_I18N_PACK_NOT_FOUND",
     "code": "NOT_FOUND",
     "meaning": "No published KYC language pack exists for the requested locale."
+  },
+  {
+    "reason": "STAFF_AGENT_SUSPEND_NOT_ACTIVE",
+    "code": "INVALID_AGENT_STATUS",
+    "meaning": "Agent must be active before being suspended."
+  },
+  {
+    "reason": "STAFF_AGENT_RESTORE_NOT_SUSPENDED",
+    "code": "INVALID_AGENT_STATUS",
+    "meaning": "Only a suspended agent can be restored to active."
+  },
+  {
+    "reason": "STAFF_SERVICE_CODE_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Requested service code does not exist in service_catalogue."
+  },
+  {
+    "reason": "STAFF_SERVICE_SWITCH_CODE_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "Requested service code does not exist in service_catalogue for bulk agent switch."
+  },
+  {
+    "reason": "STAFF_SERVICE_SWITCH_AGENTS_UNKNOWN",
+    "code": "NOT_FOUND",
+    "meaning": "One or more agent IDs in the bulk service switch request do not exist."
+  },
+  {
+    "reason": "ADMIN_ROLES_SALES_PORTAL_FORBIDDEN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Attempted to assign a sales portal role to a back-office staff user."
+  },
+  {
+    "reason": "EMPLOYEES_INVALID_CURSOR",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee list or history pagination cursor is malformed."
+  },
+  {
+    "reason": "EMPLOYEES_DETAIL_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested employee detail record does not exist."
+  },
+  {
+    "reason": "EMPLOYEES_HISTORY_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested employee for history lookup does not exist."
+  },
+  {
+    "reason": "EMPLOYEES_CREATE_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee creation failed one or more field validation rules."
+  },
+  {
+    "reason": "EMPLOYEES_EDIT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Employee to edit does not exist."
+  },
+  {
+    "reason": "EMPLOYEES_EDIT_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee edit expectedVersion does not match current version."
+  },
+  {
+    "reason": "EMPLOYEES_CODE_IMMUTABLE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Attempted to change an employee's immutable employee code."
+  },
+  {
+    "reason": "EMPLOYEES_EDIT_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee edit failed one or more field validation rules."
+  },
+  {
+    "reason": "EMPLOYEES_EDIT_CONCURRENT_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee edit lost a concurrent version update."
+  },
+  {
+    "reason": "EMPLOYEES_MOVE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Employee to move does not exist."
+  },
+  {
+    "reason": "EMPLOYEES_MOVE_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee move expectedVersion does not match current version."
+  },
+  {
+    "reason": "EMPLOYEES_MOVE_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee move failed hierarchy or level validation."
+  },
+  {
+    "reason": "EMPLOYEES_MOVE_CONCURRENT_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee move lost a concurrent version update."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Employee to deactivate does not exist."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee deactivation expectedVersion does not match current version."
+  },
+  {
+    "reason": "EMPLOYEES_ALREADY_INACTIVE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee is already inactive."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_SELF_OWNER",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Deactivation newOwnerId cannot be the leaving employee."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_OWNER_INACTIVE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Deactivation newOwnerId must be an active employee."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_OWNER_IN_SUBTREE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Deactivation newOwnerId cannot be inside the leaving employee's subtree."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_OWNER_LEVEL_TOO_LOW",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Deactivation newOwnerId must be at a higher level than every direct report."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_DATE_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Last working date is not a real date or is before the joining date."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_SUCCESSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The new owner cannot take over the top position from the leaving top employee."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_CONCURRENT_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee deactivation lost a concurrent version update."
+  },
+  {
+    "reason": "EMPLOYEES_REACTIVATE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Employee to reactivate does not exist."
+  },
+  {
+    "reason": "EMPLOYEES_REACTIVATE_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee reactivation expectedVersion does not match current version."
+  },
+  {
+    "reason": "EMPLOYEES_ALREADY_ACTIVE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee is already active."
+  },
+  {
+    "reason": "EMPLOYEES_REACTIVATE_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee reactivation failed active uniqueness or hierarchy rules."
+  },
+  {
+    "reason": "EMPLOYEES_REACTIVATE_CONCURRENT_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Employee reactivation lost a concurrent version update."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_CREATE_LABEL_EXISTS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "An active hierarchy level with the same label already exists on create."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_UPDATE_LABEL_EXISTS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "An active hierarchy level with the same label already exists on update."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested hierarchy level does not exist."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Hierarchy level expectedVersion does not match current version."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_RETIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Retired hierarchy levels cannot be edited."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_ZONE_FLAG_BREAKS_EMPLOYEES",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Requiring zone on this level would invalidate existing active employees."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_STATE_FLAG_BREAKS_EMPLOYEES",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Requiring state on this level would invalidate existing active employees."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_CONCURRENT_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Hierarchy level update lost a concurrent version update."
+  },
+  {
+    "reason": "HIERARCHY_REORDER_INVALID_LEVEL_SET",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Level reorder must list every active level exactly once."
+  },
+  {
+    "reason": "HIERARCHY_REORDER_MISSING_LEVELS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Level reorder omitted one or more active levels."
+  },
+  {
+    "reason": "HIERARCHY_REORDER_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "One or more levels in reorder had a stale expectedVersion."
+  },
+  {
+    "reason": "HIERARCHY_REORDER_BREAKS_EMPLOYEES",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Level reorder would violate manager-report level ordering for active employees."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_RETIRE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Hierarchy level to retire does not exist."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_RETIRE_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Hierarchy level retirement expectedVersion does not match current version."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_ALREADY_RETIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Hierarchy level is already retired."
+  },
+  {
+    "reason": "HIERARCHY_TOP_LEVEL_CANNOT_RETIRE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "The top hierarchy level cannot be retired."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_IN_USE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Hierarchy level cannot be retired while active employees use it."
+  },
+  {
+    "reason": "HIERARCHY_LEVEL_RETIRE_CONCURRENT_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Hierarchy level retirement lost a concurrent version update."
+  },
+  {
+    "reason": "HIERARCHY_TREE_PARENT_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Parent employee for hierarchy tree lookup does not exist."
+  },
+  {
+    "reason": "HIERARCHY_PATH_EMPLOYEE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Employee for hierarchy path lookup does not exist."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_EMPLOYEE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Employee for tail-mapping lookup does not exist."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_SELF_FORBIDDEN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "An employee cannot be tail-mapped to themselves."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_VIEWER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Tail mapping viewer employee must exist and be active."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_TARGET_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Tail mapping target employee must exist and be active."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_DUPLICATE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "An active tail mapping already exists for this viewer and target."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_TARGET_IN_SUBTREE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Target employee is already in the viewer's own subtree."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_REMOVE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Tail mapping to remove does not exist."
+  },
+  {
+    "reason": "HIERARCHY_TAIL_ALREADY_REMOVED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Tail mapping is already removed."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_MALFORMED_CSV",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import CSV had malformed quoting."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_EMPTY_FILE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import CSV file was empty."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_INVALID_HEADERS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import CSV had missing, unknown, or repeated headers."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_HEADER_EMPTY",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import CSV header row was empty."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_CYCLE_DETECTED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import commit encountered an unresolved hierarchy cycle."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_NO_ROWS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import CSV contained no data rows."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_TOO_MANY_ROWS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import CSV exceeded the maximum allowed row count."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_DIGEST_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import commit digest did not match the uploaded CSV."
+  },
+  {
+    "reason": "EMPLOYEES_IMPORT_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee import commit failed validation inside the transaction."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REASON_PROTECTED",
+    "code": "KYC_REASON_PROTECTED",
+    "meaning": "Core refused to retire a protected KYC rejection reason (OTHER)."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REASON_UNKNOWN",
+    "code": "KYC_REASON_UNKNOWN",
+    "meaning": "Core rejected a KYC decision or correction with an unknown reason code."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REASON_RETIRED",
+    "code": "KYC_REASON_RETIRED",
+    "meaning": "Core rejected a KYC decision or correction with a retired reason code."
+  },
+  {
+    "reason": "STAFF_CORE_KYC_REASON_SCOPE_INVALID",
+    "code": "KYC_REASON_SCOPE_INVALID",
+    "meaning": "Core rejected a KYC decision with a reason code not valid for the target scope."
+  },
+  {
+    "reason": "STAFF_KYC_REASON_RETIRE_OTHER_PROTECTED",
+    "code": "KYC_REASON_PROTECTED",
+    "meaning": "Admin API refused to retire the protected OTHER KYC rejection reason."
   }
 ]

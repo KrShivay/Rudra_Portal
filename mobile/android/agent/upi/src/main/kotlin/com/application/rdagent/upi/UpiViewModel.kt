@@ -26,9 +26,11 @@ import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.ui.ReceiptStatus
 import java.net.URLEncoder
 import java.time.Clock
+import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,7 +107,30 @@ sealed interface UpiNavEvent {
     data object OpenConfirm : UpiNavEvent
     data object OpenQrPanel : UpiNavEvent
     data object OpenReceipt : UpiNavEvent
+    /** An old receipt opened from History: Back returns to the list. */
+    data object OpenHistoryReceipt : UpiNavEvent
     data object SessionExpired : UpiNavEvent
+}
+
+internal fun upiLeavePolicy(state: UpiUiState, strings: UpiMessageSet): AgentLeavePolicy? = when {
+    state.submitting -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    state.quoting -> AgentLeavePolicy.Block(strings.leaveQuoting)
+    state.cancelling -> AgentLeavePolicy.Block(strings.leaveCancelling)
+    else -> null
+}
+
+/** On the QR screen, a QR the customer can still pay needs a confirmation before leaving. */
+internal fun upiQrLeavePolicy(
+    state: UpiUiState,
+    strings: UpiMessageSet,
+    nowMillis: Long = System.currentTimeMillis(),
+): AgentLeavePolicy? {
+    upiLeavePolicy(state, strings)?.let { return it }
+    val live = state.activeCollection?.let { collection ->
+        collection.status == "pending" &&
+            runCatching { Instant.parse(collection.expiresAt).toEpochMilli() > nowMillis }.getOrDefault(true)
+    } == true
+    return if (live) AgentLeavePolicy.Confirm(strings.leaveLiveQr) else null
 }
 
 class UpiViewModel(
@@ -383,7 +408,13 @@ class UpiViewModel(
         }
     }
 
-    suspend fun requestQuoteAndContinue() {
+    suspend fun requestQuoteAndContinue() = try {
+        requestQuote()
+    } finally {
+        _state.update { it.copy(quoting = false) }
+    }
+
+    private suspend fun requestQuote() {
         val current = _state.value
         val (errors, paise) = UpiValidation.validateWithdrawForm(
             mobile = current.customerMobile,
@@ -725,7 +756,7 @@ class UpiViewModel(
     fun openHistoryItem(item: UpiCollectionView) {
         if (item.status == "success") {
             _state.update { it.copy(receiptCollection = item) }
-            _lastNavEvent.value = UpiNavEvent.OpenReceipt
+            _lastNavEvent.value = UpiNavEvent.OpenHistoryReceipt
         } else {
             _state.update { it.copy(activeCollection = item, pollingError = null, cancelError = null) }
             _lastNavEvent.value = UpiNavEvent.OpenQrPanel

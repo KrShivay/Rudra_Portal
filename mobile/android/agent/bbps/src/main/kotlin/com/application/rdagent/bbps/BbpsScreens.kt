@@ -106,6 +106,7 @@ fun BbpsCategoriesScreen(
     onSelectTab: (BbpsHomeTab) -> Unit = {},
     onSelectCategory: (String) -> Unit,
     onRefreshToday: () -> Unit = {},
+    onLoadMoreToday: () -> Unit = {},
     onOpenReceipt: (String) -> Unit = {},
     onRaiseComplaint: (String) -> Unit = {},
     onDismissRaiseComplaint: () -> Unit = {},
@@ -171,9 +172,9 @@ fun BbpsCategoriesScreen(
                     if (state.availablePendingRecord != null) {
                         KitAlertBanner(
                             severity = KitAlertSeverity.Warning,
-                            title = "Pending bill payment found",
-                            message = "A previous bill payment may still be processing. Check status before trying again.",
-                            actionLabel = "Check status",
+                            title = strings.pendingFoundTitle,
+                            message = strings.pendingFoundMessage,
+                            actionLabel = strings.checkStatus,
                             onAction = onResumePending,
                             modifier = Modifier.padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.sm),
                         )
@@ -209,7 +210,7 @@ fun BbpsCategoriesScreen(
                             }
                             state.categoriesError != null -> {
                                 KitErrorState(
-                                    title = "No categories to display",
+                                    title = strings.categoriesUnavailableTitle,
                                     message = state.categoriesError,
                                     retryLabel = strings.retry,
                                     onRetry = onRetry,
@@ -217,7 +218,12 @@ fun BbpsCategoriesScreen(
                                 )
                             }
                             state.categories.isEmpty() -> {
-                                KitEmptyState(title = "No bill categories available")
+                                KitEmptyState(
+                                        title = strings.noCategoriesTitle,
+                                        actionLabel = strings.retry,
+                                        onAction = onRetry,
+                                        modifier = Modifier.testTag("bbps-categories-empty"),
+                                    )
                             }
                             else -> {
                                 LazyVerticalGrid(
@@ -245,6 +251,7 @@ fun BbpsCategoriesScreen(
                             state = state,
                             strings = strings,
                             onRefresh = onRefreshToday,
+                            onLoadMore = onLoadMoreToday,
                             onOpenReceipt = onOpenReceipt,
                             onRaiseComplaint = onRaiseComplaint,
                         )
@@ -312,7 +319,7 @@ fun BbpsBillersScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = state.selectedCategory?.name ?: "Select biller",
+                title = state.selectedCategory?.name ?: strings.selectBillerTitle,
                 onBack = onBack,
             )
         },
@@ -326,7 +333,7 @@ fun BbpsBillersScreen(
                 value = state.billerSearchQuery,
                 onValueChange = onSearchChange,
                 label = strings.searchBillersLabel,
-                placeholder = "Type at least 2 characters",
+                placeholder = strings.billerSearchHint,
                 leadingIcon = {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = colors.textSecondary)
                 },
@@ -348,15 +355,21 @@ fun BbpsBillersScreen(
                 }
                 state.billersError != null -> {
                     KitErrorState(
-                        title = "No billers to display",
+                        title = strings.billersUnavailableTitle,
                         message = state.billersError,
-                        retryLabel = "Retry",
+                        retryLabel = strings.retry,
                         onRetry = onRetry,
                         modifier = Modifier.padding(KitTheme.spacing.lg),
                     )
                 }
                 state.billers.isEmpty() -> {
-                    KitEmptyState(title = "No billers found")
+                    val searching = state.billerSearchQuery.isNotBlank()
+                    KitEmptyState(
+                        title = strings.noBillersTitle,
+                        actionLabel = if (searching) strings.clearSearch else strings.retry,
+                        onAction = { if (searching) onSearchChange("") else onRetry() },
+                        modifier = Modifier.testTag("bbps-billers-empty"),
+                    )
                 }
                 else -> {
                     LazyColumn(
@@ -375,7 +388,7 @@ fun BbpsBillersScreen(
                                     color = colors.textPrimary,
                                 )
                                 Text(
-                                    text = "${if (biller.fetchRequired) "Fetch bill" else "Quick pay"} · ${BbpsValidation.amountRuleLabel(biller.amountRule)}",
+                                    text = "${if (biller.fetchRequired) strings.fetchBillLabel else strings.quickPayLabel} · ${BbpsValidation.amountRuleLabel(biller.amountRule, strings)}",
                                     style = KitTheme.type.caption,
                                     color = colors.textSecondary,
                                 )
@@ -423,7 +436,7 @@ fun BbpsPayScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = biller?.name ?: "Pay bill",
+                title = biller?.name ?: strings.payBillTitle,
                 onBack = onBack,
             )
         },
@@ -431,10 +444,10 @@ fun BbpsPayScreen(
             if (biller != null) {
                 KitStickyBottomBar {
                     KitButton(
-                        label = if (needsFetch) "Fetch bill" else "Review payment",
+                        label = if (needsFetch) strings.fetchBillLabel else strings.reviewPayment,
                         onClick = { if (needsFetch) onFetchBill() else onReviewPayment() },
                         loading = state.fetchingBill || state.quoting,
-                        busyLabel = if (state.fetchingBill) "Fetching bill…" else "Getting quote…",
+                        busyLabel = if (state.fetchingBill) strings.fetchingBill else strings.gettingQuote,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -446,8 +459,8 @@ fun BbpsPayScreen(
     ) { padding ->
         if (biller == null) {
             KitEmptyState(
-                title = "Biller not selected",
-                description = "Go back and select a biller.",
+                title = strings.billerNotSelectedTitle,
+                description = strings.billerNotSelectedDesc,
                 modifier = Modifier.padding(padding),
             )
             return@Scaffold
@@ -482,7 +495,7 @@ fun BbpsPayScreen(
                         color = colors.textPrimary,
                     )
                     Text(
-                        text = BbpsValidation.amountRuleLabel(biller.amountRule),
+                        text = BbpsValidation.amountRuleLabel(biller.amountRule, strings),
                         style = KitTheme.type.caption,
                         color = colors.textSecondary,
                     )
@@ -525,19 +538,19 @@ fun BbpsPayScreen(
                 item {
                     KitCard {
                         Text(
-                            text = "Bill details",
+                            text = strings.billDetailsTitle,
                             style = KitTheme.type.sectionTitle,
                             color = colors.textPrimary,
                         )
                         val rows = buildList {
-                            bill.customerName?.let { add(KitKeyValueRow("Customer name", it)) }
-                            bill.billNumber?.let { add(KitKeyValueRow("Bill number", it)) }
-                            bill.billDate?.let { add(KitKeyValueRow("Bill date", formatIstDate(it))) }
-                            bill.dueDate?.let { add(KitKeyValueRow("Due date", formatIstDate(it))) }
+                            bill.customerName?.let { add(KitKeyValueRow(strings.customerNameLabel, it)) }
+                            bill.billNumber?.let { add(KitKeyValueRow(strings.billNumberLabel, it)) }
+                            bill.billDate?.let { add(KitKeyValueRow(strings.billDateLabel, formatIstDate(it))) }
+                            bill.dueDate?.let { add(KitKeyValueRow(strings.dueDateLabel, formatIstDate(it))) }
                             bill.card?.let {
-                                add(KitKeyValueRow("Card", "${it.network.name} · ••••${it.last4}"))
+                                add(KitKeyValueRow(strings.receiptCard, "${it.network.name} · ••••${it.last4}"))
                             }
-                            add(KitKeyValueRow("Amount due", formatRupees(bill.amount)))
+                            add(KitKeyValueRow(strings.amountDueLabel, formatRupees(bill.amount)))
                         }
                         KitKeyValueList(rows = rows)
                         Row(horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
@@ -569,7 +582,7 @@ fun BbpsPayScreen(
                         }
                         if (isExact) {
                             Text(
-                                text = "Bill amount",
+                                text = strings.billAmountLabel,
                                 style = KitTheme.type.small,
                                 color = colors.textSecondary,
                             )
@@ -592,7 +605,7 @@ fun BbpsPayScreen(
                                 prefix = "₹",
                                 error = state.amountError,
                                 helperText = effectivePaise?.let { rememberAmountInWords(it) }
-                                    ?: BbpsValidation.amountHint(biller.amountRule, bill),
+                                    ?: BbpsValidation.amountHint(biller.amountRule, bill, strings),
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 modifier = Modifier.testTag("bbps-amount-input"),
                             )
@@ -639,7 +652,7 @@ fun BbpsPayerScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = "Payer details", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.payerDetailsTitle, onBack = onBack) },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
@@ -687,8 +700,8 @@ fun BbpsPayerScreen(
                     )
                     KitSearchSelect(
                         label = strings.genderLabel,
-                        options = BbpsValidation.genders,
-                        selected = BbpsValidation.genders.firstOrNull { it.first == v.gender },
+                        options = BbpsValidation.genderOptions(strings),
+                        selected = BbpsValidation.genderOptions(strings).firstOrNull { it.first == v.gender },
                         onSelect = { pair -> onUpdate { it.copy(gender = pair.first) } },
                         optionLabel = { it.second },
                         error = e.gender,
@@ -710,7 +723,7 @@ fun BbpsPayerScreen(
                         },
                         label = strings.pincodeLabel,
                         error = e.pinCode,
-                        helperText = if (state.lookingUpPin) "Looking up post offices…" else null,
+                        helperText = if (state.lookingUpPin) strings.lookingUpOffices else null,
                         maxLength = 6,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         modifier = Modifier.kitFormField(formFocus, "pinCode").testTag("bbps-payer-pinCode"),
@@ -727,8 +740,8 @@ fun BbpsPayerScreen(
                     )
                     KitSearchSelect(
                         label = strings.idDocumentTypeLabel,
-                        options = BbpsValidation.documentTypes,
-                        selected = BbpsValidation.documentTypes.firstOrNull { it.first == v.documentType },
+                        options = BbpsValidation.documentTypeOptions(strings),
+                        selected = BbpsValidation.documentTypeOptions(strings).firstOrNull { it.first == v.documentType },
                         onSelect = { pair -> onUpdate { it.copy(documentType = pair.first, documentNumber = "") } },
                         optionLabel = { it.second },
                         error = e.documentType,
@@ -765,14 +778,14 @@ fun BbpsConfirmScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = "Confirm bill payment", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.confirmPaymentTitle, onBack = onBack) },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
                     label = strings.payAmountLabel(formatRupees(totalPaise)),
                     onClick = onPay,
                     loading = state.submitting,
-                    busyLabel = "Sending…",
+                    busyLabel = strings.sendingLabel,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -803,23 +816,23 @@ fun BbpsConfirmScreen(
 
             KitCard {
                 val rows = buildList {
-                    biller?.let { add(KitKeyValueRow("Biller", it.name)) }
-                    state.fetchedBill?.customerName?.let { add(KitKeyValueRow("Customer name", it)) }
+                    biller?.let { add(KitKeyValueRow(strings.receiptBiller, it.name)) }
+                    state.fetchedBill?.customerName?.let { add(KitKeyValueRow(strings.customerNameLabel, it)) }
                     biller?.params?.forEach { param ->
                         val value = state.paramValues[param.name]?.trim()
                         if (!value.isNullOrEmpty()) add(KitKeyValueRow(param.label, value))
                     }
                     prepared?.let {
-                        add(KitKeyValueRow("Bill amount", formatRupees(it.billAmountPaise)))
-                        add(KitKeyValueRow("Fee", formatRupees(it.feePaise)))
-                        add(KitKeyValueRow("Total payable", formatRupees(it.totalAmountPaise)))
+                        add(KitKeyValueRow(strings.billAmountLabel, formatRupees(it.billAmountPaise)))
+                        add(KitKeyValueRow(strings.feeLabel, formatRupees(it.feePaise)))
+                        add(KitKeyValueRow(strings.totalPayableLabel, formatRupees(it.totalAmountPaise)))
                     }
                 }
                 KitKeyValueList(rows = rows)
             }
 
             Text(
-                text = "You will be asked to enter your 6-digit TPIN to authorize this bill payment.",
+                text = strings.tpinHint,
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
@@ -851,14 +864,14 @@ fun BbpsPendingScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = "Bill payment pending", onBack = onBack) },
+        topBar = { KitTopAppBar(title = strings.pendingScreenTitle, onBack = onBack) },
         bottomBar = {
             KitStickyBottomBar {
                 KitButton(
                     label = strings.checkStatus,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
-                    busyLabel = "Checking…",
+                    busyLabel = strings.checkingLabel,
                     leadingIcon = Icons.Filled.Refresh,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
@@ -879,17 +892,17 @@ fun BbpsPendingScreen(
                 KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
-                    text = pending?.message ?: "The bill payment status is still pending.",
+                    text = pending?.message ?: strings.pendingFallback,
                     style = KitTheme.type.body,
                     color = colors.textPrimary,
                 )
                 pending?.transactionId?.let { txnId ->
-                    KitKeyValueList(rows = listOf(KitKeyValueRow("Transaction ID", txnId)))
+                    KitKeyValueList(rows = listOf(KitKeyValueRow(strings.transactionIdLabel, txnId)))
                 }
             }
             KitAlertBanner(
                 severity = KitAlertSeverity.Warning,
-                message = "Do not pay again until you check the final status.",
+                message = strings.doNotPayAgain,
             )
         }
     }
@@ -959,12 +972,13 @@ private fun BbpsTodayList(
     state: BbpsUiState,
     strings: BbpsMessageSet,
     onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
     onOpenReceipt: (String) -> Unit,
     onRaiseComplaint: (String) -> Unit,
 ) {
     val colors = KitTheme.colors
     when {
-        state.todayLoading -> {
+        state.todayLoading && state.todayItems.isEmpty() -> {
             Column(
                 modifier = Modifier.padding(KitTheme.spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
@@ -973,7 +987,7 @@ private fun BbpsTodayList(
                 KitSkeletonCard()
             }
         }
-        state.todayError != null -> {
+        state.todayError != null && state.todayItems.isEmpty() -> {
             KitErrorState(
                 title = strings.todayUnavailableTitle,
                 message = state.todayError,
@@ -1032,6 +1046,20 @@ private fun BbpsTodayList(
                             variant = KitButtonVariant.Outline,
                             size = KitButtonSize.Sm,
                             modifier = Modifier.testTag("bbps-raise-complaint-${item.id}"),
+                        )
+                    }
+                }
+                state.todayError?.let { error ->
+                    item { KitAlertBanner(severity = KitAlertSeverity.Error, message = error) }
+                }
+                if (state.todayNextCursor != null) {
+                    item {
+                        KitButton(
+                            label = strings.loadMore,
+                            onClick = onLoadMore,
+                            enabled = !state.todayLoading,
+                            variant = KitButtonVariant.Outline,
+                            modifier = Modifier.fillMaxWidth().testTag("bbps-today-more"),
                         )
                     }
                 }

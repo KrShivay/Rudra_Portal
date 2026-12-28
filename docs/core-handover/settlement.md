@@ -8,7 +8,7 @@ Use [transaction create](transactions.md#post-v1transactions) with `service: "se
 
 ## `GET /v1/settlement/accounts`
 
-List active settlement accounts, then accounts deleted in the last 90 days
+List settlement accounts, including pending, denied and recently deleted accounts
 
 ### Request schema
 
@@ -96,18 +96,20 @@ Media type `application/problem+json` using schema `Problem`.
 
 ## `POST /v1/settlement/accounts`
 
-Add a verified settlement account with a 24-hour payout cooldown
+Add a verified settlement account with the configured payout cooldown
 
 ### Request schema
 
-| In     | Field             | Required | Schema                                   | Applies when |
-| ------ | ----------------- | -------- | ---------------------------------------- | ------------ |
-| header | `X-Request-ID`    | Yes      | string                                   | —            |
-| header | `traceparent`     | No       | string                                   | —            |
-| Body   | `accountNumber`   | Yes      | string, pattern `^[0-9]{9,18}$`          | —            |
-| Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$` | —            |
-| Body   | `agentId`         | Yes      | string, uuid                             | —            |
-| Body   | `verificationRef` | Yes      | string, min length `1`, max length `64`  | —            |
+| In     | Field             | Required | Schema                                                          | Applies when |
+| ------ | ----------------- | -------- | --------------------------------------------------------------- | ------------ |
+| header | `X-Request-ID`    | Yes      | string                                                          | —            |
+| header | `traceparent`     | No       | string                                                          | —            |
+| Body   | `accountNumber`   | Yes      | string, pattern `^[A-Za-z0-9]{6,25}$`                           | —            |
+| Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`                        | —            |
+| Body   | `agentId`         | Yes      | string, uuid                                                    | —            |
+| Body   | `verificationRef` | Yes      | string, min length `1`, max length `64`                         | —            |
+| Body   | `holderName`      | Yes      | string, pattern `^[A-Za-z0-9][A-Za-z0-9 ./]*$`, max length `80` | —            |
+| Body   | `otpVerified`     | Yes      | boolean                                                         | —            |
 
 ### Request example
 
@@ -121,7 +123,9 @@ Content-Type: application/json
   "agentId": "42953e99-d24f-4878-a13e-832729b77916",
   "accountNumber": "120000004567",
   "ifsc": "FICT0000001",
-  "verificationRef": "913468a4-b24c-44e7-9b25-7b7cf592d5fe"
+  "verificationRef": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "holderName": "Ravi Fictional",
+  "otpVerified": false
 }
 ```
 
@@ -135,7 +139,7 @@ A successful add consumes the verification reference. The account is unavailable
 
 #### HTTP 201
 
-Simulator — Create a successful settlement verification using the same agent, account number and IFSC. Use `result.verificationRef` within 30 minutes. Submit the matching account.
+Simulator — Create a successful settlement verification using the same agent, account number and IFSC. Use `result.verificationRef` within 30 minutes. Submit the matching account. If `checkSettlementAccount` returned `otpFlag: 1`, the BFF verifies the agent's OTP and sends `otpVerified: true`.
 
 Media type `application/json` using schema `SettlementAccount`.
 
@@ -200,6 +204,598 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 422,
   "code": "VERIFICATION_INVALID",
   "detail": "Account verification is invalid or has expired",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VERIFICATION_INVALID`
+
+Simulator — Send a holder name that differs from the verified name with `otpVerified: false`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Name mismatch requires OTP verification",
+  "status": 422,
+  "code": "VERIFICATION_INVALID",
+  "detail": "Name mismatch requires OTP verification",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/settlement/accounts/check`
+
+Check a verified settlement name and return the OTP flag
+
+### Request schema
+
+| In     | Field             | Required | Schema                                                          | Applies when |
+| ------ | ----------------- | -------- | --------------------------------------------------------------- | ------------ |
+| header | `X-Request-ID`    | Yes      | string                                                          | —            |
+| header | `traceparent`     | No       | string                                                          | —            |
+| Body   | `accountNumber`   | Yes      | string, pattern `^[A-Za-z0-9]{6,25}$`                           | —            |
+| Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`                        | —            |
+| Body   | `agentId`         | Yes      | string, uuid                                                    | —            |
+| Body   | `verificationRef` | Yes      | string, min length `1`, max length `64`                         | —            |
+| Body   | `holderName`      | Yes      | string, pattern `^[A-Za-z0-9][A-Za-z0-9 ./]*$`, max length `80` | —            |
+
+### Request example
+
+```http
+POST /v1/settlement/accounts/check
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "verificationRef": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "holderName": "Ravi Fictional"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 — Name matches
+
+Simulator — Create a successful settlement verification using the same agent, account number and IFSC. Use `result.verificationRef` within 30 minutes. Send a holder name that matches the verified name.
+
+Media type `application/json` using schema `SettlementAccountCheck`.
+
+```json
+{
+  "otpFlag": 0,
+  "verifiedName": "RAVI FICTIONAL"
+}
+```
+
+#### HTTP 200 — Name differs
+
+Simulator — Create a successful settlement verification using the same agent, account number and IFSC. Use `result.verificationRef` within 30 minutes. Send a different holder name; the BFF then asks for an OTP.
+
+Media type `application/json` using schema `SettlementAccountCheck`.
+
+```json
+{
+  "otpFlag": 1,
+  "verifiedName": "RAVI FICTIONAL"
+}
+```
+
+#### HTTP 422 `VERIFICATION_INVALID`
+
+Simulator — Keep the rest of the request and use a fresh, unissued `verificationRef`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Account verification is invalid or has expired",
+  "status": 422,
+  "code": "VERIFICATION_INVALID",
+  "detail": "Account verification is invalid or has expired",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/settlement/accounts/manual`
+
+Create a settlement account pending review, keyed by slipId for retries
+
+### Request schema
+
+| In     | Field           | Required | Schema                                                              | Applies when |
+| ------ | --------------- | -------- | ------------------------------------------------------------------- | ------------ |
+| header | `X-Request-ID`  | Yes      | string                                                              | —            |
+| header | `traceparent`   | No       | string                                                              | —            |
+| Body   | `accountNumber` | Yes      | string, pattern `^[A-Za-z0-9]{6,25}$`                               | —            |
+| Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`                            | —            |
+| Body   | `agentId`       | Yes      | string, uuid                                                        | —            |
+| Body   | `holderName`    | Yes      | string, pattern `^[A-Za-z0-9][A-Za-z0-9 ./]*$`, max length `80`     | —            |
+| Body   | `bankName`      | Yes      | string, pattern `^[A-Za-z0-9][A-Za-z0-9 .&'()-]*$`, max length `80` | —            |
+| Body   | `slipId`        | Yes      | string, uuid                                                        | —            |
+
+### Request example
+
+```http
+POST /v1/settlement/accounts/manual
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "agentId": "42953e99-d24f-4878-a13e-832729b77916",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "holderName": "Ravi Fictional",
+  "bankName": "Fictional Bank",
+  "slipId": "a7c3e9f1-5b2d-4e86-b4a0-1d9f6c3e8b27"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 201
+
+Simulator — Submit a new account with a fresh slip ID. Replaying the same slip returns the same account. Decide it with `/_sim/settlement/accounts/{id}/decision`.
+
+Media type `application/json` using schema `SettlementAccount`.
+
+```json
+{
+  "id": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "bankName": "Fictional Bank",
+  "ifsc": "FICT0000001",
+  "accountMasked": "XXXXXX4567",
+  "holderName": "Ravi Fictional",
+  "status": "pending",
+  "addedAt": "2026-11-21T09:00:00.000Z",
+  "payoutAllowedAt": null,
+  "deletedAt": null
+}
+```
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the slip ID with other account details.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Slip already used for another account",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "Slip already used for another account",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `ACCOUNT_EXISTS`
+
+Simulator — Submit an account number and IFSC that are already active or pending.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Settlement account already exists",
+  "status": 409,
+  "code": "ACCOUNT_EXISTS",
+  "detail": "Settlement account already exists",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `ACCOUNT_LIMIT`
+
+Simulator — Submit a fourth account while three are active or pending.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Three settlement accounts allowed",
+  "status": 409,
+  "code": "ACCOUNT_LIMIT",
+  "detail": "Three settlement accounts allowed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `BANK_IFSC_MISMATCH`
+
+Simulator — Send a bank name that does not own the IFSC.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "IFSC does not belong to the selected bank",
+  "status": 422,
+  "code": "BANK_IFSC_MISMATCH",
+  "detail": "IFSC does not belong to the selected bank",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/settlement/banks`
+
+List banks for settlement accounts
+
+### Request schema
+
+| In     | Field          | Required | Schema | Applies when |
+| ------ | -------------- | -------- | ------ | ------------ |
+| header | `X-Request-ID` | Yes      | string | —            |
+| header | `traceparent`  | No       | string | —            |
+
+### Request example
+
+```http
+GET /v1/settlement/banks
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the bank directory.
+
+Media type `application/json` using schema `SettlementDirectory`.
+
+```json
+{
+  "items": [
+    {
+      "id": "DEMO",
+      "name": "Demo Bank of India"
+    },
+    {
+      "id": "FICT",
+      "name": "Fictional Bank"
+    },
+    {
+      "id": "SAMP",
+      "name": "Sample Co-operative Bank"
+    }
+  ]
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/settlement/banks/{bankId}/states`
+
+List states for a settlement bank
+
+### Request schema
+
+| In     | Field          | Required | Schema                              | Applies when |
+| ------ | -------------- | -------- | ----------------------------------- | ------------ |
+| path   | `bankId`       | Yes      | string, pattern `^[A-Z0-9_]{1,40}$` | —            |
+| header | `X-Request-ID` | Yes      | string                              | —            |
+| header | `traceparent`  | No       | string                              | —            |
+
+### Request example
+
+```http
+GET /v1/settlement/banks/FICT/states
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use a bank ID from the directory. An unknown bank returns an empty list.
+
+Media type `application/json` using schema `SettlementDirectory`.
+
+```json
+{
+  "items": [
+    {
+      "id": "DELHI",
+      "name": "Delhi"
+    },
+    {
+      "id": "MAHARASHTRA",
+      "name": "Maharashtra"
+    }
+  ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a lowercase bank ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/settlement/banks/{bankId}/states/{stateId}/districts`
+
+List districts for a settlement bank and state
+
+### Request schema
+
+| In     | Field          | Required | Schema                              | Applies when |
+| ------ | -------------- | -------- | ----------------------------------- | ------------ |
+| path   | `bankId`       | Yes      | string, pattern `^[A-Z0-9_]{1,40}$` | —            |
+| path   | `stateId`      | Yes      | string, pattern `^[A-Z0-9_]{1,40}$` | —            |
+| header | `X-Request-ID` | Yes      | string                              | —            |
+| header | `traceparent`  | No       | string                              | —            |
+
+### Request example
+
+```http
+GET /v1/settlement/banks/FICT/states/DELHI/districts
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use bank and state IDs from the directory.
+
+Media type `application/json` using schema `SettlementDirectory`.
+
+```json
+{
+  "items": [
+    {
+      "id": "NEW_DELHI",
+      "name": "New Delhi"
+    }
+  ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a lowercase state ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/settlement/banks/{bankId}/states/{stateId}/districts/{districtId}/branches`
+
+List branches and IFSCs for a settlement bank, state and district
+
+### Request schema
+
+| In     | Field          | Required | Schema                              | Applies when |
+| ------ | -------------- | -------- | ----------------------------------- | ------------ |
+| path   | `bankId`       | Yes      | string, pattern `^[A-Z0-9_]{1,40}$` | —            |
+| path   | `stateId`      | Yes      | string, pattern `^[A-Z0-9_]{1,40}$` | —            |
+| path   | `districtId`   | Yes      | string, pattern `^[A-Z0-9_]{1,40}$` | —            |
+| header | `X-Request-ID` | Yes      | string                              | —            |
+| header | `traceparent`  | No       | string                              | —            |
+
+### Request example
+
+```http
+GET /v1/settlement/banks/FICT/states/DELHI/districts/NEW_DELHI/branches
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use bank, state and district IDs from the directory.
+
+Media type `application/json` using schema `SettlementBranches`.
+
+```json
+{
+  "items": [
+    {
+      "id": "FICT0000001",
+      "name": "Main Branch",
+      "ifsc": "FICT0000001"
+    }
+  ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a lowercase district ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
   "requestId": "java-handover-001"
 }
 ```

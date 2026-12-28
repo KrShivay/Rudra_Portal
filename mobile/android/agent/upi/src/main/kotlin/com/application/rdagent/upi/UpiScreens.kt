@@ -22,6 +22,10 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
@@ -527,16 +531,20 @@ fun UpiQrPanelScreen(
     }
 
     // Countdown ticker & automatic status polling (3s pending, 5s expired up to +60s)
-    LaunchedEffect(collection?.id, collection?.status, expiresMillis) {
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val latestRefresh by rememberUpdatedState(onRefreshStatus)
+    LaunchedEffect(lifecycle, collection?.id, collection?.status, expiresMillis) {
         if (collection == null) return@LaunchedEffect
         val status = collection.status
         if (status != "pending" && status != "expired") return@LaunchedEffect
         val deadline = (expiresMillis ?: System.currentTimeMillis()) + 60_000L
-        while (System.currentTimeMillis() < deadline) {
-            nowMillis = System.currentTimeMillis()
-            val delayMs = if (status == "pending") 3_000L else 5_000L
-            delay(delayMs)
-            onRefreshStatus()
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (System.currentTimeMillis() < deadline) {
+                nowMillis = System.currentTimeMillis()
+                val delayMs = if (status == "pending") 3_000L else 5_000L
+                delay(delayMs)
+                latestRefresh()
+            }
         }
     }
 

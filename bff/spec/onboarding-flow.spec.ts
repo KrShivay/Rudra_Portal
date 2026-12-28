@@ -340,6 +340,86 @@ describe("re-KYC corrections", () => {
     ]);
     expect(() => correctionsFromReview(review({}))).toThrow(/unavailable/);
   });
+
+  it("carries reasonLabel (with EN fallback) and per-document remark, and handles new catalogue codes", () => {
+    const correctionsHi = correctionsFromReview(
+      review({
+        documents: [
+          {
+            documentId: "d1",
+            type: "pan_card",
+            status: "rejected",
+            reasonCode: "BLURRY_CORNER",
+            reasonLabel: { en: "Corner is blurry", hi: "कोना धुंधला है" },
+            remark: "Re-upload full card",
+          },
+          {
+            documentId: "d2",
+            type: "bank_proof",
+            status: "rejected",
+            reasonCode: "OTHER",
+            reasonLabel: { en: "Other", hi: "" },
+            remark: "Own doc remark wins",
+          },
+        ] as never,
+        decisionHistory: [
+          {
+            outcome: "rejected",
+            reasonCode: null,
+            remark: "Case level remark",
+            actorRef: "staff_1",
+            decidedAt: "2026-11-27T00:00:00.000Z",
+            version: 2,
+            documents: [],
+          },
+        ] as never,
+      }),
+      "hi",
+    );
+    expect(correctionsHi).toEqual([
+      {
+        kind: "document",
+        key: "pan_card",
+        reasonCode: "BLURRY_CORNER",
+        reasonLabel: "कोना धुंधला है",
+        remark: "Re-upload full card",
+      },
+      {
+        kind: "document",
+        key: "bank_proof",
+        reasonCode: "OTHER",
+        reasonLabel: "Other",
+        remark: "Own doc remark wins",
+      },
+    ]);
+
+    const singleSectionNewCode = correctionsFromReview(
+      review({
+        captured: [{ key: "personal", title: "Personal", fields: [] }] as never,
+        decisionHistory: [
+          {
+            outcome: "rejected",
+            reasonCode: "CUSTOM_CASE_CODE",
+            reasonLabel: { en: "Custom case issue", hi: "कस्टम समस्या" },
+            remark: "Fix details",
+            actorRef: "staff_1",
+            decidedAt: "2026-11-27T00:00:00.000Z",
+            version: 2,
+            documents: [],
+          },
+        ] as never,
+      }),
+      "en",
+    );
+    expect(singleSectionNewCode).toEqual([
+      {
+        kind: "section",
+        key: "personal",
+        reasonCode: "CUSTOM_CASE_CODE",
+        reasonLabel: "Custom case issue",
+      },
+    ]);
+  });
 });
 
 describe("client references", () => {

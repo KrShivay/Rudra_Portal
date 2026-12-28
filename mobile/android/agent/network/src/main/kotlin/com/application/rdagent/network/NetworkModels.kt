@@ -118,21 +118,23 @@ object NetworkValidation {
     fun memberStatusLabel(
         status: AppListNetworkMembersResponseItemsItemStatus,
         consented: Boolean,
+        strings: NetworkMessageSet = NetworkStrings.en,
     ): String = when (status) {
-        AppListNetworkMembersResponseItemsItemStatus.PENDING -> "Pending activation"
-        AppListNetworkMembersResponseItemsItemStatus.INACTIVE -> "Inactive"
+        AppListNetworkMembersResponseItemsItemStatus.PENDING -> strings.memberPendingActivation
+        AppListNetworkMembersResponseItemsItemStatus.INACTIVE -> strings.memberInactive
         AppListNetworkMembersResponseItemsItemStatus.ACTIVE ->
-            if (consented) "Consent accepted" else "Consent required"
+            if (consented) strings.consentAcceptedLabel else strings.consentRequiredLabel
     }
 
     fun recipientStatusLabel(
         status: AppLookupNetworkRecipientResponseStatus,
         consented: Boolean,
+        strings: NetworkMessageSet = NetworkStrings.en,
     ): String = when (status) {
-        AppLookupNetworkRecipientResponseStatus.PENDING -> "Pending activation"
-        AppLookupNetworkRecipientResponseStatus.INACTIVE -> "Inactive"
+        AppLookupNetworkRecipientResponseStatus.PENDING -> strings.memberPendingActivation
+        AppLookupNetworkRecipientResponseStatus.INACTIVE -> strings.memberInactive
         AppLookupNetworkRecipientResponseStatus.ACTIVE ->
-            if (consented) "Consent accepted" else "Consent required"
+            if (consented) strings.consentAcceptedLabel else strings.consentRequiredLabel
     }
 }
 

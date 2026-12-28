@@ -70,7 +70,13 @@ export function createOnboardingRepository(db?: Database["db"]) {
               db
                 .select({ id: outbox.id })
                 .from(outbox)
-                .where(and(eq(outbox.id, applicationId), eq(outbox.topic, onboardingSmsTopic))),
+                .where(
+                  and(
+                    eq(outbox.id, applicationId),
+                    eq(outbox.topic, onboardingSmsTopic),
+                    sql`coalesce(${outbox.payload}->'channels'->>'sms', 'pending') = 'pending'`,
+                  ),
+                ),
             ),
           ),
         );

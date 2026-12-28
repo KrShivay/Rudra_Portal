@@ -208,9 +208,8 @@ internal fun DocumentCaptureList(
                             )
                         }
                     }
-                    val secondaryReason = ReasonCatalogue.resolve(correction.reasonCode, correction.remark).let { res ->
-                        res.customMessage ?: res.messageRes?.let { stringResource(it) }.orEmpty()
-                    }
+                    val resolution = ReasonCatalogue.resolve(correction.reasonCode, correction.remark, correction.reasonLabel)
+                    val secondaryReason = resolution.customMessage ?: resolution.messageRes?.let { stringResource(it) }.orEmpty()
                     if (secondaryReason.isNotBlank()) {
                         Text(
                             text = stringResource(R.string.rd_rekyc_requested_reason, secondaryReason),
@@ -218,6 +217,7 @@ internal fun DocumentCaptureList(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    ReviewerRemark(resolution.note, "correction-remark-${kind.name.lowercase()}")
                 } else {
                     if (docInfo?.reviewStatus == DocumentAcceptanceStatus.REJECTED) {
                         StatusPill(
@@ -227,13 +227,19 @@ internal fun DocumentCaptureList(
                         )
                     }
                     CorrectionFieldLabel(correction.field)
-                    Reason(correction.reasonCode, correction.remark, step.support, reference)
+                    Reason(
+                        correction.reasonCode, correction.remark, step.support, reference,
+                        correction.reasonLabel, "correction-remark-${kind.name.lowercase()}",
+                    )
                 }
             } else if (docInfo?.reviewStatus == DocumentAcceptanceStatus.REJECTED && docInfo.reasonCode != null) {
                 Reason(
                     reasonCode = docInfo.reasonCode,
+                    remark = docInfo.remark,
                     support = step.support,
                     reference = reference,
+                    reasonLabel = docInfo.reasonLabel,
+                    remarkTag = "correction-remark-${kind.name.lowercase()}",
                 )
             }
             Text(

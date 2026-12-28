@@ -5,6 +5,7 @@ import {
   agentReportWindow,
   agentReportWindowMessage,
   paymentServiceCodeSchema,
+  paymentServiceCodes,
   refundDetailSchema,
   refundPageSchema,
   refundQueryFields,
@@ -39,14 +40,9 @@ export async function registerRefundRoutes(
       },
     },
     async (request) => {
-      const { agentId, services, context } = await requireReportAccess(request, deps.factors);
+      const { agentId, context } = await requireReportAccess(request, deps.factors);
       const { service, ...filters } = request.query;
-      if (service && !services.includes(service))
-        throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-          reason: "REFUNDS_SERVICE_DISABLED",
-        });
-      if (!services.length) return { items: [], nextCursor: null };
-      const scope = service ? [service] : services;
+      const scope = service ? [service] : paymentServiceCodes;
       const page = await readCoreReport(() =>
         deps.core.listRefunds(agentId, { ...filters, services: scope.join(",") }, context),
       );
@@ -65,15 +61,15 @@ export async function registerRefundRoutes(
       },
     },
     async (request) => {
-      const { agentId, services, context } = await requireReportAccess(request, deps.factors);
-      const notFound = (reason: string) =>
-        new ApplicationError(404, "NOT_FOUND", "Refund not found", { reason });
-      if (!services.length) throw notFound("REFUNDS_DETAIL_NO_ALLOWED_SERVICES");
+      const { agentId, context } = await requireReportAccess(request, deps.factors);
       const detail = await readCoreReport(
         () => deps.core.getRefund(agentId, request.params.id, context),
         "Refund not found",
       );
-      if (!services.includes(detail.service)) throw notFound("REFUNDS_DETAIL_SERVICE_OUT_OF_SCOPE");
+      if (!paymentServiceCodes.includes(detail.service))
+        throw new ApplicationError(404, "NOT_FOUND", "Refund not found", {
+          reason: "REFUNDS_DETAIL_SERVICE_OUT_OF_SCOPE",
+        });
       return detail;
     },
   );

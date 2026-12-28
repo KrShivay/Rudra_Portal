@@ -396,6 +396,23 @@ class DashboardViewModelsTest {
     }
 
     @Test
+    fun newPasswordNeedsEightToTwentyWithALetterAndADigit() = runTest {
+        val vm = SecurityChangeViewModel(FakeDashboardHost(handler = { error("nothing is sent: $it") }))
+        suspend fun errorFor(password: String): String? {
+            // The confirmation never matches, so nothing is sent.
+            assertFalse(vm.submitPasswordChange("x".repeat(30), password, "", "en"))
+            assertNull(vm.state.value.currentPasswordError)
+            return vm.state.value.newPasswordError
+        }
+        listOf("abcde12", "a".repeat(20) + "1", "abcdefgh", "12345678").forEach {
+            assertEquals(it, DashboardStrings.newPasswordTooShort, errorFor(it))
+        }
+        listOf("abcdefg1", "a".repeat(19) + "1", "Ab#1 !@-", "  abc123  ").forEach {
+            assertNull(it, errorFor(it))
+        }
+    }
+
+    @Test
     fun securityChangeValidatesAndRotatesTokensOnSuccess() = runTest {
         val host = FakeDashboardHost(
             handler = { path ->
@@ -444,5 +461,12 @@ class DashboardViewModelsTest {
         assertTrue(vm.submitTpinSetup("847261", "847261", "en"))
         assertEquals(listOf("app_tpin", "apr_tpin", "10000001"), host.updatedTokens)
         assertEquals(1, host.tpinConfiguredCalls)
+    }
+
+    @Test
+    fun moneyTransferHasAReportFilterUnderItsAppName() {
+        val host = FakeDashboardHost({ error("no call expected") }, enabledServices = setOf("recharge", "dmt"))
+
+        assertEquals(setOf("recharge", "bc", "credit"), ReportsViewModel(host).availableServices.toSet())
     }
 }

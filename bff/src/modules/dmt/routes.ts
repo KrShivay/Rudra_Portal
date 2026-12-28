@@ -21,12 +21,8 @@ import {
 } from "../../core/contract/schemas.js";
 import { createCatalogueCache } from "../../platform/catalogue-cache.js";
 import type { Database } from "../../platform/db.js";
-import {
-  dmtBeneficiaryAccounts,
-  dmtReceipts,
-  entitlements,
-  transactions,
-} from "../../platform/db-schema.js";
+import { dmtBeneficiaryAccounts, dmtReceipts, transactions } from "../../platform/db-schema.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import type { createKeyring } from "../../platform/keyring.js";
 import { outcomeMessage } from "../../platform/messages/index.js";
@@ -90,6 +86,7 @@ export async function registerDmtRoutes(
     factors: Pick<ReturnType<typeof createFactorService>, "current"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     now?: () => number;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const { core } = deps;
@@ -99,15 +96,14 @@ export async function registerDmtRoutes(
   const agentIds = new WeakMap<FastifyRequest, string>();
   api.addHook("preValidation", async (request, reply) => {
     const { session } = await currentFor(request, true);
-    const [row] = await deps.database.db
-      .select({ enabled: entitlements.enabled })
-      .from(entitlements)
-      .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "bc")))
-      .limit(1);
-    if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "DMT_SERVICE_DISABLED",
+    if (request.routeOptions.schema?.operationId !== "getDmtChunk") {
+      await assertServiceEnabled("DMT_SERVICE_DISABLED", {
+        serviceCode: "bc",
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        db: deps.database.db,
       });
+    }
     agentIds.set(request, session.agentId);
     const { bucket, max, window } =
       (request.routeOptions.config as { limit?: Limit }).limit ?? general;

@@ -1,5 +1,9 @@
 package com.application.rdagent
 
+import com.application.rdagent.dashboard.DashboardRoutes
+import com.application.rdagent.dashboard.DashboardModule
+import com.application.rdagent.frame.ServiceOffScreen
+import com.application.rdagent.frame.ServiceOffRoutes
 import com.application.rdagent.common.ui.AgentStrings
 import dev.rd.kit.ui.components.KitUiStringSet
 import dev.rd.kit.ui.components.LocalKitStrings
@@ -142,74 +146,76 @@ fun AgentRoot(activity: FragmentActivity? = null) {
         Box(modifier = Modifier.fillMaxSize().semantics { testTagsAsResourceId = true }) {
         if (!signInState.authenticated) {
             val knownAgentCode = (sessionState as? SessionState.Active)?.agentCode
-            SignInFlowScreen(
-                state = signInState,
-                developerPanel = AppGraph.backendFactory.developerPanel,
-                appVersionLabel = "v${AppGraph.appVersion}",
-                agentCode = knownAgentCode,
-                onSubmitLogin = signInVm::submitLogin,
-                onRefreshCaptcha = signInVm::refreshCaptcha,
-                onSubmitOtp = signInVm::submitOtp,
-                onResendOtp = signInVm::resendOtp,
-                onBackToSignIn = signInVm::backToSignIn,
-                onSubmitPinSetup = signInVm::submitPinSetup,
-                onEnableBiometric = {
-                    if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
-                        signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
-                    } else {
-                        try {
-                            BiometricHelper.launchEnrollmentPrompt(
-                                activity = activity,
-                                keys = AppGraph.deviceKeys,
-                                negativeButtonText = appStrings.biometricSkipLabel,
-                                onAuthenticated = signInVm::registerBiometricAfterPrompt,
-                                onError = { signInVm.onBiometricPromptError(it) },
-                                lang = language,
-                            )
-                        } catch (_: Exception) {
+            CompositionLocalProvider(LocalPreAuthLanguage provides AppGraph::setLanguage) {
+                SignInFlowScreen(
+                    state = signInState,
+                    developerPanel = AppGraph.backendFactory.developerPanel,
+                    appVersionLabel = "v${AppGraph.appVersion}",
+                    agentCode = knownAgentCode,
+                    onSubmitLogin = signInVm::submitLogin,
+                    onRefreshCaptcha = signInVm::refreshCaptcha,
+                    onSubmitOtp = signInVm::submitOtp,
+                    onResendOtp = signInVm::resendOtp,
+                    onBackToSignIn = signInVm::backToSignIn,
+                    onSubmitPinSetup = signInVm::submitPinSetup,
+                    onEnableBiometric = {
+                        if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
                             signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
+                        } else {
+                            try {
+                                BiometricHelper.launchEnrollmentPrompt(
+                                    activity = activity,
+                                    keys = AppGraph.deviceKeys,
+                                    negativeButtonText = appStrings.biometricSkipLabel,
+                                    onAuthenticated = signInVm::registerBiometricAfterPrompt,
+                                    onError = { signInVm.onBiometricPromptError(it) },
+                                    lang = language,
+                                )
+                            } catch (_: Exception) {
+                                signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
+                            }
                         }
-                    }
-                },
-                onSkipBiometric = signInVm::skipBiometricOffer,
-                onSubmitUnlockPin = signInVm::submitUnlockPin,
-                onUnlockWithBiometric = {
-                    if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
-                        signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
-                    } else {
-                        try {
-                            val signature = AppGraph.deviceKeys.biometricSignature()
-                            BiometricHelper.launchPrompt(
-                                activity = activity,
-                                title = appStrings.biometricUnlockPromptTitle,
-                                subtitle = appStrings.biometricUnlockPromptSubtitle,
-                                negativeButtonText = appStrings.biometricCancelLabel,
-                                signature = signature,
-                                onAuthenticated = { authed -> signInVm.unlockWithBiometric(authed) },
-                                onError = { signInVm.onBiometricPromptError(it) },
-                            )
-                        } catch (_: Exception) {
+                    },
+                    onSkipBiometric = signInVm::skipBiometricOffer,
+                    onSubmitUnlockPin = signInVm::submitUnlockPin,
+                    onUnlockWithBiometric = {
+                        if (activity == null || !BiometricHelper.canAuthenticateStrong(context)) {
                             signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
+                        } else {
+                            try {
+                                val signature = AppGraph.deviceKeys.biometricSignature()
+                                BiometricHelper.launchPrompt(
+                                    activity = activity,
+                                    title = appStrings.biometricUnlockPromptTitle,
+                                    subtitle = appStrings.biometricUnlockPromptSubtitle,
+                                    negativeButtonText = appStrings.biometricCancelLabel,
+                                    signature = signature,
+                                    onAuthenticated = { authed -> signInVm.unlockWithBiometric(authed) },
+                                    onError = { signInVm.onBiometricPromptError(it) },
+                                )
+                            } catch (_: Exception) {
+                                signInVm.onBiometricPromptError(appStrings.biometricUnavailableError)
+                            }
                         }
-                    }
-                },
-                onForgotPin = signInVm::startForgotPin,
-                onDismissOutcome = signInVm::dismissOutcome,
-                onForgotPassword = signInVm::startForgotPassword,
-                simBindingHasPermissions = { ctx -> AppGraph.simBindingProvider.hasPermissions(ctx) },
-                onSimBindingPermissionsResult = signInVm::onSimBindingPermissionsResult,
-                onSelectSim = signInVm::onSelectSim,
-                onSendSimBindingSms = signInVm::sendSimBindingSms,
-                onRetrySimBindingPolling = signInVm::retrySimBindingPolling,
-                onFallbackToSmsOtp = signInVm::fallbackToSmsOtp,
-                onSubmitRecoveryMobile = signInVm::submitRecoveryMobile,
-                onSubmitRecoveryOtp = signInVm::submitRecoveryOtp,
-                onStartRecoveryResend = signInVm::startRecoveryResend,
-                onSubmitRecoveryResend = signInVm::submitRecoveryResend,
-                onBackToRecoveryOtp = signInVm::backToRecoveryOtp,
-                onSubmitRecoveryReset = signInVm::submitRecoveryReset,
-                logoUrl = brandConfig.logoUrl,
-            )
+                    },
+                    onForgotPin = signInVm::startForgotPin,
+                    onDismissOutcome = signInVm::dismissOutcome,
+                    onForgotPassword = signInVm::startForgotPassword,
+                    simBindingHasPermissions = { ctx -> AppGraph.simBindingProvider.hasPermissions(ctx) },
+                    onSimBindingPermissionsResult = signInVm::onSimBindingPermissionsResult,
+                    onSelectSim = signInVm::onSelectSim,
+                    onSendSimBindingSms = signInVm::sendSimBindingSms,
+                    onRetrySimBindingPolling = signInVm::retrySimBindingPolling,
+                    onFallbackToSmsOtp = signInVm::fallbackToSmsOtp,
+                    onSubmitRecoveryMobile = signInVm::submitRecoveryMobile,
+                    onSubmitRecoveryOtp = signInVm::submitRecoveryOtp,
+                    onStartRecoveryResend = signInVm::startRecoveryResend,
+                    onSubmitRecoveryResend = signInVm::submitRecoveryResend,
+                    onBackToRecoveryOtp = signInVm::backToRecoveryOtp,
+                    onSubmitRecoveryReset = signInVm::submitRecoveryReset,
+                    logoUrl = brandConfig.logoUrl,
+                )
+            }
         } else {
             val navController = rememberNavController()
             val host = AppGraph.agentHost
@@ -268,7 +274,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                             services = services,
                             tpinSetupNoticeVisible = (tpinSetupRequired || signInState.tpinSetupRequired) && !noticeDismissed,
                             onSelectTab = { selectedTab = it },
-                            onOpenModule = { module -> navController.navigate(module.startRoute) },
+                            onOpenModule = { module -> host.navigator.openService(module.id) },
                             onLockNow = {
                                 scope.launch { AppGraph.session.logout() }
                             },
@@ -285,6 +291,23 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                         )
                     }
                     allAgentModules.forEach { it.register(this, host) }
+                    composable(ServiceOffRoutes.PATTERN) { entry ->
+                        val serviceId = entry.arguments?.getString(ServiceOffRoutes.ARG).orEmpty()
+                        val module = allAgentModules.firstOrNull { it.id == serviceId }
+                        ServiceOffScreen(
+                            serviceId = serviceId,
+                            title = module?.localizedTitle(language).orEmpty(),
+                            register = serviceId in services.registerServices,
+                            onBack = host.navigator::back,
+                            onRegister = {
+                                host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
+                            },
+                            onContactSupport = { host.navigator.openSupport(service = serviceId) },
+                            onViewReports = {
+                                host.navigator.openService(DashboardModule.id, DashboardRoutes.REPORTS)
+                            },
+                        )
+                    }
                 }
             }
         }

@@ -123,6 +123,12 @@ export function createAuthService(
         hasPermission(effectivePermissions(user), permission, scopeFrom?.(request)),
       );
     },
+    requireAnyPermission(...permissions: string[]) {
+      return requireAccess((user) => {
+        const granted = effectivePermissions(user);
+        return permissions.some((permission) => hasPermission(granted, permission));
+      });
+    },
     async login(request: FastifyRequest, email: string, password: string) {
       const user = verifyResult(
         await repository.authenticate(auditContext(request), password, {

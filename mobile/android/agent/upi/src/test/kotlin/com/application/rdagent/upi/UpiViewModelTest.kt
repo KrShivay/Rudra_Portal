@@ -1,5 +1,8 @@
 package com.application.rdagent.upi
 
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentNavigator
 import com.application.rdagent.common.AgentSession
@@ -428,5 +431,37 @@ class UpiViewModelTest {
         vm.prefillFromHandoff(250_000L)
         assertEquals(UpiTab.WITHDRAW, vm.state.value.tab)
         assertEquals("2500", vm.state.value.amountInput)
+    }
+
+    @Test
+    fun leaveGuardBlocksInFlightAndConfirmsOnlyALiveQr() {
+        val s = UpiStrings.en
+        val now = Instant.parse("2026-12-12T10:00:00Z").toEpochMilli()
+        val idle = UpiUiState()
+        val live = UpiCollectionView(
+            id = "c-1", clientRef = "r-1", customerMobile = "9876543210", amount = 50_000L, fee = 0L,
+            payable = 50_000L, commission = 0L, status = "pending", reasonMessage = null, qrPayload = "upi://pay",
+            expiresAt = "2026-12-12T10:05:00Z", utr = null, walletCredit = null,
+            createdAt = "2026-12-12T10:00:00Z", updatedAt = "2026-12-12T10:00:00Z", completedAt = null, message = null,
+        )
+        assertNull(upiLeavePolicy(idle, s))
+        assertTrue(upiLeavePolicy(idle.copy(submitting = true), s) is AgentLeavePolicy.Block)
+        assertTrue(upiLeavePolicy(idle.copy(quoting = true), s) is AgentLeavePolicy.Block)
+        assertTrue(upiQrLeavePolicy(idle.copy(activeCollection = live), s, now) is AgentLeavePolicy.Confirm)
+        assertNull(upiQrLeavePolicy(idle.copy(activeCollection = live.copy(status = "success")), s, now))
+        assertNull(upiQrLeavePolicy(idle.copy(activeCollection = live), s, now + 600_000L))
+    }
+
+    @Test
+    fun anOldHistoryReceiptIsNotTreatedAsANewCompletion() {
+        val vm = UpiViewModel(FakeUpiHost(), clock = fixedClock)
+        val old = UpiCollectionView(
+            id = "c-old", clientRef = "r-old", customerMobile = "9876543210", amount = 50_000L, fee = 0L,
+            payable = 50_000L, commission = 0L, status = "success", reasonMessage = null, qrPayload = "",
+            expiresAt = "2026-12-12T09:05:00Z", utr = "1", walletCredit = 50_000L,
+            createdAt = "2026-12-12T09:00:00Z", updatedAt = "2026-12-12T09:00:00Z", completedAt = null, message = null,
+        )
+        vm.openHistoryItem(old)
+        assertEquals(UpiNavEvent.OpenHistoryReceipt, vm.lastNavEvent.value)
     }
 }

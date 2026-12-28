@@ -143,6 +143,7 @@ export const sectionBody = z.union([
 ]);
 const rejectionReasonSchema = z.object({
   code: z.string(),
+  reasonLabel: z.string().min(1).max(200).optional(),
   documentId: kycDocumentIdSchema.optional(),
   documentType: onboardingDocumentTypeSchema.optional(),
   field: correctionFieldSchema.optional(),

@@ -42,6 +42,31 @@ class PgTopUpCreditViewModel(
     private val host: AgentHost,
     private val onWalletBalanceUpdated: (Long) -> Unit = {},
 ) {
+    /** Idempotency keys of requests that were still pending, by their ID. */
+    private val pendingKeys = mutableMapOf<String, String>()
+
+    private fun clearFinishedRecord(id: String) {
+        val key = pendingKeys.remove(id) ?: return
+        host.money.pendingRecords("pg").firstOrNull { it.idempotencyKey == key }
+            ?.let { host.money.clearAfterFinalStatus(it) }
+    }
+
+    /** Shows a resumed top-up; a pending one opens the same hosted page again. */
+    suspend fun adoptResumedTopUp(
+        response: AppCreatePgTopUpResponse,
+        requestId: String?,
+        idempotencyKey: String,
+        pending: Boolean,
+    ) {
+        if (pending) pendingKeys[response.id] = idempotencyKey
+        applyTopUpResponse(if (pending) response else response.copy(redirectUrl = null), requestId)
+    }
+
+    fun adoptResumedCredit(response: AppCreatePgCreditRequestResponse, idempotencyKey: String, pending: Boolean) {
+        if (pending) pendingKeys[response.id] = idempotencyKey
+        applyCreditResponse(response)
+    }
+
     private val _addFundsState = MutableStateFlow(PgAddFundsUiState())
     val addFundsState: StateFlow<PgAddFundsUiState> = _addFundsState.asStateFlow()
 
@@ -155,11 +180,14 @@ class PgTopUpCreditViewModel(
             is MoneyOutcome.Pending -> {
                 val res = outcome.response
                 if (res != null) {
+                    pendingKeys[res.id] = idempKey
                     applyTopUpResponse(res, outcome.requestId)
                 } else {
                     _addFundsState.update {
                         it.copy(
                             submitting = false,
+                            idempotencyKey = null,
+                            amountInput = "",
                             outcomeDialog = PgOutcomeDialogState(
                                 ReceiptStatus.PENDING,
                                 strings.paymentPendingTitle,
@@ -263,6 +291,7 @@ class PgTopUpCreditViewModel(
                 responseSerializer = AppGetPgTopUpResponse.serializer(),
             )
             _addFundsState.update { it.copy(topUpStatus = status, pollingStatus = false) }
+            if (status.status != AppGetPgTopUpResponseStatus.PENDING) clearFinishedRecord(id)
             if (status.status == AppGetPgTopUpResponseStatus.SUCCESS) {
                 runCatching {
                     val wallet = host.call(
@@ -479,11 +508,16 @@ class PgTopUpCreditViewModel(
             is MoneyOutcome.Pending -> {
                 val res = outcome.response
                 if (res != null) {
+                    pendingKeys[res.id] = idempKey
                     applyCreditResponse(res)
                 } else {
                     _creditState.update {
                         it.copy(
                             submitting = false,
+                            idempotencyKey = null,
+                            amountInput = "",
+                            utrInput = "",
+                            slip = null,
                             outcomeDialog = PgOutcomeDialogState(
                                 ReceiptStatus.PENDING,
                                 strings.paymentPendingTitle,
@@ -552,6 +586,7 @@ class PgTopUpCreditViewModel(
                 responseSerializer = AppGetPgCreditRequestResponse.serializer(),
             )
             _creditState.update { it.copy(activeRequest = res, loadingStatus = false) }
+            if (!res.state.name.equals("pending", ignoreCase = true)) clearFinishedRecord(targetId)
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _creditState.update {

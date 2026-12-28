@@ -91,6 +91,7 @@ export function registerAgentRoutes(
   const manager = auth.requirePermission("admin.agents.manage");
   const support = auth.requirePermission("admin.agents.credentials.reset");
   const adminOnly = auth.requirePermission("admin.agents.integrity-exemption.manage");
+  const statusManager = auth.requirePermission("admin.agents.status.manage");
 
   api.get(
     "/",
@@ -182,6 +183,48 @@ export function registerAgentRoutes(
     },
     async (request) => {
       await service.activate(auditContext(request, request.staff!.user), request.params.id);
+      return { ok: true } as const;
+    },
+  );
+
+  api.post(
+    "/:id/suspend",
+    {
+      preHandler: statusManager,
+      schema: {
+        operationId: "suspendAdminAgent",
+        params: idParams,
+        body: z.strictObject({ reason: z.string().trim().min(3).max(500) }),
+        response: { 200: okSchema, ...targetErrors, 409: problemSchema, 422: problemSchema },
+      },
+    },
+    async (request) => {
+      await service.suspend(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body.reason,
+      );
+      return { ok: true } as const;
+    },
+  );
+
+  api.post(
+    "/:id/restore",
+    {
+      preHandler: statusManager,
+      schema: {
+        operationId: "restoreAdminAgent",
+        params: idParams,
+        body: z.strictObject({ reason: z.string().trim().min(3).max(500) }),
+        response: { 200: okSchema, ...targetErrors, 409: problemSchema, 422: problemSchema },
+      },
+    },
+    async (request) => {
+      await service.restore(
+        auditContext(request, request.staff!.user),
+        request.params.id,
+        request.body.reason,
+      );
       return { ok: true } as const;
     },
   );

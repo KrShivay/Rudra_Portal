@@ -16,6 +16,7 @@ import {
 } from "../src/modules/kyc/schemas.js";
 import {
   classifyKycReviewDocumentSchema,
+  decideKycReviewSchema,
   kycReviewDetailSchema,
   profileSubject,
   quickUploadInputSchema,
@@ -73,6 +74,9 @@ it.each([
   [409, "IDEMPOTENCY_CONFLICT", "IDEMPOTENCY_CONFLICT"],
   [422, "VALIDATION_ERROR", "VALIDATION_ERROR"],
   [404, "KYC_DOCUMENT_NOT_FOUND", "KYC_DOCUMENT_NOT_FOUND"],
+  [404, "KYC_REASON_NOT_FOUND", "KYC_REASON_NOT_FOUND"],
+  [409, "KYC_REASON_CODE_EXISTS", "KYC_REASON_CODE_EXISTS"],
+  [409, "KYC_REASON_VERSION_MISMATCH", "KYC_REASON_VERSION_MISMATCH"],
 ])("maps Core %s %s to a sanitized problem", async (status, code, mappedCode) => {
   const fetcher = vi.fn<typeof fetch>(async () =>
     Response.json({ code, detail: "sensitive fixture value" }, { status }),
@@ -390,4 +394,179 @@ it("accepts 8-digit agentCode, manager officerId filter, and the 3 legacy docume
       },
     }),
   ).toMatchObject({ imageType: "employee_photo_with_owner" });
+});
+
+it("accepts per-document remarks and open reason codes on decisions, and refuses Aadhaar/PAN in remarks", () => {
+  expect(
+    decideKycReviewSchema.parse({
+      clientRef,
+      expectedVersion: 1,
+      outcome: "rejected",
+      remark: "See document remark",
+      documents: [
+        {
+          documentId: "doc_12345678",
+          outcome: "rejected",
+          reasonCode: "CUSTOM_BLURRY",
+          remark: "  Corner cropped  ",
+        },
+      ],
+    }).documents[0],
+  ).toMatchObject({
+    outcome: "rejected",
+    reasonCode: "CUSTOM_BLURRY",
+    remark: "Corner cropped",
+  });
+
+  expect(
+    decideKycReviewSchema.safeParse({
+      clientRef,
+      expectedVersion: 1,
+      outcome: "rejected",
+      remark: "See document",
+      documents: [
+        {
+          documentId: "doc_12345678",
+          outcome: "rejected",
+          reasonCode: "DOCUMENT_UNREADABLE",
+          remark: "Aadhaar 123456789012 visible",
+        },
+      ],
+    }).success,
+  ).toBe(false);
+
+  expect(
+    decideKycReviewSchema.safeParse({
+      clientRef,
+      expectedVersion: 1,
+      outcome: "rejected",
+      remark: "PAN ABCDE1234F invalid",
+      documents: [{ documentId: "doc_12345678", outcome: "approved" }],
+    }).success,
+  ).toBe(false);
+});
+
+it("passes review changes through admin detail without old or new field values", async () => {
+  const reviewId = "kr_review_changes_1";
+  const detailWithChanges = kycReviewDetailSchema.parse({
+    reviewId,
+    agentId: randomUUID(),
+    agentMobile: "9999000001",
+    agentName: "Test Agent",
+    submittedAt: "2026-12-28T00:00:00Z",
+    status: "pending",
+    decidedAt: null,
+    version: 1,
+    documentCount: 1,
+    captured: [],
+    documents: [],
+    decisionHistory: [],
+    changes: {
+      sourceReviewId: "kr_review_source_0",
+      documents: [{ documentId: "doc_12345678", type: "pan_card", change: "replaced" }],
+      removedDocumentTypes: ["shop_photo"],
+      fields: ["personal.dob"],
+    },
+  });
+  const service = createKycService(
+    {
+      current: async () => [{ officer: null }],
+      assignments: async () => [],
+    } as never,
+    {
+      detail: async () => detailWithChanges,
+    } as never,
+  );
+  const result = detailResponse.parse(
+    await service.detail(
+      {
+        actor: { id: randomUUID(), role: "kyc_manager" } as never,
+        requestId: randomUUID(),
+        ip: "127.0.0.1",
+      },
+      reviewId,
+    ),
+  );
+  expect(result.changes).toEqual({
+    sourceReviewId: "kr_review_source_0",
+    documents: [{ documentId: "doc_12345678", type: "pan_card", change: "replaced" }],
+    removedDocumentTypes: ["shop_photo"],
+    fields: ["personal.dob"],
+  });
+});
+
+it("passes previousDecision on unchanged documents in changes and still loads old reviews without it", () => {
+  const withPreviousDecision = kycReviewDetailSchema.parse({
+    reviewId: "kr_review_changes_2",
+    agentId: randomUUID(),
+    agentMobile: "9999000001",
+    agentName: "Test Agent",
+    submittedAt: "2026-12-28T00:00:00Z",
+    status: "pending",
+    decidedAt: null,
+    version: 1,
+    documentCount: 2,
+    captured: [],
+    documents: [],
+    decisionHistory: [],
+    changes: {
+      sourceReviewId: "kr_review_source_1",
+      documents: [
+        {
+          documentId: "doc_12345678",
+          type: "pan_card",
+          change: "unchanged",
+          previousDecision: { outcome: "approved" },
+        },
+        {
+          documentId: "doc_87654321",
+          type: "shop_photo",
+          change: "unchanged",
+          previousDecision: {
+            outcome: "rejected",
+            reasonCode: "BLURRY_IMAGE",
+            reasonLabel: { en: "Blurry image", hi: "धुंधली तस्वीर" },
+            remark: "Shop board unreadable",
+            field: "shop.address",
+          },
+        },
+      ],
+      removedDocumentTypes: [],
+      fields: [],
+    },
+  });
+  expect(withPreviousDecision.changes?.documents[0]?.previousDecision).toEqual({
+    outcome: "approved",
+  });
+  expect(withPreviousDecision.changes?.documents[1]?.previousDecision).toMatchObject({
+    outcome: "rejected",
+    reasonCode: "BLURRY_IMAGE",
+    remark: "Shop board unreadable",
+    field: "shop.address",
+  });
+});
+
+it("refuses a rejection that names no rejected document and no field", () => {
+  expect(
+    decideKycReviewSchema.safeParse({
+      clientRef,
+      expectedVersion: 1,
+      outcome: "rejected",
+      reasonCode: "OTHER",
+      remark: "Whole case rejection without target",
+      documents: [{ documentId: "doc_12345678", outcome: "approved" }],
+    }).success,
+  ).toBe(false);
+
+  expect(
+    decideKycReviewSchema.safeParse({
+      clientRef,
+      expectedVersion: 1,
+      outcome: "rejected",
+      reasonCode: "OTHER",
+      field: "personal.dob",
+      remark: "DOB mismatch",
+      documents: [{ documentId: "doc_12345678", outcome: "approved" }],
+    }).success,
+  ).toBe(true);
 });

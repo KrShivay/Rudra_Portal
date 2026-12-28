@@ -3,6 +3,7 @@ import cookie from "@fastify/cookie";
 import { serializerCompiler, validatorCompiler } from "fastify-type-provider-zod";
 import { describe, expect, it, vi } from "vitest";
 import { registerTransactionRoutes } from "../src/modules/transactions/routes.js";
+import { idempotencyKeys } from "../src/platform/db-schema.js";
 import { ApplicationError, mapError } from "../src/platform/errors.js";
 import { testConfig } from "./helpers.js";
 import { memoryRedis } from "./auth-fixture.js";
@@ -51,9 +52,9 @@ async function setup(security = false) {
     database: {
       db: {
         select: () => ({
-          from: () => ({
+          from: (table: unknown) => ({
             where: () => ({
-              limit: entitlement,
+              limit: table === idempotencyKeys ? async () => [] : entitlement,
             }),
           }),
         }),

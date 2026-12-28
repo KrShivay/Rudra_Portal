@@ -131,12 +131,13 @@ const create = (body: unknown = payload, idempotencyKey: string = key, path = "t
     payload: body as object,
   });
 
-it("requires the network entitlement for reads and money writes", async () => {
+it("requires the network entitlement for new-business reads and money writes, while keeping history readable", async () => {
   const { factors, core } = await setup({ enabled: false });
+  expect((await app.inject("/portal/network/v1/consent")).statusCode).toBe(403);
+  expect((await create()).statusCode).toBe(403);
   expect(
     (await app.inject("/portal/network/v1/transfers?from=2026-11-21&to=2026-11-21")).statusCode,
-  ).toBe(403);
-  expect((await create()).statusCode).toBe(403);
+  ).toBe(200);
   expect(factors.verifyTpin).not.toHaveBeenCalled();
   expect(core.createNetworkTransfer).not.toHaveBeenCalled();
 });

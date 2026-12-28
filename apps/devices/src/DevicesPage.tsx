@@ -1,6 +1,7 @@
+import { useLocation, useSearchParams } from "react-router-dom";
 import { lazy, Suspense, useState } from "react";
 import { useListDeviceCatalogueQuery } from "@rd/api-client";
-import { useLanguage, useSession } from "@rd/platform";
+import { isEarlierPaymentsView, useLanguage, useSession } from "@rd/platform";
 import {
   Box,
   Button,
@@ -90,7 +91,13 @@ function ModelCard({ model, onBook }: { model: DeviceModel; onBook: () => void }
 }
 
 export function Component() {
-  const catalogue = useListDeviceCatalogueQuery(undefined, { refetchOnMountOrArgChange: true });
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
+  const earlierOnly = isEarlierPaymentsView(pathname, params);
+  const catalogue = useListDeviceCatalogueQuery(undefined, {
+    refetchOnMountOrArgChange: true,
+    skip: earlierOnly,
+  });
   const [model, setModel] = useState<DeviceModel>();
   const { notify } = useToast();
   const session = useSession();
@@ -99,6 +106,14 @@ export function Component() {
   const msg = deviceStatusMessages[language];
   const [tab, setTab] = useState<"booking" | "orders" | "subscription" | "dispatch">("booking");
   const [openedDispatch, setOpenedDispatch] = useState(false);
+
+  if (earlierOnly)
+    return (
+      <Stack spacing={3} data-testid="devices-earlier">
+        <PageHeader title="Device booking" />
+        <DevicesOrders />
+      </Stack>
+    );
 
   return (
     <Stack spacing={3}>

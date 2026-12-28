@@ -9,8 +9,9 @@ import {
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import { createIdempotencyStore, normalizeIdempotencyKey } from "../../platform/idempotency.js";
 import { createMoneySubmitter } from "../../platform/money-create.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import type { Session } from "../../platform/session.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
@@ -76,6 +77,7 @@ export type ServiceRouteDeps = {
   config: Config;
   factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin">;
   events?: { scheduleStandaloneCheck?(id: string, attempt: number): Promise<void> };
+  serviceCatalogue?: ServiceCatalogueStore;
 };
 
 export type RouteLimitConfig = {
@@ -106,6 +108,7 @@ export function createServiceContext(
   const { database, redis, config, factors } = deps;
   const currentFor = resolveCurrentFor(factors.current, factors.currentFor);
   const sessions = new WeakMap<object, Session>();
+  const idem = createIdempotencyStore(database, redis, config.IDEMPOTENCY_LOCK_MS, app.log);
   const submitMoney = createMoneySubmitter(database, redis, config, app.log);
   const session = (r: object) => sessions.get(r)!;
   const agentId = (r: object) => session(r).agentId;
@@ -116,12 +119,52 @@ export function createServiceContext(
     target,
   });
 
+  const historyOperations = new Set([
+    "listPgPayments",
+    "getPgPayment",
+    "getPgCreditRequest",
+    "listPgReports",
+    "getPgReport",
+    "exportPgReport",
+    "listPgImpsTransfers",
+    "getPgImpsTransfer",
+    "getPgTopUp",
+    "listLicPayments",
+    "getLicPayment",
+    "listCmsPayments",
+    "getCmsPayment",
+    "findCmsDeposition",
+    "getCmsDeposition",
+  ]);
+  const idempotentOperations = new Set([
+    "payCms",
+    "payLicPremium",
+    "createPgSession",
+    "createPgSettlement",
+    "createPgCreditRequest",
+    "createPgImpsTransfer",
+    "createPgIntraTransfer",
+    "createPgInterTransfer",
+    "createPgTopUp",
+    "verifyPgImpsBeneficiary",
+    "initiateCmsDeposition",
+  ]);
   app.addHook("preValidation", async (r, reply) => {
     const { session, profile } = await currentFor(r, true);
-    if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === serviceCode))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "BILL_COLLECT_SERVICE_DISABLED",
+    const operation = r.routeOptions.schema?.operationId;
+    if (!operation || !historyOperations.has(operation)) {
+      const rawKey = r.headers["idempotency-key"];
+      await assertServiceEnabled("BILL_COLLECT_SERVICE_DISABLED", {
+        serviceCode,
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        entitlements: profile.entitlements,
+        idempotency:
+          operation && idempotentOperations.has(operation) && typeof rawKey === "string"
+            ? { idem, key: rawKey }
+            : undefined,
       });
+    }
     const { bucket, limit } = r.routeOptions.config as RouteLimitConfig;
     if (bucket && profile.required.length)
       throw new ApplicationError(403, "SETUP_REQUIRED", "Account setup required", {

@@ -81,13 +81,17 @@ while True:
         print(v)
         break' "$@"
 }
+# 18 characters; the fixed prefix guarantees a letter and a digit (8–20 password rule).
+gen_password() {
+    printf 'a1%s' "$(openssl rand -hex 8)"
+}
 # First bootstrap steps 3–4: preserve generated credentials across interrupted runs.
 if [[ ! -f $SECRETS_DIR/bootstrap.env.enc ]]; then
     for file in local.env.enc migrator.env.enc fixtures.env.enc admin.env.enc; do
         [[ ! -e $SECRETS_DIR/$file ]] || { echo 'Incomplete encrypted credentials; restore bootstrap.env.enc' >&2; exit 1; }
     done
     pin=$(gen_pin)
-    printf 'PG_ADMIN=%s\nPG_APP=%s\nPG_ADMIN_APP=%s\nPG_MIGRATOR=%s\nREDIS_PASSWORD=%s\nPEPPER=%s\nDATA_KEY=%s\nFIXTURE_PASSWORD=%s\nFIXTURE_PIN=%s\nFIXTURE_TPIN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 16)" "$pin" "$(gen_pin "$pin")" > "$tmp/bootstrap"
+    printf 'PG_ADMIN=%s\nPG_APP=%s\nPG_ADMIN_APP=%s\nPG_MIGRATOR=%s\nREDIS_PASSWORD=%s\nPEPPER=%s\nDATA_KEY=%s\nFIXTURE_PASSWORD=%s\nFIXTURE_PIN=%s\nFIXTURE_TPIN=%s\n' "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(openssl rand -hex 32)" "$(gen_password)" "$pin" "$(gen_pin "$pin")" > "$tmp/bootstrap"
     sops_local --encrypt --age "$recipient" --input-type dotenv --output-type dotenv "$tmp/bootstrap" > "$tmp/bootstrap.enc"
     mv "$tmp/bootstrap.enc" "$SECRETS_DIR/bootstrap.env.enc"
 fi
@@ -123,7 +127,7 @@ if [[ -z ${ADMIN_SESSION_PEPPER:-} || -z ${ADMIN_FIXTURE_PASSWORD:-} ]]; then
         printf 'ADMIN_SESSION_PEPPER=%s\n' "$ADMIN_SESSION_PEPPER" >> "$tmp/bootstrap"
     fi
     if [[ -z ${ADMIN_FIXTURE_PASSWORD:-} ]]; then
-        ADMIN_FIXTURE_PASSWORD=$(openssl rand -hex 16)
+        ADMIN_FIXTURE_PASSWORD=$(gen_password)
         printf 'ADMIN_FIXTURE_PASSWORD=%s\n' "$ADMIN_FIXTURE_PASSWORD" >> "$tmp/bootstrap"
     fi
     sops_local --encrypt --age "$recipient" --input-type dotenv --output-type dotenv "$tmp/bootstrap" > "$tmp/bootstrap.enc"

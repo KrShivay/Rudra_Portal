@@ -46,7 +46,7 @@ When both headers and body `context` are present, the BFF verifies agreement on 
 
 ## 3. Core & KYC Portal (`captureContext`)
 
-- **Core submit (Contract `1.0.0-draft.29`)**: `POST /v1/onboarding/submit` (used for both new-agent and re-KYC submit) sends `captureContext`:
+- **Core submit** (in the Core contract since `1.0.0-draft.29`): `POST /v1/onboarding/submit` (used for both new-agent and re-KYC submit) sends `captureContext`:
   - `device`: `{ manufacturer, model, os, appVersion, installId }`
   - `geo`: `{ latitude, longitude, accuracyM, fixAt, mock, precision } | null`
   - `geocode`: `{ line, subLocality, locality, district, state, pincode, country } | null`

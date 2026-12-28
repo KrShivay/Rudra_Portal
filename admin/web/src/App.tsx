@@ -34,14 +34,20 @@ import { languagesPath } from "./i18n/access";
 import { sdkConfigPath } from "./sdk-config/access";
 import { attendancePath } from "./attendance/access";
 import { can, firstPermittedPath, rolesPath } from "./roles/access";
+import { employeesPath, hierarchyPath } from "./sales/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
 const AuthSettingsPage = lazy(() => import("./auth-settings"));
 const SecuritySettingsPage = lazy(() => import("./security-settings"));
+const DefaultServicesPage = lazy(() => import("./default-services"));
+const ServiceSwitchesPage = lazy(() => import("./service-switches"));
+const KycReasonsPage = lazy(() => import("./kyc-reasons"));
+const RequestLookupPage = lazy(() => import("./request-lookup"));
 const LanguagesPage = lazy(() => import("./i18n/page"));
 const SdkConfigPage = lazy(() => import("./sdk-config/page"));
 const RolesPage = lazy(() => import("./roles/page"));
 const AttendancePage = lazy(() => import("./attendance/page"));
+const SalesPages = lazy(() => import("./sales/pages"));
 
 export function App({
   adminApiUrl,
@@ -154,6 +160,59 @@ export function App({
                     }
                   />
                 )}
+                {can(profile, "admin.default-services.read") && (
+                  <Route
+                    path="/settings/default-services"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-default-services-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <DefaultServicesPage
+                          canEdit={can(profile, "admin.default-services.edit")}
+                        />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.services.read") && (
+                  <Route
+                    path="/settings/services"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-services-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <ServiceSwitchesPage
+                          canManage={can(profile, "admin.services.manage")}
+                          canFindAgents={can(profile, "admin.agents.read")}
+                        />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "kyc.reasons.manage") && (
+                  <Route
+                    path="/settings/kyc-reasons"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-kyc-reasons-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <KycReasonsPage />
+                      </Suspense>
+                    }
+                  />
+                )}
                 {can(profile, "admin.users.read") && (
                   <Route path="/users" element={<Users profile={profile} />} />
                 )}
@@ -170,6 +229,22 @@ export function App({
                   <Route
                     path="/support"
                     element={<SupportTickets canAct={can(profile, "support.tickets.reply")} />}
+                  />
+                )}
+                {can(profile, "support.tickets.read") && (
+                  <Route
+                    path="/request-lookup"
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-request-lookup-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <RequestLookupPage />
+                      </Suspense>
+                    }
                   />
                 )}
                 {can(profile, "admin.iibf.read") && (
@@ -257,6 +332,54 @@ export function App({
                         }
                       >
                         <AttendancePage />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.employees.read") && (
+                  <Route
+                    path={employeesPath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-employees-route-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="employees" profile={profile} />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.employees.read") && (
+                  <Route
+                    path={`${employeesPath}/:id`}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-employee-route-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="employee" profile={profile} />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.hierarchy.read") && (
+                  <Route
+                    path={hierarchyPath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-hierarchy-route-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="hierarchy" profile={profile} />
                       </Suspense>
                     }
                   />

@@ -168,7 +168,7 @@ export function MoneyConfirm({
         const detail = failure.data?.message ? `${message} ${msg.unresolved}` : msg.unresolved;
         setProblem({ message: unknown ? detail : message, pending: true });
       } else {
-        key.current = undefined;
+        if (code !== "SERVICE_NOT_ENABLED") key.current = undefined;
         onError(error);
       }
     } finally {

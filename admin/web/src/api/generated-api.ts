@@ -148,6 +148,20 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    restoreAdminAgent: build.mutation<RestoreAdminAgentApiResponse, RestoreAdminAgentApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/restore`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    suspendAdminAgent: build.mutation<SuspendAdminAgentApiResponse, SuspendAdminAgentApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/agents/v1/${encodeURIComponent(String(queryArg.id))}/suspend`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     listAdminAttendanceEvents: build.query<
       ListAdminAttendanceEventsApiResponse,
       ListAdminAttendanceEventsApiArg
@@ -400,6 +414,191 @@ const injectedRtkApi = api.injectEndpoints({
         url: `/admin/downloads/v1/${encodeURIComponent(String(queryArg.id))}`,
         method: "PATCH",
         body: queryArg.body,
+      }),
+    }),
+    listAdminEmployees: build.query<ListAdminEmployeesApiResponse, ListAdminEmployeesApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1`,
+        params: {
+          search: queryArg.search,
+          status: queryArg.status,
+          levelId: queryArg.levelId,
+          zone: queryArg.zone,
+          managerId: queryArg.managerId,
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    createAdminEmployee: build.mutation<CreateAdminEmployeeApiResponse, CreateAdminEmployeeApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    commitAdminEmployeeImport: build.mutation<
+      CommitAdminEmployeeImportApiResponse,
+      CommitAdminEmployeeImportApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/import/commit`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    previewAdminEmployeeImport: build.mutation<
+      PreviewAdminEmployeeImportApiResponse,
+      PreviewAdminEmployeeImportApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/import/preview`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    downloadAdminEmployeeImportTemplate: build.query<
+      DownloadAdminEmployeeImportTemplateApiResponse,
+      DownloadAdminEmployeeImportTemplateApiArg
+    >({
+      query: () => ({ url: `/admin/employees/v1/import/template` }),
+    }),
+    getAdminEmployee: build.query<GetAdminEmployeeApiResponse, GetAdminEmployeeApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    updateAdminEmployee: build.mutation<UpdateAdminEmployeeApiResponse, UpdateAdminEmployeeApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    deactivateAdminEmployee: build.mutation<
+      DeactivateAdminEmployeeApiResponse,
+      DeactivateAdminEmployeeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/${encodeURIComponent(String(queryArg.id))}/deactivate`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listAdminEmployeeHistory: build.query<
+      ListAdminEmployeeHistoryApiResponse,
+      ListAdminEmployeeHistoryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/${encodeURIComponent(String(queryArg.id))}/history`,
+        params: {
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    moveAdminEmployee: build.mutation<MoveAdminEmployeeApiResponse, MoveAdminEmployeeApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/${encodeURIComponent(String(queryArg.id))}/move`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    reactivateAdminEmployee: build.mutation<
+      ReactivateAdminEmployeeApiResponse,
+      ReactivateAdminEmployeeApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/employees/v1/${encodeURIComponent(String(queryArg.id))}/reactivate`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listHierarchyLevels: build.query<ListHierarchyLevelsApiResponse, ListHierarchyLevelsApiArg>({
+      query: () => ({ url: `/admin/hierarchy/v1/levels` }),
+    }),
+    createHierarchyLevel: build.mutation<
+      CreateHierarchyLevelApiResponse,
+      CreateHierarchyLevelApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/levels`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    reorderHierarchyLevels: build.mutation<
+      ReorderHierarchyLevelsApiResponse,
+      ReorderHierarchyLevelsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/levels/reorder`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    updateHierarchyLevel: build.mutation<
+      UpdateHierarchyLevelApiResponse,
+      UpdateHierarchyLevelApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/levels/${encodeURIComponent(String(queryArg.id))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    retireHierarchyLevel: build.mutation<
+      RetireHierarchyLevelApiResponse,
+      RetireHierarchyLevelApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/levels/${encodeURIComponent(String(queryArg.id))}/retire`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getHierarchyPath: build.query<GetHierarchyPathApiResponse, GetHierarchyPathApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/path/${encodeURIComponent(String(queryArg.employeeId))}`,
+      }),
+    }),
+    addHierarchyTailMapping: build.mutation<
+      AddHierarchyTailMappingApiResponse,
+      AddHierarchyTailMappingApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/tail-mappings`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listHierarchyTailMappings: build.query<
+      ListHierarchyTailMappingsApiResponse,
+      ListHierarchyTailMappingsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/tail-mappings/${encodeURIComponent(String(queryArg.employeeId))}`,
+        params: {
+          includeRemoved: queryArg.includeRemoved,
+        },
+      }),
+    }),
+    removeHierarchyTailMapping: build.mutation<
+      RemoveHierarchyTailMappingApiResponse,
+      RemoveHierarchyTailMappingApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/tail-mappings/${encodeURIComponent(String(queryArg.id))}/remove`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getHierarchyTree: build.query<GetHierarchyTreeApiResponse, GetHierarchyTreeApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/hierarchy/v1/tree`,
+        params: {
+          parentId: queryArg.parentId,
+        },
       }),
     }),
     listAdminI18NLocales: build.query<ListAdminI18NLocalesApiResponse, ListAdminI18NLocalesApiArg>({
@@ -870,6 +1069,29 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    listAdminServices: build.query<ListAdminServicesApiResponse, ListAdminServicesApiArg>({
+      query: () => ({ url: `/admin/services/v1` }),
+    }),
+    setAdminServiceEnabled: build.mutation<
+      SetAdminServiceEnabledApiResponse,
+      SetAdminServiceEnabledApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/services/v1/${encodeURIComponent(String(queryArg.serviceCode))}`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    switchAdminServiceForAgents: build.mutation<
+      SwitchAdminServiceForAgentsApiResponse,
+      SwitchAdminServiceForAgentsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/services/v1/${encodeURIComponent(String(queryArg.serviceCode))}/agents`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     getAdminSettingsV1Auth: build.query<
       GetAdminSettingsV1AuthApiResponse,
       GetAdminSettingsV1AuthApiArg
@@ -882,6 +1104,22 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({
         url: `/admin/settings/v1/auth`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    getV1SettingsDefaultServices: build.query<
+      GetV1SettingsDefaultServicesApiResponse,
+      GetV1SettingsDefaultServicesApiArg
+    >({
+      query: () => ({ url: `/admin/settings/v1/default-services` }),
+    }),
+    putV1SettingsDefaultServices: build.mutation<
+      PutV1SettingsDefaultServicesApiResponse,
+      PutV1SettingsDefaultServicesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/settings/v1/default-services/${encodeURIComponent(String(queryArg.agentType))}`,
         method: "PUT",
         body: queryArg.body,
       }),
@@ -1083,7 +1321,52 @@ const injectedRtkApi = api.injectEndpoints({
       query: () => ({ url: `/kyc/cases/v1/queue/counts` }),
     }),
     getKycCasesV1Reasons: build.query<GetKycCasesV1ReasonsApiResponse, GetKycCasesV1ReasonsApiArg>({
-      query: () => ({ url: `/kyc/cases/v1/reasons` }),
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons`,
+        params: {
+          includeRetired: queryArg.includeRetired,
+        },
+      }),
+    }),
+    createKycReviewReason: build.mutation<
+      CreateKycReviewReasonApiResponse,
+      CreateKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    updateKycReviewReason: build.mutation<
+      UpdateKycReviewReasonApiResponse,
+      UpdateKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons/${encodeURIComponent(String(queryArg.code))}`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    restoreKycReviewReason: build.mutation<
+      RestoreKycReviewReasonApiResponse,
+      RestoreKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons/${encodeURIComponent(String(queryArg.code))}/restore`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    retireKycReviewReason: build.mutation<
+      RetireKycReviewReasonApiResponse,
+      RetireKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons/${encodeURIComponent(String(queryArg.code))}/retire`,
+        method: "POST",
+        body: queryArg.body,
+      }),
     }),
     postKycCasesV1Reports: build.mutation<
       PostKycCasesV1ReportsApiResponse,
@@ -1361,6 +1644,24 @@ export type PutAdminAgentsV1ByIdProofsApiArg = {
   body: {
     dob?: string;
     pan?: string;
+  };
+};
+export type RestoreAdminAgentApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type RestoreAdminAgentApiArg = {
+  id: string;
+  body: {
+    reason: string;
+  };
+};
+export type SuspendAdminAgentApiResponse = /** status 200 Default Response */ {
+  ok: true;
+};
+export type SuspendAdminAgentApiArg = {
+  id: string;
+  body: {
+    reason: string;
   };
 };
 export type ListAdminAttendanceEventsApiResponse = /** status 200 Default Response */ {
@@ -2055,6 +2356,462 @@ export type PatchAdminDownloadsV1ByIdApiArg = {
     sortOrder?: number;
     title?: string;
   };
+};
+export type ListAdminEmployeesApiResponse = /** status 200 Default Response */ {
+  items: {
+    createdAt: string;
+    email: string;
+    employeeCode: string;
+    fullName: string;
+    id: string;
+    levelId: string;
+    levelLabel: string;
+    levelRank: number;
+    managerId: string | null;
+    mobileMasked: string;
+    roleId: string;
+    state: string | null;
+    status: "active" | "inactive";
+    version: number;
+    zone: ("North" | "South" | "East" | "West" | "Central") | null;
+  }[];
+  nextCursor: string | null;
+};
+export type ListAdminEmployeesApiArg = {
+  search?: string;
+  status?: "active" | "inactive";
+  levelId?: string;
+  zone?: "North" | "South" | "East" | "West" | "Central";
+  managerId?: string;
+  cursor?: string;
+  limit?: number;
+};
+export type CreateAdminEmployeeApiResponse = /** status 201 Default Response */ {
+  email: string;
+  employeeCode: string;
+  fullName: string;
+  generation: number;
+  id: string;
+  levelId: string;
+  managerId: string | null;
+  mobileMasked: string;
+  roleId: string;
+  state: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+  version: number;
+  zone: ("North" | "South" | "East" | "West" | "Central") | null;
+};
+export type CreateAdminEmployeeApiArg = {
+  body: {
+    alternateMobile?: string | null;
+    dateOfJoining: string;
+    district?: string | null;
+    email: string;
+    employeeCode: string;
+    fullName: string;
+    levelId: string;
+    managerId: string | null;
+    mobile: string;
+    reason: string;
+    roleId: string;
+    state?: string | null;
+    territory?: string | null;
+    workAddress: string;
+    workCity: string;
+    workPincode: string;
+    zone?: ("North" | "South" | "East" | "West" | "Central") | null;
+  };
+};
+export type CommitAdminEmployeeImportApiResponse = /** status 200 Default Response */ {
+  createdCount: number;
+  digest: string;
+  tailMappingCount: number;
+};
+export type CommitAdminEmployeeImportApiArg = {
+  body: {
+    csv: string;
+    digest: string;
+    reason: string;
+  };
+};
+export type PreviewAdminEmployeeImportApiResponse = /** status 200 Default Response */ {
+  digest: string;
+  errorRows: number;
+  errors: {
+    code: string;
+    column: string;
+    row: number;
+  }[];
+  errorsTruncated: boolean;
+  tailMappingCount: number;
+  totalErrors: number;
+  totalRows: number;
+  valid: boolean;
+  validRows: number;
+};
+export type PreviewAdminEmployeeImportApiArg = {
+  body: {
+    csv: string;
+  };
+};
+export type DownloadAdminEmployeeImportTemplateApiResponse =
+  /** status 200 Default Response */ Blob;
+export type DownloadAdminEmployeeImportTemplateApiArg = void;
+export type GetAdminEmployeeApiResponse = /** status 200 Default Response */ {
+  alternateMobile: string | null;
+  createdAt: string;
+  dateOfJoining: string;
+  deactivationReason: string | null;
+  district: string | null;
+  email: string;
+  employeeCode: string;
+  fullName: string;
+  generation: number;
+  id: string;
+  lastSignInAt: string | null;
+  lastWorkingDate: string | null;
+  levelId: string;
+  managerId: string | null;
+  mobile: string | null;
+  mobileMasked: string;
+  roleId: string;
+  state: string | null;
+  status: "active" | "inactive";
+  territory: string | null;
+  updatedAt: string;
+  version: number;
+  workAddress: string;
+  workCity: string;
+  workPincode: string;
+  zone: ("North" | "South" | "East" | "West" | "Central") | null;
+};
+export type GetAdminEmployeeApiArg = {
+  id: string;
+};
+export type UpdateAdminEmployeeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  employeeCode: string;
+  fullName: string;
+  generation: number;
+  id: string;
+  levelId: string;
+  managerId: string | null;
+  mobileMasked: string;
+  roleId: string;
+  state: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+  version: number;
+  zone: ("North" | "South" | "East" | "West" | "Central") | null;
+};
+export type UpdateAdminEmployeeApiArg = {
+  id: string;
+  body: {
+    alternateMobile?: string | null;
+    dateOfJoining?: string;
+    district?: string | null;
+    email?: string;
+    employeeCode?: string;
+    expectedVersion: number;
+    fullName?: string;
+    levelId?: string;
+    managerId?: string | null;
+    mobile?: string;
+    reason: string;
+    roleId?: string;
+    state?: string | null;
+    territory?: string | null;
+    workAddress?: string;
+    workCity?: string;
+    workPincode?: string;
+    zone?: ("North" | "South" | "East" | "West" | "Central") | null;
+  };
+};
+export type DeactivateAdminEmployeeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  employeeCode: string;
+  fullName: string;
+  generation: number;
+  id: string;
+  levelId: string;
+  managerId: string | null;
+  mobileMasked: string;
+  roleId: string;
+  state: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+  version: number;
+  zone: ("North" | "South" | "East" | "West" | "Central") | null;
+};
+export type DeactivateAdminEmployeeApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    lastWorkingDate: string;
+    newOwnerId: string;
+    reason: string;
+  };
+};
+export type ListAdminEmployeeHistoryApiResponse = /** status 200 Default Response */ {
+  items: {
+    actorId: string | null;
+    changes: {
+      [key: string]: any;
+    };
+    createdAt: string;
+    employeeId: string;
+    id: string;
+    kind: string;
+    reason: string | null;
+    requestId: string | null;
+  }[];
+  nextCursor: string | null;
+};
+export type ListAdminEmployeeHistoryApiArg = {
+  cursor?: string;
+  limit?: number;
+  id: string;
+};
+export type MoveAdminEmployeeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  employeeCode: string;
+  fullName: string;
+  generation: number;
+  id: string;
+  levelId: string;
+  managerId: string | null;
+  mobileMasked: string;
+  roleId: string;
+  state: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+  version: number;
+  zone: ("North" | "South" | "East" | "West" | "Central") | null;
+};
+export type MoveAdminEmployeeApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    managerId: string | null;
+    reason: string;
+  };
+};
+export type ReactivateAdminEmployeeApiResponse = /** status 200 Default Response */ {
+  email: string;
+  employeeCode: string;
+  fullName: string;
+  generation: number;
+  id: string;
+  levelId: string;
+  managerId: string | null;
+  mobileMasked: string;
+  roleId: string;
+  state: string | null;
+  status: "active" | "inactive";
+  updatedAt: string;
+  version: number;
+  zone: ("North" | "South" | "East" | "West" | "Central") | null;
+};
+export type ReactivateAdminEmployeeApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    reason: string;
+  };
+};
+export type ListHierarchyLevelsApiResponse = /** status 200 Default Response */ {
+  items: {
+    createdAt: string;
+    id: string;
+    label: string;
+    rank: number;
+    requiresState: boolean;
+    requiresZone: boolean;
+    status: "active" | "retired";
+    updatedAt: string;
+    version: number;
+  }[];
+};
+export type ListHierarchyLevelsApiArg = void;
+export type CreateHierarchyLevelApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  id: string;
+  label: string;
+  rank: number;
+  requiresState: boolean;
+  requiresZone: boolean;
+  status: "active" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type CreateHierarchyLevelApiArg = {
+  body: {
+    label: string;
+    reason: string;
+    requiresState?: boolean;
+    requiresZone?: boolean;
+  };
+};
+export type ReorderHierarchyLevelsApiResponse = /** status 200 Default Response */ {
+  items: {
+    createdAt: string;
+    id: string;
+    label: string;
+    rank: number;
+    requiresState: boolean;
+    requiresZone: boolean;
+    status: "active" | "retired";
+    updatedAt: string;
+    version: number;
+  }[];
+};
+export type ReorderHierarchyLevelsApiArg = {
+  body: {
+    items: {
+      expectedVersion: number;
+      id: string;
+    }[];
+    reason: string;
+  };
+};
+export type UpdateHierarchyLevelApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  label: string;
+  rank: number;
+  requiresState: boolean;
+  requiresZone: boolean;
+  status: "active" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type UpdateHierarchyLevelApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    label?: string;
+    reason: string;
+    requiresState?: boolean;
+    requiresZone?: boolean;
+  };
+};
+export type RetireHierarchyLevelApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  label: string;
+  rank: number;
+  requiresState: boolean;
+  requiresZone: boolean;
+  status: "active" | "retired";
+  updatedAt: string;
+  version: number;
+};
+export type RetireHierarchyLevelApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    reason: string;
+  };
+};
+export type GetHierarchyPathApiResponse = /** status 200 Default Response */ {
+  items: {
+    employeeCode: string;
+    fullName: string;
+    id: string;
+    levelId: string;
+    levelLabel: string;
+    levelRank: number;
+    managerId: string | null;
+    mobileMasked: string;
+    status: "active" | "inactive";
+  }[];
+};
+export type GetHierarchyPathApiArg = {
+  employeeId: string;
+};
+export type AddHierarchyTailMappingApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  id: string;
+  reason: string | null;
+  removedAt: string | null;
+  status: "active" | "removed";
+  targetEmployeeId: string;
+  viewerEmployeeId: string;
+};
+export type AddHierarchyTailMappingApiArg = {
+  body: {
+    reason: string;
+    targetEmployeeId: string;
+    viewerEmployeeId: string;
+  };
+};
+export type ListHierarchyTailMappingsApiResponse = /** status 200 Default Response */ {
+  asTarget: {
+    createdAt: string;
+    id: string;
+    peerCode: string;
+    peerMobileMasked: string;
+    peerName: string;
+    peerStatus: "active" | "inactive";
+    reason: string | null;
+    removedAt: string | null;
+    status: "active" | "removed";
+    targetEmployeeId: string;
+    viewerEmployeeId: string;
+  }[];
+  asViewer: {
+    createdAt: string;
+    id: string;
+    peerCode: string;
+    peerMobileMasked: string;
+    peerName: string;
+    peerStatus: "active" | "inactive";
+    reason: string | null;
+    removedAt: string | null;
+    status: "active" | "removed";
+    targetEmployeeId: string;
+    viewerEmployeeId: string;
+  }[];
+};
+export type ListHierarchyTailMappingsApiArg = {
+  includeRemoved?: "true" | "false";
+  employeeId: string;
+};
+export type RemoveHierarchyTailMappingApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  reason: string | null;
+  removedAt: string | null;
+  status: "active" | "removed";
+  targetEmployeeId: string;
+  viewerEmployeeId: string;
+};
+export type RemoveHierarchyTailMappingApiArg = {
+  id: string;
+  body: {
+    reason: string;
+  };
+};
+export type GetHierarchyTreeApiResponse = /** status 200 Default Response */ {
+  items: {
+    directReportCount: number;
+    employeeCode: string;
+    fullName: string;
+    id: string;
+    levelId: string;
+    levelLabel: string;
+    levelRank: number;
+    managerId: string | null;
+    mobileMasked: string;
+    state: string | null;
+    status: "active" | "inactive";
+    totalSubtreeCount: number;
+    zone: string | null;
+  }[];
+};
+export type GetHierarchyTreeApiArg = {
+  parentId?: string;
 };
 export type ListAdminI18NLocalesApiResponse = /** status 200 Default Response */ {
   completenessPercent?: number;
@@ -4394,7 +5151,7 @@ export type GetAdminRolesV1PermissionsApiResponse = /** status 200 Default Respo
     description: string;
     label: string;
     labelKey: string;
-    portal: "admin" | "kyc" | "support";
+    portal: "admin" | "kyc" | "support" | "sales";
     scopeType: ("option_list" | "journey" | "locale") | null;
   }[];
 };
@@ -4412,6 +5169,8 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "admin.auth-settings.edit"
         | "admin.security-settings.read"
         | "admin.security-settings.edit"
+        | "admin.default-services.read"
+        | "admin.default-services.edit"
         | "admin.users.read"
         | "admin.users.manage"
         | "admin.credit-accounts.manage"
@@ -4423,6 +5182,9 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "admin.agents.kyc.read"
         | "admin.agents.credentials.reset"
         | "admin.agents.integrity-exemption.manage"
+        | "admin.agents.status.manage"
+        | "admin.services.read"
+        | "admin.services.manage"
         | "admin.iibf.read"
         | "admin.iibf.review"
         | "admin.content.manage"
@@ -4442,6 +5204,10 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "admin.attendance.correct"
         | "admin.attendance.settings"
         | "admin.roles.manage"
+        | "admin.employees.read"
+        | "admin.employees.manage"
+        | "admin.hierarchy.read"
+        | "admin.hierarchy.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -4449,8 +5215,15 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "kyc.documents.verify"
         | "kyc.crm.read"
         | "kyc.profile.edit"
+        | "kyc.reasons.manage"
         | "support.tickets.read"
-        | "support.tickets.reply";
+        | "support.tickets.reply"
+        | "sales.team.read"
+        | "sales.leads.read"
+        | "sales.leads.create"
+        | "sales.leads.remap"
+        | "sales.attendance.self"
+        | "sales.attendance.team";
       scopes: string[] | null;
     }[];
     status: "active" | "disabled";
@@ -4470,6 +5243,8 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "admin.auth-settings.edit"
       | "admin.security-settings.read"
       | "admin.security-settings.edit"
+      | "admin.default-services.read"
+      | "admin.default-services.edit"
       | "admin.users.read"
       | "admin.users.manage"
       | "admin.credit-accounts.manage"
@@ -4481,6 +5256,9 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "admin.agents.kyc.read"
       | "admin.agents.credentials.reset"
       | "admin.agents.integrity-exemption.manage"
+      | "admin.agents.status.manage"
+      | "admin.services.read"
+      | "admin.services.manage"
       | "admin.iibf.read"
       | "admin.iibf.review"
       | "admin.content.manage"
@@ -4500,6 +5278,10 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "admin.attendance.correct"
       | "admin.attendance.settings"
       | "admin.roles.manage"
+      | "admin.employees.read"
+      | "admin.employees.manage"
+      | "admin.hierarchy.read"
+      | "admin.hierarchy.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
       | "kyc.cases.decide"
@@ -4507,8 +5289,15 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "kyc.documents.verify"
       | "kyc.crm.read"
       | "kyc.profile.edit"
+      | "kyc.reasons.manage"
       | "support.tickets.read"
-      | "support.tickets.reply";
+      | "support.tickets.reply"
+      | "sales.team.read"
+      | "sales.leads.read"
+      | "sales.leads.create"
+      | "sales.leads.remap"
+      | "sales.attendance.self"
+      | "sales.attendance.team";
     scopes: string[] | null;
   }[];
   status: "active" | "disabled";
@@ -4524,6 +5313,8 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "admin.auth-settings.edit"
         | "admin.security-settings.read"
         | "admin.security-settings.edit"
+        | "admin.default-services.read"
+        | "admin.default-services.edit"
         | "admin.users.read"
         | "admin.users.manage"
         | "admin.credit-accounts.manage"
@@ -4535,6 +5326,9 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "admin.agents.kyc.read"
         | "admin.agents.credentials.reset"
         | "admin.agents.integrity-exemption.manage"
+        | "admin.agents.status.manage"
+        | "admin.services.read"
+        | "admin.services.manage"
         | "admin.iibf.read"
         | "admin.iibf.review"
         | "admin.content.manage"
@@ -4554,6 +5348,10 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "admin.attendance.correct"
         | "admin.attendance.settings"
         | "admin.roles.manage"
+        | "admin.employees.read"
+        | "admin.employees.manage"
+        | "admin.hierarchy.read"
+        | "admin.hierarchy.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -4561,8 +5359,15 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "kyc.documents.verify"
         | "kyc.crm.read"
         | "kyc.profile.edit"
+        | "kyc.reasons.manage"
         | "support.tickets.read"
-        | "support.tickets.reply";
+        | "support.tickets.reply"
+        | "sales.team.read"
+        | "sales.leads.read"
+        | "sales.leads.create"
+        | "sales.leads.remap"
+        | "sales.attendance.self"
+        | "sales.attendance.team";
       scopes: string[] | null;
     }[];
   };
@@ -4579,6 +5384,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "admin.auth-settings.edit"
       | "admin.security-settings.read"
       | "admin.security-settings.edit"
+      | "admin.default-services.read"
+      | "admin.default-services.edit"
       | "admin.users.read"
       | "admin.users.manage"
       | "admin.credit-accounts.manage"
@@ -4590,6 +5397,9 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "admin.agents.kyc.read"
       | "admin.agents.credentials.reset"
       | "admin.agents.integrity-exemption.manage"
+      | "admin.agents.status.manage"
+      | "admin.services.read"
+      | "admin.services.manage"
       | "admin.iibf.read"
       | "admin.iibf.review"
       | "admin.content.manage"
@@ -4609,6 +5419,10 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "admin.attendance.correct"
       | "admin.attendance.settings"
       | "admin.roles.manage"
+      | "admin.employees.read"
+      | "admin.employees.manage"
+      | "admin.hierarchy.read"
+      | "admin.hierarchy.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
       | "kyc.cases.decide"
@@ -4616,8 +5430,15 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "kyc.documents.verify"
       | "kyc.crm.read"
       | "kyc.profile.edit"
+      | "kyc.reasons.manage"
       | "support.tickets.read"
-      | "support.tickets.reply";
+      | "support.tickets.reply"
+      | "sales.team.read"
+      | "sales.leads.read"
+      | "sales.leads.create"
+      | "sales.leads.remap"
+      | "sales.attendance.self"
+      | "sales.attendance.team";
     scopes: string[] | null;
   }[];
   status: "active" | "disabled";
@@ -4634,6 +5455,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "admin.auth-settings.edit"
         | "admin.security-settings.read"
         | "admin.security-settings.edit"
+        | "admin.default-services.read"
+        | "admin.default-services.edit"
         | "admin.users.read"
         | "admin.users.manage"
         | "admin.credit-accounts.manage"
@@ -4645,6 +5468,9 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "admin.agents.kyc.read"
         | "admin.agents.credentials.reset"
         | "admin.agents.integrity-exemption.manage"
+        | "admin.agents.status.manage"
+        | "admin.services.read"
+        | "admin.services.manage"
         | "admin.iibf.read"
         | "admin.iibf.review"
         | "admin.content.manage"
@@ -4664,6 +5490,10 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "admin.attendance.correct"
         | "admin.attendance.settings"
         | "admin.roles.manage"
+        | "admin.employees.read"
+        | "admin.employees.manage"
+        | "admin.hierarchy.read"
+        | "admin.hierarchy.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -4671,8 +5501,15 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "kyc.documents.verify"
         | "kyc.crm.read"
         | "kyc.profile.edit"
+        | "kyc.reasons.manage"
         | "support.tickets.read"
-        | "support.tickets.reply";
+        | "support.tickets.reply"
+        | "sales.team.read"
+        | "sales.leads.read"
+        | "sales.leads.create"
+        | "sales.leads.remap"
+        | "sales.attendance.self"
+        | "sales.attendance.team";
       scopes: string[] | null;
     }[];
     status?: "active" | "disabled";
@@ -4685,7 +5522,7 @@ export type GetAdminRolesV1RolesApiResponse = /** status 200 Default Response */
     id: string;
     isSystem: boolean;
     name: string;
-    portal: "admin" | "kyc" | "support";
+    portal: "admin" | "kyc" | "support" | "sales";
     responsibilities: {
       id: string;
       name: string;
@@ -4696,7 +5533,7 @@ export type GetAdminRolesV1RolesApiResponse = /** status 200 Default Response */
   }[];
 };
 export type GetAdminRolesV1RolesApiArg = {
-  portal?: "admin" | "kyc" | "support";
+  portal?: "admin" | "kyc" | "support" | "sales";
 };
 export type PostAdminRolesV1RolesApiResponse = /** status 201 Default Response */ {
   createdAt: string;
@@ -4704,7 +5541,7 @@ export type PostAdminRolesV1RolesApiResponse = /** status 201 Default Response *
   id: string;
   isSystem: boolean;
   name: string;
-  portal: "admin" | "kyc" | "support";
+  portal: "admin" | "kyc" | "support" | "sales";
   responsibilities: {
     id: string;
     name: string;
@@ -4717,7 +5554,7 @@ export type PostAdminRolesV1RolesApiArg = {
   body: {
     description?: string;
     name: string;
-    portal: "admin" | "kyc" | "support";
+    portal: "admin" | "kyc" | "support" | "sales";
     responsibilityIds: string[];
   };
 };
@@ -4727,7 +5564,7 @@ export type PatchAdminRolesV1RolesByIdApiResponse = /** status 200 Default Respo
   id: string;
   isSystem: boolean;
   name: string;
-  portal: "admin" | "kyc" | "support";
+  portal: "admin" | "kyc" | "support" | "sales";
   responsibilities: {
     id: string;
     name: string;
@@ -4768,7 +5605,7 @@ export type GetAdminRolesV1UsersApiResponse = /** status 200 Default Response */
     role: string;
     roles: {
       grantedAt: string;
-      portal: "admin" | "kyc" | "support";
+      portal: "admin" | "kyc" | "support" | "sales";
       roleId: string;
       roleName: string;
       status: "active" | "revoked";
@@ -4801,7 +5638,7 @@ export type GetAdminRolesV1WhoCanApiResponse = /** status 200 Default Response *
   users: {
     email: string;
     grants: {
-      portal: "admin" | "kyc" | "support";
+      portal: "admin" | "kyc" | "support" | "sales";
       responsibilityName: string;
       roleId: string;
       roleName: string;
@@ -4817,6 +5654,8 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "admin.auth-settings.edit"
     | "admin.security-settings.read"
     | "admin.security-settings.edit"
+    | "admin.default-services.read"
+    | "admin.default-services.edit"
     | "admin.users.read"
     | "admin.users.manage"
     | "admin.credit-accounts.manage"
@@ -4828,6 +5667,9 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "admin.agents.kyc.read"
     | "admin.agents.credentials.reset"
     | "admin.agents.integrity-exemption.manage"
+    | "admin.agents.status.manage"
+    | "admin.services.read"
+    | "admin.services.manage"
     | "admin.iibf.read"
     | "admin.iibf.review"
     | "admin.content.manage"
@@ -4847,6 +5689,10 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "admin.attendance.correct"
     | "admin.attendance.settings"
     | "admin.roles.manage"
+    | "admin.employees.read"
+    | "admin.employees.manage"
+    | "admin.hierarchy.read"
+    | "admin.hierarchy.manage"
     | "kyc.cases.read"
     | "kyc.cases.mine"
     | "kyc.cases.decide"
@@ -4854,8 +5700,15 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "kyc.documents.verify"
     | "kyc.crm.read"
     | "kyc.profile.edit"
+    | "kyc.reasons.manage"
     | "support.tickets.read"
-    | "support.tickets.reply";
+    | "support.tickets.reply"
+    | "sales.team.read"
+    | "sales.leads.read"
+    | "sales.leads.create"
+    | "sales.leads.remap"
+    | "sales.attendance.self"
+    | "sales.attendance.team";
   scope?: string;
 };
 export type ListAdminSdkConfigsApiResponse = /** status 200 Default Response */ {
@@ -12882,6 +13735,80 @@ export type RollbackAdminSdkConfigApiArg = {
     expectedCurrentVersion: number | null;
   };
 };
+export type ListAdminServicesApiResponse = /** status 200 Default Response */ {
+  code:
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network";
+  enabled: boolean;
+  sortOrder: number;
+  titleKey: string;
+  updatedAt: string;
+}[];
+export type ListAdminServicesApiArg = void;
+export type SetAdminServiceEnabledApiResponse = /** status 200 Default Response */ {
+  code:
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network";
+  enabled: boolean;
+  sortOrder: number;
+  titleKey: string;
+  updatedAt: string;
+};
+export type SetAdminServiceEnabledApiArg = {
+  serviceCode:
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network";
+  body: {
+    enabled: boolean;
+    reason: string;
+  };
+};
+export type SwitchAdminServiceForAgentsApiResponse = /** status 200 Default Response */ {
+  count: number;
+  ok: true;
+};
+export type SwitchAdminServiceForAgentsApiArg = {
+  serviceCode:
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network";
+  body: {
+    agentIds: string[];
+    enabled: boolean;
+    reason: string;
+  };
+};
 export type GetAdminSettingsV1AuthApiResponse = /** status 200 Default Response */ {
   /** Null uses the BFF environment default. */
   passwordResetCoolOffMinutes: number | null;
@@ -12893,6 +13820,65 @@ export type PutAdminSettingsV1AuthApiResponse = /** status 200 Default Response 
 export type PutAdminSettingsV1AuthApiArg = {
   body: {
     passwordResetCoolOffMinutes: number;
+  };
+};
+export type GetV1SettingsDefaultServicesApiResponse = /** status 200 Default Response */ {
+  agent: (
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network"
+  )[];
+  distributor: (
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network"
+  )[];
+};
+export type GetV1SettingsDefaultServicesApiArg = void;
+export type PutV1SettingsDefaultServicesApiResponse = /** status 200 Default Response */ {
+  agentType: "agent" | "distributor";
+  services: (
+    | "recharge"
+    | "bbps"
+    | "bc"
+    | "settlement"
+    | "aeps"
+    | "upi"
+    | "pg"
+    | "insurance"
+    | "cms"
+    | "network"
+  )[];
+};
+export type PutV1SettingsDefaultServicesApiArg = {
+  agentType: "agent" | "distributor";
+  body: {
+    services: (
+      | "recharge"
+      | "bbps"
+      | "bc"
+      | "settlement"
+      | "aeps"
+      | "upi"
+      | "pg"
+      | "insurance"
+      | "cms"
+      | "network"
+    )[];
   };
 };
 export type GetV1SettingsSecurityApiResponse = /** status 200 Default Response */ {
@@ -13300,15 +14286,12 @@ export type PostKycCasesV1ProfileLookupApiResponse = /** status 200 Default Resp
     documentId: string;
     field?: string | null;
     label: string;
-    reasonCode:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode: string | null;
+    reasonLabel?: {
+      en: string;
+      hi: string;
+    } | null;
+    remark?: string | null;
     sizeBytes: number;
     status: "pending" | "approved" | "rejected";
     type: string;
@@ -13323,13 +14306,13 @@ export type PostKycCasesV1ProfileLookupApiResponse = /** status 200 Default Resp
     shopName: string;
   };
   reasons: {
-    code:
-      | "DOCUMENT_UNREADABLE"
-      | "KYC_DOCUMENT_MISMATCH"
-      | "DOCUMENT_EXPIRED"
-      | "INFORMATION_MISMATCH"
-      | "OTHER";
+    code: string;
     label: string;
+    labelEn: string;
+    labelHi: string;
+    scope: "document" | "case" | "both";
+    status: "active" | "retired";
+    version: number;
   }[];
   reviewId: string;
   status: "pending" | "approved" | "rejected";
@@ -13428,16 +14411,91 @@ export type GetKycCasesV1QueueCountsApiResponse = /** status 200 Default Respons
 export type GetKycCasesV1QueueCountsApiArg = void;
 export type GetKycCasesV1ReasonsApiResponse = /** status 200 Default Response */ {
   items: {
-    code:
-      | "DOCUMENT_UNREADABLE"
-      | "KYC_DOCUMENT_MISMATCH"
-      | "DOCUMENT_EXPIRED"
-      | "INFORMATION_MISMATCH"
-      | "OTHER";
+    code: string;
     label: string;
+    labelEn: string;
+    labelHi: string;
+    scope: "document" | "case" | "both";
+    status: "active" | "retired";
+    version: number;
   }[];
 };
-export type GetKycCasesV1ReasonsApiArg = void;
+export type GetKycCasesV1ReasonsApiArg = {
+  includeRetired?: "true" | "false";
+};
+export type CreateKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type CreateKycReviewReasonApiArg = {
+  body: {
+    clientRef: string;
+    code: string;
+    labelEn: string;
+    labelHi: string;
+    reason: string;
+    scope?: "document" | "case" | "both";
+  };
+};
+export type UpdateKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type UpdateKycReviewReasonApiArg = {
+  code: string;
+  body: {
+    clientRef: string;
+    expectedVersion: number;
+    labelEn: string;
+    labelHi: string;
+    reason: string;
+    scope?: "document" | "case" | "both";
+  };
+};
+export type RestoreKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type RestoreKycReviewReasonApiArg = {
+  code: string;
+  body: {
+    clientRef: string;
+    expectedVersion: number;
+    reason: string;
+  };
+};
+export type RetireKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type RetireKycReviewReasonApiArg = {
+  code: string;
+  body: {
+    clientRef: string;
+    expectedVersion: number;
+    reason: string;
+  };
+};
 export type PostKycCasesV1ReportsApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
@@ -13527,6 +14585,31 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
     key: string;
     title: string;
   }[];
+  changes?: {
+    documents: {
+      change: "added" | "replaced" | "unchanged";
+      documentId: string;
+      previousDecision?:
+        | {
+            outcome: "approved";
+          }
+        | {
+            field?: string;
+            outcome: "rejected";
+            reasonCode: string;
+            reasonLabel?: {
+              en: string;
+              hi: string;
+            };
+            remark?: string;
+          };
+      type: string;
+    }[];
+    fields: string[];
+    previousField?: string;
+    removedDocumentTypes: string[];
+    sourceReviewId: string;
+  };
   correction?: {
     actorRef: string;
     reason: string;
@@ -13546,25 +14629,21 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
           documentId: string;
           field?: string;
           outcome: "rejected";
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: {
+            en: string;
+            hi: string;
+          };
+          remark?: string;
         }
     )[];
     field?: string | null;
     outcome: "approved" | "rejected";
-    reasonCode:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode: string | null;
+    reasonLabel?: {
+      en: string;
+      hi: string;
+    } | null;
     remark: string;
     version: number;
   }[];
@@ -13574,15 +14653,12 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
     documentId: string;
     field?: string | null;
     label: string;
-    reasonCode:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode: string | null;
+    reasonLabel?: {
+      en: string;
+      hi: string;
+    } | null;
+    remark?: string | null;
     sizeBytes: number;
     status: "pending" | "approved" | "rejected";
     type: string;
@@ -13626,23 +14702,14 @@ export type PostKycCasesV1ReviewsByReviewIdDecisionApiArg = {
           documentId: string;
           field?: string;
           outcome: "rejected";
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          remark?: string;
         }
     )[];
     expectedVersion: number;
     field?: string;
     outcome: "approved" | "rejected";
-    reasonCode?:
-      | "DOCUMENT_UNREADABLE"
-      | "KYC_DOCUMENT_MISMATCH"
-      | "DOCUMENT_EXPIRED"
-      | "INFORMATION_MISMATCH"
-      | "OTHER";
+    reasonCode?: string;
     remark: string;
   };
 };
@@ -13653,15 +14720,12 @@ export type PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse 
       documentId: string;
       field?: string | null;
       label: string;
-      reasonCode:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode: string | null;
+      reasonLabel?: {
+        en: string;
+        hi: string;
+      } | null;
+      remark?: string | null;
       sizeBytes: number;
       status: "pending" | "approved" | "rejected";
       type: string;
@@ -13712,6 +14776,7 @@ export type AdminProblem = {
   status: number;
   title: string;
   type: string;
+  unknownIds?: string[];
 };
 export const {
   useGetAdminAgentsV1Query,
@@ -13731,6 +14796,8 @@ export const {
   useGetAdminAgentsV1ByIdMoneySubmissionsQuery,
   usePostAdminAgentsV1ByIdPasswordResetMutation,
   usePutAdminAgentsV1ByIdProofsMutation,
+  useRestoreAdminAgentMutation,
+  useSuspendAdminAgentMutation,
   useListAdminAttendanceEventsQuery,
   useGetAdminAttendanceEventQuery,
   useCorrectAdminAttendanceEventMutation,
@@ -13760,6 +14827,27 @@ export const {
   usePostAdminDownloadsV1Mutation,
   useDeleteAdminDownloadsV1ByIdMutation,
   usePatchAdminDownloadsV1ByIdMutation,
+  useListAdminEmployeesQuery,
+  useCreateAdminEmployeeMutation,
+  useCommitAdminEmployeeImportMutation,
+  usePreviewAdminEmployeeImportMutation,
+  useDownloadAdminEmployeeImportTemplateQuery,
+  useGetAdminEmployeeQuery,
+  useUpdateAdminEmployeeMutation,
+  useDeactivateAdminEmployeeMutation,
+  useListAdminEmployeeHistoryQuery,
+  useMoveAdminEmployeeMutation,
+  useReactivateAdminEmployeeMutation,
+  useListHierarchyLevelsQuery,
+  useCreateHierarchyLevelMutation,
+  useReorderHierarchyLevelsMutation,
+  useUpdateHierarchyLevelMutation,
+  useRetireHierarchyLevelMutation,
+  useGetHierarchyPathQuery,
+  useAddHierarchyTailMappingMutation,
+  useListHierarchyTailMappingsQuery,
+  useRemoveHierarchyTailMappingMutation,
+  useGetHierarchyTreeQuery,
   useListAdminI18NLocalesQuery,
   useCreateAdminI18NLocaleMutation,
   useGetAdminI18NLocaleQuery,
@@ -13815,8 +14903,13 @@ export const {
   useUpdateAdminSdkConfigMutation,
   usePublishAdminSdkConfigMutation,
   useRollbackAdminSdkConfigMutation,
+  useListAdminServicesQuery,
+  useSetAdminServiceEnabledMutation,
+  useSwitchAdminServiceForAgentsMutation,
   useGetAdminSettingsV1AuthQuery,
   usePutAdminSettingsV1AuthMutation,
+  useGetV1SettingsDefaultServicesQuery,
+  usePutV1SettingsDefaultServicesMutation,
   useGetV1SettingsSecurityQuery,
   usePutV1SettingsSecurityMutation,
   useGetAdminSupportV1RequestsByRequestIdQuery,
@@ -13839,6 +14932,10 @@ export const {
   useGetKycCasesV1QueueQuery,
   useGetKycCasesV1QueueCountsQuery,
   useGetKycCasesV1ReasonsQuery,
+  useCreateKycReviewReasonMutation,
+  useUpdateKycReviewReasonMutation,
+  useRestoreKycReviewReasonMutation,
+  useRetireKycReviewReasonMutation,
   usePostKycCasesV1ReportsMutation,
   useGetKycCasesV1ReviewsByReviewIdQuery,
   usePostKycCasesV1ReviewsByReviewIdDecisionMutation,

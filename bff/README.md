@@ -11,8 +11,8 @@ curl http://127.0.0.1:3001/readyz
 ```
 
 Run the worker separately with `pnpm --filter @rd/bff worker:dev`. Its `outbox`
-processor intentionally does no business work yet; its `push` worker resolves
-current tokens and invokes the fake sender. API startup checks both
+processor delivers temporary passwords; its `push` worker resolves
+current tokens and invokes the configured sender. API startup checks both
 dependencies. `/healthz` checks the process; `/readyz` checks Postgres and Redis.
 Redis must use `maxmemory-policy noeviction` for BullMQ. At maxmemory, session,
 rate-limit and queue writes fail instead of silently evicting keys. Monitor and
@@ -34,11 +34,9 @@ generator inlines them.
 Production environment variables are supplied by the process manager. `.env`
 loading is explicit for development and migration commands.
 
-| Environment variable | Purpose                                                                                                      |
-| -------------------- | ------------------------------------------------------------------------------------------------------------ |
-| `LOG_FILE`           | Optional absolute path for structured server logs. Leave unset to write to stdout. Use one path per process. |
-| `LOG_FILE_MAX_BYTES` | Rotate before the next record would exceed this size. Default 50 MiB. Valid range 1 byte to 1 GiB.           |
-| `LOG_FILE_KEEP`      | Number of rotated files to keep. Default 5. Valid range 1 to 100.                                            |
+- `LOG_FILE`: Optional absolute path for structured server logs. Leave unset to write to stdout. Use one path per process.
+- `LOG_FILE_MAX_BYTES`: Rotate before the next record would exceed this size. Default 50 MiB. Valid range 1 byte to 1 GiB.
+- `LOG_FILE_KEEP`: Number of rotated files to keep. Default 5. Valid range 1 to 100.
 
 Migrations are forward-only SQL. `db:generate` uses drizzle-kit; review generated
 SQL before running `db:migrate`. The initial migration includes custom SQL for
@@ -89,87 +87,30 @@ logout still clears the cookie.
 Password reset checks the current web PIN or TPIN and PAN or date of birth after OTP verification.
 A failed proof spends the shared factor budgets and the recovery flow’s attempt budget. See the recovery steps below.
 
-## Authentication foundation (P1 baseline)
+## Authentication foundation
 
-For current agent factor and recovery rules, see P3a below.
+Current factor and recovery rules are below (P3a). Read the [threat model](../docs/THREAT_MODEL_AUTH.md) first.
 
-Read [the threat model](../docs/THREAT_MODEL_AUTH.md) first. Routes use plain
-resources and RFC 9457 errors. `GET /portal/auth/v1/captcha` returns `{id, challenge,
-expiresIn}` (300s by default); `POST /portal/auth/v1/login` accepts `{mobile, password, captcha: {id,
-answer}}`. Captcha is consumed even for wrong answers or failed passwords.
-Arithmetic captcha is replaceable through `CaptchaProvider`; production bot
-resistance still requires evaluation. `GET /portal/auth/v1/me` returns profile, role and
-explicit entitlements. `POST /portal/auth/v1/logout` revokes the server session and clears
-its cookie; it is idempotent even without a session. Optional `{deviceId}` in the
-logout body removes that agent's push registration for the current browser.
-This is smaller than introducing a device cookie and preserves empty-body callers.
+- Routes use plain resources and RFC 9457 errors. `GET /portal/auth/v1/captcha` returns `{id, image, length, expiresIn}` (a 5-digit image, 300 s by default). `POST /portal/auth/v1/login` takes `{mobile, password, captcha: {id, answer}}`. A captcha is consumed even when it or the password is wrong. `CaptchaProvider` is replaceable; production bot resistance still needs evaluation.
+- `GET /portal/auth/v1/me` returns profile, role and entitlements. `POST /portal/auth/v1/logout` revokes the session and clears the cookie; it is idempotent. An optional `{deviceId}` removes that agent's push registration.
+- All writes need the exact `Origin: <PORTAL_ORIGIN>` and `X-Requested-With: portal`. CORS allows only that origin with credentials. `__Host-sid` is always `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Use local HTTPS to test sign-in in a browser.
+- Session IDs have 256 bits. Redis stores only versioned `SHA-256(ID + pepper)` keys with a sliding idle TTL and an absolute deadline. Login revokes a supplied prior ID. `createSessionStore.rotate` is the required point for privilege or factor changes and keeps the absolute deadline.
+- `pending_2fa` returns 403 `TWO_FACTOR_REQUIRED` and cannot read `/me`. A verified factor rotates the session and records `mfaAt`. The guard enforces current agent status and credential generation. Recovery revokes all indexed sessions.
+- Unknown, wrong-password, locked and inactive accounts all return 401 `INVALID_CREDENTIALS`. A correct but expired temporary password returns 401 `TEMPORARY_PASSWORD_EXPIRED` (audit reason `temporary_expired`). Missing accounts get an Argon2id dummy verify. Lockout uses row locks.
+- Every auth event, including validation, CSRF, origin, rate and expiry denials, is audited. An audit failure fails the request. Mobile is masked; no password, captcha answer, cookie or session ID is logged. Login accepts at most 1024 password characters and applies no complexity rules.
 
-All writes require exact `Origin: <PORTAL_ORIGIN>` and
-`X-Requested-With: portal` (shared with the browser client).
-CORS allows only that origin with credentials. The browser must use
-`credentials: include`; the API-only `__Host-sid` is always Secure, HttpOnly,
-SameSite=Lax, Path=/, without Domain. Use local HTTPS for browser auth testing;
-HTTP fastify.inject tests still verify Secure cookies.
+Runtime keys (all in the [deployment inventory](../deploy/secrets/README.md)):
 
-Session IDs have 256 bits of randomness. Redis stores only SHA-256(ID + pepper)
-keys with a version, sliding idle TTL and an absolute deadline. Login revokes
-the supplied prior ID; `createSessionStore.rotate` is the required integration
-point for future privilege/factor changes and preserves the absolute deadline.
-`pending_2fa` returns 403 TWO_FACTOR_REQUIRED and cannot access /me. Successful
-factor verification rotates the session and records `mfaAt`. The session
-guard enforces current agent status and credential generation. Redis loss safely expires sessions.
-The per-agent sorted session index stores hashed keys, prunes expired entries and
-expires after the maximum session lifetime. Recovery revokes all indexed sessions;
-durable credential generations reject late sessions created during a reset race.
-Public session enumeration and manual revoke-all remain future work.
+- `SESSION_PEPPER_V2`, `DATA_KEY_V2`: optional second keys. `SESSION_PEPPER_CURRENT_VERSION` and `DATA_KEY_CURRENT_VERSION` (1 or 2) pick the writer. The selected key must be present.
+- `SESSION_IDLE_SECONDS` (900, maximum 900), `SESSION_ABSOLUTE_SECONDS` (28800–43200, default 36000).
+- `AUTH_IP_LIMIT` 600, `AUTH_MOBILE_LIMIT` 10, `AUTH_WINDOW_SECONDS` 900. Counters are shared across instances; 429 carries `Retry-After`.
+- `AUTH_LOCK_THRESHOLD` 5, `AUTH_LOCK_SECONDS` 3600.
 
-Unknown, wrong-password, locked and inactive accounts return the same 401
-`INVALID_CREDENTIALS`. A correct back-office temporary password at or past its
-expiry returns 401 `TEMPORARY_PASSWORD_EXPIRED` and audits the denial as
-`temporary_expired`. Internal audit reasons also include `ACCOUNT_LOCKED` and
-`ACCOUNT_DISABLED`. Argon2id dummy verification covers missing accounts. Lockout
-uses row locks and committed failed_count/locked_until updates. Every auth event
-including request validation, CSRF, origin, rate and expiry denial is audited.
-Anonymous GET /portal/auth/v1/me 401s are excluded; password rejection and pending-factor
-login outcomes each retain one service audit, without a second generic denial.
-CSRF and denial auditing use matched route paths, including encoded URLs;
-unmatched writes also require the Origin/header check.
-Audit failure fails the request; mobile is masked and no password, challenge
-answer, cookie or session ID is logged. Login has a 1024-character password cap
-for resource bounds; login does not impose enrollment complexity rules.
+The keyring reads both versions, writes only the current one and seals data with AES-256-GCM. Rotate with the overlap steps in the [runbook](../deploy/RUNBOOK.md#secret-rotation); replacing a key in place is unsafe.
 
-New runtime keys (all are in the [deployment inventory](../deploy/secrets/README.md)):
+`pnpm --filter @rd/bff db:seed` adds three fictional agents (see the [handover guide](../docs/HANDOVER.md#mode-2-development-stack)). It refuses production, never runs on startup and skips existing numbers. Production app-role grants need SELECT on identity, entitlements and factors, and SELECT/UPDATE on credentials.
 
-- `SESSION_PEPPER_V2`, `DATA_KEY_V2`: optional second keys (blank disables that version).
-- `SESSION_PEPPER_CURRENT_VERSION`, `DATA_KEY_CURRENT_VERSION`: 1 or 2; selected
-  key must be present. V1 keys may be blank only after switching to V2.
-- `SESSION_IDLE_SECONDS`: positive, at most 900 (default 900).
-- `SESSION_ABSOLUTE_SECONDS`: 28800–43200 (default 36000).
-- `AUTH_IP_LIMIT`, `AUTH_MOBILE_LIMIT`, `AUTH_WINDOW_SECONDS`: 600, 10, 900 by default;
-  Redis fixed-window counters are shared across instances; 429 includes Retry-After.
-- `AUTH_LOCK_THRESHOLD`, `AUTH_LOCK_SECONDS`: 5 and 900 by default.
-
-The keyring reads both configured versions, writes only current, and encrypts
-future sensitive data using AES-256-GCM with version-bound AAD. Session lookup
-uses both pepper versions without storing raw IDs. Follow the overlap/retirement
-steps in [the runbook](../deploy/RUNBOOK.md); key replacement in place is unsafe.
-
-`pnpm --filter @rd/bff db:seed` inserts three fictional agents (active, 2FA-required,
-suspended) with synthetic numbers `9000000001`–`9000000003` and the explicitly fake
-password `Fake-development-only!42`. It requires NODE_ENV=development, rejects
-production before connecting, and never runs on startup or migration. It skips
-existing numbers rather than overwriting credentials. Use only a disposable dev DB.
-The forward-only 0001 migration adds identity and entitlement tables; review found
-only additive DDL, FK/unique/check constraints and an agent-device index, no data
-rewrite or changes to the append-only audit parent/partitions. Production app-role
-grants must include SELECT on identity/entitlements/factors and SELECT/UPDATE on
-credentials; provisioning/seed uses a separate authorized identity writer.
-
-The `@rd/server-kit` workspace package shares password hashing and policy, rotating log files, and graceful shutdown with the admin API.
-
-Dependencies: exact `@node-rs/argon2@2.2.2` provides Argon2id with prebuilt native
-platform packages, no install/build script allowance; exact `@fastify/cookie@11.0.2`
-parses/serializes cookies for Fastify 5. Existing allowBuilds policy is unchanged.
+`@rd/server-kit` shares password hashing and policy, rotating log files and graceful shutdown with the admin API.
 
 ## P2 money path and Core simulator
 
@@ -180,12 +121,10 @@ bulkhead, an in-house circuit breaker per service, GET-only single retry, and
 `pnpm core:generate` writes contracts/core-api/openapi.json and `pnpm core:check` (also a
 spec) fails when it is stale. The Java-facing description is docs/CORE_CONTRACT.md.
 
-| Environment variable | Purpose                                                                                                                  |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------ |
-| `CORE_BASE_URL`      | Core endpoint. Defaults to `http://127.0.0.1:3201` for the local simulator. Requires HTTPS when `DEPLOY_ENV=production`. |
-| `CORE_TLS_CA_FILE`   | Path to the PEM CA bundle that the BFF uses to verify Core's server certificate. Required in production.                 |
-| `CORE_TLS_CERT_FILE` | Path to the BFF's PEM client certificate chain. Required in production.                                                  |
-| `CORE_TLS_KEY_FILE`  | Path to the BFF's PEM client private key. Required in production.                                                        |
+- `CORE_BASE_URL`: Core endpoint. Defaults to `http://127.0.0.1:3201` for the local simulator. Requires HTTPS when `DEPLOY_ENV=production`.
+- `CORE_TLS_CA_FILE`: Path to the PEM CA bundle that the BFF uses to verify Core's server certificate. Required in production.
+- `CORE_TLS_CERT_FILE`: Path to the BFF's PEM client certificate chain. Required in production.
+- `CORE_TLS_KEY_FILE`: Path to the BFF's PEM client private key. Required in production.
 
 Set `HOSTED_PROVIDERS` (JSON object keyed by `aadhaarWallet`, `esign`, and `pg`)
 to configure `allowedOrigins` (exact HTTPS origins), optional `openInBrowser`
@@ -246,7 +185,7 @@ stacks capture mail in Mailpit: dev compose on SMTP 1025 with the
 
 `GET /portal/reports/v1/reports` (`listReport`) returns an active agent's own history, including
 services whose entitlement was disabled. Supply `service` (`recharge`, `bbps`,
-`bc`, `settlement`, `aeps` or `credit`), `from` and `to` (inclusive IST dates in
+`bc`, `settlement`, `aeps`, `upi`, `pg`, `insurance`, `cms`, `network` or `credit`), `from` and `to` (inclusive IST dates in
 `YYYY-MM-DD`, up to 31 days). Optionally pass `state` (`pending`, `success`,
 `failed` or `reversed`) and `limit` (10, 25 or 50, default 25).
 Credit reports filtered to `reversed` return an empty page.
@@ -293,8 +232,8 @@ to keep the TPIN out of Redux actions and state.
 The `upi` entitlement enables `/portal/upi/v1/limits`, `/portal/upi/v1/quote`, `/portal/upi/v1/collections`
 (list, create), `/portal/upi/v1/collections/{id}` and `/portal/upi/v1/collections/{id}/cancel`. They
 pass through to Core (draft.14; see [CORE_CONTRACT](../docs/CORE_CONTRACT.md#upi-qr-cash-withdrawal)),
-which owns the collection, limits, fee and the wallet credit. Money comes in, so there is
-no TPIN (as for wallet top-up); the other setup steps still block writes. Create takes a
+which owns the collection, limits, fee and the wallet credit. Money comes in, so create and
+cancel need the TPIN (every money submit does, incoming money too). Create takes a
 UUID `Idempotency-Key` that the BFF maps to a stored Core `clientRef`: an identical retry
 replays the same QR, a changed body is `409 IDEMPOTENCY_CONFLICT`, and a Core rejection
 frees the key. The customer consent must be `true`. The portal polls the collection for the
@@ -311,7 +250,7 @@ loopback origin, uses OTP `123456` for beneficiary verification, and picks the
 outcome from the whole-rupee amount suffix. Use ₹500 for success, ₹501 for a decline,
 ₹502 for pending then success, and ₹503 for a ten-second expiry. Wallet collections
 post the net amount to the statement. Use the Today and Reports tabs to see both
-wallet and direct-to-bank collections. See [Core contract](../docs/CORE_CONTRACT.md#card-payments).
+wallet and direct-to-bank collections. See [Core contract](../docs/CORE_CONTRACT.md#card-payments-and-pg-wallet).
 
 ### Cash collection (CMS)
 
@@ -371,16 +310,14 @@ values must agree. Device and location context is redacted in request logs.
 User-entered free text and context use Latin script. BFF replies with
 `422 VALIDATION_ERROR` and the field name for non-Latin text.
 
-| Header          | Format                                                                                                                                                         |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `X-Device-Id`   | Android ID, 1–64 letters, digits, underscores or hyphens                                                                                                       |
-| `X-Install-Id`  | Installation UUID                                                                                                                                              |
-| `X-App`         | `<package>@<versionName>+<versionCode>;sdk=<sdkVersion>`, up to 200 characters                                                                                 |
-| `X-Device`      | `<manufacturer>;<model>`, percent-encode each part, up to 200 characters                                                                                       |
-| `X-OS`          | `android;<release>;<apiLevel>`                                                                                                                                 |
-| `X-Network`     | `<wifi\|cellular\|none\|other>;<carrier>`, percent-encode the carrier, which may be empty                                                                      |
-| `X-Geo`         | `<lat>;<lon>;<accuracyM>;<fixEpochMs>;<mock>;<precision>`, six decimal places at most, integer accuracy, mock `0` or `1`, precision `precise` or `approximate` |
-| `X-Geo-Address` | Percent-encoded formatted address, up to 500 characters after decoding                                                                                         |
+- `X-Device-Id`: Android ID, 1–64 letters, digits, underscores or hyphens.
+- `X-Install-Id`: Installation UUID.
+- `X-App`: `<package>@<versionName>+<versionCode>;sdk=<sdkVersion>`, up to 200 characters.
+- `X-Device`: `<manufacturer>;<model>`, percent-encode each part, up to 200 characters.
+- `X-OS`: `android;<release>;<apiLevel>`.
+- `X-Network`: `<wifi|cellular|none|other>;<carrier>`, percent-encode the carrier, which may be empty.
+- `X-Geo`: `<lat>;<lon>;<accuracyM>;<fixEpochMs>;<mock>;<precision>`, six decimal places at most, integer accuracy, mock `0` or `1`, precision `precise` or `approximate`.
+- `X-Geo-Address`: Percent-encoded formatted address, up to 500 characters after decoding.
 
 `ONBOARDING_BLOCK_MOCK_LOCATION` defaults to `true`. Onboarding, resume and
 re-KYC challenge responses and session-token responses include
@@ -468,7 +405,7 @@ re-KYC challenge responses and session-token responses include
   persistent failures increment `bff_worker_kyc_decision_retries_exhausted_total`.
   An unconfirmed delivery can repeat the same password if the sender accepts it
   before the BFF records completion. If a pending credential expires, a retry
-  renews it before delivery. The production SMS adapter still needs to be wired in.
+  renews it before delivery. The production SMS adapter is not written yet.
   `TEMP_CREDENTIAL_TTL_HOURS` defaults to 24 (range 1–168). First login requires
   the usual second factor, then password change and separate PIN and six-digit
   TPIN setup. Core simulator migration 0018 creates the decision feed.
@@ -503,28 +440,9 @@ re-KYC challenge responses and session-token responses include
 `spec/onboarding-integration.spec.ts` runs the whole API against Postgres, Redis and the Core
 simulator; `spec/onboarding-flow.spec.ts` covers the pure rules.
 
-## Legacy reference mapping (read only)
+## Tests without containers
 
-| Old call / rule                                                                       | New route / implementation                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| common `/captcha/V1/captcha-image`, token + canvas                                    | GET /portal/auth/v1/captcha → CaptchaProvider, Redis single-use challenge                                                                                                                                                  |
-| auth `/auth/V1/login`, encrypted envelope/sessionKey/sessionReferenceNumber           | POST /portal/auth/v1/login → auth service/repository, server Argon2id and opaque cookie; no old envelope/browser encryption                                                                                                |
-| AgentLoginForm registerMobileNo, phoneRegex `^[6-9]\d{9}$`; nonempty password/captcha | login zod input mobile, password and captcha object; mobile rule retained, password not trimmed                                                                                                                            |
-| response 200 / 201 plus loginType, trusted lct cookie → OTP/PIN                       | always pending_2fa after the password (agent picks OTP or PIN each login); 403 TWO_FACTOR_REQUIRED; P1.2 factors, no trusted-cookie bypass                                                                                 |
-| nodeHeaderApi / session storage agent profile                                         | GET /portal/auth/v1/me → active agent profile/role/entitlements from Postgres                                                                                                                                              |
-| `/logout/logoutService` and expired-session client storage cleanup                    | POST /portal/auth/v1/logout revokes Redis, /me returns SESSION_EXPIRED; UI/cache reset P1.3                                                                                                                                |
-| `/auth/generateOtp/sms`, `/auth/2FAVerify/2FA_GENERATE_OTP/sms`                       | POST /portal/auth/v1/2fa/otp, /portal/auth/v1/2fa/otp/verify; six digits, OTP_INVALID / OTP_EXPIRED / OTP_LIMIT_REACHED; resend replaces previous challenge                                                                |
-| `/auth/2FAVerify/2FA_TPIN_VERIFY/lpin`, SHA256 browser PIN                            | POST /portal/auth/v1/2fa/pin/verify with plaintext over TLS; Argon2id pin_hash and shared lockout, PIN_INVALID                                                                                                             |
-| `/auth/generateOtp2FA`, `/auth/2FA/register`, `/auth/verifyOtpForG2FA`                | Removed in P3a.1: TOTP no longer exists                                                                                                                                                                                    |
-| `/auth/V1/resetPassword`, `/auth/resetPassword`, `/auth/generateResetOtp`             | POST /portal/auth/v1/recovery/password with mobile + captcha; same response for missing accounts. /pin starts on the pending 2FA session without a body                                                                    |
-| `/auth/verifyOtp/RESET_PASSWORD_V1`, `/auth/resetLpin`                                | POST /portal/auth/v1/recovery/{password,pin}/verify → resetToken; password /reset requires web PIN or TPIN plus PAN/DOB; PIN /reset requires the same pending session and TPIN/PAN/DOB. Single-use and revoke all sessions |
-| client-only resend counters, OTP timeout/limit/invalid errors                         | Redis TTL, atomic attempt cap and resend cooldown; server owns enforcement; P1.3 maps stable codes to translated messages                                                                                                  |
-| money TPIN and Firebase token registration                                            | TPIN is sent in each `POST /portal/transactions/v1/transactions` body (P3a.1, no step-up window); POST/DELETE /portal/push/v1/push-tokens for an active session; no browser Firebase work yet                              |
-
-Auth tests run pure logic and fastify.inject without containers. Real Redis Lua,
-Postgres row-lock lockout, migrations, durable audit and login tests use
-Testcontainers; they skip locally when Docker is unavailable and **fail in CI**
-if Docker cannot be reached. A local skip is not integration acceptance.
+Auth tests run pure logic and `fastify.inject`. Redis Lua, row-lock lockout, migrations, audit and login tests use Testcontainers. They skip locally without Docker and **fail in CI**. A local skip is not integration acceptance.
 
 ## Auth development flows and contracts
 
@@ -534,37 +452,32 @@ the worker needs token reads. Continue using a separate migrator owner.
 
 New config keys (schema, example and deployment inventory share the parity test):
 
-| Key                             | Default | Bound / purpose                                                                                                   |
-| ------------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------- |
-| CAPTCHA_TTL_SECONDS             | 300     | Maximum 600; security question lifetime                                                                           |
-| OTP_TTL_SECONDS                 | 300     | Maximum 300; challenge lifetime                                                                                   |
-| OTP_ATTEMPTS                    | 3       | Maximum 10; tries per OTP (P3a.1)                                                                                 |
-| OTP_RESEND_SECONDS              | 30      | Positive; resend cooldown                                                                                         |
-| OTP_FLOW_MAX_SENDS              | 3       | Sends per flow (login 2FA session or recovery binding); 1–10                                                      |
-| OTP_FLOW_MAX_WRONG              | 6       | Wrong entries across one flow; 1–30                                                                               |
-| OTP_FLOW_TTL_SECONDS            | 900     | Flow state lifetime in Redis                                                                                      |
-| PASSWORD_RESET_COOL_OFF_MINUTES | 1440    | Default payment cooling-off period after password recovery, 0–4320. A database override takes effect immediately. |
-| RECOVERY_TTL_SECONDS            | 300     | Maximum 600; reset capability lifetime                                                                            |
-| SMS_TRANSPORT                   | fake    | `fake` (local/test only) or `gateway`. `DEPLOY_ENV=production` rejects `fake`.                                    |
-| PUSH_TRANSPORT                  | fake    | `fake` (local/test only) or `fcm`. `DEPLOY_ENV=production` rejects `fake`.                                        |
-| FCM_PROJECT_ID                  | unset   | Required when `PUSH_TRANSPORT=fcm`; Firebase project ID for FCM HTTP v1.                                          |
-| FCM_SERVICE_ACCOUNT_FILE        | unset   | Required when `PUSH_TRANSPORT=fcm`; path to readable service-account JSON (`client_email`, `private_key`).        |
-| EMAIL_TRANSPORT                 | fake    | `fake` or `smtp`. `DEPLOY_ENV=production` and production mode require SMTP (unless test auth).                    |
-| SMTP_HOST                       | unset   | Required with SMTP. The dev example uses `127.0.0.1`.                                                             |
-| SMTP_PORT                       | 587     | SMTP server port. The dev example uses 1025.                                                                      |
-| SMTP_SECURE                     | false   | `true` for implicit TLS. With `false`, use STARTTLS when offered.                                                 |
-| SMTP_USER                       | unset   | Optional SMTP username. Set along with `SMTP_PASSWORD`.                                                           |
-| SMTP_PASSWORD                   | unset   | Optional SMTP password. Set along with `SMTP_USER`.                                                               |
-| EMAIL_FROM                      | unset   | Required sender with SMTP. Local stacks use `no-reply@v2.localhost`.                                              |
+- CAPTCHA_TTL_SECONDS: default: 300; bound / purpose: Maximum 600; captcha lifetime.
+- OTP_TTL_SECONDS: default: 300; bound / purpose: Maximum 300; challenge lifetime.
+- OTP_ATTEMPTS: default: 3; bound / purpose: Maximum 10; tries per OTP (P3a.1).
+- OTP_RESEND_SECONDS: default: 30; bound / purpose: Positive; resend cooldown.
+- OTP_FLOW_MAX_SENDS: default: 3; bound / purpose: Sends per flow (login 2FA session or recovery binding); 1–10.
+- OTP_FLOW_MAX_WRONG: default: 6; bound / purpose: Wrong entries across one flow; 1–30.
+- OTP_FLOW_TTL_SECONDS: default: 900; bound / purpose: Flow state lifetime in Redis.
+- PASSWORD_RESET_COOL_OFF_MINUTES: default: 1440; bound / purpose: Default payment cooling-off period after password recovery, 0–4320. A database override takes effect immediately.
+- RECOVERY_TTL_SECONDS: default: 300; bound / purpose: Maximum 600; reset capability lifetime.
+- SMS_TRANSPORT: default: fake; bound / purpose: `fake` (local/test only) or `gateway`. `DEPLOY_ENV=production` rejects `fake`.
+- PUSH_TRANSPORT: default: fake; bound / purpose: `fake` (local/test only) or `fcm`. `DEPLOY_ENV=production` rejects `fake`.
+- FCM_PROJECT_ID: default: unset; bound / purpose: Required when `PUSH_TRANSPORT=fcm`; Firebase project ID for FCM HTTP v1.
+- FCM_SERVICE_ACCOUNT_FILE: default: unset; bound / purpose: Required when `PUSH_TRANSPORT=fcm`; path to readable service-account JSON (`client_email`, `private_key`).
+- EMAIL_TRANSPORT: default: fake; bound / purpose: `fake` or `smtp`. `DEPLOY_ENV=production` and production mode require SMTP (unless test auth).
+- SMTP_HOST: default: unset; bound / purpose: Required with SMTP. The dev example uses `127.0.0.1`.
+- SMTP_PORT: default: 587; bound / purpose: SMTP server port. The dev example uses 1025.
+- SMTP_SECURE: default: false; bound / purpose: `true` for implicit TLS. With `false`, use STARTTLS when offered.
+- SMTP_USER: default: unset; bound / purpose: Optional SMTP username. Set along with `SMTP_PASSWORD`.
+- SMTP_PASSWORD: default: unset; bound / purpose: Optional SMTP password. Set along with `SMTP_USER`.
+- EMAIL_FROM: default: unset; bound / purpose: Required sender with SMTP. Local stacks use `no-reply@v2.localhost`.
 
 All new writes require the existing Origin/header CSRF pair. Responses are
 no-store. Regenerate using `pnpm api:generate`; `pnpm api:check` checks OpenAPI,
 the RTK Query client and generated MSW handlers. TOTP was removed in P3a.
 
-1. Fresh `db:seed` creates fictional agents 9000000001 (active, PIN `246810` and TPIN
-   `135790` set), 9000000002 (active, first login: no PIN or TPIN yet) and 9000000003
-   (suspended); password `Fake-development-only!42`. Existing seeded accounts are
-   skipped, not overwritten; use a fresh disposable database for this fixture.
+1. `db:seed` creates fictional agents 9000000001–9000000003 ([accounts](../docs/HANDOVER.md#mode-2-development-stack)).
 2. Login any agent, retain the pending cookie from 403 TWO_FACTOR_REQUIRED, then
    GET `/portal/auth/v1/2fa` for `methods` (`otp` always, `pin` only when a PIN is set and not
    locked). POST `/portal/auth/v1/2fa/pin/verify` with `{code}`, or `/portal/auth/v1/2fa/otp` then
@@ -627,10 +540,7 @@ connections require maxRetriesPerRequest:null. Three exponential retries and
 bounded completed/failed retention are configured. Delivery reads current tokens,
 so unregistering a token before job execution removes its destination.
 
-Production follow-ups include real SMS/Firebase adapters and secrets, delivery
-timing parity, invalid-token cleanup and real-subdomain browser acceptance.
-See the [threat model](../docs/THREAT_MODEL_AUTH.md) and the
-project plan.
+The real SMS adapter is not written yet: `SMS_TRANSPORT=gateway` fails at startup. FCM push is implemented (`PUSH_TRANSPORT=fcm`). See the [threat model](../docs/THREAT_MODEL_AUTH.md) and the project plan.
 
 ## Test-server auth (P1.2a point 10)
 
@@ -650,13 +560,7 @@ Fixtures live in `src/modules/test-auth/test-auth.ts`; migration 0005 adds the
 
 ## Frontend auth mocks
 
-The `@rd/api-client/mocks` handlers support `?apiMockScenario=pending-otp`,
-`pending-pin` (OTP and PIN offered), or `first-login` (PIN and TPIN setup required
-after login). The fictional verification code is `123456` for each method and recovery. Other scenarios are
-`invalid-credentials`, `captcha-invalid`, `rate-limit`, `otp-expired`,
-`otp-limit`, `session-expired`, and `server-error`; the default is `success`.
-
-OTP issue responses include `resendIn` (null when the send cap is reached) and `sendsLeft`. Cooldown refusals return their remaining time in `Retry-After`; an exhausted flow is 429 `OTP_LIMIT_REACHED`. Test fixture resets clear the password recovery binding; factor and PIN recovery bindings include revoked session IDs and expire naturally.
+Mock scenarios for the portal are listed in the [handover guide](../docs/HANDOVER.md#mode-1-frontend-only-with-mock-apis). OTP issue responses carry `resendIn` (null at the send cap) and `sendsLeft`. Cooldown refusals carry `Retry-After`; an exhausted flow is 429 `OTP_LIMIT_REACHED`.
 
 ## P3a.1 agent factors (migrations 0007 and 0008)
 
@@ -683,17 +587,19 @@ OTP issue responses include `resendIn` (null when the send cap is reached) and `
 
 ## P3a.2 credential changes and security alerts
 
-| Active-session route                   | Body                            | Result                                                                                                                                           |
-| -------------------------------------- | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| POST `/portal/auth/v1/password/change` | `{currentPassword,newPassword}` | Accepts a forced-change session and clears `must_change`. Wrong current password spends the login lock budget and returns `INVALID_CREDENTIALS`. |
-| POST `/portal/auth/v1/pin/change`      | `{currentPin,newPin}`           | Wrong current PIN returns `PIN_INVALID` with `attemptsLeft` or `PIN_LOCKED`.                                                                     |
-| POST `/portal/auth/v1/tpin/change/otp` | Empty                           | Sends an OTP bound to the active session.                                                                                                        |
-| POST `/portal/auth/v1/tpin/change`     | `{id,code,newTpin}`             | Requires a set, unlocked TPIN and the SMS OTP. Starts the money cooldown. OTP exhaustion leaves the active session intact.                       |
+- POST `/portal/auth/v1/password/change`: body: `{currentPassword,newPassword}`; result: Accepts a forced-change session and clears `must_change`. Wrong current password spends the login lock budget and returns `INVALID_CREDENTIALS`.
+- POST `/portal/auth/v1/pin/change`: body: `{currentPin,newPin}`; result: Wrong current PIN returns `PIN_INVALID` with `attemptsLeft` or `PIN_LOCKED`.
+- POST `/portal/auth/v1/tpin/change/otp`: body: Empty; result: Sends an OTP bound to the active session.
+- POST `/portal/auth/v1/tpin/change`: body: `{id,code,newTpin}`; result: Requires a set, unlocked TPIN and the SMS OTP. Starts the money cooldown. OTP exhaustion leaves the active session intact.
 
 Credential changes return `{status:"ok"}` and a rotated cookie. A stale generation
 returns `SESSION_EXPIRED`. PIN and TPIN policy returns `PIN_TOO_WEAK` or
 `TPIN_SAME_AS_PIN`. A cooling-down money write returns `MONEY_COOLDOWN` with
-`Retry-After`. Passwords allow 12–128 characters and PINs/TPINs use six digits.
+`Retry-After`. PINs/TPINs use six digits. A new password needs 8–20 characters
+with at least one letter and one digit; otherwise `VALIDATION_ERROR` sets
+`fieldErrors.newPassword` to `FIELD_PASSWORD_LENGTH` or
+`FIELD_PASSWORD_COMPOSITION`. Login and current-password inputs accept up to
+1024 characters.
 
 `IDENTITY_PEPPER_CURRENT_VERSION` defaults to 1 and selects the required
 `IDENTITY_PEPPER_V1` or `IDENTITY_PEPPER_V2` (at least 32 characters). Keep the
@@ -754,13 +660,13 @@ The Android agent app signs in under `/app/auth/v1` using password, captcha and 
 
 App sessions use `Authorization: Bearer app_…`. Access tokens have a ten-minute Redis TTL. The BFF also checks the active device, refresh family and credential generation on each guarded request. Refresh is device-signed and rotates the token. Replayed refresh tokens revoke the family. A new device binding revokes the previous device and its families. App requests have no cookie or CSRF requirement.
 
-Dashboard, wallet, reports, transactions, profile and push-token routes share the portal handlers under `/app/{domain}/v1`. They retain the existing route suffixes, including repeated segments such as `/app/wallet/v1/wallet` and `/app/dashboard/v1/dashboard/summary`. Recharge and BBPS share the portal handlers under `/app/recharge/v1` and `/app/bbps/v1`. Credit, settlement, network and UPI share the portal handlers under `/app/credit/v1`, `/app/settlement/v1`, `/app/network/v1` and `/app/upi/v1`. WP15 will address the portal path layout. These app operations use the `appBearer` OpenAPI security scheme. They skip web PIN setup and enforce password and TPIN setup wherever the shared handler requires account setup.
+Dashboard, wallet, reports, transactions, profile and push-token routes share the portal handlers under `/app/{domain}/v1`. They retain the existing route suffixes, including repeated segments such as `/app/wallet/v1/wallet` and `/app/dashboard/v1/dashboard/summary`. Recharge and BBPS share the portal handlers under `/app/recharge/v1` and `/app/bbps/v1`. Credit, settlement, network and UPI share the portal handlers under `/app/credit/v1`, `/app/settlement/v1`, `/app/network/v1` and `/app/upi/v1`. These app operations use the `appBearer` OpenAPI security scheme. They skip web PIN setup and enforce password and TPIN setup wherever the shared handler requires account setup.
 
 Recharge, BBPS and settlement payments use `POST /app/transactions/v1/transactions`. Settlement account deletion, network transfers, credit request creation and UPI collection creation also require a valid TPIN on the app surface, including retries with the same `Idempotency-Key`. Credit slips use a raw PNG, JPEG or PDF request body. `GET /app/auth/v1/session` returns service entitlements and the expiry of any active money cooldown.
 
 DMT, CMS, PG and AePS share the portal handlers under `/app/dmt/v1`, `/app/cms/v1`, `/app/pg/v1` and `/app/aeps/v1`. Submit DMT and AePS transactions through `POST /app/transactions/v1/transactions`. The app uses the same TPIN checks as the portal for these transactions, CMS payments, PG hosted sessions and PG beneficiary status changes.
 
-Open the PG hosted page using the `redirectUrl` from `POST /app/pg/v1/sessions`. The configured PG return URL, whose default path is `/pg/return`, is a portal page that expects a browser session. The app can intercept that navigation and fetch status with `GET /app/pg/v1/payments/{id}` using the ID returned when the session was created. Bill-collect and insurance remain portal services.
+Open the PG hosted page using the `redirectUrl` from `POST /app/pg/v1/sessions`. The configured PG return URL, whose default path is `/pg/return`, is a portal page that expects a browser session. The app can intercept that navigation and fetch status with `GET /app/pg/v1/payments/{id}` using the ID returned when the session was created. Insurance remains a portal-only service.
 
 The following portal endpoints have no app twin and exist only under `/portal`:
 

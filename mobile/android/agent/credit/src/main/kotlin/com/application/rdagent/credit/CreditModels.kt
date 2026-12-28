@@ -223,10 +223,11 @@ object CreditValidation {
         }.getOrNull()
     }
 
-    fun validateSlip(bytes: ByteArray, contentType: String): String? {
+    fun validateSlip(bytes: ByteArray, contentType: String, lang: String = "en"): String? {
+        val strings = CreditStrings.forLang(lang)
         val normalized = contentType.substringBefore(';').trim().lowercase()
-        if (normalized !in SLIP_TYPES || bytes.isEmpty()) return SLIP_TYPE_ERROR
-        if (bytes.size > SLIP_MAX_BYTES) return SLIP_SIZE_ERROR
+        if (normalized !in SLIP_TYPES || bytes.isEmpty()) return strings.slipTypeError
+        if (bytes.size > SLIP_MAX_BYTES) return strings.slipSizeError
         return null
     }
 
@@ -283,7 +284,7 @@ object CreditValidation {
             if (paise == null || paise <= 0L) {
                 amountErr = s.amountInvalidError
             } else if (limits != null && (paise < limits.minAmount || paise > limits.maxAmount)) {
-                amountErr = "Enter an amount from ${formatRupees(limits.minAmount)} to ${formatRupees(limits.maxAmount)}."
+                amountErr = s.amountRangeError(formatRupees(limits.minAmount), formatRupees(limits.maxAmount))
             }
         }
 
@@ -375,7 +376,7 @@ object CreditValidation {
         return when (code) {
             "DUPLICATE_UTR", "FIELD_DUPLICATE_UTR" -> CreditFieldErrors(
                 utr = detail?.takeIf { it.isNotBlank() }
-                    ?: "This UTR or reference has already been used for this account.",
+                    ?: s.duplicateUtrError,
             )
             "FIELD_CREDIT_UTR" -> CreditFieldErrors(
                 utr = detail?.takeIf { it.isNotBlank() } ?: s.utrError,
@@ -395,9 +396,9 @@ object CreditValidation {
             "FIELD_SLIP_REQUIRED" -> CreditFieldErrors(
                 slip = detail?.takeIf { it.isNotBlank() } ?: s.slipRequiredError,
             )
-            "FILE_TOO_LARGE", "PAYLOAD_TOO_LARGE" -> CreditFieldErrors(slip = SLIP_SIZE_ERROR)
-            "UNSUPPORTED_FILE" -> CreditFieldErrors(slip = SLIP_TYPE_ERROR)
-            "INVALID_SLIP" -> CreditFieldErrors(slip = "Remove the slip and select it again before retrying.")
+            "FILE_TOO_LARGE", "PAYLOAD_TOO_LARGE" -> CreditFieldErrors(slip = s.slipSizeError)
+            "UNSUPPORTED_FILE" -> CreditFieldErrors(slip = s.slipTypeError)
+            "INVALID_SLIP" -> CreditFieldErrors(slip = s.invalidSlipError)
             "VALIDATION_ERROR" -> when {
                 detail?.contains("amount", ignoreCase = true) == true ->
                     CreditFieldErrors(amount = detail)
@@ -444,20 +445,23 @@ object CreditValidation {
         }
     }
 
-    fun reasonMessage(code: String?): String? = when (code) {
-        "INSUFFICIENT_BALANCE" -> "Insufficient balance."
-        "LIMIT_EXCEEDED" -> "The request exceeded the allowed limit."
-        "PARTNER_DECLINED" -> "The payment partner declined the request."
-        "PARTNER_TIMEOUT" -> "The payment partner did not respond in time."
-        "PARTNER_REVERSED" -> "The payment partner reversed the payment."
-        "DEADLINE_EXCEEDED" -> "The request expired."
-        "UTR_NOT_FOUND" -> "UTR not found"
-        "AMOUNT_MISMATCH" -> "Amount mismatch"
-        "DUPLICATE_UTR" -> "Duplicate reference"
-        "CANCELLED" -> "You cancelled this request."
-        "CORE_REJECTED" -> "The wallet service rejected the request."
-        "CORE_UNAVAILABLE" -> "The wallet service was unavailable."
-        else -> null
+    fun reasonMessage(code: String?, lang: String = "en"): String? {
+        val s = CreditStrings.forLang(lang)
+        return when (code) {
+            "INSUFFICIENT_BALANCE" -> s.reasonInsufficientBalance
+            "LIMIT_EXCEEDED" -> s.reasonLimitExceeded
+            "PARTNER_DECLINED" -> s.reasonPartnerDeclined
+            "PARTNER_TIMEOUT" -> s.reasonPartnerTimeout
+            "PARTNER_REVERSED" -> s.reasonPartnerReversed
+            "DEADLINE_EXCEEDED" -> s.reasonDeadlineExceeded
+            "UTR_NOT_FOUND" -> s.reasonUtrNotFound
+            "AMOUNT_MISMATCH" -> s.reasonAmountMismatch
+            "DUPLICATE_UTR" -> s.reasonDuplicate
+            "CANCELLED" -> s.reasonCancelled
+            "CORE_REJECTED" -> s.reasonCoreRejected
+            "CORE_UNAVAILABLE" -> s.reasonCoreUnavailable
+            else -> null
+        }
     }
 
     fun statusLabel(state: String, reasonCode: String?, lang: String = "en"): String {

@@ -1,6 +1,6 @@
 import { createApi, fetchBaseQuery } from "@reduxjs/toolkit/query";
 import pkg from "../../package.json";
-import { notifyApiError, setLastRequestId } from "../outcome";
+import { notifyApiError, quietUrls, setLastRequestId } from "../outcome";
 
 const clientHeader = `kyc-web@${pkg.version}`;
 
@@ -59,6 +59,7 @@ export const emptyApi = createApi({
         requestId,
     };
     if (
+      !quietUrls.has(typeof args === "string" ? args : args.url) &&
       !api.signal?.aborted &&
       !(
         result.error.status === "FETCH_ERROR" &&

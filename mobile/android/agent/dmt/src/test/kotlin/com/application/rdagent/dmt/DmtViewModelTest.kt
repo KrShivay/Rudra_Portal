@@ -1,5 +1,12 @@
 package com.application.rdagent.dmt
 
+import com.application.rdagent.common.net.AppJson
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import com.application.rdagent.common.ui.AgentLeavePolicy
+import java.time.Instant
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentNavigator
 import com.application.rdagent.common.AgentSession
@@ -107,6 +114,14 @@ private fun err(status: Int, code: String, detail: String) = RawHttpResponse(
 )
 
 class DmtViewModelTest {
+
+    @Test
+    fun unreadableSavedBodyShowsAMessageAndKeepsTheSubmitButtonsIdle() = runTest {
+        val vm = DmtViewModel(FakeDmtHost())
+        vm.resumePending(PendingMoneyRecord("dmt", "key-1", "/app/transactions/v1/transactions", "not json", 0L))
+        assertEquals(DmtStrings.en.cannotResumeTitle, vm.state.value.outcomeDialog?.title)
+        assertFalse(vm.state.value.submitting)
+    }
 
     private val activeSenderJson =
         """{"mobile":"9876543210","name":"Aarav Sharma","status":"active","kyc":"verified","aadhaarMasked":"XXXXXXXX1234","limits":{"monthly":2500000,"used":500000,"available":2000000}}"""
@@ -296,7 +311,7 @@ class DmtViewModelTest {
         val vmSuccess = DmtViewModel(successHost)
         prepareTransfer(vmSuccess, successHost)
         vmSuccess.submitTransfer()
-        assertTrue(successHost.openedRoutes.contains("dashboard" to "dashboard/receipt/txn-s1"))
+        assertTrue(successHost.openedRoutes.contains("dmt" to "dashboard/receipt/txn-s1"))
 
         // 2. Failed -> AgentOutcomeDialog with verbatim message
         val failHost = FakeDmtHost(
@@ -399,7 +414,7 @@ class DmtViewModelTest {
         )
         val vmResolved = DmtViewModel(hostResolved)
         vmResolved.checkPendingStatusById("txn-p1")
-        assertTrue(hostResolved.openedRoutes.contains("dashboard" to "dashboard/receipt/txn-p1"))
+        assertTrue(hostResolved.openedRoutes.contains("dmt" to "dashboard/receipt/txn-p1"))
     }
 
     @Test
@@ -602,4 +617,128 @@ class DmtViewModelTest {
         assertNotNull(seenKeys[1])
         assertTrue(seenKeys[0] != seenKeys[1])
     }
+
+    @Test
+    fun leaveGuardBlocksInFlightConfirmsOtpAndUnsavedEntry() {
+        val idle = DmtUiState()
+        val s = DmtStrings.en
+        assertNull(dmtLeavePolicy(idle, s))
+        assertTrue(dmtLeavePolicy(idle.copy(submitting = true), s) is AgentLeavePolicy.Block)
+        assertTrue(dmtLeavePolicy(idle.copy(quotingTransfer = true), s) is AgentLeavePolicy.Block)
+        assertTrue(dmtLeavePolicy(idle.copy(verifyingSenderOtp = true), s) is AgentLeavePolicy.Block)
+        assertTrue(dmtLeavePolicy(idle.copy(registerOtpRef = "otp-1"), s) is AgentLeavePolicy.Confirm)
+        assertTrue(dmtLeavePolicy(idle.copy(senderNotFound = true, registerName = "Asha"), s) is AgentLeavePolicy.Confirm)
+        assertNull(dmtLeavePolicy(idle.copy(pending = DmtPendingState(message = "Processing")), s))
+    }
+
+    @Test
+    fun todayListAsksForIstTodayAndAppendsTheNextPage() = runTest {
+        val paths = mutableListOf<String>()
+        val host = FakeDmtHost(
+            getHandler = { path ->
+                paths.add(path)
+                ok("""{"items":[],"nextCursor":"next-1"}""")
+            },
+        )
+        // 20:00 UTC on 27 Dec is already 28 Dec in India.
+        val vm = DmtViewModel(host, clock = { Instant.parse("2026-12-27T20:00:00Z").toEpochMilli() })
+        vm.loadToday()
+        vm.loadToday(vm.state.value.todayNextCursor)
+
+        assertTrue(paths[0].contains("service=bc"))
+        assertTrue(paths[0].contains("from=2026-12-28&to=2026-12-28"))
+        assertTrue(paths[1].contains("cursor=next-1"))
+    }
+
+    @Test
+    fun pendingPollerIsSharedPerIdAndStopsAfterTheFinalStatus() = runTest {
+        val vm = DmtViewModel(FakeDmtHost())
+        val poller = vm.pendingPoller("txn-p1")
+        assertSame(poller, vm.pendingPoller("txn-p1"))
+
+        var checks = 0
+        poller.poll { ++checks == 3 }
+        poller.checkNow { ++checks > 0 }
+        assertEquals(3, checks)
+    }
+
+    private fun unknownOutcomeHost(
+        sent: MutableList<Pair<String?, String>>,
+        tpin: suspend () -> String? = { "123456" },
+        answer: () -> RawHttpResponse = { err(409, "OUTCOME_UNKNOWN", "Outcome unknown") },
+    ) = FakeDmtHost(
+        tpinHandler = tpin,
+        postHandler = { path, body, key ->
+            when (path) {
+                "/app/dmt/v1/senders/lookup" -> ok(activeSenderJson)
+                "/app/dmt/v1/senders/beneficiaries/lookup" -> ok(beneListJson)
+                "/app/dmt/v1/quote" -> ok(futureQuoteJson)
+                "/app/transactions/v1/transactions" -> {
+                    sent.add(key to body)
+                    answer()
+                }
+                else -> ok("{}")
+            }
+        },
+    )
+
+    @Test
+    fun sentTransferIsSpentUntilANewReviewAndResumeUsesItsOwnRecord() = runTest {
+        val sent = mutableListOf<Pair<String?, String>>()
+        val host = unknownOutcomeHost(sent)
+        var now = 1_000_000L
+        val vm = DmtViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("dmt") }, clock = { now })
+        prepareTransfer(vm, host)
+        vm.submitTransfer()
+        val first = host.money.pendingRecords("dmt").single()
+        assertEquals(first, vm.state.value.pending?.record)
+        assertEquals("", vm.state.value.amountInput)
+
+        now += DmtValidation.PENDING_COOLDOWN_MS + 1
+        vm.submitTransfer()
+        assertEquals(1, sent.size)
+        assertEquals(listOf(first), host.money.pendingRecords("dmt"))
+
+        vm.updateAmountInput("2000")
+        vm.fetchTransferQuote(host.wallet.value?.availablePaise)
+        assertTrue(vm.validateAmountForConfirm(host.wallet.value?.availablePaise))
+        vm.submitTransfer()
+        assertEquals(2, sent.size)
+        assertNotEquals(sent[0].first, sent[1].first)
+        assertEquals(2, host.money.pendingRecords("dmt").size)
+
+        // Two records: resuming the first sends the first one's body and key.
+        vm.resumePending(first)
+        assertEquals(first.idempotencyKey, sent[2].first)
+        assertEquals(withoutTpin(first.bodyWithoutTpinJson), withoutTpin(sent[2].second))
+    }
+
+    @Test
+    fun cancelledOrFailedResumeStopsTheSpinnerAndRechecksTheBanner() = runTest {
+        val sent = mutableListOf<Pair<String?, String>>()
+        var pin: String? = "123456"
+        var fail = false
+        val host = unknownOutcomeHost(sent, tpin = { pin }) {
+            if (fail) err(422, "VALIDATION_ERROR", "Rejected") else err(409, "OUTCOME_UNKNOWN", "Outcome unknown")
+        }
+        val vm = DmtViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("dmt") })
+        prepareTransfer(vm, host)
+        vm.submitTransfer()
+        vm.checkStoredPendingRecords()
+
+        pin = null
+        vm.resumePending()
+        assertFalse(vm.state.value.pending?.checking == true)
+        assertFalse(vm.state.value.submitting)
+        assertEquals(1, host.money.pendingRecords("dmt").size)
+
+        pin = "123456"
+        fail = true
+        vm.resumePending()
+        assertFalse(vm.state.value.pending?.checking == true)
+        assertNull(vm.state.value.availablePendingRecord)
+    }
+
+    private fun withoutTpin(body: String) =
+        JsonObject(AppJson.parseToJsonElement(body).jsonObject.filterKeys { it != "tpin" })
 }

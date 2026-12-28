@@ -352,4 +352,10 @@
     <string name="rd_err_accept_declaration">आगे बढ़ने के लिए घोषणा स्वीकार करें</string>
     <string name="rd_err_select_name">आगे बढ़ने के लिए एक नाम चुनें</string>
     <string name="rd_err_confirm_name">आगे बढ़ने के लिए नाम की पुष्टि करें</string>
+    <string name="rd_field_self_declaration">स्व-घोषणा</string>
+    <string name="rd_field_aadhaar_name">आधार पर नाम</string>
+    <string name="rd_field_aadhaar_dob">आधार पर जन्म तिथि</string>
+    <string name="rd_field_bank_name">बैंक का नाम</string>
+    <string name="rd_field_other">अन्य विवरण</string>
+    <string name="rd_reviewer_remark">टिप्पणी: %1$s</string>
 </resources>

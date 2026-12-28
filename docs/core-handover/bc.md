@@ -6,6 +6,278 @@
 
 DMT catalogue and registration routes use `/v1/dmt`. Transfers and penny-drop verification use [transaction create](transactions.md#post-v1transactions) with `service: "bc"`.
 
+## `GET /v1/dmt/config`
+
+Read DMT split and sender configuration
+
+### Request schema
+
+| In     | Field          | Required | Schema | Applies when |
+| ------ | -------------- | -------- | ------ | ------------ |
+| header | `X-Request-ID` | Yes      | string | —            |
+| header | `traceparent`  | No       | string | —            |
+
+### Request example
+
+```http
+GET /v1/dmt/config
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the configuration. Large transfers split into chunks of at most `chunkAmount`.
+
+Media type `application/json` using schema `GetDmtConfigResult`.
+
+```json
+{
+  "splitEnabled": true,
+  "chunkAmount": 500000,
+  "requiredSenderFields": ["address", "dateOfBirth", "pincode"]
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/dmt/banks`
+
+List banks and their IFSC prefixes
+
+### Request schema
+
+| In     | Field          | Required | Schema | Applies when |
+| ------ | -------------- | -------- | ------ | ------------ |
+| header | `X-Request-ID` | Yes      | string | —            |
+| header | `traceparent`  | No       | string | —            |
+
+### Request example
+
+```http
+GET /v1/dmt/banks
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the bank master. The portal fills the IFSC prefix from the chosen bank.
+
+Media type `application/json` using schema `ListDmtBanksResult`.
+
+```json
+{
+  "items": [
+    {
+      "name": "Fictional Bank",
+      "ifscPrefix": "FICT"
+    },
+    {
+      "name": "Sample Co-operative Bank",
+      "ifscPrefix": "SAMP"
+    },
+    {
+      "name": "Demo Bank of India",
+      "ifscPrefix": "DEMO"
+    }
+  ]
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/dmt/transfers/{clientRef}/chunks/{chunkId}`
+
+Read one owned DMT transfer chunk
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `clientRef`    | Yes      | string, uuid | —            |
+| path   | `chunkId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/dmt/transfers/48ee609b-4533-4c0b-b03a-3731d91ae4a9/chunks/3c9e7a51-6b2d-4f08-9a14-5d7e2c8b1f63
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Create a split DMT transfer above ₹5,000 and read one of the chunk IDs on its result.
+
+Media type `application/json` using schema `GetDmtChunkResult`.
+
+```json
+{
+  "id": "3c9e7a51-6b2d-4f08-9a14-5d7e2c8b1f63",
+  "amount": 500000,
+  "fee": 5000,
+  "reference": "SIMREF179525160000042",
+  "state": "success",
+  "reasonCode": null,
+  "completedAt": "2026-11-21T09:00:03.000Z"
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404 `NOT_FOUND`
+
+Simulator — Use a chunk ID that is not on this agent's transfer.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Transfer chunk not found",
+  "status": 404,
+  "code": "NOT_FOUND",
+  "detail": "Transfer chunk not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID chunk ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `GET /v1/dmt/senders/{mobile}`
 
 Money-transfer sender by mobile number
@@ -97,13 +369,16 @@ Register a sender; Core sends an OTP to the customer
 
 ### Request schema
 
-| In     | Field          | Required | Schema                                  | Applies when |
-| ------ | -------------- | -------- | --------------------------------------- | ------------ |
-| header | `X-Request-ID` | Yes      | string                                  | —            |
-| header | `traceparent`  | No       | string                                  | —            |
-| Body   | `agentId`      | Yes      | string, uuid                            | —            |
-| Body   | `mobile`       | Yes      | string, pattern `^[6-9][0-9]{9}$`       | —            |
-| Body   | `name`         | Yes      | string, min length `1`, max length `80` | —            |
+| In     | Field          | Required | Schema                                                                       | Applies when |
+| ------ | -------------- | -------- | ---------------------------------------------------------------------------- | ------------ |
+| header | `X-Request-ID` | Yes      | string                                                                       | —            |
+| header | `traceparent`  | No       | string                                                                       | —            |
+| Body   | `agentId`      | Yes      | string, uuid                                                                 | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9][0-9]{9}$`                                            | —            |
+| Body   | `name`         | Yes      | string, min length `1`, max length `80`                                      | —            |
+| Body   | `address`      | No       | string, pattern `^[A-Za-z0-9 .,'/#()&-]+$`, min length `3`, max length `200` | —            |
+| Body   | `dateOfBirth`  | No       | string, date                                                                 | —            |
+| Body   | `pincode`      | No       | string, pattern `^[1-9][0-9]{5}$`                                            | —            |
 
 ### Request example
 
@@ -543,19 +818,20 @@ Aadhaar e-KYC with a biometric PID block (consent required)
 
 ### Request schema
 
-| In     | Field              | Required | Schema                                     | Applies when |
-| ------ | ------------------ | -------- | ------------------------------------------ | ------------ |
-| path   | `mobile`           | Yes      | string, pattern `^[6-9][0-9]{9}$`          | —            |
-| header | `X-Request-ID`     | Yes      | string                                     | —            |
-| header | `traceparent`      | No       | string                                     | —            |
-| Body   | `aadhaar`          | Yes      | string, pattern `^[0-9]{12}$`              | —            |
-| Body   | `consent`          | Yes      | `true`                                     | —            |
-| Body   | `pidData`          | Yes      | string, min length `1`, max length `20000` | —            |
-| Body   | `deviceInfo`       | Yes      | object                                     | —            |
-| Body   | `deviceInfo.dpId`  | Yes      | string, min length `1`, max length `128`   | —            |
-| Body   | `deviceInfo.rdsId` | Yes      | string, min length `1`, max length `128`   | —            |
-| Body   | `deviceInfo.mi`    | Yes      | string, min length `1`, max length `128`   | —            |
-| Body   | `deviceInfo.dc`    | Yes      | string, min length `1`, max length `128`   | —            |
+| In     | Field                | Required | Schema                                     | Applies when |
+| ------ | -------------------- | -------- | ------------------------------------------ | ------------ |
+| path   | `mobile`             | Yes      | string, pattern `^[6-9][0-9]{9}$`          | —            |
+| header | `X-Request-ID`       | Yes      | string                                     | —            |
+| header | `traceparent`        | No       | string                                     | —            |
+| Body   | `aadhaar`            | Yes      | string, pattern `^[0-9]{12}$`              | —            |
+| Body   | `consent`            | Yes      | `true`                                     | —            |
+| Body   | `pidData`            | Yes      | string, min length `1`, max length `20000` | —            |
+| Body   | `deviceInfo`         | Yes      | object                                     | —            |
+| Body   | `deviceInfo.dpId`    | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.rdsId`   | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.mi`      | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.dc`      | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.profile` | No       | `"mantra-l1"`, `"startek-l1"`              | —            |
 
 ### Request example
 

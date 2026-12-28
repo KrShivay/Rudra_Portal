@@ -156,6 +156,11 @@ describe.skipIf(!available)("Support tickets with PostgreSQL and Redis", () => {
     expect((await app.inject({ url: lookup, headers: { cookie: otherCookie } })).statusCode).toBe(
       422,
     );
+    // Switched off since: the agent can still get help with the earlier payment.
+    await owner.db
+      .update(entitlements)
+      .set({ enabled: false })
+      .where(eq(entitlements.agentId, agentId));
     expect((await app.inject({ url: lookup, headers: { cookie } })).json()).toMatchObject({
       serviceCode: "settlement",
       transactionRef,

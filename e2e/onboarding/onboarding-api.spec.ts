@@ -175,7 +175,7 @@ test("an approved applicant signs in with the SMS password and sets up both fact
     (
       await post("/password/change", {
         currentPassword: password,
-        newPassword: "Monsoon-Lantern-82-Ridge",
+        newPassword: "Monsoon-Lantern-82",
       })
     ).status(),
   ).toBe(200);

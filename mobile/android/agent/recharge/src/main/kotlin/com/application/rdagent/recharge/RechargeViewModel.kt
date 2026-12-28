@@ -17,16 +17,21 @@ import com.application.rdagent.common.api.generated.AppListRechargeOperatorsResp
 import com.application.rdagent.common.api.generated.AppListRechargeOperatorsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListRechargePlansResponse
 import com.application.rdagent.common.api.generated.AppListRechargePlansResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListTransactionsResponse
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
 import com.application.rdagent.common.api.generated.AppLookupRechargeNumberRequest
 import com.application.rdagent.common.api.generated.AppLookupRechargeNumberResponse
 import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
 import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.money.PendingStatusPoller
 import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.ui.ReceiptStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,6 +56,11 @@ data class RechargePendingState(
 )
 
 data class RechargeUiState(
+    val homeTab: RechargeHomeTab = RechargeHomeTab.RECHARGE,
+    val todayItems: List<AppListTransactionsResponseItemsItem> = emptyList(),
+    val todayNextCursor: String? = null,
+    val todayLoading: Boolean = false,
+    val todayError: String? = null,
     val kind: RechargeKind = RechargeKind.PREPAID,
     val number: String = "",
     val operatorCode: String = "",
@@ -113,9 +123,33 @@ sealed interface RechargeNavEvent {
     data object SessionExpired : RechargeNavEvent
 }
 
+internal fun rechargeLeavePolicy(state: RechargeUiState, strings: RechargeMessageSet): AgentLeavePolicy? = when {
+    state.submitting -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    state.dthInfoLoading -> AgentLeavePolicy.Block(strings.leaveFetching)
+    else -> null
+}
+
+private fun RechargeUiState.withoutEntry() = copy(
+    number = "",
+    operatorCode = "",
+    circleCode = "",
+    email = "",
+    amountInput = "",
+    selectedPlan = null,
+    plans = emptyList(),
+    suggestions = null,
+    dthCustomerInfo = null,
+    dthInfoError = null,
+    lookupCompletedForNumber = null,
+    operatorManuallySelected = false,
+    circleManuallySelected = false,
+    prepared = null,
+)
+
 class RechargeViewModel(
     private val host: AgentHost,
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(RechargeUiState())
     val state: StateFlow<RechargeUiState> = _state.asStateFlow()
@@ -123,8 +157,56 @@ class RechargeViewModel(
     private val _lastNavEvent = MutableStateFlow<RechargeNavEvent?>(null)
     val lastNavEvent: StateFlow<RechargeNavEvent?> = _lastNavEvent.asStateFlow()
 
-    private var lastPrepared: PreparedRecharge? = null
-    private var lastPendingAction: MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse>? = null
+
+    private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+
+    private fun strings(): RechargeMessageSet = RechargeStrings.forLang(host.language.value)
+
+    /** One poller per pending ID, shared by the automatic checks and the Check status button. */
+    fun pendingPoller(transactionId: String): PendingStatusPoller =
+        pendingPollers.getOrPut(transactionId) { PendingStatusPoller() }
+
+    fun selectHomeTab(tab: RechargeHomeTab) {
+        _state.update { it.copy(homeTab = tab) }
+    }
+
+    /** Today's successful recharges; [cursor] appends the next page. */
+    suspend fun loadToday(cursor: String? = null) {
+        _state.update {
+            it.copy(
+                todayLoading = true,
+                todayError = null,
+                todayItems = if (cursor == null) emptyList() else it.todayItems,
+            )
+        }
+        val today = istTodayDate(clock())
+        val route = AppRoutes.appListTransactions()
+        val query = encodeQuery("service" to "recharge", "from" to today, "to" to today, "cursor" to cursor)
+        try {
+            val response = host.call(
+                route = route,
+                responseSerializer = AppListTransactionsResponse.serializer(),
+                pathOverride = "${route.path}?$query",
+            )
+            val successful = response.items.filter {
+                it.state == AppListTransactionsResponseItemsItemState.SUCCESS
+            }
+            _state.update {
+                it.copy(
+                    todayItems = if (cursor == null) successful else it.todayItems + successful,
+                    todayNextCursor = response.nextCursor,
+                    todayLoading = false,
+                )
+            }
+        } catch (error: AgentCallException) {
+            if (error.isSessionExpired) {
+                host.navigator.sessionExpired()
+                _lastNavEvent.value = RechargeNavEvent.SessionExpired
+                return
+            }
+            _state.update { it.copy(todayLoading = false, todayError = error.message) }
+        }
+    }
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -240,6 +322,7 @@ class RechargeViewModel(
                 selectedPlan = null,
                 amountInput = if (planOnly) "" else it.amountInput,
                 plans = emptyList(),
+                suggestions = null,
                 dthCustomerInfo = null,
                 dthInfoError = null,
                 fieldErrors = it.fieldErrors.copy(operatorCode = null),
@@ -255,6 +338,7 @@ class RechargeViewModel(
                 selectedPlan = null,
                 amountInput = if (it.kind == RechargeKind.PREPAID) "" else it.amountInput,
                 plans = emptyList(),
+                suggestions = null,
                 fieldErrors = it.fieldErrors.copy(circleCode = null),
             )
         }
@@ -364,7 +448,24 @@ class RechargeViewModel(
         }
     }
 
+    /** Suggestions depend on the operator and circle: call after either one changes. */
+    suspend fun reloadSuggestions() {
+        val s = _state.value
+        val valid = when (s.kind) {
+            RechargeKind.DTH -> RechargeValidation.DTH_REGEX.matches(s.number)
+            RechargeKind.PREPAID, RechargeKind.POSTPAID -> RechargeValidation.MOBILE_REGEX.matches(s.number)
+            RechargeKind.OTT -> false
+        }
+        if (!valid) return
+        loadSuggestions(
+            number = s.number,
+            operatorCode = s.operatorCode.ifBlank { null },
+            circleCode = if (s.kind == RechargeKind.PREPAID) s.circleCode.ifBlank { null } else null,
+        )
+    }
+
     suspend fun loadSuggestions(number: String, operatorCode: String?, circleCode: String?) {
+        val kind = _state.value.kind
         val query = encodeQuery(
             "number" to number,
             "operatorCode" to operatorCode,
@@ -377,7 +478,10 @@ class RechargeViewModel(
                 pathOverride = "${AppRoutes.appGetRechargeSuggestions().path}?$query",
             )
             _state.update {
-                if (it.number == number) it.copy(suggestions = data) else it
+                val current = it.number == number && it.kind == kind &&
+                    it.operatorCode.ifBlank { null } == operatorCode &&
+                    (kind != RechargeKind.PREPAID || it.circleCode.ifBlank { null } == circleCode)
+                if (current) it.copy(suggestions = data) else it
             }
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
@@ -387,7 +491,13 @@ class RechargeViewModel(
         }
     }
 
-    suspend fun fetchDthCustomerInfo(strings: RechargeMessageSet = RechargeStrings.en) {
+    suspend fun fetchDthCustomerInfo(strings: RechargeMessageSet = RechargeStrings.en) = try {
+        fetchDthCustomerInfoNow(strings)
+    } finally {
+        _state.update { it.copy(dthInfoLoading = false) }
+    }
+
+    private suspend fun fetchDthCustomerInfoNow(strings: RechargeMessageSet) {
         val current = _state.value
         if (current.kind != RechargeKind.DTH) return
         val numberErr = if (!RechargeValidation.DTH_REGEX.matches(current.number.trim())) strings.dthInvalid else null
@@ -527,29 +637,44 @@ class RechargeViewModel(
                 validationErrorTick = if (errors.hasErrors) it.validationErrorTick + 1 else it.validationErrorTick,
             )
         }
-        lastPrepared = prepared
         return !errors.hasErrors && prepared != null
     }
 
     suspend fun submitPayment() {
-        val prepared = _state.value.prepared ?: lastPrepared ?: return
+        val prepared = _state.value.prepared ?: return
         if (_state.value.submitting) return
 
         val action = buildMoneyAction(prepared)
-        lastPendingAction = action
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
 
         val outcome = host.money.submit(action)
         handleMoneyOutcome(outcome, null)
     }
 
-    suspend fun resumePending(record: PendingMoneyRecord? = _state.value.pending?.record ?: _state.value.availablePendingRecord) {
-        if (record == null) return
-        val action = lastPendingAction ?: buildResumeActionFromRecord(record) ?: return
+    /** Always rebuilt from the saved record: fresh TPIN, same idempotency key and fields. */
+    suspend fun resumePending(record: PendingMoneyRecord? = _state.value.availablePendingRecord ?: _state.value.pending?.record) {
+        if (record == null || _state.value.submitting) return
+        val action = buildResumeActionFromRecord(record)
+        if (action == null) {
+            // The record stays: the payment may have reached the server.
+            _state.update {
+                it.copy(
+                    outcomeDialog = RechargeOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
+                    ),
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 submitting = true,
-                pending = (it.pending ?: RechargePendingState(message = "Checking status…", record = record)).copy(
+                pending = (
+                    it.pending?.takeIf { pending -> pending.record == record }
+                        ?: RechargePendingState(message = strings().checkingStatus, record = record)
+                    ).copy(
                     checking = true,
                     record = record,
                 ),
@@ -559,8 +684,10 @@ class RechargeViewModel(
         handleMoneyOutcome(outcome, record)
     }
 
-    suspend fun checkPendingStatusById(transactionId: String) {
-        _state.update { it.copy(pending = it.pending?.copy(checking = true)) }
+    /** Returns true once there is nothing left to check. [automatic] checks stay quiet on errors. */
+    suspend fun checkPendingStatusById(transactionId: String, automatic: Boolean = false): Boolean {
+        if (automatic && _state.value.pending == null) return true
+        if (!automatic) _state.update { it.copy(pending = it.pending?.copy(checking = true)) }
         try {
             val latest = host.call(
                 route = AppRoutes.appGetTransaction(transactionId),
@@ -568,8 +695,9 @@ class RechargeViewModel(
             )
             when (latest.state) {
                 AppGetTransactionResponseState.SUCCESS -> {
-                    _state.update { it.copy(pending = null, submitting = false) }
-                    host.navigator.openService("dashboard", "dashboard/receipt/${latest.id}")
+                    clearFinishedRecord(transactionId)
+                    _state.update { it.copy(pending = null, submitting = false).withoutEntry() }
+                    host.navigator.completeAndOpen("recharge", "dashboard/receipt/${latest.id}")
                     _lastNavEvent.value = RechargeNavEvent.OpenReceipt(latest.id)
                 }
                 AppGetTransactionResponseState.PENDING -> {
@@ -577,7 +705,7 @@ class RechargeViewModel(
                         it.copy(
                             pending = it.pending?.copy(
                                 checking = false,
-                                message = latest.message ?: "The recharge is still pending.",
+                                message = latest.message ?: strings().rechargePendingStill,
                             ),
                         )
                     }
@@ -585,17 +713,18 @@ class RechargeViewModel(
                 AppGetTransactionResponseState.FAILED,
                 AppGetTransactionResponseState.REVERSED,
                 -> {
+                    clearFinishedRecord(transactionId)
                     _state.update {
                         it.copy(
                             pending = null,
                             outcomeDialog = RechargeOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
                                 title = if (latest.state == AppGetTransactionResponseState.REVERSED) {
-                                    "Recharge reversed"
+                                    strings().rechargeReversedTitle
                                 } else {
-                                    "Recharge failed"
+                                    strings().rechargeFailedTitle
                                 },
-                                message = latest.message ?: "The recharge could not be completed.",
+                                message = latest.message ?: strings().rechargeFailedDefault,
                                 transactionId = latest.id,
                             ),
                         )
@@ -606,14 +735,25 @@ class RechargeViewModel(
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = RechargeNavEvent.SessionExpired
-                return
+                return true
             }
-            _state.update {
-                it.copy(
-                    pending = it.pending?.copy(checking = false, message = error.message),
-                )
+            if (!automatic) {
+                _state.update {
+                    it.copy(
+                        pending = it.pending?.copy(checking = false, message = error.message),
+                    )
+                }
             }
+            return false
         }
+        return _state.value.pending == null
+    }
+
+    /** A status check by ID returned a final result: the saved payment for it is no longer needed. */
+    private fun clearFinishedRecord(statusId: String) {
+        val record = _state.value.pending?.takeIf { it.transactionId == statusId }?.record ?: return
+        host.money.clearAfterFinalStatus(record)
+        checkStoredPendingRecords()
     }
 
     fun dismissOutcomeDialog() {
@@ -624,24 +764,36 @@ class RechargeViewModel(
         outcome: MoneyOutcome<AppCreateTransactionResponse>,
         record: PendingMoneyRecord?,
     ) {
+        // A resume that ends here drops the spinner, and a failed one may have removed the record.
+        if (record != null && (outcome is MoneyOutcome.Failed || outcome == MoneyOutcome.Cancelled)) {
+            _state.update { it.copy(pending = it.pending?.copy(checking = false)) }
+            if (outcome is MoneyOutcome.Failed) checkStoredPendingRecords()
+        }
         when (outcome) {
             is MoneyOutcome.Success -> {
-                _state.update { it.copy(submitting = false, pending = null, availablePendingRecord = null) }
-                host.navigator.openService("dashboard", "dashboard/receipt/${outcome.response.id}")
+                _state.update {
+                    it.copy(submitting = false, pending = null, availablePendingRecord = null).withoutEntry()
+                }
+                host.navigator.completeAndOpen("recharge", "dashboard/receipt/${outcome.response.id}")
                 _lastNavEvent.value = RechargeNavEvent.OpenReceipt(outcome.response.id)
             }
             is MoneyOutcome.Pending -> {
                 val msg = outcome.message
-                    ?: "The recharge status is pending. Check status before trying again."
+                    ?: strings().rechargePendingDefault
+                val sent = record ?: pendingRecordsProvider().lastOrNull { r -> r.serviceId == "recharge" }
                 _state.update {
                     it.copy(
                         submitting = false,
+                        // A sent entry is spent: another recharge needs a new amount and review.
+                        amountInput = if (record == null) "" else it.amountInput,
+                        selectedPlan = if (record == null) null else it.selectedPlan,
+                        prepared = if (record == null) null else it.prepared,
                         pending = RechargePendingState(
                             transactionId = outcome.response?.id,
                             message = msg,
                             requestId = outcome.requestId,
                             checking = false,
-                            record = record ?: it.availablePendingRecord,
+                            record = sent,
                         ),
                     )
                 }
@@ -664,8 +816,8 @@ class RechargeViewModel(
                             submitting = false,
                             outcomeDialog = RechargeOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Recharge failed",
-                                message = outcome.message ?: "The recharge could not be completed.",
+                                title = strings().rechargeFailedTitle,
+                                message = outcome.message ?: strings().rechargeFailedDefault,
                                 requestId = outcome.requestId,
                             ),
                         )
@@ -688,7 +840,7 @@ class RechargeViewModel(
     ): MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse> = MoneyAction(
         serviceId = "recharge",
         route = AppRoutes.appCreateTransaction(),
-        title = "Confirm recharge",
+        title = strings().confirmTitle,
         amountPaise = prepared.amountPaise,
         buildBody = { tpin ->
             AppCreateTransactionRequest(
@@ -742,7 +894,7 @@ class RechargeViewModel(
         val circleErr = (serverErrors["details.circleCode"] ?: serverErrors["circleCode"])?.firstOrNull()
         val emailErr = (serverErrors["details.email"] ?: serverErrors["email"])?.firstOrNull()
         val amountErr = serverErrors["amount"]?.firstOrNull()
-            ?: if (code == "AMOUNT_NOT_ALLOWED") (message ?: RechargeStrings.en.chooseAnotherAmount) else null
+            ?: if (code == "AMOUNT_NOT_ALLOWED") (message ?: strings().chooseAnotherAmount) else null
         return RechargeFieldErrors(
             number = numberErr,
             operatorCode = opErr,

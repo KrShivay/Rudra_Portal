@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import {
@@ -29,11 +29,30 @@ export async function replaceEntitlements(
   agentId: string,
   services: string[],
 ) {
-  await tx.delete(entitlements).where(eq(entitlements.agentId, agentId));
-  if (services.length)
+  if (services.length === 0) {
     await tx
-      .insert(entitlements)
-      .values(services.map((serviceCode) => ({ agentId, serviceCode, enabled: true })));
+      .update(entitlements)
+      .set({ enabled: false })
+      .where(and(eq(entitlements.agentId, agentId), eq(entitlements.enabled, true)));
+    return;
+  }
+  await tx
+    .update(entitlements)
+    .set({ enabled: false })
+    .where(
+      and(
+        eq(entitlements.agentId, agentId),
+        eq(entitlements.enabled, true),
+        notInArray(entitlements.serviceCode, services),
+      ),
+    );
+  await tx
+    .insert(entitlements)
+    .values(services.map((serviceCode) => ({ agentId, serviceCode, enabled: true })))
+    .onConflictDoUpdate({
+      target: [entitlements.agentId, entitlements.serviceCode],
+      set: { enabled: true },
+    });
 }
 
 const summary = {
@@ -377,6 +396,7 @@ export function createAgentRepository(db: Db) {
       id: string,
       verb: string,
       write: (tx: AgentTransaction, agent: Agent, credential: Credential) => Promise<void>,
+      reason?: string,
     ) {
       await db.transaction(async (tx) => {
         // Match BFF login's lock order to serialize status and credential updates.
@@ -389,7 +409,7 @@ export function createAgentRepository(db: Db) {
           .for("update");
         if (!credential) throw notFound("STAFF_AGENT_MUTATION_CREDENTIAL_ROW_MISSING");
         await write(tx, agent, credential);
-        await appendAudit(tx, context, `agent.${verb}`, id);
+        await appendAudit(tx, context, `agent.${verb}`, id, reason);
       });
     },
   };

@@ -1,6 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { newPasswordSchema } from "@rd/server-kit/password-policy";
 import { auditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { problemSchema } from "../../platform/errors.js";
@@ -23,7 +24,7 @@ export function registerBootstrapRoute(app: FastifyInstance, db: Database["db"],
         body: z.object({
           email: emailSchema,
           name: nameSchema,
-          password: z.string().min(12).max(128),
+          password: newPasswordSchema,
         }),
         response: {
           201: z.object({ id: z.uuid(), email: z.email(), role: z.literal("admin") }),

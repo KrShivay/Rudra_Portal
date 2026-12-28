@@ -41,7 +41,7 @@ import {
 import { QueryError, useSubmission } from "../forms";
 import { rolesMessages } from "./messages";
 
-type Portal = "admin" | "kyc" | "support";
+type Portal = "admin" | "kyc" | "support" | "sales";
 type PendingConfirm = { summary: string; run: () => Promise<void> };
 
 export default function RolesPage() {
@@ -268,7 +268,7 @@ export default function RolesPage() {
         <Stack spacing={2} data-testid="admin-roles-panel-roles">
           <Stack direction="row" spacing={1} alignItems="center" justifyContent="space-between">
             <Stack direction="row" spacing={1}>
-              {(["admin", "kyc", "support"] as const).map((p) => (
+              {(["admin", "kyc", "support", "sales"] as const).map((p) => (
                 <Button
                   key={p}
                   variant={portal === p ? "contained" : "outlined"}
@@ -698,7 +698,7 @@ export default function RolesPage() {
                 onChange={(e) => setRolePortal(e.target.value as Portal)}
                 data-testid="admin-roles-role-portal-input"
               >
-                {(["admin", "kyc", "support"] as const).map((p) => (
+                {(["admin", "kyc", "support", "sales"] as const).map((p) => (
                   <MenuItem
                     key={p}
                     value={p}

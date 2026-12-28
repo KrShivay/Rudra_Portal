@@ -1,6 +1,7 @@
 package com.application.rdagent.pg
 
 import android.net.Uri
+import com.application.rdagent.common.api.generated.AppListPgPaymentsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppAddPgAccountRequest
 import com.application.rdagent.common.api.generated.AppAddPgCustomerAccountRequest
 import com.application.rdagent.common.api.generated.AppCreatePgSettlementRequest
@@ -185,6 +186,12 @@ data class PgUiState(
     val hostedUrl: String? = null,
     val hostedRequestId: String? = null,
     val activePaymentId: String? = null,
+    /** True when the status was opened from a report row, not from a payment just made. */
+    val statusFromHistory: Boolean = false,
+    val todayItems: List<AppListPgPaymentsResponseItemsItem> = emptyList(),
+    val todayNextCursor: String? = null,
+    val todayLoading: Boolean = false,
+    val todayError: String? = null,
     val paymentStatus: AppGetPgPaymentResponse? = null,
     val pollingStatus: Boolean = false,
     val statusError: String? = null,
@@ -246,6 +253,8 @@ sealed interface PgNavEvent {
     data object OpenHosted : PgNavEvent
     data object OpenStatus : PgNavEvent
     data object OpenReceipt : PgNavEvent
+    data object OpenHistoryReceipt : PgNavEvent
+    data object ReturnHome : PgNavEvent
     data object CloseHostedToHome : PgNavEvent
     data object CloseAccountsToHome : PgNavEvent
     data class OpenImpsInvoice(val transferId: String) : PgNavEvent
@@ -542,15 +551,15 @@ internal fun AppListPgCustomerAccountsResponseItemsItem.displayLabel(): String {
     return "$holderName ($acct$bank)"
 }
 
-internal fun AppGetPgPaymentResponse.methodLabel(): String {
-    val cardDesc = card?.let { "${it.network} ${it.type.name.lowercase()}" } ?: "Net banking"
+internal fun AppGetPgPaymentResponse.methodLabel(s: PgMessageSet = PgStrings.en): String {
+    val cardDesc = card?.let { "${it.network} ${it.type.name.lowercase()}" } ?: s.methodNetBanking
     return last4?.let { "$cardDesc (•••• $it)" } ?: cardDesc
 }
 
-internal fun AppGetPgPaymentResponse.destinationLabel(): String = when {
+internal fun AppGetPgPaymentResponse.destinationLabel(s: PgMessageSet = PgStrings.en): String = when {
     !accountNumber.isNullOrBlank() -> listOfNotNull(holderName, accountNumber, bankName, ifsc).joinToString(" · ")
-    !accountLast4.isNullOrBlank() -> "Bank account ending in $accountLast4"
-    else -> "PG wallet"
+    !accountLast4.isNullOrBlank() -> s.accountEndingIn(accountLast4!!)
+    else -> s.pgWalletDestination
 }
 
 internal fun AppGetPgPaymentResponse.toReceiptModel(lang: String = "en"): ReceiptModel {
@@ -571,11 +580,11 @@ internal fun AppGetPgPaymentResponse.toReceiptModel(lang: String = "en"): Receip
         ReceiptRow("payment_id", s.receiptPaymentId, id),
         mode?.let { ReceiptRow("mode", s.receiptMode, it.name.lowercase().replace('_', ' ')) },
         category?.let { ReceiptRow("category", s.receiptCategory, it.name) },
-        ReceiptRow("method", s.receiptMethod, methodLabel()),
+        ReceiptRow("method", s.receiptMethod, methodLabel(s)),
         customerMobile?.let { ReceiptRow("customer_mobile", s.receiptCustomerMobile, it) },
         ReceiptRow("fee", s.receiptGatewayFee, formatRupees(fee)),
         ReceiptRow("settlement", s.receiptNetSettlement, formatRupees(settlementAmount), audience = ReceiptAudience.Agent),
-        ReceiptRow("destination", s.receiptDestination, destinationLabel()),
+        ReceiptRow("destination", s.receiptDestination, destinationLabel(s)),
         accountNumber?.let { ReceiptRow("dest_account", s.receiptAccountNumber, it) },
         holderName?.let { ReceiptRow("dest_holder", s.receiptAccountHolder, it) },
         bankName?.let { ReceiptRow("dest_bank", s.receiptBankName, it) },

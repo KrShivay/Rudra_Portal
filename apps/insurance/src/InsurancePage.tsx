@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { useSession } from "@rd/platform";
+import { Link, Navigate, useSearchParams, useLocation } from "react-router-dom";
+import { isEarlierPaymentsView, useServiceOff, useSession } from "@rd/platform";
 import {
   Alert,
   Box,
@@ -23,6 +23,9 @@ const tabs = [
 
 function InsuranceAccess({ children }: { children: ReactNode }) {
   const session = useSession();
+  const off = useServiceOff();
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
   if (session.status === "loading")
     return (
       <Typography data-testid="insurance-loading" role="status">
@@ -30,6 +33,7 @@ function InsuranceAccess({ children }: { children: ReactNode }) {
       </Typography>
     );
   if (
+    !off &&
     session.status === "active" &&
     session.agent.entitlements.some(
       ({ enabled, serviceCode }) => enabled && serviceCode === "insurance",
@@ -45,9 +49,13 @@ function InsuranceAccess({ children }: { children: ReactNode }) {
         title="Insurance & LIC"
         description="Pay LIC premiums and track customer renewals."
       />
-      <Alert data-testid="insurance-unavailable" severity="info">
-        Insurance &amp; LIC is unavailable for this account.
-      </Alert>
+      {isEarlierPaymentsView(pathname, params) ? (
+        <LicReports />
+      ) : (
+        <Alert data-testid="insurance-unavailable" severity="info">
+          Insurance &amp; LIC is unavailable for this account.
+        </Alert>
+      )}
     </Stack>
   );
 }

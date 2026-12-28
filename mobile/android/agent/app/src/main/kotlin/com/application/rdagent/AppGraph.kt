@@ -2,11 +2,16 @@ package com.application.rdagent
 
 import android.content.Context
 import android.os.Build
+import com.application.rdagent.common.REGISTRABLE_SERVICES
 import com.application.rdagent.common.ServiceConfig
+import com.application.rdagent.common.api.generated.AppGetHomeResponse
+import com.application.rdagent.common.api.generated.AppGetHomeResponseTilesItemCode
+import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.api.generated.AppSessionResponseEntitlementsItem
 import com.application.rdagent.common.money.MoneySubmitter
 import com.application.rdagent.common.money.PendingMoneyStore
 import com.application.rdagent.common.net.AppTransport
+import com.application.rdagent.common.net.call
 import com.application.rdagent.common.session.AgentSessionManager
 import com.application.rdagent.common.session.AndroidKeystoreDeviceKeys
 import com.application.rdagent.common.session.AppAuthApi
@@ -21,8 +26,6 @@ import dev.rd.kit.core.http.IntegrityTokenSource
 import dev.rd.kit.core.repo.BundledBrand
 import dev.rd.kit.core.store.SecureStore
 import dev.rd.kit.ui.theme.KitAppearance
-import java.io.File
-import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +33,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
+import java.io.File
+import java.util.Locale
 
 /**
  * Lightweight app-scoped dependency graph (no DI framework).
@@ -187,6 +193,15 @@ object AppGraph {
         val info = authApi.session(headers)
         mutableServices.value = serviceConfigOf(info.entitlements)
         mutableMoneyBlockedUntil.value = info.moneyBlockedUntil
+        // Only home tiles say that a service is switched off for everyone. Best effort: the server
+        // still refuses it if this call fails.
+        try {
+            val tiles = agentHost.call(AppRoutes.appGetHome(), AppGetHomeResponse.serializer()).tiles
+            mutableServices.value = serviceConfigOf(info.entitlements, tiles.map { it.code }.toSet())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+        }
         // Server-controlled redirect (CORE-6f): only an allowed registration link, once per session.
         RegistrationRedirects.claim(info.redirect?.target)?.let { setPendingDeepLink(it.raw) }
     }
@@ -262,10 +277,26 @@ internal fun resolveInitialLanguage(
     "en"
 }
 
-/** Backend entitlement codes → module ids (as the web shell: `bc` is DMT; wallet top-up needs no entitlement). */
-internal fun serviceConfigOf(entitlements: List<AppSessionResponseEntitlementsItem>): ServiceConfig =
-    ServiceConfig(
-        entitlements.filter { it.enabled }
-            .map { if (it.serviceCode == "bc") "dmt" else it.serviceCode }
-            .toSet() + "credit",
+/**
+ * Backend service codes → module ids (as the web shell: `bc` is DMT; wallet top-up needs no
+ * entitlement). [tileCodes] are the services switched on for everyone; null or empty when unknown.
+ */
+internal fun serviceConfigOf(
+    entitlements: List<AppSessionResponseEntitlementsItem>,
+    tileCodes: Set<AppGetHomeResponseTilesItemCode>? = null,
+): ServiceConfig {
+    fun moduleId(code: String) = if (code == "bc") "dmt" else code
+    val off = if (tileCodes.isNullOrEmpty()) {
+        emptySet()
+    } else {
+        (AppGetHomeResponseTilesItemCode.entries.toSet() - tileCodes)
+            .map { moduleId(it.name.lowercase(Locale.ROOT)) }
+            .toSet()
+    }
+    val entitled = entitlements.filter { it.enabled }.map { moduleId(it.serviceCode) }.toSet()
+    return ServiceConfig(
+        enabledServices = entitled - off + "credit",
+        registerServices = REGISTRABLE_SERVICES - entitled - off,
+        switchedOffServices = entitled intersect off,
     )
+}

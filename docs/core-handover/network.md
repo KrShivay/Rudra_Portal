@@ -972,6 +972,115 @@ Media type `application/problem+json` using schema `Problem`.
 }
 ```
 
+## `GET /v1/agents/{agentId}/network/transfers/by-client-ref/{clientRef}`
+
+Network transfer by the BFF clientRef (resolves timeouts)
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `clientRef`    | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/network/transfers/by-client-ref/48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Look up a transfer the agent sent or received.
+
+Media type `application/json` using schema `NetworkTransfer`.
+
+```json
+{
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "kind": "credit",
+  "direction": "sent",
+  "counterparty": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010"
+  },
+  "amount": 25000,
+  "fee": 0,
+  "total": 25000,
+  "remarks": "Float top-up",
+  "status": "success",
+  "reason": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404 `NETWORK_TRANSFER_NOT_FOUND`
+
+Simulator — Use a clientRef that is unknown or belongs to another agent's transfer.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Transfer not found",
+  "status": 404,
+  "code": "NETWORK_TRANSFER_NOT_FOUND",
+  "detail": "Transfer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID clientRef.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `GET /v1/agents/{agentId}/network/consent`
 
 Read agent consent for credits from its current manager

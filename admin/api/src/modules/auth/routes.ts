@@ -2,6 +2,7 @@ import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
 import { z } from "zod";
+import { newPasswordSchema } from "@rd/server-kit/password-policy";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import {
   emailSchema,
@@ -80,7 +81,7 @@ export function registerAuthRoutes(app: FastifyInstance, service: AuthService, r
       schema: {
         body: z.object({
           currentPassword: presentedPassword,
-          newPassword: z.string().min(12).max(128),
+          newPassword: newPasswordSchema,
         }),
         response: {
           200: staffProfile,

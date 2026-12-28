@@ -159,15 +159,10 @@ export function ShellSearch({
   const items: CommandItem[] = [
     ...services.map(({ name, path, code, availability }) => ({
       id: path,
-      label:
-        availability === "available"
-          ? name
-          : `${name} · ${availability === "not_enabled" ? "Not enabled for your account · Ask your distributor or support to enable it" : "Temporarily unavailable"}`,
+      label: availability === "available" ? name : `${name} · Temporarily unavailable`,
       group: "Services",
       keywords: code === "credit" ? ["load wallet"] : [code],
-      onSelect: () => {
-        if (availability !== "not_enabled") void navigate(path);
-      },
+      onSelect: () => void navigate(path),
     })),
     ...pages.map(({ label, path }) => ({
       id: path,

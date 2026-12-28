@@ -383,7 +383,7 @@ test("changes the password and signs in with the new password", async ({ page })
   await signInWithPin(page, fixtures.ready);
   await accountAction(page, "Change password");
   await expect(page).toHaveURL(/\/profile\/password$/);
-  const next = "Monsoon-Lantern-82-Ridge";
+  const next = "Monsoon-Lantern-82";
   await page.getByLabel(/^Current password/).fill(process.env.TEST_FIXTURE_PASSWORD!);
   await page.getByLabel(/^New password/).fill(next);
   await page.getByLabel(/^Confirm password/).fill(next);
@@ -480,7 +480,7 @@ test("password recovery resets credentials", async ({ page }) => {
   await page.getByLabel("Mobile number").focus();
   await page.getByLabel("Mobile number").fill(fixtures.ready);
   await recoveryOtp(page, "password");
-  const next = "Harbor-Kite-63-Quartz";
+  const next = "Harbor-Kite-63-Oak";
   await page.getByTestId("recovery-new-password-input").fill(next);
   // TPIN is the default secret; this fixture also has a web PIN, so use that path here.
   await page.getByTestId("recovery-secret-type").getByRole("button").click();

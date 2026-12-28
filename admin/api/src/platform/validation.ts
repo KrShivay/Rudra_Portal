@@ -10,6 +10,11 @@ export const schemaMessages = {
   FIELD_TOO_LONG: { en: "Enter a shorter value", hi: "थोड़ी छोटी जानकारी डालें" },
   FIELD_LENGTH: { en: "Check the required length", hi: "ज़रूरी लंबाई जाँचें" },
   FIELD_PATTERN: { en: "Match the requested format", hi: "बताए गए फ़ॉर्मैट में जानकारी डालें" },
+  FIELD_PASSWORD_LENGTH: { en: "Use 8–20 characters.", hi: "8–20 अक्षर रखें।" },
+  FIELD_PASSWORD_COMPOSITION: {
+    en: "Use at least one letter and one digit.",
+    hi: "कम से कम एक अंग्रेज़ी अक्षर और एक अंक रखें।",
+  },
   FIELD_OUT_OF_RANGE: {
     en: "Enter a value within the allowed range",
     hi: "तय सीमा के भीतर जानकारी डालें",
@@ -56,6 +61,10 @@ export function schemaFieldErrors(issues: readonly Issue[]) {
     }
     path ||= "$";
     if (fields.has(path)) continue;
+    if (issue.message?.startsWith("FIELD_PASSWORD_")) {
+      fields.set(path, issue.message);
+      continue;
+    }
     // The common classifier selects a code without exposing its issue text or parameters.
     const { field } = validationFields([{ ...issue, path: ["field"] }], "en", codeCatalogue);
     const code = issue.format === "regex" ? "FIELD_PATTERN" : field;

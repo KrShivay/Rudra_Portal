@@ -4,6 +4,7 @@ import { ApplicationError } from "../../platform/errors.js";
 import {
   kycReviewDocumentSchema,
   type KycDocumentFile,
+  type KycReviewDecision,
   type KycReviewDocument,
 } from "../contract/kyc.js";
 import {
@@ -19,7 +20,7 @@ import {
 import { verifiedKycDocumentBytes } from "../kyc-document.js";
 import { fictionalName, lookupPincode, sameName, storePdf } from "./onboarding-checks.js";
 import { simulatorSubAgentStates } from "./subagents.js";
-import { lockKycReviewCreation, reviewReasons } from "./kyc-review.js";
+import { computeKycReviewChanges, lockKycReviewCreation, reasonExists } from "./kyc-review.js";
 import {
   allowCorrection,
   conflict,
@@ -102,6 +103,7 @@ export function newApplication({
 }
 
 interface ReviewSnapshot {
+  decision?: KycReviewDecision | null;
   agent_id: string;
   agent_mobile: string;
   agent_pan: string | null;
@@ -116,7 +118,7 @@ export async function newRekyc(
   { sourceReviewId, corrections }: z.infer<typeof onboardingCreateRekycSchema>,
 ): Promise<State> {
   for (const correction of corrections)
-    if (!reviewReasons.items.some(({ code }) => code === correction.reasonCode))
+    if (!(await reasonExists(tx, correction.reasonCode)))
       throw invalid("SIM_ONBOARDING_REVIEW_REASON_UNKNOWN", "Unknown KYC review reason code");
   const [source] = await tx<
     ReviewSnapshot[]
@@ -566,7 +568,7 @@ export async function submit(
   const [source] = app.sourceReviewId
     ? await tx<
         ReviewSnapshot[]
-      >`select agent_pan, documents, files from kyc_reviews where review_id=${app.sourceReviewId}`
+      >`select agent_pan, captured, documents, files, decision from kyc_reviews where review_id=${app.sourceReviewId}`
     : [];
   for (const doc of app.documents) {
     const [prior] =
@@ -600,14 +602,25 @@ export async function submit(
     fictionalName;
   await lockKycReviewCreation(tx, app.agentId);
   const agentPan = (state.pan ?? source?.agent_pan)?.trim().toUpperCase() ?? null;
+  const nextCaptured = capture(state);
+  const changes =
+    app.sourceReviewId && source
+      ? computeKycReviewChanges(
+          app.sourceReviewId,
+          source,
+          { captured: nextCaptured, documents, files },
+          app.correctedSections,
+        )
+      : null;
   // Allocate the timestamp under the same lock as the latest-review check.
   // A transaction timestamp can predate another writer that finished while we waited.
   const rows = await tx`insert into kyc_reviews
-    (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files, capture_context)
+    (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files, capture_context, changes)
     values (${reviewId}, ${app.agentId}, ${app.mobile}, ${agentPan}, ${agentName},
       greatest(clock_timestamp(), (select max(submitted_at) + interval '1 millisecond'
         from kyc_reviews where agent_id=${app.agentId})),
-      ${tx.json(capture(state))}, ${tx.json(documents)}, ${tx.json(files)}, ${captureContext ? tx.json(captureContext) : null})
+      ${tx.json(nextCaptured)}, ${tx.json(documents)}, ${tx.json(files)}, ${captureContext ? tx.json(captureContext) : null},
+      ${changes ? tx.json(changes) : null})
     on conflict do nothing returning review_id`;
   if (!rows.length)
     throw conflict(

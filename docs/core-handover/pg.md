@@ -38,39 +38,82 @@ Media type `application/json` using schema `PgConfig`.
 
 ```json
 {
-  "minAmount": 10000,
-  "maxAmount": 5000000,
+  "minAmount": 100000,
+  "maxAmount": 20000000,
   "sessionValiditySeconds": 180,
   "feeSlabs": [
     {
       "method": "card",
       "cardType": "debit",
-      "minAmount": 10000,
+      "minAmount": 100000,
       "maxAmount": 200000,
-      "basisPoints": 50
+      "basisPoints": 50,
+      "scheme": "Visa"
     },
     {
       "method": "card",
       "cardType": "debit",
       "minAmount": 200001,
-      "maxAmount": 5000000,
-      "basisPoints": 90
+      "maxAmount": 20000000,
+      "basisPoints": 90,
+      "scheme": "Visa"
+    },
+    {
+      "method": "card",
+      "cardType": "debit",
+      "minAmount": 100000,
+      "maxAmount": 20000000,
+      "basisPoints": 40,
+      "scheme": "RuPay"
     },
     {
       "method": "card",
       "cardType": "credit",
-      "minAmount": 10000,
-      "maxAmount": 5000000,
-      "basisPoints": 200
+      "minAmount": 100000,
+      "maxAmount": 20000000,
+      "basisPoints": 200,
+      "scheme": "Mastercard"
     },
     {
       "method": "net_banking",
       "cardType": null,
-      "minAmount": 10000,
-      "maxAmount": 5000000,
+      "minAmount": 100000,
+      "maxAmount": 20000000,
       "basisPoints": 100
     }
-  ]
+  ],
+  "categories": [
+    {
+      "id": "TRAVEL",
+      "minAmount": 100000,
+      "maxAmount": 1500000,
+      "suggestedAmounts": [100000, 200000, 300000, 400000, 500000]
+    },
+    {
+      "id": "UTILITY",
+      "minAmount": 100000,
+      "maxAmount": 20000000,
+      "suggestedAmounts": [100000, 200000, 300000, 400000, 500000]
+    },
+    {
+      "id": "FASTAG",
+      "minAmount": 100000,
+      "maxAmount": 1500000,
+      "suggestedAmounts": [100000, 200000, 300000, 400000, 500000]
+    },
+    {
+      "id": "EDUCATION",
+      "minAmount": 1000000,
+      "maxAmount": 10000000,
+      "suggestedAmounts": [1000000, 2000000, 3000000, 4000000, 5000000]
+    }
+  ],
+  "settlement": {
+    "minAmount": 10000,
+    "maxAmount": 20000000,
+    "serviceFeeBasisPoints": 100,
+    "gstBasisPoints": 1800
+  }
 }
 ```
 
@@ -201,15 +244,17 @@ Quote the fee and settlement amount
 
 ### Request schema
 
-| In     | Field          | Required | Schema                                            | Applies when |
-| ------ | -------------- | -------- | ------------------------------------------------- | ------------ |
-| path   | `agentId`      | Yes      | string, uuid                                      | —            |
-| header | `X-Request-ID` | Yes      | string                                            | —            |
-| header | `traceparent`  | No       | string                                            | —            |
-| Body   | `method`       | Yes      | `"card"`                                          | —            |
-| Body   | `amount`       | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
-| Body   | `bin`          | Yes      | string, pattern `^\d{6,8}$`                       | —            |
-| Body   | `method`       | Yes      | `"net_banking"`                                   | —            |
+| In     | Field          | Required | Schema                                             | Applies when |
+| ------ | -------------- | -------- | -------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                       | —            |
+| header | `X-Request-ID` | Yes      | string                                             | —            |
+| header | `traceparent`  | No       | string                                             | —            |
+| Body   | `amount`       | Yes      | integer, max `9007199254740991`, greater than `0`  | —            |
+| Body   | `category`     | No       | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | —            |
+| Body   | `method`       | Yes      | `"card"`                                           | —            |
+| Body   | `bin`          | Yes      | string, pattern `^\d{6,8}$`                        | —            |
+| Body   | `last4`        | No       | string, pattern `^\d{4}$`                          | —            |
+| Body   | `method`       | Yes      | `"net_banking"`                                    | —            |
 
 ### Request example
 
@@ -220,9 +265,11 @@ X-Request-ID: java-handover-001
 Content-Type: application/json
 
 {
-  "amount": 50000,
+  "amount": 100000,
+  "category": "UTILITY",
   "method": "card",
-  "bin": "400000"
+  "bin": "400000",
+  "last4": "1111"
 }
 ```
 
@@ -240,14 +287,16 @@ Media type `application/json` using schema `PgQuote`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
-  }
+  },
+  "category": "UTILITY",
+  "last4": "1111"
 }
 ```
 
@@ -295,20 +344,44 @@ Create or replay a hosted payment session
 
 ### Request schema
 
-| In     | Field             | Required | Schema                                            | Applies when |
-| ------ | ----------------- | -------- | ------------------------------------------------- | ------------ |
-| path   | `agentId`         | Yes      | string, uuid                                      | —            |
-| header | `X-Request-ID`    | Yes      | string                                            | —            |
-| header | `traceparent`     | No       | string                                            | —            |
-| header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
-| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
-| Body   | `accountId`       | Yes      | string, uuid or null                              | —            |
-| Body   | `expectedFee`     | Yes      | integer, min `0`, max `9007199254740991`          | —            |
-| Body   | `method`          | Yes      | `"card"`                                          | —            |
-| Body   | `bin`             | Yes      | string, pattern `^\d{6,8}$`                       | —            |
-| Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
-| Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                    | —            |
-| Body   | `method`          | Yes      | `"net_banking"`                                   | —            |
+| In     | Field             | Required | Schema                                             | Applies when                         |
+| ------ | ----------------- | -------- | -------------------------------------------------- | ------------------------------------ |
+| path   | `agentId`         | Yes      | string, uuid                                       | —                                    |
+| header | `X-Request-ID`    | Yes      | string                                             | —                                    |
+| header | `traceparent`     | No       | string                                             | —                                    |
+| header | `Idempotency-Key` | Yes      | string, uuid                                       | —                                    |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`  | `mode` = `"settle_now"`              |
+| Body   | `category`        | Yes      | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | `mode` = `"settle_now"`              |
+| Body   | `expectedFee`     | Yes      | integer, min `0`, max `9007199254740991`           | `mode` = `"settle_now"`              |
+| Body   | `accountId`       | Yes      | string, uuid                                       | `mode` = `"settle_now"`              |
+| Body   | `bin`             | Yes      | string, pattern `^\d{6}$`                          | `mode` = `"settle_now"`              |
+| Body   | `last4`           | Yes      | string, pattern `^\d{4}$`                          | `mode` = `"settle_now"`              |
+| Body   | `mode`            | Yes      | `"settle_now"`                                     | `mode` = `"settle_now"`              |
+| Body   | `method`          | Yes      | `"card"`                                           | `mode` = `"settle_now"`              |
+| Body   | `customerId`      | Yes      | string, uuid                                       | `mode` = `"settle_now"`              |
+| Body   | `otpRef`          | Yes      | string, uuid                                       | `mode` = `"settle_now"`              |
+| Body   | `clientRef`       | Yes      | string, uuid                                       | `mode` = `"settle_now"`              |
+| Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                     | `mode` = `"settle_now"`              |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`  | `mode` = `"settle_later"` with `bin` |
+| Body   | `category`        | Yes      | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | `mode` = `"settle_later"` with `bin` |
+| Body   | `expectedFee`     | Yes      | integer, min `0`, max `9007199254740991`           | `mode` = `"settle_later"` with `bin` |
+| Body   | `mode`            | Yes      | `"settle_later"`                                   | `mode` = `"settle_later"` with `bin` |
+| Body   | `accountId`       | Yes      | null                                               | `mode` = `"settle_later"` with `bin` |
+| Body   | `customerMobile`  | Yes      | string, pattern `^[6-9]\d{9}$`                     | `mode` = `"settle_later"` with `bin` |
+| Body   | `method`          | Yes      | `"card"`                                           | `mode` = `"settle_later"` with `bin` |
+| Body   | `bin`             | Yes      | string, pattern `^\d{6}$`                          | `mode` = `"settle_later"` with `bin` |
+| Body   | `last4`           | Yes      | string, pattern `^\d{4}$`                          | `mode` = `"settle_later"` with `bin` |
+| Body   | `clientRef`       | Yes      | string, uuid                                       | `mode` = `"settle_later"` with `bin` |
+| Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                     | `mode` = `"settle_later"` with `bin` |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`  | `mode` = `"settle_later"`            |
+| Body   | `category`        | Yes      | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | `mode` = `"settle_later"`            |
+| Body   | `expectedFee`     | Yes      | integer, min `0`, max `9007199254740991`           | `mode` = `"settle_later"`            |
+| Body   | `mode`            | Yes      | `"settle_later"`                                   | `mode` = `"settle_later"`            |
+| Body   | `accountId`       | Yes      | null                                               | `mode` = `"settle_later"`            |
+| Body   | `customerMobile`  | Yes      | string, pattern `^[6-9]\d{9}$`                     | `mode` = `"settle_later"`            |
+| Body   | `method`          | Yes      | `"net_banking"`                                    | `mode` = `"settle_later"`            |
+| Body   | `clientRef`       | Yes      | string, uuid                                       | `mode` = `"settle_later"`            |
+| Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                     | `mode` = `"settle_later"`            |
 
 ### Request example
 
@@ -320,12 +393,16 @@ Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
 Content-Type: application/json
 
 {
-  "amount": 50000,
+  "amount": 100000,
+  "category": "UTILITY",
   "method": "card",
   "bin": "400000",
-  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "last4": "1111",
+  "expectedFee": 500,
+  "mode": "settle_later",
   "accountId": null,
-  "expectedFee": 250,
+  "customerMobile": "9876543210",
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
   "returnUrl": "https://portal.v2.localhost:8443/pg/return"
 }
 ```
@@ -346,15 +423,19 @@ Media type `application/json` using schema `PgSession`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
   },
+  "category": "UTILITY",
+  "last4": "1111",
   "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
   "accountId": null,
   "accountLast4": null,
   "status": "pending",
@@ -369,21 +450,25 @@ Media type `application/json` using schema `PgSession`.
 
 #### HTTP 201
 
-Simulator — Create the session with a fresh reference.
+Simulator — Create a Settle Later session with a fresh reference. Success credits the net amount to the PG wallet.
 
 Media type `application/json` using schema `PgSession`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
   },
+  "category": "UTILITY",
+  "last4": "1111",
   "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
   "accountId": null,
   "accountLast4": null,
   "status": "pending",
@@ -413,6 +498,23 @@ Media type `application/problem+json` using schema `Problem`.
 }
 ```
 
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
 #### HTTP 409 `IDEMPOTENCY_CONFLICT`
 
 Simulator — Reuse the reference with a different amount.
@@ -432,17 +534,68 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409 `PG_ACCOUNT_NOT_ACTIVE`
 
-Simulator — Choose an unverified beneficiary.
+Simulator — Settle Now to an inactive account.
 
 Media type `application/problem+json` using schema `Problem`.
 
 ```json
 {
   "type": "about:blank",
-  "title": "Choose an active beneficiary",
+  "title": "Choose an active penny-drop verified account",
   "status": 409,
   "code": "PG_ACCOUNT_NOT_ACTIVE",
-  "detail": "Choose an active beneficiary",
+  "detail": "Choose an active penny-drop verified account",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — Settle Now for a customer that has not completed DigiLocker.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_EMAIL_REQUIRED`
+
+Simulator — Settle Now for a customer without an email.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Add the customer email first",
+  "status": 409,
+  "code": "PG_EMAIL_REQUIRED",
+  "detail": "Add the customer email first",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_OTP_REQUIRED`
+
+Simulator — Settle Now with an unverified or used payment OTP, or change a bound field.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Verify an OTP for this payment",
+  "status": 409,
+  "code": "PG_OTP_REQUIRED",
+  "detail": "Verify an OTP for this payment",
   "requestId": "java-handover-001"
 }
 ```
@@ -485,6 +638,71 @@ Media type `application/problem+json` using schema `Problem`.
 }
 ```
 
+### Additional request and response examples
+
+**Settle Now to the customer's account**
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/sessions
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 7f4b1d8e-3a6c-4e92-b5d1-8c0a7e3f9b46
+Content-Type: application/json
+
+{
+  "amount": 100000,
+  "category": "UTILITY",
+  "method": "card",
+  "bin": "400000",
+  "last4": "1111",
+  "expectedFee": 500,
+  "mode": "settle_now",
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "customerId": "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14",
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "clientRef": "7f4b1d8e-3a6c-4e92-b5d1-8c0a7e3f9b46",
+  "returnUrl": "https://portal.v2.localhost:8443/pg/return"
+}
+```
+
+#### HTTP 201
+
+Simulator — Use a DigiLocker-verified customer with an email and active account, and a payment OTP verified for the same intent. Success pays the net amount to that account.
+
+Media type `application/json` using schema `PgSession`.
+
+```json
+{
+  "amount": 100000,
+  "method": "card",
+  "fee": 500,
+  "settlementAmount": 99500,
+  "card": {
+    "network": "Visa",
+    "type": "debit"
+  },
+  "category": "UTILITY",
+  "last4": "1111",
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_now",
+  "customerMobile": "9876543210",
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "accountLast4": "4567",
+  "status": "pending",
+  "reason": null,
+  "providerRef": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "expiresAt": "2026-11-21T09:05:00.000Z",
+  "completedAt": null,
+  "redirectUrl": "http://127.0.0.1:3201/_sim/pg/hosted/913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "accountNumber": "120000004567",
+  "holderName": "RAVI FICTIONAL",
+  "bankName": "Fictional Bank",
+  "ifsc": "FICT0000001",
+  "accountType": "savings"
+}
+```
+
 ## `GET /v1/agents/{agentId}/pg/payments`
 
 List payments in an inclusive IST date range
@@ -496,7 +714,6 @@ List payments in an inclusive IST date range
 | path   | `agentId`      | Yes      | string, uuid                                      | —            |
 | query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
 | query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
-| query  | `status`       | No       | `"pending"`, `"success"`, `"failed"`, `"expired"` | —            |
 | query  | `cursor`       | No       | string, uuid                                      | —            |
 | query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
 | header | `X-Request-ID` | Yes      | string                                            | —            |
@@ -526,15 +743,19 @@ Media type `application/json` using schema `PgHistory`.
 {
   "items": [
     {
-      "amount": 50000,
+      "amount": 100000,
       "method": "card",
-      "fee": 250,
-      "settlementAmount": 49750,
+      "fee": 500,
+      "settlementAmount": 99500,
       "card": {
         "network": "Visa",
         "type": "debit"
       },
+      "category": "UTILITY",
+      "last4": "1111",
       "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+      "mode": "settle_later",
+      "customerMobile": "9876543210",
       "accountId": null,
       "accountLast4": null,
       "status": "success",
@@ -616,21 +837,25 @@ The Core contract defines no idempotency key for this operation. Default timeout
 
 #### HTTP 200
 
-Simulator — Use the returned ID after confirming a payment of ₹500.
+Simulator — Use the returned ID after confirming a payment of ₹1,000.
 
 Media type `application/json` using schema `PgPayment`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
   },
+  "category": "UTILITY",
+  "last4": "1111",
   "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
   "accountId": null,
   "accountLast4": null,
   "status": "success",
@@ -644,21 +869,25 @@ Media type `application/json` using schema `PgPayment`.
 
 #### HTTP 200
 
-Simulator — Confirm ₹501.
+Simulator — Confirm ₹1,001.
 
 Media type `application/json` using schema `PgPayment`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
   },
+  "category": "UTILITY",
+  "last4": "1111",
   "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
   "accountId": null,
   "accountLast4": null,
   "status": "failed",
@@ -672,21 +901,25 @@ Media type `application/json` using schema `PgPayment`.
 
 #### HTTP 200
 
-Simulator — Read a new session or confirm ₹502 and poll before eight seconds elapse.
+Simulator — Read a new session or confirm ₹1,002 and poll before eight seconds elapse.
 
 Media type `application/json` using schema `PgPayment`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
   },
+  "category": "UTILITY",
+  "last4": "1111",
   "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
   "accountId": null,
   "accountLast4": null,
   "status": "pending",
@@ -700,21 +933,25 @@ Media type `application/json` using schema `PgPayment`.
 
 #### HTTP 200
 
-Simulator — Read a ₹503 session after ten seconds.
+Simulator — Read a ₹1,003 session after ten seconds.
 
 Media type `application/json` using schema `PgPayment`.
 
 ```json
 {
-  "amount": 50000,
+  "amount": 100000,
   "method": "card",
-  "fee": 250,
-  "settlementAmount": 49750,
+  "fee": 500,
+  "settlementAmount": 99500,
   "card": {
     "network": "Visa",
     "type": "debit"
   },
+  "category": "UTILITY",
+  "last4": "1111",
   "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
   "accountId": null,
   "accountLast4": null,
   "status": "expired",
@@ -781,9 +1018,123 @@ Media type `application/problem+json` using schema `Problem`.
 }
 ```
 
+## `GET /v1/agents/{agentId}/pg/payments/by-client-ref/{clientRef}`
+
+PG payment by the BFF clientRef (resolves timeouts)
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `clientRef`    | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/payments/by-client-ref/48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Look up a PG payment by the clientRef sent on session creation.
+
+Media type `application/json` using schema `PgPayment`.
+
+```json
+{
+  "amount": 100000,
+  "method": "card",
+  "fee": 500,
+  "settlementAmount": 99500,
+  "card": {
+    "network": "Visa",
+    "type": "debit"
+  },
+  "category": "UTILITY",
+  "last4": "1111",
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "mode": "settle_later",
+  "customerMobile": "9876543210",
+  "accountId": null,
+  "accountLast4": null,
+  "status": "success",
+  "reason": null,
+  "providerRef": "PG-ecab0cce-94ad-4294-a365-ed650504a574",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "expiresAt": "2026-11-21T09:05:00.000Z",
+  "completedAt": "2026-11-21T09:00:03.000Z"
+}
+```
+
+#### HTTP 404 `PG_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown clientRef or another agent's.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Payment not found",
+  "status": 404,
+  "code": "PG_PAYMENT_NOT_FOUND",
+  "detail": "Payment not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID clientRef.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `GET /v1/agents/{agentId}/pg/accounts`
 
-List masked beneficiary accounts
+List saved beneficiary accounts
 
 ### Request schema
 
@@ -868,18 +1219,16 @@ Media type `application/problem+json` using schema `Problem`.
 
 ## `POST /v1/agents/{agentId}/pg/accounts`
 
-Register a beneficiary or restart expired OTP verification
+Confirm and activate the penny-drop beneficiary
 
 ### Request schema
 
-| In     | Field           | Required | Schema                                   | Applies when |
-| ------ | --------------- | -------- | ---------------------------------------- | ------------ |
-| path   | `agentId`       | Yes      | string, uuid                             | —            |
-| header | `X-Request-ID`  | Yes      | string                                   | —            |
-| header | `traceparent`   | No       | string                                   | —            |
-| Body   | `holderName`    | Yes      | string, min length `2`, max length `100` | —            |
-| Body   | `accountNumber` | Yes      | string, pattern `^\d{6,18}$`             | —            |
-| Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$` | —            |
+| In     | Field            | Required | Schema       | Applies when |
+| ------ | ---------------- | -------- | ------------ | ------------ |
+| path   | `agentId`        | Yes      | string, uuid | —            |
+| header | `X-Request-ID`   | Yes      | string       | —            |
+| header | `traceparent`    | No       | string       | —            |
+| Body   | `verificationId` | Yes      | string, uuid | —            |
 
 ### Request example
 
@@ -890,9 +1239,7 @@ X-Request-ID: java-handover-001
 Content-Type: application/json
 
 {
-  "holderName": "RAVI FICTIONAL",
-  "ifsc": "FICT0000001",
-  "accountNumber": "120000004567"
+  "verificationId": "e9a1c5d3-7f2b-4a68-9c4e-0b8d3f6a2e71"
 }
 ```
 
@@ -904,7 +1251,7 @@ The Core contract defines no idempotency key for this operation. Default timeout
 
 #### HTTP 200
 
-Simulator — Add a fresh account to issue a simulator OTP.
+Simulator — Confirm a live `verifyPgBankAccount` result. Confirming it again returns the same account.
 
 Media type `application/json` using schema `PgAccount`.
 
@@ -914,8 +1261,45 @@ Media type `application/json` using schema `PgAccount`.
   "holderName": "RAVI FICTIONAL",
   "last4": "4567",
   "ifsc": "FICT0000001",
-  "status": "pending",
-  "otpExpiresAt": "2026-11-21T09:05:00.000Z"
+  "status": "active",
+  "otpExpiresAt": null,
+  "accountNumber": "120000004567",
+  "bankName": "Fictional Bank",
+  "accountType": "savings"
+}
+```
+
+#### HTTP 404 `PG_ACCOUNT_NOT_FOUND`
+
+Simulator — Use a verification ID that is unknown or belongs to another agent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary not found",
+  "status": 404,
+  "code": "PG_ACCOUNT_NOT_FOUND",
+  "detail": "Beneficiary not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_VERIFICATION_EXPIRED`
+
+Simulator — Confirm a verification more than five minutes old.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Run penny-drop again",
+  "status": 409,
+  "code": "PG_VERIFICATION_EXPIRED",
+  "detail": "Run penny-drop again",
+  "requestId": "java-handover-001"
 }
 ```
 
@@ -938,17 +1322,17 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 422 `VALIDATION_ERROR`
 
-Simulator — Send an invalid IFSC.
+Simulator — Send a non-UUID verification ID.
 
 Media type `application/problem+json` using schema `Problem`.
 
 ```json
 {
   "type": "about:blank",
-  "title": "Invalid account details",
+  "title": "Unprocessable Content",
   "status": 422,
   "code": "VALIDATION_ERROR",
-  "detail": "Invalid account details",
+  "detail": "The request does not match the expected schema.",
   "requestId": "java-handover-001"
 }
 ```
@@ -1213,6 +1597,5824 @@ Media type `application/problem+json` using schema `Problem`.
   "requestId": "java-handover-001"
 }
 ```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/accounts/ifsc`
+
+Look up the bank for an IFSC
+
+### Request schema
+
+| In     | Field          | Required | Schema                                  | Applies when |
+| ------ | -------------- | -------- | --------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                            | —            |
+| header | `X-Request-ID` | Yes      | string                                  | —            |
+| header | `traceparent`  | No       | string                                  | —            |
+| Body   | `ifsc`         | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/accounts/ifsc
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "ifsc": "FICT0000001"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use an IFSC in the simulator directory.
+
+Media type `application/json` using schema `PgIfscInfo`.
+
+```json
+{
+  "ifsc": "FICT0000001",
+  "bankName": "Fictional Bank"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_IFSC_NOT_FOUND`
+
+Simulator — Use a well-formed IFSC outside the simulator directory, such as `ABCD0000001`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "IFSC not found",
+  "status": 422,
+  "code": "PG_IFSC_NOT_FOUND",
+  "detail": "IFSC not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a lowercase IFSC.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/accounts/penny-drop`
+
+Run simulated penny-drop and return verified beneficiary details
+
+### Request schema
+
+| In     | Field           | Required | Schema                                  | Applies when |
+| ------ | --------------- | -------- | --------------------------------------- | ------------ |
+| path   | `agentId`       | Yes      | string, uuid                            | —            |
+| header | `X-Request-ID`  | Yes      | string                                  | —            |
+| header | `traceparent`   | No       | string                                  | —            |
+| Body   | `accountNumber` | Yes      | string, pattern `^[A-Za-z0-9]{6,40}$`   | —            |
+| Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$` | —            |
+| Body   | `accountType`   | Yes      | `"savings"`, `"current"`                | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/accounts/penny-drop
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "accountType": "savings"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Verify an account number that does not end 00. The verification lasts five minutes.
+
+Media type `application/json` using schema `PgBankVerification`.
+
+```json
+{
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "accountType": "savings",
+  "verificationId": "e9a1c5d3-7f2b-4a68-9c4e-0b8d3f6a2e71",
+  "holderName": "RAVI FICTIONAL",
+  "bankName": "Fictional Bank",
+  "expiresAt": "2026-11-21T09:05:00.000Z"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_IFSC_NOT_FOUND`
+
+Simulator — Use a well-formed IFSC outside the simulator directory, such as `ABCD0000001`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "IFSC not found",
+  "status": 422,
+  "code": "PG_IFSC_NOT_FOUND",
+  "detail": "IFSC not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_PENNY_DROP_FAILED`
+
+Simulator — Use an account number ending 00.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "The bank could not verify the account",
+  "status": 422,
+  "code": "PG_PENNY_DROP_FAILED",
+  "detail": "The bank could not verify the account",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/customers/lookup`
+
+Find or begin onboarding a customer by mobile
+
+### Request schema
+
+| In     | Field          | Required | Schema                         | Applies when |
+| ------ | -------------- | -------- | ------------------------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                   | —            |
+| header | `X-Request-ID` | Yes      | string                         | —            |
+| header | `traceparent`  | No       | string                         | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/lookup
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 — New customer
+
+Simulator — Look up a new mobile; Core creates the customer.
+
+Media type `application/json` using schema `PgCustomer`.
+
+```json
+{
+  "id": "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14",
+  "mobile": "9876543210",
+  "status": "otp_required",
+  "name": null,
+  "email": null,
+  "digiLockerVerified": false
+}
+```
+
+#### HTTP 200 — Verified customer
+
+Simulator — Look up a customer that finished the OTP and DigiLocker steps.
+
+Media type `application/json` using schema `PgCustomer`.
+
+```json
+{
+  "id": "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14",
+  "mobile": "9876543210",
+  "status": "verified",
+  "name": "Ravi Fictional",
+  "email": "customer@example.test",
+  "digiLockerVerified": true
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a mobile that does not start with 6 to 9.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/customers/{customerId}/otp`
+
+Send a customer onboarding or payment OTP
+
+### Request schema
+
+| In     | Field                | Required | Schema                                             | Applies when |
+| ------ | -------------------- | -------- | -------------------------------------------------- | ------------ |
+| path   | `agentId`            | Yes      | string, uuid                                       | —            |
+| path   | `customerId`         | Yes      | string, uuid                                       | —            |
+| header | `X-Request-ID`       | Yes      | string                                             | —            |
+| header | `traceparent`        | No       | string                                             | —            |
+| Body   | `purpose`            | Yes      | `"onboarding"`                                     | —            |
+| Body   | `purpose`            | Yes      | `"payment"`                                        | —            |
+| Body   | `intent`             | Yes      | object                                             | —            |
+| Body   | `intent.amount`      | Yes      | integer, max `9007199254740991`, greater than `0`  | —            |
+| Body   | `intent.category`    | Yes      | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | —            |
+| Body   | `intent.expectedFee` | Yes      | integer, min `0`, max `9007199254740991`           | —            |
+| Body   | `intent.accountId`   | Yes      | string, uuid                                       | —            |
+| Body   | `intent.bin`         | Yes      | string, pattern `^\d{6}$`                          | —            |
+| Body   | `intent.last4`       | Yes      | string, pattern `^\d{4}$`                          | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/otp
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "purpose": "onboarding"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+A payment OTP binds the intent. The session creation must use the same account, amount, category, card and fee.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Send an onboarding OTP to a customer whose mobile is unverified.
+
+Media type `application/json` using schema `PgOtpChallenge`.
+
+```json
+{
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "expiresAt": "2026-11-21T09:05:00.000Z",
+  "resendAvailableAt": "2026-11-21T09:00:30.000Z"
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — Send an onboarding OTP to a verified mobile, or a payment OTP before DigiLocker.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_EMAIL_REQUIRED`
+
+Simulator — Send a payment OTP to a verified customer without an email.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Add the customer email first",
+  "status": 409,
+  "code": "PG_EMAIL_REQUIRED",
+  "detail": "Add the customer email first",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send `purpose: payment` without an intent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_LIMIT`
+
+Simulator — Send three OTPs for the same purpose within ten minutes, then ask for a fourth.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "OTP send limit reached",
+  "status": 429,
+  "code": "PG_OTP_LIMIT",
+  "detail": "OTP send limit reached",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_COOLDOWN`
+
+Simulator — Ask for a second OTP within 30 seconds of the first.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Wait before requesting another OTP",
+  "status": 429,
+  "code": "PG_OTP_COOLDOWN",
+  "detail": "Wait before requesting another OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+### Additional request and response examples
+
+**Payment OTP**
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/otp
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "purpose": "payment",
+  "intent": {
+    "amount": 100000,
+    "category": "UTILITY",
+    "expectedFee": 500,
+    "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+    "bin": "400000",
+    "last4": "1111"
+  }
+}
+```
+
+#### HTTP 200
+
+Simulator — Send to a verified customer with an email and an active account.
+
+Media type `application/json` using schema `PgOtpChallenge`.
+
+```json
+{
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "expiresAt": "2026-11-21T09:05:00.000Z",
+  "resendAvailableAt": "2026-11-21T09:00:30.000Z"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/customers/{customerId}/otp/verify`
+
+Verify the scoped customer OTP challenge
+
+### Request schema
+
+| In     | Field          | Required | Schema                    | Applies when |
+| ------ | -------------- | -------- | ------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid              | —            |
+| path   | `customerId`   | Yes      | string, uuid              | —            |
+| header | `X-Request-ID` | Yes      | string                    | —            |
+| header | `traceparent`  | No       | string                    | —            |
+| Body   | `otp`          | Yes      | string, pattern `^\d{6}$` | —            |
+| Body   | `otpRef`       | Yes      | string, uuid              | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/otp/verify
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "otp": "123456"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Verify an onboarding OTP with `123456`. The customer moves to DigiLocker.
+
+Media type `application/json` using schema `PgOtpResult`.
+
+```json
+{
+  "customer": {
+    "id": "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14",
+    "mobile": "9876543210",
+    "status": "kyc_required",
+    "name": null,
+    "email": null,
+    "digiLockerVerified": false
+  },
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671"
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_OTP_EXPIRED`
+
+Simulator — Use an unknown, replaced or expired `otpRef`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Request a new OTP",
+  "status": 409,
+  "code": "PG_OTP_EXPIRED",
+  "detail": "Request a new OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `OTP_INVALID`
+
+Simulator — Keep the issued reference and use the six-digit OTP `000000`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Invalid OTP",
+  "status": 422,
+  "code": "OTP_INVALID",
+  "detail": "Invalid OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_LIMIT`
+
+Simulator — Submit three wrong OTPs for the same `otpRef`, then try again.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "OTP attempt limit reached",
+  "status": 429,
+  "code": "PG_OTP_LIMIT",
+  "detail": "OTP attempt limit reached",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/customers/{customerId}/digilocker/start`
+
+Start the hosted DigiLocker flow
+
+### Request schema
+
+| In     | Field          | Required | Schema                         | Applies when |
+| ------ | -------------- | -------- | ------------------------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                   | —            |
+| path   | `customerId`   | Yes      | string, uuid                   | —            |
+| header | `X-Request-ID` | Yes      | string                         | —            |
+| header | `traceparent`  | No       | string                         | —            |
+| Body   | `returnUrl`    | Yes      | string, uri, max length `2048` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/digilocker/start
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "returnUrl": "https://portal.v2.localhost:8443/pg/kyc/return"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+Core returns the customer to `returnUrl` with `customerId` added. There is no public route to complete the hosted step.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Start DigiLocker for a customer with a verified mobile. An open session is reused.
+
+Media type `application/json` using schema `PgKycSession`.
+
+```json
+{
+  "redirectUrl": "http://127.0.0.1:3201/_sim/pg/digilocker/913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "expiresAt": "2026-11-21T09:10:00.000Z"
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — Start DigiLocker before the OTP step, or after it is complete.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a relative return URL.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/customers/{customerId}/digilocker/status`
+
+Read the customer and current DigiLocker outcome
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `customerId`   | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/digilocker/status
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Poll after the customer completes the hosted DigiLocker page.
+
+Media type `application/json` using schema `PgCustomer`.
+
+```json
+{
+  "id": "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14",
+  "mobile": "9876543210",
+  "status": "verified",
+  "name": "Ravi Fictional",
+  "email": "customer@example.test",
+  "digiLockerVerified": true
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID customer ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `PUT /v1/agents/{agentId}/pg/customers/{customerId}/profile`
+
+Update the verified customer email
+
+### Request schema
+
+| In     | Field          | Required | Schema                          | Applies when |
+| ------ | -------------- | -------- | ------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                    | —            |
+| path   | `customerId`   | Yes      | string, uuid                    | —            |
+| header | `X-Request-ID` | Yes      | string                          | —            |
+| header | `traceparent`  | No       | string                          | —            |
+| Body   | `email`        | Yes      | string, email, max length `254` | —            |
+
+### Request example
+
+```http
+PUT /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/profile
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "email": "customer@example.test"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Set the email of a DigiLocker-verified customer.
+
+Media type `application/json` using schema `PgCustomer`.
+
+```json
+{
+  "id": "c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14",
+  "mobile": "9876543210",
+  "status": "verified",
+  "name": "Ravi Fictional",
+  "email": "customer@example.test",
+  "digiLockerVerified": true
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — Update a customer that has not completed DigiLocker.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send an invalid email.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/customers/{customerId}/accounts`
+
+List the customer’s saved bank accounts
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `customerId`   | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/accounts
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — List the accounts of a verified customer.
+
+Media type `application/json` using schema `PgAccounts`.
+
+```json
+{
+  "items": [
+    {
+      "id": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+      "holderName": "RAVI FICTIONAL",
+      "last4": "4567",
+      "ifsc": "FICT0000001",
+      "status": "active",
+      "otpExpiresAt": null,
+      "accountNumber": "120000004567",
+      "bankName": "Fictional Bank",
+      "accountType": "savings"
+    }
+  ]
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — List accounts before DigiLocker is complete.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID customer ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/customers/{customerId}/accounts`
+
+Confirm and activate the customer’s verified bank account
+
+### Request schema
+
+| In     | Field            | Required | Schema       | Applies when |
+| ------ | ---------------- | -------- | ------------ | ------------ |
+| path   | `agentId`        | Yes      | string, uuid | —            |
+| path   | `customerId`     | Yes      | string, uuid | —            |
+| header | `X-Request-ID`   | Yes      | string       | —            |
+| header | `traceparent`    | No       | string       | —            |
+| Body   | `verificationId` | Yes      | string, uuid | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/accounts
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "verificationId": "e9a1c5d3-7f2b-4a68-9c4e-0b8d3f6a2e71"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Confirm a live penny-drop for this customer. Confirming it again returns the same account.
+
+Media type `application/json` using schema `PgAccount`.
+
+```json
+{
+  "id": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "holderName": "RAVI FICTIONAL",
+  "last4": "4567",
+  "ifsc": "FICT0000001",
+  "status": "active",
+  "otpExpiresAt": null,
+  "accountNumber": "120000004567",
+  "bankName": "Fictional Bank",
+  "accountType": "savings"
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `PG_ACCOUNT_NOT_FOUND`
+
+Simulator — Use a verification ID that is unknown or belongs to another customer.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary not found",
+  "status": 404,
+  "code": "PG_ACCOUNT_NOT_FOUND",
+  "detail": "Beneficiary not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_VERIFICATION_EXPIRED`
+
+Simulator — Confirm a verification more than five minutes old.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Run penny-drop again",
+  "status": 409,
+  "code": "PG_VERIFICATION_EXPIRED",
+  "detail": "Run penny-drop again",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_ACCOUNT_LIMIT`
+
+Simulator — Add an eleventh account for the same customer.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary limit reached",
+  "status": 409,
+  "code": "PG_ACCOUNT_LIMIT",
+  "detail": "Beneficiary limit reached",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — Add an account before DigiLocker is complete.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a non-UUID verification ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/customers/{customerId}/accounts/penny-drop`
+
+Run penny-drop for an account owned by this customer
+
+### Request schema
+
+| In     | Field           | Required | Schema                                  | Applies when |
+| ------ | --------------- | -------- | --------------------------------------- | ------------ |
+| path   | `agentId`       | Yes      | string, uuid                            | —            |
+| path   | `customerId`    | Yes      | string, uuid                            | —            |
+| header | `X-Request-ID`  | Yes      | string                                  | —            |
+| header | `traceparent`   | No       | string                                  | —            |
+| Body   | `accountNumber` | Yes      | string, pattern `^[A-Za-z0-9]{6,40}$`   | —            |
+| Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$` | —            |
+| Body   | `accountType`   | Yes      | `"savings"`, `"current"`                | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/customers/c2e8f4a6-1b9d-4c73-8e5a-3f7b0d6a9c14/accounts/penny-drop
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "accountType": "savings"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Verify an account for a DigiLocker-verified customer.
+
+Media type `application/json` using schema `PgBankVerification`.
+
+```json
+{
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "accountType": "savings",
+  "verificationId": "e9a1c5d3-7f2b-4a68-9c4e-0b8d3f6a2e71",
+  "holderName": "RAVI FICTIONAL",
+  "bankName": "Fictional Bank",
+  "expiresAt": "2026-11-21T09:05:00.000Z"
+}
+```
+
+#### HTTP 404 `PG_CUSTOMER_NOT_FOUND`
+
+Simulator — Use a customer ID that this agent did not create with the lookup.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer not found",
+  "status": 404,
+  "code": "PG_CUSTOMER_NOT_FOUND",
+  "detail": "Customer not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_CUSTOMER_STATE`
+
+Simulator — Verify an account before DigiLocker is complete.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complete the required customer step",
+  "status": 409,
+  "code": "PG_CUSTOMER_STATE",
+  "detail": "Complete the required customer step",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_IFSC_NOT_FOUND`
+
+Simulator — Use a well-formed IFSC outside the simulator directory, such as `ABCD0000001`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "IFSC not found",
+  "status": 422,
+  "code": "PG_IFSC_NOT_FOUND",
+  "detail": "IFSC not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_PENNY_DROP_FAILED`
+
+Simulator — Use an account number ending 00.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "The bank could not verify the account",
+  "status": 422,
+  "code": "PG_PENNY_DROP_FAILED",
+  "detail": "The bank could not verify the account",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/wallet`
+
+Read the separate PG wallet balance
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/wallet
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). A new agent reads 0.
+
+Media type `application/json` using schema `PgWallet`.
+
+```json
+{
+  "balance": 500000,
+  "currency": "INR"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/settlement/charges`
+
+Quote the service fee and GST for a bank payout from the PG wallet
+
+### Request schema
+
+| In     | Field          | Required | Schema                                            | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID` | Yes      | string                                            | —            |
+| header | `traceparent`  | No       | string                                            | —            |
+| Body   | `accountId`    | Yes      | string, uuid                                      | —            |
+| Body   | `amount`       | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/settlement/charges
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "amount": 100000
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). Quote a payout to an active account. The fee is 1% plus 18% GST.
+
+Media type `application/json` using schema `PgSettlementQuote`.
+
+```json
+{
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "amount": 100000,
+  "serviceFee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "debitAmount": 101180,
+  "availableBalance": 500000
+}
+```
+
+#### HTTP 404 `PG_ACCOUNT_NOT_FOUND`
+
+Simulator — Use an unknown or other agent's account ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary not found",
+  "status": 404,
+  "code": "PG_ACCOUNT_NOT_FOUND",
+  "detail": "Beneficiary not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_ACCOUNT_NOT_ACTIVE`
+
+Simulator — Quote to an inactive account.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose an active penny-drop verified account",
+  "status": 409,
+  "code": "PG_ACCOUNT_NOT_ACTIVE",
+  "detail": "Choose an active penny-drop verified account",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Quote below ₹100 or above ₹2,00,000.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount outside PG payout limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount outside PG payout limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount plus charges.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG wallet balance is too low",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "PG wallet balance is too low",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/settlements`
+
+Create or replay a payout from the PG wallet
+
+### Request schema
+
+| In     | Field             | Required | Schema                                            | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`    | Yes      | string                                            | —            |
+| header | `traceparent`     | No       | string                                            | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| Body   | `accountId`       | Yes      | string, uuid                                      | —            |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `expectedCharges` | Yes      | integer, min `0`, max `9007199254740991`          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/settlements
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "amount": 100000,
+  "expectedCharges": 1180,
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body.
+
+Media type `application/json` using schema `PgSettlement`.
+
+```json
+{
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "amount": 100000,
+  "serviceFee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "debitAmount": 101180,
+  "availableBalance": 500000,
+  "accountNumber": "120000004567",
+  "holderName": "RAVI FICTIONAL",
+  "bankName": "Fictional Bank",
+  "ifsc": "FICT0000001",
+  "accountType": "savings",
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 201
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). Submit the quoted charges. `availableBalance` is the balance before the debit.
+
+Media type `application/json` using schema `PgSettlement`.
+
+```json
+{
+  "accountId": "6196163e-ca9c-40f3-80c1-8a162a26dfc1",
+  "amount": 100000,
+  "serviceFee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "debitAmount": 101180,
+  "availableBalance": 500000,
+  "accountNumber": "120000004567",
+  "holderName": "RAVI FICTIONAL",
+  "bankName": "Fictional Bank",
+  "ifsc": "FICT0000001",
+  "accountType": "savings",
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404 `PG_ACCOUNT_NOT_FOUND`
+
+Simulator — Use an unknown or other agent's account ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary not found",
+  "status": 404,
+  "code": "PG_ACCOUNT_NOT_FOUND",
+  "detail": "Beneficiary not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with another amount or account.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Settlement details changed",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "Settlement details changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_ACCOUNT_NOT_ACTIVE`
+
+Simulator — Pay out to an inactive account.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose an active penny-drop verified account",
+  "status": 409,
+  "code": "PG_ACCOUNT_NOT_ACTIVE",
+  "detail": "Choose an active penny-drop verified account",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Send `expectedCharges` that differ from the quote.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Settlement charges have changed",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "detail": "Settlement charges have changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount plus charges.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG wallet balance is too low",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "PG wallet balance is too low",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/stats`
+
+Read success-only payment totals per category for the current IST day or month
+
+### Request schema
+
+| In     | Field          | Required | Schema                 | Applies when |
+| ------ | -------------- | -------- | ---------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid           | —            |
+| query  | `period`       | Yes      | `"daily"`, `"monthly"` | —            |
+| header | `X-Request-ID` | Yes      | string                 | —            |
+| header | `traceparent`  | No       | string                 | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/stats
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read today's successful payments by category (IST). `monthly` starts on the first of the month.
+
+Media type `application/json` using schema `PgStats`.
+
+```json
+{
+  "period": "daily",
+  "from": "2026-11-21",
+  "to": "2026-11-21",
+  "totals": [
+    {
+      "category": "TRAVEL",
+      "count": 0,
+      "amount": 0,
+      "fee": 0,
+      "settlementAmount": 0
+    },
+    {
+      "category": "UTILITY",
+      "count": 1,
+      "amount": 100000,
+      "fee": 500,
+      "settlementAmount": 99500
+    },
+    {
+      "category": "FASTAG",
+      "count": 0,
+      "amount": 0,
+      "fee": 0,
+      "settlementAmount": 0
+    },
+    {
+      "category": "EDUCATION",
+      "count": 0,
+      "amount": 0,
+      "fee": 0,
+      "settlementAmount": 0
+    }
+  ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send `period: weekly`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/reports`
+
+List PG reports and their filters in server order
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/reports
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the catalogue. The simulator lists eleven reports; two are shown.
+
+Media type `application/json` using schema `PgReportCatalogue`.
+
+```json
+{
+  "items": [
+    {
+      "id": "settle-history",
+      "label": "Settle History",
+      "filters": [
+        {
+          "name": "from",
+          "label": "From date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "to",
+          "label": "To date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "searchField",
+          "label": "Search by",
+          "type": "select",
+          "required": false,
+          "options": [
+            {
+              "value": "id",
+              "label": "Settlement ID"
+            },
+            {
+              "value": "accountNumber",
+              "label": "Account number"
+            }
+          ]
+        },
+        {
+          "name": "search",
+          "label": "Search value",
+          "type": "text",
+          "required": false
+        }
+      ]
+    },
+    {
+      "id": "ledger",
+      "label": "Ledger Report",
+      "filters": [
+        {
+          "name": "from",
+          "label": "From date",
+          "type": "date",
+          "required": true
+        },
+        {
+          "name": "to",
+          "label": "To date",
+          "type": "date",
+          "required": true
+        }
+      ]
+    }
+  ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/reports/{reportId}`
+
+Read report headers, successful data rows, actions and a cursor
+
+### Request schema
+
+| In     | Field          | Required | Schema                                            | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                      | —            |
+| path   | `reportId`     | Yes      | string, pattern `^[a-z0-9-]{1,64}$`               | —            |
+| query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `searchField`  | No       | string, min length `1`, max length `40`           | —            |
+| query  | `search`       | No       | string, min length `1`, max length `100`          | —            |
+| query  | `cursor`       | No       | string, min length `1`, max length `140`          | —            |
+| query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
+| header | `X-Request-ID` | Yes      | string                                            | —            |
+| header | `traceparent`  | No       | string                                            | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/reports/settle-history
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the report after one PG payout. The first row holds the column labels.
+
+Media type `application/json` using schema `PgReportData`.
+
+```json
+{
+  "rows": [
+    [
+      "Settlement ID",
+      "Completed at (UTC)",
+      "Amount (INR)",
+      "Service fee (INR)",
+      "GST (INR)",
+      "Wallet debit (INR)",
+      "Account number",
+      "Account holder",
+      "Bank",
+      "IFSC",
+      "Account type"
+    ],
+    [
+      "ecab0cce-94ad-4294-a365-ed650504a574",
+      "2026-11-21T09:00:00.000Z",
+      "1000.00",
+      "10.00",
+      "1.80",
+      "1011.80",
+      "120000004567",
+      "RAVI FICTIONAL",
+      "Fictional Bank",
+      "FICT0000001",
+      "savings"
+    ]
+  ],
+  "nextCursor": null
+}
+```
+
+#### HTTP 404 `PG_REPORT_NOT_FOUND`
+
+Simulator — Use a report ID that is not in the catalogue.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Report not found",
+  "status": 404,
+  "code": "PG_REPORT_NOT_FOUND",
+  "detail": "Report not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_REPORT_SEARCH_INVALID`
+
+Simulator — Send `searchField` without `search`, or a field the report does not list.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose a report search field and value",
+  "status": 422,
+  "code": "PG_REPORT_SEARCH_INVALID",
+  "detail": "Choose a report search field and value",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_REPORT_CURSOR_INVALID`
+
+Simulator — Send a cursor that is not a row ID from this report.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Invalid report cursor",
+  "status": 422,
+  "code": "PG_REPORT_CURSOR_INVALID",
+  "detail": "Invalid report cursor",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/reports/{reportId}/export`
+
+Export all matching successful report rows as CSV
+
+### Request schema
+
+| In     | Field          | Required | Schema                                            | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                      | —            |
+| path   | `reportId`     | Yes      | string, pattern `^[a-z0-9-]{1,64}$`               | —            |
+| query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `searchField`  | No       | string, min length `1`, max length `40`           | —            |
+| query  | `search`       | No       | string, min length `1`, max length `100`          | —            |
+| header | `X-Request-ID` | Yes      | string                                            | —            |
+| header | `traceparent`  | No       | string                                            | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/reports/settle-history/export
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Export the same report as CSV with a byte-order mark and CRLF line ends.
+
+Media type `application/json` using schema `PgReportExport`.
+
+```json
+{
+  "csv": "﻿\"Settlement ID\",\"Completed at (UTC)\",\"Amount (INR)\",\"Service fee (INR)\",\"GST (INR)\",\"Wallet debit (INR)\",\"Account number\",\"Account holder\",\"Bank\",\"IFSC\",\"Account type\"\r\n\"ecab0cce-94ad-4294-a365-ed650504a574\",\"2026-11-21T09:00:00.000Z\",\"1000.00\",\"10.00\",\"1.80\",\"1011.80\",\"120000004567\",\"RAVI FICTIONAL\",\"Fictional Bank\",\"FICT0000001\",\"savings\""
+}
+```
+
+#### HTTP 404 `PG_REPORT_NOT_FOUND`
+
+Simulator — Use a report ID that is not in the catalogue.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Report not found",
+  "status": 404,
+  "code": "PG_REPORT_NOT_FOUND",
+  "detail": "Report not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_REPORT_SEARCH_INVALID`
+
+Simulator — Send `searchField` without `search`, or a field the report does not list.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose a report search field and value",
+  "status": 422,
+  "code": "PG_REPORT_SEARCH_INVALID",
+  "detail": "Choose a report search field and value",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_REPORT_EXPORT_LIMIT`
+
+Simulator — Export more than 10,000 rows.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Use a shorter report date range",
+  "status": 422,
+  "code": "PG_REPORT_EXPORT_LIMIT",
+  "detail": "Use a shorter report date range",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/transfer-config`
+
+Read PG wallet transfer limits and rates
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/transfer-config
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the limits, steps and rates.
+
+Media type `application/json` using schema `GetPgTransferConfigResult`.
+
+```json
+{
+  "imps": {
+    "minAmount": 10000,
+    "maxAmount": 500000,
+    "dailyLimit": 2500000,
+    "pennyDropFee": 200,
+    "feeBasisPoints": 100,
+    "gstBasisPoints": 1800
+  },
+  "intra": {
+    "minAmount": 1,
+    "maxAmount": 999999999,
+    "fixedBasisPoints": 20
+  },
+  "inter": {
+    "minAmount": 100,
+    "maxAmount": 999999900,
+    "step": 100
+  },
+  "topUp": {
+    "minAmount": 20000,
+    "maxAmount": 500000,
+    "step": 10000,
+    "sessionValiditySeconds": 180
+  }
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/senders/lookup`
+
+Search for a PG sender or vendor
+
+### Request schema
+
+| In     | Field          | Required | Schema                                   | Applies when |
+| ------ | -------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                             | —            |
+| header | `X-Request-ID` | Yes      | string                                   | —            |
+| header | `traceparent`  | No       | string                                   | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
+| Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/senders/lookup
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 — Found
+
+Simulator — Look up a sender this agent registered or unlocked.
+
+Media type `application/json` using schema `LookupPgImpsSenderResult`.
+
+```json
+{
+  "status": "found",
+  "name": "Asha Rao",
+  "mobile": "9876543210",
+  "profile": {
+    "firstName": "Asha",
+    "lastName": "Rao",
+    "dob": "1990-04-12",
+    "gender": "female",
+    "pincode": "110001",
+    "stateName": "Delhi",
+    "address1": "12 Example Road",
+    "district": "Fictional Central",
+    "city": "New Delhi",
+    "documentType": "aadhaar",
+    "idLast4": "0124"
+  },
+  "remainingDailyLimit": 2500000,
+  "dailyLimit": 2500000,
+  "beneficiaries": [
+    {
+      "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+      "bankName": "Fictional Bank",
+      "accountNumber": "120000004567",
+      "ifsc": "FICT0000001",
+      "nickname": "Ravi savings",
+      "holderName": "RAVI FICTIONAL",
+      "status": "active"
+    }
+  ]
+}
+```
+
+#### HTTP 200 — OTP required
+
+Simulator — Look up a sender another agent registered. A view OTP unlocks it.
+
+Media type `application/json` using schema `LookupPgImpsSenderResult`.
+
+```json
+{
+  "status": "otp_required"
+}
+```
+
+#### HTTP 200 — Registration required
+
+Simulator — Look up an unregistered mobile.
+
+Media type `application/json` using schema `LookupPgImpsSenderResult`.
+
+```json
+{
+  "status": "registration_required"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send an unknown service.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/pincode`
+
+Find the state and district for a sender postal code
+
+### Request schema
+
+| In     | Field          | Required | Schema                         | Applies when |
+| ------ | -------------- | -------- | ------------------------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                   | —            |
+| header | `X-Request-ID` | Yes      | string                         | —            |
+| header | `traceparent`  | No       | string                         | —            |
+| Body   | `pincode`      | Yes      | string, pattern `^[1-9]\d{5}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/pincode
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "pincode": "110001"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use a postal code in the simulated directory.
+
+Media type `application/json` using schema `OnboardingPincode`.
+
+```json
+{
+  "pincode": "110001",
+  "state": "Delhi",
+  "district": "Fictional Central",
+  "tehsils": ["Example Centre"]
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_PINCODE_NOT_FOUND`
+
+Simulator — Use a well-formed postal code outside the directory.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Postal code not found",
+  "status": 422,
+  "code": "PG_PINCODE_NOT_FOUND",
+  "detail": "Postal code not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/senders`
+
+Register a PG sender or vendor
+
+### Request schema
+
+| In     | Field          | Required | Schema                                                                        | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                                                  | —            |
+| header | `X-Request-ID` | Yes      | string                                                                        | —            |
+| header | `traceparent`  | No       | string                                                                        | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`                                                | —            |
+| Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                                      | —            |
+| Body   | `firstName`    | Yes      | string, pattern `^[A-Za-z]+(?: [A-Za-z]+)*$`, min length `2`, max length `50` | —            |
+| Body   | `lastName`     | Yes      | string, pattern `^[A-Za-z]+(?: [A-Za-z]+)*$`, min length `2`, max length `50` | —            |
+| Body   | `dob`          | Yes      | string, date                                                                  | —            |
+| Body   | `gender`       | Yes      | `"male"`, `"female"`, `"other"`                                               | —            |
+| Body   | `pincode`      | Yes      | string, pattern `^[1-9]\d{5}$`                                                | —            |
+| Body   | `stateName`    | Yes      | string, pattern `^[A-Za-z]+(?: [A-Za-z]+)*$`, min length `2`, max length `50` | —            |
+| Body   | `address1`     | Yes      | string, pattern `^[A-Za-z0-9 ,./#'-]+$`, min length `1`, max length `120`     | —            |
+| Body   | `address2`     | No       | string, pattern `^[A-Za-z0-9 ,./#'-]+$`, min length `1`, max length `120`     | —            |
+| Body   | `district`     | Yes      | string, pattern `^[A-Za-z]+(?: [A-Za-z]+)*$`, min length `2`, max length `50` | —            |
+| Body   | `city`         | Yes      | string, pattern `^[A-Za-z]+(?: [A-Za-z]+)*$`, min length `2`, max length `50` | —            |
+| Body   | `documentType` | Yes      | `"aadhaar"`, `"voter_id"`                                                     | —            |
+| Body   | `idNumber`     | Yes      | string, min length `1`, max length `15`                                       | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/senders
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "firstName": "Asha",
+  "lastName": "Rao",
+  "dob": "1990-04-12",
+  "gender": "female",
+  "pincode": "110001",
+  "stateName": "Delhi",
+  "address1": "12 Example Road",
+  "district": "Fictional Central",
+  "city": "New Delhi",
+  "documentType": "aadhaar",
+  "idNumber": "234567890124"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+Core keeps only the last four characters of `idNumber`.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Register a new sender aged 18 to 120. Registering again returns the sender.
+
+Media type `application/json` using schema `LookupPgImpsSenderResult`.
+
+```json
+{
+  "status": "found",
+  "name": "Asha Rao",
+  "mobile": "9876543210",
+  "profile": {
+    "firstName": "Asha",
+    "lastName": "Rao",
+    "dob": "1990-04-12",
+    "gender": "female",
+    "pincode": "110001",
+    "stateName": "Delhi",
+    "address1": "12 Example Road",
+    "district": "Fictional Central",
+    "city": "New Delhi",
+    "documentType": "aadhaar",
+    "idLast4": "0124"
+  },
+  "remainingDailyLimit": 2500000,
+  "dailyLimit": 2500000,
+  "beneficiaries": []
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_IMPS_AGE`
+
+Simulator — Send a date of birth less than 18 years ago.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Sender must be 18 to 120",
+  "status": 422,
+  "code": "PG_IMPS_AGE",
+  "detail": "Sender must be 18 to 120",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/otp`
+
+Send view or transfer OTP
+
+### Request schema
+
+| In     | Field             | Required | Schema                                                                | Applies when                                                              |
+| ------ | ----------------- | -------- | --------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| path   | `agentId`         | Yes      | string, uuid                                                          | —                                                                         |
+| header | `X-Request-ID`    | Yes      | string                                                                | —                                                                         |
+| header | `traceparent`     | No       | string                                                                | —                                                                         |
+| Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                      |
+| Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                      |
+| Body   | `purpose`         | Yes      | `"view"`                                                              | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                      |
+| Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `beneficiaryId`   | Yes      | string, uuid                                                          | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`                     | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `nickname`        | Yes      | string, pattern `^[A-Za-z0-9 .'-]+$`, min length `1`, max length `50` | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `expectedCharges` | Yes      | integer, min `0`, max `9007199254740991`                              | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `isMerchantOtp`   | Yes      | boolean                                                               | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+| Body   | `purpose`         | Yes      | `"transfer"`                                                          | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` with `beneficiaryId` |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/otp
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "purpose": "view"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+A transfer OTP binds the beneficiary, amount, nickname, charges and OTP type. The customer OTP is `123456` and the merchant OTP is `654321`.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Send a view OTP for a registered sender.
+
+Media type `application/json` using schema `PgOtpChallenge`.
+
+```json
+{
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "expiresAt": "2026-11-21T09:05:00.000Z",
+  "resendAvailableAt": "2026-11-21T09:00:30.000Z"
+}
+```
+
+#### HTTP 404 `SENDER_NOT_FOUND`
+
+Simulator — Use an unregistered mobile.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Sender not found",
+  "status": 404,
+  "code": "SENDER_NOT_FOUND",
+  "detail": "Sender not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `BENEFICIARY_NOT_FOUND`
+
+Simulator — Use an unknown, inactive or other sender's beneficiary ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary unavailable",
+  "status": 404,
+  "code": "BENEFICIARY_NOT_FOUND",
+  "detail": "Beneficiary unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Send `expectedCharges` that differ from the current quote.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Charges changed",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "detail": "Charges changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Send less than ₹100, more than ₹5,000, or more than the sender's remaining daily limit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount outside the configured PG limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount outside the configured PG limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_LIMIT`
+
+Simulator — Send three OTPs for the same purpose within ten minutes, then ask for a fourth.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "OTP send limit reached",
+  "status": 429,
+  "code": "PG_OTP_LIMIT",
+  "detail": "OTP send limit reached",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_COOLDOWN`
+
+Simulator — Ask for a second OTP within 30 seconds.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Wait before asking for another OTP",
+  "status": 429,
+  "code": "PG_OTP_COOLDOWN",
+  "detail": "Wait before asking for another OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+### Additional request and response examples
+
+**Transfer OTP**
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/otp
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "beneficiaryId": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+  "amount": 100000,
+  "nickname": "Ravi savings",
+  "expectedCharges": 1180,
+  "isMerchantOtp": false,
+  "purpose": "transfer"
+}
+```
+
+#### HTTP 200
+
+Simulator — Register the sender, verify and confirm the beneficiary, fund the PG wallet.
+
+Media type `application/json` using schema `PgOtpChallenge`.
+
+```json
+{
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "expiresAt": "2026-11-21T09:05:00.000Z",
+  "resendAvailableAt": "2026-11-21T09:00:30.000Z"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/otp/verify`
+
+Verify PG sender or transfer OTP
+
+### Request schema
+
+| In     | Field          | Required | Schema                                   | Applies when |
+| ------ | -------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                             | —            |
+| header | `X-Request-ID` | Yes      | string                                   | —            |
+| header | `traceparent`  | No       | string                                   | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
+| Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
+| Body   | `otp`          | Yes      | string, pattern `^\d{6}$`                | —            |
+| Body   | `otpRef`       | Yes      | string, uuid                             | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/otp/verify
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "otp": "123456"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Verify a view OTP with `123456`.
+
+Media type `application/json` using schema `VerifyPgImpsOtpResult`.
+
+```json
+{
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "purpose": "view"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409 `PG_OTP_EXPIRED`
+
+Simulator — Use an unknown, replaced or expired `otpRef`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Request a new OTP",
+  "status": 409,
+  "code": "PG_OTP_EXPIRED",
+  "detail": "Request a new OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `OTP_INVALID`
+
+Simulator — Send a wrong OTP.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Invalid OTP",
+  "status": 422,
+  "code": "OTP_INVALID",
+  "detail": "Invalid OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_LIMIT`
+
+Simulator — Submit three wrong OTPs, then try again.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "OTP attempt limit reached",
+  "status": 429,
+  "code": "PG_OTP_LIMIT",
+  "detail": "OTP attempt limit reached",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/imps/banks`
+
+List banks supported for PG beneficiary verification
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/banks
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the bank directory.
+
+Media type `application/json` using schema `ListPgImpsBanksResult`.
+
+```json
+{
+  "items": [
+    {
+      "bankName": "Fictional Bank",
+      "ifsc": "FICT0000001"
+    },
+    {
+      "bankName": "Fictional Bank",
+      "ifsc": "FICT0000002"
+    },
+    {
+      "bankName": "Sample Co-operative Bank",
+      "ifsc": "SAMP0000001"
+    },
+    {
+      "bankName": "Demo Bank of India",
+      "ifsc": "DEMO0000001"
+    }
+  ]
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/penny-drop/quote`
+
+Quote a PG beneficiary verification fee
+
+### Request schema
+
+| In     | Field          | Required | Schema                                   | Applies when |
+| ------ | -------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                             | —            |
+| header | `X-Request-ID` | Yes      | string                                   | —            |
+| header | `traceparent`  | No       | string                                   | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
+| Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/penny-drop/quote
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Quote for a registered sender.
+
+Media type `application/json` using schema `QuotePgImpsPennyDropResult`.
+
+```json
+{
+  "fee": 200,
+  "gst": 36,
+  "totalCharges": 236
+}
+```
+
+#### HTTP 404 `SENDER_NOT_FOUND`
+
+Simulator — Use a mobile that this agent has not registered or unlocked with a view OTP.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG sender unavailable",
+  "status": 404,
+  "code": "SENDER_NOT_FOUND",
+  "detail": "PG sender unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send an unknown service.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/penny-drop`
+
+Charge and verify a PG beneficiary at the bank
+
+### Request schema
+
+| In     | Field             | Required | Schema                                                                | Applies when |
+| ------ | ----------------- | -------- | --------------------------------------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                                          | —            |
+| header | `X-Request-ID`    | Yes      | string                                                                | —            |
+| header | `traceparent`     | No       | string                                                                | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                                          | —            |
+| Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | —            |
+| Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | —            |
+| Body   | `bankName`        | Yes      | string, min length `1`, max length `100`                              | —            |
+| Body   | `accountNumber`   | Yes      | string, pattern `^[A-Za-z0-9]{6,40}$`                                 | —            |
+| Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$`                               | —            |
+| Body   | `nickname`        | Yes      | string, pattern `^[A-Za-z0-9 .'-]+$`, min length `1`, max length `50` | —            |
+| Body   | `expectedCharges` | Yes      | integer, min `0`, max `9007199254740991`                              | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                                          | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/penny-drop
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "bankName": "Fictional Bank",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "nickname": "Ravi savings",
+  "expectedCharges": 236,
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body.
+
+Media type `application/json` using schema `VerifyPgImpsBeneficiaryResult`.
+
+```json
+{
+  "bankName": "Fictional Bank",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "nickname": "Ravi savings",
+  "fee": 200,
+  "gst": 36,
+  "totalCharges": 236,
+  "verificationId": "f3b6d9a2-8c1e-4f57-a3b0-9e2d5c7a4f18",
+  "holderName": "RAVI FICTIONAL",
+  "expiresAt": "2026-11-21T09:05:00.000Z"
+}
+```
+
+#### HTTP 201
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). Verify an account that does not end 00. The charges are debited.
+
+Media type `application/json` using schema `VerifyPgImpsBeneficiaryResult`.
+
+```json
+{
+  "bankName": "Fictional Bank",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "nickname": "Ravi savings",
+  "fee": 200,
+  "gst": 36,
+  "totalCharges": 236,
+  "verificationId": "f3b6d9a2-8c1e-4f57-a3b0-9e2d5c7a4f18",
+  "holderName": "RAVI FICTIONAL",
+  "expiresAt": "2026-11-21T09:05:00.000Z"
+}
+```
+
+#### HTTP 404 `SENDER_NOT_FOUND`
+
+Simulator — Use a mobile that this agent has not registered or unlocked with a view OTP.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG sender unavailable",
+  "status": 404,
+  "code": "SENDER_NOT_FOUND",
+  "detail": "PG sender unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `BENEFICIARY_EXISTS`
+
+Simulator — Verify an account already active for this sender.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary already active",
+  "status": 409,
+  "code": "BENEFICIARY_EXISTS",
+  "detail": "Beneficiary already active",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with a different body.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG transfer details changed",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "PG transfer details changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Send `expectedCharges` that differ from the current quote.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Charges changed",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "detail": "Charges changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `BANK_IFSC_MISMATCH`
+
+Simulator — Send a bank name that does not own the IFSC.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bank and IFSC do not match",
+  "status": 422,
+  "code": "BANK_IFSC_MISMATCH",
+  "detail": "Bank and IFSC do not match",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_PENNY_DROP_FAILED`
+
+Simulator — Use an account number ending 00.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Bank verification failed",
+  "status": 422,
+  "code": "PG_PENNY_DROP_FAILED",
+  "detail": "Bank verification failed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/beneficiaries`
+
+Save the bank-verified beneficiary
+
+### Request schema
+
+| In     | Field            | Required | Schema                                   | Applies when |
+| ------ | ---------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`        | Yes      | string, uuid                             | —            |
+| header | `X-Request-ID`   | Yes      | string                                   | —            |
+| header | `traceparent`    | No       | string                                   | —            |
+| Body   | `mobile`         | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
+| Body   | `service`        | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
+| Body   | `verificationId` | Yes      | string, uuid                             | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/beneficiaries
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "verificationId": "f3b6d9a2-8c1e-4f57-a3b0-9e2d5c7a4f18"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Confirm a live verification. Confirming it again returns the saved beneficiary.
+
+Media type `application/json` using schema `ConfirmPgImpsBeneficiaryResult`.
+
+```json
+{
+  "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+  "bankName": "Fictional Bank",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "nickname": "Ravi savings",
+  "holderName": "RAVI FICTIONAL",
+  "status": "active"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409 `PG_VERIFICATION_EXPIRED`
+
+Simulator — Use an unknown verification, or one more than five minutes old.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Verification expired",
+  "status": 409,
+  "code": "PG_VERIFICATION_EXPIRED",
+  "detail": "Verification expired",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `BENEFICIARY_EXISTS`
+
+Simulator — Confirm an account that became active through another verification.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary already active",
+  "status": 409,
+  "code": "BENEFICIARY_EXISTS",
+  "detail": "Beneficiary already active",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a non-UUID verification ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `PUT /v1/agents/{agentId}/pg/imps/beneficiaries/status`
+
+Deactivate a PG beneficiary
+
+### Request schema
+
+| In     | Field           | Required | Schema                                   | Applies when |
+| ------ | --------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`       | Yes      | string, uuid                             | —            |
+| header | `X-Request-ID`  | Yes      | string                                   | —            |
+| header | `traceparent`   | No       | string                                   | —            |
+| Body   | `mobile`        | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
+| Body   | `service`       | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
+| Body   | `beneficiaryId` | Yes      | string, uuid                             | —            |
+
+### Request example
+
+```http
+PUT /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/beneficiaries/status
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "beneficiaryId": "574942cf-ca2c-490d-9fd7-4c5408cc8a39"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Deactivate a saved beneficiary.
+
+Media type `application/json` using schema `ConfirmPgImpsBeneficiaryResult`.
+
+```json
+{
+  "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+  "bankName": "Fictional Bank",
+  "accountNumber": "120000004567",
+  "ifsc": "FICT0000001",
+  "nickname": "Ravi savings",
+  "holderName": "RAVI FICTIONAL",
+  "status": "inactive"
+}
+```
+
+#### HTTP 404 `BENEFICIARY_NOT_FOUND`
+
+Simulator — Use an unknown, inactive or other sender's beneficiary ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary unavailable",
+  "status": 404,
+  "code": "BENEFICIARY_NOT_FOUND",
+  "detail": "Beneficiary unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a non-UUID beneficiary ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/quote`
+
+Quote a PG IMPS transfer
+
+### Request schema
+
+| In     | Field           | Required | Schema                                            | Applies when |
+| ------ | --------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`       | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`  | Yes      | string                                            | —            |
+| header | `traceparent`   | No       | string                                            | —            |
+| Body   | `mobile`        | Yes      | string, pattern `^[6-9]\d{9}$`                    | —            |
+| Body   | `service`       | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`          | —            |
+| Body   | `beneficiaryId` | Yes      | string, uuid                                      | —            |
+| Body   | `amount`        | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/quote
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "beneficiaryId": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+  "amount": 100000
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). Quote to an active beneficiary. The fee is 1% plus 18% GST.
+
+Media type `application/json` using schema `QuotePgImpsTransferResult`.
+
+```json
+{
+  "fee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "amount": 100000,
+  "debitAmount": 101180,
+  "remainingDailyLimit": 2500000
+}
+```
+
+#### HTTP 404 `BENEFICIARY_NOT_FOUND`
+
+Simulator — Use an unknown, inactive or other sender's beneficiary ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary unavailable",
+  "status": 404,
+  "code": "BENEFICIARY_NOT_FOUND",
+  "detail": "Beneficiary unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Send less than ₹100, more than ₹5,000, or more than the sender's remaining daily limit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount outside the configured PG limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount outside the configured PG limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/imps/transfers`
+
+Submit PG IMPS and return its receipt
+
+### Request schema
+
+| In     | Field             | Required | Schema                                                                | Applies when |
+| ------ | ----------------- | -------- | --------------------------------------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                                          | —            |
+| header | `X-Request-ID`    | Yes      | string                                                                | —            |
+| header | `traceparent`     | No       | string                                                                | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                                          | —            |
+| Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | —            |
+| Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | —            |
+| Body   | `beneficiaryId`   | Yes      | string, uuid                                                          | —            |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`                     | —            |
+| Body   | `nickname`        | Yes      | string, pattern `^[A-Za-z0-9 .'-]+$`, min length `1`, max length `50` | —            |
+| Body   | `expectedCharges` | Yes      | integer, min `0`, max `9007199254740991`                              | —            |
+| Body   | `isMerchantOtp`   | Yes      | boolean                                                               | —            |
+| Body   | `otpRef`          | Yes      | string, uuid                                                          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                                          | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/transfers
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "mobile": "9876543210",
+  "service": "SENDER_TRANSFER",
+  "beneficiaryId": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+  "amount": 100000,
+  "nickname": "Ravi savings",
+  "expectedCharges": 1180,
+  "isMerchantOtp": false,
+  "otpRef": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body.
+
+Media type `application/json` using schema `CreatePgImpsTransferResult`.
+
+```json
+{
+  "fee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "amount": 100000,
+  "debitAmount": 101180,
+  "remainingDailyLimit": 2500000,
+  "id": "1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364",
+  "service": "SENDER_TRANSFER",
+  "mobile": "9876543210",
+  "beneficiary": {
+    "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+    "bankName": "Fictional Bank",
+    "accountNumber": "120000004567",
+    "ifsc": "FICT0000001",
+    "nickname": "Ravi savings",
+    "holderName": "RAVI FICTIONAL",
+    "status": "active"
+  },
+  "nickname": "Ravi savings",
+  "status": "success",
+  "reason": null,
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 201 — Success
+
+Simulator — Register the sender, verify and confirm the beneficiary, fund the PG wallet, then send and verify a transfer OTP for the same details.
+
+Media type `application/json` using schema `CreatePgImpsTransferResult`.
+
+```json
+{
+  "fee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "amount": 100000,
+  "debitAmount": 101180,
+  "remainingDailyLimit": 2500000,
+  "id": "1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364",
+  "service": "SENDER_TRANSFER",
+  "mobile": "9876543210",
+  "beneficiary": {
+    "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+    "bankName": "Fictional Bank",
+    "accountNumber": "120000004567",
+    "ifsc": "FICT0000001",
+    "nickname": "Ravi savings",
+    "holderName": "RAVI FICTIONAL",
+    "status": "active"
+  },
+  "nickname": "Ravi savings",
+  "status": "success",
+  "reason": null,
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 201 — Declined
+
+Simulator — Register the sender, verify and confirm the beneficiary, fund the PG wallet, then send and verify a transfer OTP for the same details. Use a beneficiary account ending 01. Nothing is debited.
+
+Media type `application/json` using schema `CreatePgImpsTransferResult`.
+
+```json
+{
+  "fee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "amount": 100000,
+  "debitAmount": 101180,
+  "remainingDailyLimit": 2500000,
+  "id": "1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364",
+  "service": "SENDER_TRANSFER",
+  "mobile": "9876543210",
+  "beneficiary": {
+    "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+    "bankName": "Fictional Bank",
+    "accountNumber": "120000004567",
+    "ifsc": "FICT0000001",
+    "nickname": "Ravi savings",
+    "holderName": "RAVI FICTIONAL",
+    "status": "active"
+  },
+  "nickname": "Ravi savings",
+  "status": "failed",
+  "reason": "PARTNER_DECLINED",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404 `BENEFICIARY_NOT_FOUND`
+
+Simulator — Use an unknown, inactive or other sender's beneficiary ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Beneficiary unavailable",
+  "status": 404,
+  "code": "BENEFICIARY_NOT_FOUND",
+  "detail": "Beneficiary unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `PG_OTP_EXPIRED`
+
+Simulator — Use an unknown or expired `otpRef`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Request a new OTP",
+  "status": 409,
+  "code": "PG_OTP_EXPIRED",
+  "detail": "Request a new OTP",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with a different body.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG transfer details changed",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "PG transfer details changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_OTP_REQUIRED`
+
+Simulator — Use a view OTP, an unverified OTP, or change any bound field.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Verify an OTP for these transfer details",
+  "status": 422,
+  "code": "PG_OTP_REQUIRED",
+  "detail": "Verify an OTP for these transfer details",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Send `expectedCharges` that differ from the current quote.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Charges changed",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "detail": "Charges changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Send less than ₹100, more than ₹5,000, or more than the sender's remaining daily limit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount outside the configured PG limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount outside the configured PG limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `PG_OTP_LIMIT`
+
+Simulator — Use an OTP challenge with three failed attempts.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "OTP attempt limit reached",
+  "status": 429,
+  "code": "PG_OTP_LIMIT",
+  "detail": "OTP attempt limit reached",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/imps/transfers`
+
+Read the last five successful PG IMPS transfers
+
+### Request schema
+
+| In     | Field          | Required | Schema                                   | Applies when |
+| ------ | -------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                             | —            |
+| query  | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
+| header | `X-Request-ID` | Yes      | string                                   | —            |
+| header | `traceparent`  | No       | string                                   | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/transfers
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — List the last five successful transfers.
+
+Media type `application/json` using schema `ListPgImpsTransfersResult`.
+
+```json
+{
+  "items": [
+    {
+      "fee": 1000,
+      "gst": 180,
+      "totalCharges": 1180,
+      "amount": 100000,
+      "debitAmount": 101180,
+      "remainingDailyLimit": 2500000,
+      "id": "1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364",
+      "service": "SENDER_TRANSFER",
+      "mobile": "9876543210",
+      "beneficiary": {
+        "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+        "bankName": "Fictional Bank",
+        "accountNumber": "120000004567",
+        "ifsc": "FICT0000001",
+        "nickname": "Ravi savings",
+        "holderName": "RAVI FICTIONAL",
+        "status": "active"
+      },
+      "nickname": "Ravi savings",
+      "status": "success",
+      "reason": null,
+      "createdAt": "2026-11-21T09:00:00.000Z"
+    }
+  ]
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send an unknown service.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/imps/transfers/{id}`
+
+Read an owned PG IMPS receipt
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `id`           | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/imps/transfers/1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the receipt of a transfer.
+
+Media type `application/json` using schema `CreatePgImpsTransferResult`.
+
+```json
+{
+  "fee": 1000,
+  "gst": 180,
+  "totalCharges": 1180,
+  "amount": 100000,
+  "debitAmount": 101180,
+  "remainingDailyLimit": 2500000,
+  "id": "1e7c4a9b-3d6f-4b28-8a51-c0f9e2b7d364",
+  "service": "SENDER_TRANSFER",
+  "mobile": "9876543210",
+  "beneficiary": {
+    "id": "574942cf-ca2c-490d-9fd7-4c5408cc8a39",
+    "bankName": "Fictional Bank",
+    "accountNumber": "120000004567",
+    "ifsc": "FICT0000001",
+    "nickname": "Ravi savings",
+    "holderName": "RAVI FICTIONAL",
+    "status": "active"
+  },
+  "nickname": "Ravi savings",
+  "status": "success",
+  "reason": null,
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404 `TRANSACTION_NOT_FOUND`
+
+Simulator — Use an unknown ID or another agent's.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG IMPS receipt unavailable",
+  "status": 404,
+  "code": "TRANSACTION_NOT_FOUND",
+  "detail": "PG IMPS receipt unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID transfer ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/intra-ft/recipient`
+
+Find a PG agent by mobile
+
+### Request schema
+
+| In     | Field          | Required | Schema                         | Applies when |
+| ------ | -------------- | -------- | ------------------------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                   | —            |
+| header | `X-Request-ID` | Yes      | string                         | —            |
+| header | `traceparent`  | No       | string                         | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/intra-ft/recipient
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9000000010"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use the mobile of an active sub-agent or approved agent.
+
+Media type `application/json` using schema `LookupPgIntraRecipientResult`.
+
+```json
+{
+  "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "name": "Asha Fictional",
+  "mobile": "9000000010",
+  "zone": "DL"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_RECIPIENT_INVALID`
+
+Simulator — Use a mobile or ID that is not an active sub-agent or approved agent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Agent unavailable",
+  "status": 422,
+  "code": "PG_RECIPIENT_INVALID",
+  "detail": "Agent unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_SELF_TRANSFER`
+
+Simulator — Use the sending agent's own mobile or ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose a different agent",
+  "status": 422,
+  "code": "PG_SELF_TRANSFER",
+  "detail": "Choose a different agent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/intra-ft/quote`
+
+Quote a PG Intra FT transfer
+
+### Request schema
+
+| In     | Field               | Required | Schema                                            | Applies when |
+| ------ | ------------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`           | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`      | Yes      | string                                            | —            |
+| header | `traceparent`       | No       | string                                            | —            |
+| Body   | `recipientId`       | Yes      | string, uuid                                      | —            |
+| Body   | `amount`            | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `customBasisPoints` | Yes      | integer, min `0`, max `10000`                     | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/intra-ft/quote
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 100000,
+  "customBasisPoints": 50
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). The fixed 0.2% and the agent's custom charge come off the amount.
+
+Media type `application/json` using schema `QuotePgIntraTransferResult`.
+
+```json
+{
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 100000,
+  "customBasisPoints": 50,
+  "fixedBasisPoints": 20,
+  "fixedCharge": 200,
+  "customCharge": 500,
+  "finalAmount": 99300,
+  "balance": 500000
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_SELF_TRANSFER`
+
+Simulator — Use the sending agent's own mobile or ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose a different agent",
+  "status": 422,
+  "code": "PG_SELF_TRANSFER",
+  "detail": "Choose a different agent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_RECIPIENT_INVALID`
+
+Simulator — Use a mobile or ID that is not an active sub-agent or approved agent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Agent unavailable",
+  "status": 422,
+  "code": "PG_RECIPIENT_INVALID",
+  "detail": "Agent unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_CUSTOM_CHARGE_INVALID`
+
+Simulator — Send a custom charge that, with the fixed charge, uses the whole amount.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Fees leave no transfer amount",
+  "status": 422,
+  "code": "PG_CUSTOM_CHARGE_INVALID",
+  "detail": "Fees leave no transfer amount",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/intra-ft/transfers`
+
+Submit a PG Intra FT transfer
+
+### Request schema
+
+| In     | Field                 | Required | Schema                                            | Applies when |
+| ------ | --------------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`             | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`        | Yes      | string                                            | —            |
+| header | `traceparent`         | No       | string                                            | —            |
+| header | `Idempotency-Key`     | Yes      | string, uuid                                      | —            |
+| Body   | `recipientId`         | Yes      | string, uuid                                      | —            |
+| Body   | `amount`              | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `customBasisPoints`   | Yes      | integer, min `0`, max `10000`                     | —            |
+| Body   | `expectedFinalAmount` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `clientRef`           | Yes      | string, uuid                                      | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/intra-ft/transfers
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 100000,
+  "customBasisPoints": 50,
+  "expectedFinalAmount": 99300,
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body.
+
+Media type `application/json` using schema `CreatePgIntraTransferResult`.
+
+```json
+{
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 100000,
+  "customBasisPoints": 50,
+  "fixedBasisPoints": 20,
+  "fixedCharge": 200,
+  "customCharge": 500,
+  "finalAmount": 99300,
+  "balance": 500000,
+  "id": "6a9d2f4c-8e1b-4c37-9f60-b5e3a7d1c829",
+  "recipient": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010",
+    "zone": "DL"
+  },
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 201
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). Submit the quoted final amount. The recipient's PG wallet is credited.
+
+Media type `application/json` using schema `CreatePgIntraTransferResult`.
+
+```json
+{
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 100000,
+  "customBasisPoints": 50,
+  "fixedBasisPoints": 20,
+  "fixedCharge": 200,
+  "customCharge": 500,
+  "finalAmount": 99300,
+  "balance": 500000,
+  "id": "6a9d2f4c-8e1b-4c37-9f60-b5e3a7d1c829",
+  "recipient": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010",
+    "zone": "DL"
+  },
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with a different body.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG transfer details changed",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "PG transfer details changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Send `expectedFinalAmount` that differs from the quote.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Review the current net amount",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "detail": "Review the current net amount",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_SELF_TRANSFER`
+
+Simulator — Use the sending agent's own mobile or ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Choose a different agent",
+  "status": 422,
+  "code": "PG_SELF_TRANSFER",
+  "detail": "Choose a different agent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/inter-ft/agents`
+
+List mapped PG agents with balances
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/inter-ft/agents
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — List the agent's manager and active sub-agents with PG balances.
+
+Media type `application/json` using schema `ListPgInterAgentsResult`.
+
+```json
+{
+  "items": [
+    {
+      "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+      "name": "Asha Fictional",
+      "mobile": "9000000010",
+      "zone": "DL",
+      "balance": 250000,
+      "relationship": "sub_agent"
+    }
+  ]
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/inter-ft/agents/search`
+
+Find a mapped PG agent by mobile
+
+### Request schema
+
+| In     | Field          | Required | Schema                         | Applies when |
+| ------ | -------------- | -------- | ------------------------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                   | —            |
+| header | `X-Request-ID` | Yes      | string                         | —            |
+| header | `traceparent`  | No       | string                         | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/inter-ft/agents/search
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9000000010"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Search the mobile of a mapped agent.
+
+Media type `application/json` using schema `SearchPgInterAgentResult`.
+
+```json
+{
+  "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "name": "Asha Fictional",
+  "mobile": "9000000010",
+  "zone": "DL",
+  "balance": 250000,
+  "relationship": "sub_agent"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `PG_RECIPIENT_INVALID`
+
+Simulator — Search a mobile outside the agent's manager and sub-agents.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Mapped agent unavailable",
+  "status": 422,
+  "code": "PG_RECIPIENT_INVALID",
+  "detail": "Mapped agent unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/inter-ft/transfers`
+
+Push or pull funds between mapped PG agents
+
+### Request schema
+
+| In     | Field                | Required | Schema                                            | Applies when |
+| ------ | -------------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`            | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`       | Yes      | string                                            | —            |
+| header | `traceparent`        | No       | string                                            | —            |
+| header | `Idempotency-Key`    | Yes      | string, uuid                                      | —            |
+| Body   | `counterpartyId`     | Yes      | string, uuid                                      | —            |
+| Body   | `amount`             | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `mode`               | Yes      | `"push"`, `"pull"`, `"pull_any"`                  | —            |
+| Body   | `originalTransferId` | No       | string, uuid                                      | —            |
+| Body   | `clientRef`          | Yes      | string, uuid                                      | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/inter-ft/transfers
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "counterpartyId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 50000,
+  "mode": "push",
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+`push` debits this agent. `pull` takes back part of an earlier push and needs `originalTransferId`. `pull_any` takes funds from a sub-agent.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body.
+
+Media type `application/json` using schema `CreatePgInterTransferResult`.
+
+```json
+{
+  "id": "9b4e7c2a-5f1d-4a86-b3c9-e0a6d8f2b571",
+  "counterparty": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010",
+    "zone": "DL"
+  },
+  "amount": 50000,
+  "mode": "push",
+  "originalTransferId": null,
+  "remaining": 50000,
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 201
+
+Simulator — Fund the PG wallet with a hosted top-up (`createPgTopUp`, then confirm the hosted page). Push funds to a mapped agent.
+
+Media type `application/json` using schema `CreatePgInterTransferResult`.
+
+```json
+{
+  "id": "9b4e7c2a-5f1d-4a86-b3c9-e0a6d8f2b571",
+  "counterparty": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010",
+    "zone": "DL"
+  },
+  "amount": 50000,
+  "mode": "push",
+  "originalTransferId": null,
+  "remaining": 50000,
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with a different body.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG transfer details changed",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "PG transfer details changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_RECIPIENT_INVALID`
+
+Simulator — Use an unmapped agent, or `pull_any` from the agent's manager.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Mapped agent unavailable for this transfer",
+  "status": 422,
+  "code": "PG_RECIPIENT_INVALID",
+  "detail": "Mapped agent unavailable for this transfer",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_ORIGINAL_TRANSFER_INVALID`
+
+Simulator — Pull against an unknown push or another counterparty's push.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Original push unavailable",
+  "status": 422,
+  "code": "PG_ORIGINAL_TRANSFER_INVALID",
+  "detail": "Original push unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Pull more than remains of the original push.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount exceeds the remaining push principal",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount exceeds the remaining push principal",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `INSUFFICIENT_BALANCE`
+
+Simulator — Leave the PG wallet balance below the amount to debit.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient PG balance",
+  "status": 422,
+  "code": "INSUFFICIENT_BALANCE",
+  "detail": "Insufficient PG balance",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+### Additional request and response examples
+
+**Pull back part of a push**
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/inter-ft/transfers
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 7f4b1d8e-3a6c-4e92-b5d1-8c0a7e3f9b46
+Content-Type: application/json
+
+{
+  "counterpartyId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "amount": 20000,
+  "mode": "pull",
+  "originalTransferId": "9b4e7c2a-5f1d-4a86-b3c9-e0a6d8f2b571",
+  "clientRef": "7f4b1d8e-3a6c-4e92-b5d1-8c0a7e3f9b46"
+}
+```
+
+#### HTTP 201
+
+Simulator — Pull from the counterparty of an earlier push. `remaining` is what can still be pulled.
+
+Media type `application/json` using schema `CreatePgInterTransferResult`.
+
+```json
+{
+  "id": "2d8f5b1e-7a3c-4e69-8b04-f6c1a9e3d752",
+  "counterparty": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010",
+    "zone": "DL"
+  },
+  "amount": 20000,
+  "mode": "pull",
+  "originalTransferId": "9b4e7c2a-5f1d-4a86-b3c9-e0a6d8f2b571",
+  "remaining": 30000,
+  "status": "success",
+  "createdAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/add-funds/sessions`
+
+Start a hosted PG wallet top-up
+
+### Request schema
+
+| In     | Field             | Required | Schema                                            | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`    | Yes      | string                                            | —            |
+| header | `traceparent`     | No       | string                                            | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                    | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/add-funds/sessions
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "amount": 100000,
+  "returnUrl": "https://portal.v2.localhost:8443/pg/add-funds/return",
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body. The replay shows the current state.
+
+Media type `application/json` using schema `CreatePgTopUpResult`.
+
+```json
+{
+  "id": "8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396",
+  "amount": 100000,
+  "status": "pending",
+  "redirectUrl": "http://127.0.0.1:3201/_sim/pg/top-up/4c1f8a3e-6d9b-4b25-9e70-a3d5f2c8b614",
+  "expiresAt": "2026-11-21T09:03:00.000Z",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null
+}
+```
+
+#### HTTP 201
+
+Simulator — Create a session in ₹100 steps between ₹200 and ₹5,000. Open `redirectUrl` to pay.
+
+Media type `application/json` using schema `CreatePgTopUpResult`.
+
+```json
+{
+  "id": "8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396",
+  "amount": 100000,
+  "status": "pending",
+  "redirectUrl": "http://127.0.0.1:3201/_sim/pg/top-up/4c1f8a3e-6d9b-4b25-9e70-a3d5f2c8b614",
+  "expiresAt": "2026-11-21T09:03:00.000Z",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with a different body.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "PG transfer details changed",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "PG transfer details changed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Send an amount off the ₹100 step or outside the limits.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount outside the configured PG limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount outside the configured PG limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/pg/add-funds/sessions/{id}`
+
+Read PG wallet top-up status
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `id`           | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/add-funds/sessions/8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200 — Pending
+
+Simulator — Poll before the customer pays.
+
+Media type `application/json` using schema `CreatePgTopUpResult`.
+
+```json
+{
+  "id": "8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396",
+  "amount": 100000,
+  "status": "pending",
+  "redirectUrl": "http://127.0.0.1:3201/_sim/pg/top-up/4c1f8a3e-6d9b-4b25-9e70-a3d5f2c8b614",
+  "expiresAt": "2026-11-21T09:03:00.000Z",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null
+}
+```
+
+#### HTTP 200 — Success
+
+Simulator — Confirm the hosted page. The PG wallet is credited.
+
+Media type `application/json` using schema `CreatePgTopUpResult`.
+
+```json
+{
+  "id": "8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396",
+  "amount": 100000,
+  "status": "success",
+  "redirectUrl": null,
+  "expiresAt": "2026-11-21T09:03:00.000Z",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:03.000Z"
+}
+```
+
+#### HTTP 200 — Expired
+
+Simulator — Poll after the session expires unpaid.
+
+Media type `application/json` using schema `CreatePgTopUpResult`.
+
+```json
+{
+  "id": "8e3a6c9f-2b5d-4f17-a8e4-d1b7c0f5a396",
+  "amount": 100000,
+  "status": "expired",
+  "redirectUrl": null,
+  "expiresAt": "2026-11-21T09:03:00.000Z",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:03:00.000Z"
+}
+```
+
+#### HTTP 404 `PG_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown session ID or another agent's.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Top-up unavailable",
+  "status": 404,
+  "code": "PG_PAYMENT_NOT_FOUND",
+  "detail": "Top-up unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID session ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 

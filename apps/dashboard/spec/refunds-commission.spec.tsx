@@ -2,6 +2,7 @@ import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it } from "vitest";
 import { apiUrl, open } from "./harness";
+import type { GetMeApiResponse } from "@rd/api-client";
 import { istRange } from "@rd/history";
 import { formatInr } from "@rd/ui";
 import { Component as CommissionPage } from "../src/CommissionPage";
@@ -42,6 +43,37 @@ it("filters refunds by service and status and opens the original transaction in 
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   await choose("Status", "Refunded");
   expect(await screen.findByText("No refunds in this date range")).toBeVisible();
+});
+
+it("includes switched-off services in refund lookup", async () => {
+  const requests: (string | null)[] = [];
+  const { router } = await open(RefundsPage, {
+    requireActive: true,
+    handlers: [
+      http.get(`${apiUrl}/portal/auth/v1/me`, () =>
+        HttpResponse.json<GetMeApiResponse>({
+          id: "00000000-0000-4000-8000-000000000001",
+          name: "Fictional Agent",
+          mobile: "9000000001",
+          role: "agent",
+          required: [],
+          agentCode: "10000001",
+          moneyBlockedUntil: null,
+          entitlements: [{ serviceCode: "recharge", enabled: false }],
+        }),
+      ),
+      http.get(`${apiUrl}/portal/transactions/v1/refunds`, ({ request }) => {
+        requests.push(new URL(request.url).searchParams.get("service"));
+        return HttpResponse.json({ items: [], nextCursor: null });
+      }),
+    ],
+  });
+  await screen.findByText("No refunds in this date range");
+  await choose("Service", "Recharge");
+  await waitFor(() => expect(requests).toContain("recharge"));
+  expect(new URLSearchParams(router.state.location.search).get("service")).toBe("recharge");
+  fireEvent.mouseDown(screen.getByRole("button", { name: /^Service\b/ }));
+  expect(within(screen.getByRole("listbox")).getAllByRole("option")).toHaveLength(2);
 });
 
 it("retries a refund list error and follows a cursor", async () => {

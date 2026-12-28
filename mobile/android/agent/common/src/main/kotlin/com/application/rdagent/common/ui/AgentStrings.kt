@@ -52,6 +52,12 @@ data class AgentMessageSet(
     val locationGateGpsBody: String,
     val locationAcquiringTitle: String = "Getting your location…",
     val locationAcquiringBody: String = "Waiting for a fresh device location fix before continuing.",
+    val serviceUnavailable: String = "This service is not available. Contact support.",
+    val serviceContactSupport: String = "Contact support",
+    val serviceViewReports: String = "View reports",
+    val serviceRegisterMessage: String = "This service is not active on your account. Register to start using it.",
+    val serviceRegister: String = "Register",
+    val serviceRegisterHint: String = "Register to use",
     val locationUnavailableTitle: String = "Location fix unavailable",
     val locationUnavailableBody: String = "Could not get a current device location. Check GPS signal and try again.",
     val moneyOutcomeUnknown: String,
@@ -82,6 +88,10 @@ data class AgentMessageSet(
     val attemptsLeftSuffix: String = "left.",
     val backContentDescription: String = "Back",
     val closeSheetContentDescription: String = "Close sheet",
+    val leaveTitle: String = AgentStrings.leaveTitle,
+    val leaveWaitTitle: String = AgentStrings.leaveWaitTitle,
+    val leave: String = AgentStrings.leave,
+    val stay: String = AgentStrings.stay,
 ) {
     fun attemptsLeftText(attemptsLeft: Int): String =
         "$attemptsLeft ${if (attemptsLeft == 1) attemptsLeftSingular else attemptsLeftPlural} $attemptsLeftSuffix"
@@ -120,7 +130,7 @@ object AgentStrings {
     const val statusFailed = "Failed"
 
     const val reportEmptyTitle = "No transactions yet"
-    const val reportEmptyDescription = "Completed and pending transactions will appear here."
+    const val reportEmptyDescription = "Successful transactions will appear here."
     const val reportErrorTitle = "Couldn't load transactions"
     const val reportRetry = "Retry"
     const val reportLoadMore = "Load more"
@@ -200,6 +210,12 @@ object AgentStrings {
         locationGateGpsBody = "Device location (GPS) is turned off. Turn on location services in settings, then try again.",
         locationAcquiringTitle = "Getting your location…",
         locationAcquiringBody = "Waiting for a fresh device location fix before continuing.",
+        serviceUnavailable = "This service is not available. Contact support.",
+        serviceContactSupport = "Contact support",
+        serviceViewReports = "View reports",
+        serviceRegisterMessage = "This service is not active on your account. Register to start using it.",
+        serviceRegister = "Register",
+        serviceRegisterHint = "Register to use",
         locationUnavailableTitle = "Location fix unavailable",
         locationUnavailableBody = "Could not get a current device location. Check GPS signal and try again.",
         moneyOutcomeUnknown = "We could not confirm the status. Check the transaction history before trying again.",
@@ -253,6 +269,12 @@ object AgentStrings {
         locationGateGpsBody = "डिवाइस लोकेशन (GPS) बंद है। सेटिंग्स में लोकेशन चालू करें, फिर पुनः प्रयास करें।",
         locationAcquiringTitle = "आपका स्थान प्राप्त किया जा रहा है…",
         locationAcquiringBody = "आगे बढ़ने से पहले डिवाइस के ताज़ा स्थान की प्रतीक्षा की जा रही है।",
+        serviceUnavailable = "यह सेवा उपलब्ध नहीं है। सहायता टीम से संपर्क करें।",
+        serviceContactSupport = "सहायता टीम से संपर्क करें",
+        serviceViewReports = "रिपोर्ट देखें",
+        serviceRegisterMessage = "यह सेवा आपके खाते पर चालू नहीं है। इसका उपयोग शुरू करने के लिए पंजीकरण करें।",
+        serviceRegister = "पंजीकरण करें",
+        serviceRegisterHint = "उपयोग के लिए पंजीकरण करें",
         locationUnavailableTitle = "स्थान उपलब्ध नहीं है",
         locationUnavailableBody = "वर्तमान डिवाइस स्थान प्राप्त नहीं हो सका। GPS सिग्नल जाँचें और पुनः प्रयास करें।",
         moneyOutcomeUnknown = "हम स्थिति की पुष्टि नहीं कर सके। पुनः प्रयास करने से पहले लेनदेन इतिहास जाँचें।",
@@ -266,7 +288,7 @@ object AgentStrings {
         balanceLoading = "लोड हो रहा है…",
         heldBalancePrefix = "रोका गया",
         reportEmptyTitle = "अभी कोई लेनदेन नहीं",
-        reportEmptyDescription = "पूर्ण और लंबित लेनदेन यहाँ दिखाई देंगे।",
+        reportEmptyDescription = "सफल लेनदेन यहाँ दिखाई देंगे।",
         reportErrorTitle = "लेनदेन लोड नहीं हो सके",
         reportRetry = "पुनः प्रयास करें",
         reportLoadMore = "और लोड करें",
@@ -283,6 +305,10 @@ object AgentStrings {
         attemptsLeftSuffix = "शेष।",
         backContentDescription = "वापस",
         closeSheetContentDescription = "शीट बंद करें",
+        leaveTitle = "क्या आप यह स्क्रीन छोड़ना चाहते हैं?",
+        leaveWaitTitle = "कृपया प्रतीक्षा करें",
+        leave = "छोड़ें",
+        stay = "यहीं रहें",
     )
 
     fun forLocale(locale: Locale = Locale.getDefault()): AgentMessageSet =

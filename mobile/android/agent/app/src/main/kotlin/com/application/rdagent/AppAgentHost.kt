@@ -10,6 +10,9 @@ import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentNavigator
 import com.application.rdagent.common.AgentSession
 import com.application.rdagent.common.ServiceConfig
+import com.application.rdagent.common.ServiceOffer
+import com.application.rdagent.common.serviceOffer
+import com.application.rdagent.frame.ServiceOffRoutes
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.openCompletedMoneyRoute
 import com.application.rdagent.common.restartCompletedMoneyRoute
@@ -85,14 +88,24 @@ class AppAgentHost(
     override val language: StateFlow<String>
         get() = graph.language
 
+    override val moduleIds: Set<String> by lazy { allAgentModules.map { it.id }.toSet() }
+
     override fun onTpinConfigured() {
         graph.setTpinSetupRequired(false)
     }
 
+    /** The one gate to a service's start: DMT/AePS offer Register, a switched-off one explains. */
+    private fun entryRoute(serviceId: String, start: String): String =
+        when (serviceOffer(serviceId, graph.services.value, money.pendingRecords(serviceId).isNotEmpty())) {
+            ServiceOffer.OPEN, ServiceOffer.RESUME_ONLY -> start
+            ServiceOffer.REGISTER, ServiceOffer.UNAVAILABLE -> ServiceOffRoutes.of(serviceId)
+        }
+
     override val navigator: AgentNavigator = object : AgentNavigator {
         override fun openService(serviceId: String, route: String?) {
-            val target = route ?: allAgentModules.firstOrNull { it.id == serviceId }?.startRoute ?: return
-            navController?.navigate(target)
+            val start = allAgentModules.firstOrNull { it.id == serviceId }?.startRoute
+            val target = route ?: start ?: return
+            navController?.navigate(if (target == start) entryRoute(serviceId, target) else target)
         }
 
         override fun openServicePopUpTo(

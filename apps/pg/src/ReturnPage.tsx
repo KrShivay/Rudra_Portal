@@ -4,7 +4,6 @@ import { api, useGetPgPaymentQuery } from "@rd/api-client";
 import { useDispatch } from "react-redux";
 import { Alert, Button, Panel, ServiceIcon, ServicePaymentHeader, Stack } from "@rd/ui";
 import { TopUpReturn } from "./AddFunds";
-import { PgAccess } from "./PgPage";
 import { PgLoad, usePgMessages } from "./PgForm";
 import { PaymentOutcome } from "./PaymentOutcome";
 import { validId } from "./pg";
@@ -59,38 +58,34 @@ export function Component() {
   const id = params.get("id") ?? "";
   const topUpId = params.get("topUpId") ?? "";
   const customerId = params.get("customerId") ?? "";
-  return (
-    <PgAccess>
-      {validId(customerId) && !id && !topUpId ? (
-        <Navigate to={`/pg?customerId=${encodeURIComponent(customerId)}`} replace />
+  return validId(customerId) && !id && !topUpId ? (
+    <Navigate to={`/pg?customerId=${encodeURIComponent(customerId)}`} replace />
+  ) : (
+    <Stack spacing={2} data-testid="pg-return-screen">
+      <ServicePaymentHeader
+        testId="pg-return-header"
+        icon={<ServiceIcon name="card" />}
+        navigation={null}
+        title={msg.title}
+        description={msg.description}
+      />
+      {validId(topUpId) ? (
+        <TopUpReturn key={topUpId} id={topUpId} />
+      ) : validId(id) ? (
+        <Result key={id} id={id} />
       ) : (
-        <Stack spacing={2} data-testid="pg-return-screen">
-          <ServicePaymentHeader
-            testId="pg-return-header"
-            icon={<ServiceIcon name="card" />}
-            navigation={null}
-            title={msg.title}
-            description={msg.description}
-          />
-          {validId(topUpId) ? (
-            <TopUpReturn key={topUpId} id={topUpId} />
-          ) : validId(id) ? (
-            <Result key={id} id={id} />
-          ) : (
-            <Alert
-              data-testid="pg-return-invalid"
-              severity="error"
-              action={
-                <Button testId="pg-return-back" component={Link} to="/pg" replace>
-                  {msg.backToPayments}
-                </Button>
-              }
-            >
-              {msg.invalidReturn}
-            </Alert>
-          )}
-        </Stack>
+        <Alert
+          data-testid="pg-return-invalid"
+          severity="error"
+          action={
+            <Button testId="pg-return-back" component={Link} to="/pg" replace>
+              {msg.backToPayments}
+            </Button>
+          }
+        >
+          {msg.invalidReturn}
+        </Alert>
       )}
-    </PgAccess>
+    </Stack>
   );
 }

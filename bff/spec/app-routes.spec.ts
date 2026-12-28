@@ -15,6 +15,7 @@ import {
   entitlements,
   idempotencyKeys,
   onboardingConfigs,
+  serviceCatalogue,
   transactions,
 } from "../src/platform/db-schema.js";
 import { createSessionStore, sessionCookieName } from "../src/platform/session.js";
@@ -89,7 +90,7 @@ const settlementAccount = {
 const moneyReads = [
   ["credit", "/accounts"],
   ["settlement", "/accounts"],
-  ["network", "/transfers?from=2026-01-01&to=2026-01-01"],
+  ["network", "/consent"],
   ["upi", "/limits"],
 ] as const;
 
@@ -129,6 +130,24 @@ function moneyDatabase(getEntitlement: () => boolean, isPasswordLocked: () => bo
     execute: async () => {},
     select: () => ({
       from: (table: unknown) => ({
+        then:
+          table === serviceCatalogue
+            ? <T>(resolve: (rows: unknown[]) => T) =>
+                Promise.resolve(
+                  [
+                    "recharge",
+                    "bbps",
+                    "bc",
+                    "settlement",
+                    "aeps",
+                    "upi",
+                    "pg",
+                    "insurance",
+                    "cms",
+                    "network",
+                  ].map((code) => ({ code, enabled: true })),
+                ).then(resolve)
+            : undefined,
         limit: async () => (table === onboardingConfigs ? [{ id: randomUUID() }] : []),
         where: () => ({
           then: <T>(resolve: (rows: unknown[]) => T) =>
@@ -439,6 +458,19 @@ async function fixture(role = "distributor") {
       expiresAt,
     }),
     listNetworkTransfers: async () => ({ items: [], nextCursor: null }),
+    getNetworkConsent: async () => ({
+      accepted: false,
+      termsVersion: "v1",
+      terms: "Consent terms",
+      updatedAt: expiresAt,
+      managerId: agentId,
+      reversal: {
+        accepted: false,
+        termsVersion: "v1",
+        terms: "Reversal terms",
+        updatedAt: expiresAt,
+      },
+    }),
     getUpiLimits: async () => ({
       minAmount: 10000,
       maxAmount: 500000,

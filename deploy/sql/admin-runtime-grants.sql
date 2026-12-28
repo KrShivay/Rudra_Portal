@@ -10,8 +10,8 @@ GRANT SELECT, INSERT, UPDATE ON public.agents TO admin_app;
 GRANT USAGE ON SEQUENCE public.agent_code_seq TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_credentials, public.auth_settings TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_identity_proofs TO admin_app;
--- Staff replaces the entire set for an agent.
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.entitlements TO admin_app;
+-- Staff updates entitlement status per agent; rows are never deleted.
+GRANT SELECT, INSERT, UPDATE ON public.entitlements TO admin_app;
 -- Staff manages funding accounts, reads requests/slips and queues decisions.
 GRANT SELECT, INSERT, UPDATE ON public.credit_accounts TO admin_app;
 GRANT SELECT ON public.credit_requests, public.credit_slips TO admin_app;
@@ -30,8 +30,8 @@ GRANT SELECT, UPDATE ON admin.kyc_sync TO admin_app;
 GRANT SELECT (agent_id, business_name, email_enc, pin_code, post_office, district, state) ON public.agent_profiles TO admin_app;
 -- Outbox queueing for temporary password delivery via the worker.
 GRANT SELECT, INSERT, UPDATE ON public.outbox TO admin_app;
--- Service catalogue read and service incident status management.
-GRANT SELECT ON public.service_catalogue TO admin_app;
+-- Service catalogue read/toggle and service incident status management.
+GRANT SELECT, UPDATE (enabled, updated_at) ON public.service_catalogue TO admin_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_incidents TO admin_app;
 -- Version history is retained. Version numbers are allocated in the write transaction.
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_configs TO admin_app;
@@ -39,7 +39,7 @@ GRANT SELECT, INSERT, UPDATE ON public.onboarding_configs TO admin_app;
 GRANT SELECT (id, agent_id, model, app_version, biometric_public_key, status, bound_at, last_seen_at, revoked_at, revoked_reason)
   ON public.app_devices TO admin_app;
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_devices TO admin_app;
-GRANT SELECT (device_id, status) ON public.app_refresh_tokens TO admin_app;
+GRANT SELECT (agent_id, device_id, status) ON public.app_refresh_tokens TO admin_app;
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_refresh_tokens TO admin_app;
 -- Public brand route reads the published tenant brand configuration.
 GRANT SELECT ON public.sdk_configs TO admin_app;
@@ -55,3 +55,9 @@ GRANT UPDATE (status, corrected_by, correction_reason, corrected_at, updated_at)
 GRANT SELECT, INSERT, UPDATE ON public.attendance_geofence_settings, public.attendance_geofence_points TO admin_app;
 -- Language packs and locales (WP13/WP17). Public routes read; admin translator creates/updates.
 GRANT SELECT, INSERT, UPDATE ON public.i18n_locales, public.i18n_packs TO admin_app;
+-- Default service entitlements per agent type (ONB-2). Rows are never deleted.
+GRANT SELECT, INSERT, UPDATE ON public.default_services TO admin_app;
+-- Sales hierarchy, employees, tail mappings, and append-only history (SALES-1). Append/update only.
+GRANT USAGE ON SCHEMA sales TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON sales.levels, sales.employees, sales.tail_mappings TO admin_app;
+GRANT SELECT, INSERT ON sales.employee_history, sales.level_history TO admin_app;

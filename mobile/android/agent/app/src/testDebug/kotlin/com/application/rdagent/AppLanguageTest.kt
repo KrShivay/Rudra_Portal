@@ -1,14 +1,19 @@
 package com.application.rdagent
 
 import android.content.Context
+import android.content.Intent
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
+import com.application.rdagent.common.legal.LegalBrand
 import com.application.rdagent.common.ui.AgentStrings
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.upi.UpiStrings
@@ -23,6 +28,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -117,6 +123,32 @@ class AppLanguageTest {
         rule.waitForIdle()
 
         rule.onNodeWithText(AgentStrings.hi.outcomeDetails).assertIsDisplayed()
+    }
+
+    @Test
+    fun signedOutFooterSwitchesLanguageAndDialsTheHelpline() {
+        var currentLang by mutableStateOf("en")
+        val context = ApplicationProvider.getApplicationContext<android.app.Application>()
+
+        rule.setContent {
+            KitTheme {
+                ProvideAppLanguage(language = currentLang) {
+                    CompositionLocalProvider(LocalPreAuthLanguage provides { currentLang = it }) {
+                        AuthTrustFooter(appVersionLabel = "v1")
+                    }
+                }
+            }
+        }
+
+        rule.onNodeWithText("Helpline: ${LegalBrand.phone}").assertIsDisplayed()
+        rule.onNodeWithTag("auth-language-hi").performClick()
+        rule.onNodeWithText("हेल्पलाइन: ${LegalBrand.phone}").assertIsDisplayed().performClick()
+        rule.runOnIdle {
+            assertEquals("hi", currentLang)
+            val dial = shadowOf(context).nextStartedActivity
+            assertEquals(Intent.ACTION_DIAL, dial.action)
+            assertEquals("tel:${LegalBrand.phone}", dial.dataString)
+        }
     }
 
     @Test

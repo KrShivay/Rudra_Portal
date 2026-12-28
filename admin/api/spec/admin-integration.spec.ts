@@ -33,6 +33,7 @@ import {
   banners,
   creditAccounts,
   creditDecisions,
+  defaultServices,
   kycAssignments,
   kycReviews,
   kycSync,
@@ -61,7 +62,7 @@ try {
 }
 
 const fakePassword = "Fictional-staff-password!42";
-const newPassword = "Monsoon-Lantern-82-Ridge";
+const newPassword = "Monsoon-Lantern-82";
 const content = {
   title: "Scheduled downtime",
   body: "Test notice",
@@ -434,6 +435,79 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     );
   });
 
+  it("restricts default service settings to admins, validates service codes, retains disabled rows, audits, and blocks DELETE on admin_app", async () => {
+    const admin = await staff("admin");
+    const manager = await staff("manager");
+    const sid = cookieOf(await login(admin.email));
+    const managerSid = cookieOf(await login(manager.email));
+    const path = "/settings/default-services";
+
+    const read = await call("GET", path, sid);
+    expect(read.statusCode).toBe(200);
+    expect(read.json()).toEqual({
+      agent: ["bbps", "network", "recharge"],
+      distributor: ["bbps", "network", "recharge"],
+    });
+    expect((await call("GET", path, managerSid)).statusCode).toBe(403);
+    expect(
+      (await call("PUT", `${path}/agent`, managerSid, { services: ["bbps"] })).statusCode,
+    ).toBe(403);
+
+    // Validation failures: unknown service code, invalid agentType, extra body field
+    expect((await call("PUT", `${path}/agent`, sid, { services: ["dmt"] })).statusCode).toBe(422);
+    expect((await call("PUT", `${path}/agent`, sid, { services: ["unknown"] })).statusCode).toBe(
+      422,
+    );
+    expect((await call("PUT", `${path}/superadmin`, sid, { services: ["bbps"] })).statusCode).toBe(
+      422,
+    );
+    expect(
+      (await call("PUT", `${path}/agent`, sid, { services: ["bbps"], extra: true })).statusCode,
+    ).toBe(422);
+
+    const updated = await call("PUT", `${path}/agent`, sid, {
+      services: ["settlement", "bbps", "bbps"],
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toEqual({
+      agentType: "agent",
+      services: ["bbps", "settlement"],
+    });
+    expect((await call("GET", path, sid)).json()).toEqual({
+      agent: ["bbps", "settlement"],
+      distributor: ["bbps", "network", "recharge"],
+    });
+
+    // Rows are never deleted; disabled services remain with enabled = false.
+    const agentRows = await database.db
+      .select()
+      .from(defaultServices)
+      .where(eq(defaultServices.agentType, "agent"));
+    expect(agentRows.map((r) => [r.serviceCode, r.enabled]).sort()).toEqual([
+      ["bbps", true],
+      ["network", false],
+      ["recharge", false],
+      ["settlement", true],
+    ]);
+
+    await expectAudit(read, "default_services.read", admin.id, "admin", "default_services");
+    await expectAudit(updated, "default_services.update", admin.id, "admin", "agent");
+
+    // Restricted admin_app role cannot DELETE from default_services.
+    let deleteError: unknown;
+    try {
+      await database.db.delete(defaultServices);
+    } catch (err) {
+      deleteError = err;
+    }
+    expect(deleteError).toBeDefined();
+    const detail =
+      deleteError && typeof deleteError === "object" && "cause" in deleteError
+        ? String((deleteError as { cause?: unknown }).cause)
+        : String(deleteError);
+    expect(detail).toMatch(/permission denied/i);
+  });
+
   it("uses a generic credential error for wrong, missing and disabled users, and locks after five failures", async () => {
     const user = await staff("manager");
     const disabled = await staff("manager", { disabledAt: new Date() });
@@ -471,6 +545,38 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     expect((await login(user.email)).statusCode).toBe(200);
   });
 
+  it("applies the 8–20 rule to a staff change and keeps a 30-character password working", async () => {
+    const existing = "Fictional-old-passphrase-2026!";
+    expect(existing).toHaveLength(30);
+    const user = await staff("support");
+    await database.db
+      .update(backofficeUsers)
+      .set({ passwordHash: await hashPassword(existing) })
+      .where(eq(backofficeUsers.id, user.id));
+    const signedIn = await login(user.email, existing);
+    expect(signedIn.statusCode).toBe(200);
+    const cookie = cookieOf(signedIn);
+    const change = (replacement: string) =>
+      call("POST", "/password/change", cookie, {
+        currentPassword: existing,
+        newPassword: replacement,
+      });
+    for (const [replacement, fieldCode] of [
+      ["abcde12", "FIELD_PASSWORD_LENGTH"],
+      ["abcdefghij12345678901", "FIELD_PASSWORD_LENGTH"],
+      ["abcdefgh", "FIELD_PASSWORD_COMPOSITION"],
+      ["12345678", "FIELD_PASSWORD_COMPOSITION"],
+    ] as const) {
+      const response = await change(replacement);
+      expect(response.statusCode, replacement).toBe(422);
+      expect(response.json().fieldErrors).toEqual({ newPassword: fieldCode });
+    }
+    expect((await change("password1")).json().code).toBe("WEAK_PASSWORD");
+    const changed = await change("kv7!mq2z");
+    expect(changed.statusCode).toBe(200);
+    expect((await login(user.email, "kv7!mq2z")).statusCode).toBe(200);
+  });
+
   it("rotates on login and password change, enforces forced change and revokes on logout", async () => {
     const user = await staff("admin", {
       mustChange: true,
@@ -506,7 +612,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
 
     const weak = await call("POST", "/password/change", cookie, {
       currentPassword: fakePassword,
-      newPassword: "Fictional-Lantern-82-Ridge", // gitleaks:allow
+      newPassword: "Fictional-Lant-82", // gitleaks:allow
     });
     expect(weak.statusCode).toBe(422);
     expect(weak.json()).toMatchObject({ code: "WEAK_PASSWORD", invalidFields: ["newPassword"] });
@@ -1999,6 +2105,29 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     let crm: string;
     const cursors: (string | null)[] = [];
     let writeCount = 0;
+    const reasonItem = {
+      code: reasonCode,
+      label: "Unreadable",
+      labelEn: "Unreadable",
+      labelHi: "अपठनीय",
+      status: "active",
+      scope: "both",
+      version: 1,
+    };
+    const reasonWrites: { path: string; method: string; body: Record<string, unknown> }[] = [];
+    function reasonWrite(path: string, method: string, options?: RequestInit) {
+      const body = JSON.parse(String(options?.body));
+      expect(options?.headers).toMatchObject({ "idempotency-key": body.clientRef });
+      reasonWrites.push({ path, method, body });
+      if (body.code === reasonCode) return problem(409, "KYC_REASON_CODE_EXISTS");
+      if (body.expectedVersion === 9) return problem(409, "KYC_REASON_VERSION_MISMATCH");
+      return Response.json({
+        ...reasonItem,
+        code: "PHOTO_BLURRED",
+        status: path.endsWith("/retire") ? "retired" : "active",
+        version: (body.expectedVersion ?? 0) + 1,
+      });
+    }
 
     function callKyc(
       method: InjectOptions["method"],
@@ -2106,7 +2235,9 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
             });
           }
           if (area === "reasons")
-            return Response.json({ items: [{ code: reasonCode, label: "Unreadable" }] });
+            return method === "GET"
+              ? Response.json({ items: [reasonItem] })
+              : reasonWrite(parsed.pathname, method, options);
           if (!id) {
             const agentMobile = parsed.searchParams.get("agentMobile");
             const agentPan = parsed.searchParams.get("agentPan");
@@ -2250,6 +2381,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
         expectedVersion: 1,
         outcome: "rejected",
         reasonCode,
+        field: "personal.dob",
         remark,
         documents: [{ documentId: doc.documentId, outcome: "approved" }],
       };
@@ -2696,8 +2828,85 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
         mobile: fixture.mobile,
       });
       expect((await callKyc("GET", "/kyc/reasons", a)).json()).toEqual({
-        items: [{ code: reasonCode, label: "Unreadable" }],
+        items: [reasonItem],
       });
+    });
+
+    it("lets only an admin manage the reason list, names the staff actor to Core and audits each change", async () => {
+      const editor = await staff("admin", {}, kycDatabase);
+      const admin = cookieOf(await signIn(editor, csrf));
+      expect(
+        (await callKyc("GET", "/kyc/reasons?includeRetired=true", admin, undefined, csrf))
+          .statusCode,
+      ).toBe(200);
+      expect((await callKyc("GET", "/kyc/open", admin, undefined, csrf)).statusCode).toBe(403);
+      const labels = { labelEn: "Photo is blurred", labelHi: "फ़ोटो धुंधली है" };
+      const reason = "Fictional catalogue change";
+      const change = { clientRef: randomUUID(), expectedVersion: 1, reason };
+      const one = "/kyc/reasons/PHOTO_BLURRED";
+      const steps = [
+        [
+          "POST",
+          "/kyc/reasons",
+          { clientRef: randomUUID(), code: "PHOTO_BLURRED", ...labels, reason },
+          "create",
+        ],
+        ["PUT", one, { ...change, ...labels }, "update"],
+        ["POST", `${one}/retire`, { ...change, clientRef: randomUUID() }, "retire"],
+        ["POST", `${one}/restore`, { ...change, clientRef: randomUUID() }, "restore"],
+      ] as const;
+      for (const [method, path, payload, action] of steps) {
+        expect((await callKyc(method, path, mgr, payload)).statusCode).toBe(403);
+        const sent = reasonWrites.length;
+        const response = await callKyc(method, path, admin, payload, csrf);
+        expect(response.statusCode, response.body).toBe(200);
+        expect(reasonWrites).toHaveLength(sent + 1);
+        const core: Record<string, unknown> = { ...payload };
+        delete core.reason;
+        expect(reasonWrites.at(-1)).toMatchObject({
+          path: `/v1${path}`,
+          method,
+          body: { ...core, actorRef: editor.id },
+        });
+        expect(reasonWrites.at(-1)!.body).not.toHaveProperty("reason");
+        await expectAudit(
+          response,
+          `kyc.reason.${action}`,
+          editor.id,
+          editor.role,
+          "PHOTO_BLURRED",
+          [],
+          kycDatabase,
+        );
+      }
+      const duplicate = await callKyc(
+        "POST",
+        "/kyc/reasons",
+        admin,
+        {
+          ...labels,
+          clientRef: randomUUID(),
+          code: reasonCode,
+          reason,
+        },
+        csrf,
+      );
+      expect([duplicate.statusCode, duplicate.json().code]).toEqual([
+        409,
+        "KYC_REASON_CODE_EXISTS",
+      ]);
+      const stale = await callKyc(
+        "POST",
+        `${one}/retire`,
+        admin,
+        {
+          ...change,
+          clientRef: randomUUID(),
+          expectedVersion: 9,
+        },
+        csrf,
+      );
+      expect([stale.statusCode, stale.json().code]).toEqual([409, "KYC_REASON_VERSION_MISMATCH"]);
     });
 
     it("grant-gates profile lookup, documents and edits, audits the reason and syncs the new review", async () => {
@@ -3056,7 +3265,8 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       const syncConfig = {
         ...config,
         LOG_LEVEL: "info" as const,
-        KYC_SYNC_INTERVAL_MS: 80,
+        // The gate lasts 75% of this, so the second app has 300 ms to start.
+        KYC_SYNC_INTERVAL_MS: 400,
       };
       const firstApp = await buildApp(syncConfig, {
         database: kycDatabase,
@@ -3070,7 +3280,7 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
         coreReviews: createCoreReviews(transport),
       });
       try {
-        await new Promise((resolve) => setTimeout(resolve, 130));
+        await new Promise((resolve) => setTimeout(resolve, 500));
       } finally {
         await Promise.all([firstApp.close(), secondApp.close()]);
       }

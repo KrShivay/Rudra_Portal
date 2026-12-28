@@ -1,5 +1,13 @@
 package com.application.rdagent.bbps
 
+import com.application.rdagent.common.net.AppJson
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertNotEquals
+import com.application.rdagent.common.money.PendingMoneyRecord
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentNavigator
 import com.application.rdagent.common.AgentSession
@@ -320,4 +328,147 @@ class BbpsViewModelTest {
         assertEquals(BbpsHomeTab.COMPLAINTS, vm.state.value.homeTab)
         assertEquals("cur-2", vm.state.value.complaintsNextCursor)
     }
+
+    @Test
+    fun leaveGuardBlocksInFlightAndConfirmsTypedPayerDetails() {
+        val idle = BbpsUiState()
+        val s = BbpsStrings.en
+        assertNull(bbpsLeavePolicy(idle, s))
+        assertNull(bbpsPayerLeavePolicy(idle, s))
+        assertTrue(bbpsLeavePolicy(idle.copy(fetchingBill = true), s) is AgentLeavePolicy.Block)
+        assertTrue(bbpsLeavePolicy(idle.copy(quoting = true), s) is AgentLeavePolicy.Block)
+        assertTrue(bbpsLeavePolicy(idle.copy(submitting = true), s) is AgentLeavePolicy.Block)
+        val typed = idle.copy(payerValues = PayerFormValues(name = "Asha"))
+        assertTrue(bbpsPayerLeavePolicy(typed, s) is AgentLeavePolicy.Confirm)
+        assertNull(bbpsLeavePolicy(idle.copy(pending = BbpsPendingState(message = "Processing")), s))
+    }
+
+    @Test
+    fun todayListAsksForIstTodayAndAppendsTheNextPage() = runTest {
+        val paths = mutableListOf<String>()
+        val host = FakeBbpsHost(
+            getHandler = { path ->
+                paths.add(path)
+                ok("""{"items":[],"nextCursor":"next-1"}""")
+            },
+        )
+        val vm = BbpsViewModel(host, nowEpochMs = { java.time.Instant.parse("2026-12-27T20:00:00Z").toEpochMilli() })
+        vm.loadTodayPayments()
+        vm.loadTodayPayments(vm.state.value.todayNextCursor)
+
+        assertTrue(paths[0].contains("service=bbps"))
+        assertTrue(paths[0].contains("from=2026-12-28&to=2026-12-28"))
+        assertTrue(paths[1].contains("cursor=next-1"))
+    }
+
+    @Test
+    fun pendingPollerIsSharedPerIdAndStopsAfterTheFinalStatus() = runTest {
+        val vm = BbpsViewModel(FakeBbpsHost())
+        val poller = vm.pendingPoller("bbps-1")
+        assertSame(poller, vm.pendingPoller("bbps-1"))
+
+        var checks = 0
+        poller.poll { ++checks == 3 }
+        poller.checkNow { ++checks > 0 }
+        assertEquals(3, checks)
+    }
+
+    private fun moneyHost(sent: MutableList<Pair<String?, String>>, answer: () -> RawHttpResponse): FakeBbpsHost {
+        var quotes = 0
+        return FakeBbpsHost(
+            getHandler = ::baseGet,
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/bbps/v1/bills/fetch" -> ok(
+                        """{"fetchRef":"f-1","customerName":"Amit Kumar","billNumber":"B-100","dueDate":"2026-12-25","amount":125000,"expiresAt":"2099-01-01T00:00:00Z"}""",
+                    )
+                    "/app/bbps/v1/payments/quote" -> ok(
+                        """{"quoteRef":"11111111-1111-1111-1111-11111111111${++quotes}","billAmount":125000,"fee":500,"total":125500,"payerRequired":false,"expiresAt":"2099-01-01T00:00:00Z"}""",
+                    )
+                    "/app/transactions/v1/transactions" -> {
+                        sent.add(key to body)
+                        answer()
+                    }
+                    else -> ok("{}")
+                }
+            },
+        )
+    }
+
+    private suspend fun review(vm: BbpsViewModel) {
+        vm.loadCategories()
+        vm.selectCategory("ELEC")
+        vm.loadBillers("ELEC")
+        vm.selectBiller("elec-bses")
+        vm.updateParam("consumerNo", "1234567890")
+        vm.fetchBill()
+        assertTrue(vm.prepareReview())
+    }
+
+    @Test
+    fun sentBillPaymentIsSpentUntilANewReviewAndResumeUsesItsOwnRecord() = runTest {
+        val sent = mutableListOf<Pair<String?, String>>()
+        val host = moneyHost(sent) { err(409, "OUTCOME_UNKNOWN", "Outcome unknown") }
+        val vm = BbpsViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("bbps") })
+        review(vm)
+        vm.submitPayment()
+        val first = host.money.pendingRecords("bbps").single()
+        assertEquals(first, vm.state.value.pending?.record)
+
+        vm.submitPayment()
+        assertEquals(1, sent.size)
+        assertEquals(listOf(first), host.money.pendingRecords("bbps"))
+
+        review(vm)
+        vm.submitPayment()
+        assertEquals(2, sent.size)
+        assertNotEquals(sent[0].first, sent[1].first)
+
+        vm.resumePending(first)
+        assertEquals(first.idempotencyKey, sent[2].first)
+        assertEquals(withoutTpin(first.bodyWithoutTpinJson), withoutTpin(sent[2].second))
+    }
+
+    @Test
+    fun successfulPaymentClearsTheBillerInputs() = runTest {
+        val host = moneyHost(mutableListOf()) {
+            ok(
+                """{"id":"bbps-txn-1","service":"bbps","amount":125500,"state":"success","reason":null,"partnerRef":"BBPS-REF-1","createdAt":"2026-12-12T10:00:00Z","updatedAt":"2026-12-12T10:00:00Z","completedAt":"2026-12-12T10:00:01Z","reversedAt":null,"message":"Bill paid"}""",
+            )
+        }
+        val vm = BbpsViewModel(host)
+        review(vm)
+        vm.submitPayment()
+        assertEquals("", vm.state.value.paramValues["consumerNo"])
+        assertEquals("", vm.state.value.amountInput)
+        assertNull(vm.state.value.fetchedBill)
+        assertNull(vm.state.value.prepared)
+    }
+
+    @Test
+    fun failedResumeRechecksTheBannerAndStopsChecking() = runTest {
+        var fail = false
+        val host = moneyHost(mutableListOf()) {
+            if (fail) err(422, "LIMIT_EXCEEDED", "Rejected") else err(409, "OUTCOME_UNKNOWN", "Outcome unknown")
+        }
+        val vm = BbpsViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("bbps") })
+        review(vm)
+        vm.submitPayment()
+        vm.checkStoredPendingRecords()
+        fail = true
+        vm.resumePending()
+        assertNull(vm.state.value.availablePendingRecord)
+        assertFalse(vm.state.value.pending?.checking == true)
+    }
+
+    @Test
+    fun unreadableSavedBodyShowsAMessageAndKeepsTheRecord() = runTest {
+        val vm = BbpsViewModel(FakeBbpsHost())
+        vm.resumePending(PendingMoneyRecord("bbps", "key-1", "/app/transactions/v1/transactions", "not json", 0L))
+        assertEquals(BbpsStrings.en.cannotResumeTitle, vm.state.value.outcomeDialog?.title)
+        assertFalse(vm.state.value.submitting)
+    }
+
+    private fun withoutTpin(body: String) =
+        JsonObject(AppJson.parseToJsonElement(body).jsonObject.filterKeys { it != "tpin" })
 }

@@ -14,7 +14,8 @@ GRANT UPDATE (updated_at) ON public.agents TO app;
 GRANT SELECT, INSERT, UPDATE ON public.agent_credentials TO app;
 -- Read now; the identity-proof flow writes it later (P3a.2).
 GRANT SELECT, INSERT, UPDATE ON public.agent_identity_proofs TO app;
-GRANT SELECT ON public.entitlements TO app;
+GRANT SELECT, INSERT ON public.entitlements TO app;
+GRANT SELECT ON public.default_services TO app;
 -- The portal uses the catalogue to display available and unavailable services.
 GRANT SELECT ON public.service_catalogue TO app;
 GRANT SELECT ON public.service_incidents TO app;
@@ -85,3 +86,7 @@ GRANT SELECT ON public.security_settings, public.agent_integrity_exemptions TO a
 GRANT SELECT, INSERT ON public.settlement_slips, public.credit_edits TO app;
 GRANT UPDATE (status, error_code, processed_at) ON public.credit_edits TO app;
 GRANT UPDATE (expired_at) ON public.credit_slips TO app;
+-- Sales employee sign-in and hierarchy visibility (SALES-1). Read-only except last_sign_in_at.
+GRANT USAGE ON SCHEMA sales TO app;
+GRANT SELECT ON sales.levels, sales.employees, sales.tail_mappings TO app;
+GRANT UPDATE (last_sign_in_at) ON sales.employees TO app;

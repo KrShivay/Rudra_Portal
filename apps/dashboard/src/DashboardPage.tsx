@@ -11,7 +11,9 @@ import {
 } from "@rd/api-client";
 import { istRange } from "@rd/history";
 import {
+  isRegistrableService,
   orderServices,
+  usePlatformMessages,
   toggleServiceFavourite,
   useMaskedWalletBalance,
   useReadNoticeIds,
@@ -56,7 +58,7 @@ import { useKeyShortcuts } from "./useKeyShortcuts";
 type Home = GetHomeApiResponse;
 type Notice = Home["notices"][number];
 type Summary = GetDashboardSummaryApiResponse;
-type ServiceTile = Home["tiles"][number];
+type ServiceTile = Home["tiles"][number] & { register?: boolean };
 
 const loadHomeDetails = () => import(/* webpackChunkName: "history" */ "./HomeDetails");
 const RecentTransactions = lazy(() =>
@@ -540,6 +542,7 @@ function Services({
 }) {
   const { language } = useLanguage();
   const idPrefix = useId();
+  const { serviceRegisterHint } = usePlatformMessages();
   if (!ordered.ordered.length)
     return (
       // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
@@ -557,7 +560,9 @@ function Services({
         ? tile.available
           ? "Temporarily unavailable. Wait until the pause ends."
           : dashboardMessages[language].notEnabled
-        : (incident ?? descriptions[tile.code]),
+        : tile.register
+          ? serviceRegisterHint
+          : (incident ?? descriptions[tile.code]),
       tag: !tile.available,
       icon: serviceIcons[tile.code],
       disabled,
@@ -624,6 +629,7 @@ function CompactServices({
 }) {
   const { language } = useLanguage();
   const descriptionId = useId();
+  const { serviceRegisterHint } = usePlatformMessages();
   return (
     <Box
       sx={{
@@ -635,7 +641,7 @@ function CompactServices({
     >
       {tiles.map((tile, index) => {
         const label = serviceLabel(tile.code, tile.titleKey, language);
-        const incident = tileIncidentNote(tile);
+        const incident = tile.register ? serviceRegisterHint : tileIncidentNote(tile);
         return (
           <Button
             key={tile.code}
@@ -799,7 +805,13 @@ export function Component() {
   const paused = useMoneyPause(until);
   const [selectedService, setSelectedService] = useState<string>();
   const serviceMix = useSettledServiceMix(summary, agent?.id ?? "");
-  const tiles = home.data?.tiles;
+  const tiles = home.data?.tiles.flatMap((tile) =>
+    tile.available
+      ? [tile]
+      : isRegistrableService(tile.code)
+        ? [{ ...tile, available: true, register: true }]
+        : [],
+  );
   const ordered = orderServices(tiles ?? [], (tile) => tile.code, {
     favourites,
     serviceMix,
@@ -910,7 +922,7 @@ export function Component() {
           ))}
         </Panel>
       )}
-      {tiles?.some(({ available }) => !available) && (
+      {home.data?.tiles.some(({ available }) => !available) && (
         <Link
           component={RouterLink}
           to="/support"

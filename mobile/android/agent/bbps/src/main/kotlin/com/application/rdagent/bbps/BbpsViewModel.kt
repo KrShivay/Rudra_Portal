@@ -36,10 +36,12 @@ import com.application.rdagent.common.api.generated.AppSubmitBbpsConsentResponse
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
 import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.money.PendingStatusPoller
 import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.ui.ReceiptStatus
 import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -107,6 +109,7 @@ data class BbpsUiState(
     val pending: BbpsPendingState? = null,
     val availablePendingRecord: PendingMoneyRecord? = null,
     val todayItems: List<AppListTransactionsResponseItemsItem> = emptyList(),
+    val todayNextCursor: String? = null,
     val todayLoading: Boolean = false,
     val todayError: String? = null,
     val receiptTxn: AppGetTransactionResponse? = null,
@@ -141,6 +144,36 @@ sealed interface BbpsNavEvent {
     data object SessionExpired : BbpsNavEvent
 }
 
+internal fun bbpsLeavePolicy(state: BbpsUiState, strings: BbpsMessageSet): AgentLeavePolicy? = when {
+    state.submitting -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    state.fetchingBill -> AgentLeavePolicy.Block(strings.leaveFetching)
+    state.quoting -> AgentLeavePolicy.Block(strings.leaveQuoting)
+    else -> null
+}
+
+/** Payer details are typed by hand: ask before Back throws them away. */
+internal fun bbpsPayerLeavePolicy(state: BbpsUiState, strings: BbpsMessageSet): AgentLeavePolicy? =
+    bbpsLeavePolicy(state, strings) ?: if (state.payerValues != PayerFormValues()) {
+        AgentLeavePolicy.Confirm(strings.leavePayerEntry)
+    } else {
+        null
+    }
+
+/** Clears what was typed for the biller, so the next payment starts empty. */
+private fun BbpsUiState.withoutEntry() = copy(
+    paramValues = selectedBiller?.params?.associate { it.name to "" }.orEmpty(),
+    paramErrors = emptyMap(),
+    fetchedBill = null,
+    amountInput = "",
+    amountError = null,
+    quoteNotice = null,
+    quote = null,
+    payerValues = PayerFormValues(),
+    payerErrors = PayerFieldErrors(),
+    postOffices = emptyList(),
+    prepared = null,
+)
+
 class BbpsViewModel(
     private val host: AgentHost,
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
@@ -152,7 +185,14 @@ class BbpsViewModel(
     private val _lastNavEvent = MutableStateFlow<BbpsNavEvent?>(null)
     val lastNavEvent: StateFlow<BbpsNavEvent?> = _lastNavEvent.asStateFlow()
 
-    private var lastPendingAction: MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse>? = null
+
+    private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+
+    private fun strings(): BbpsMessageSet = BbpsStrings.forLang(host.language.value)
+
+    /** One poller per pending ID, shared by the automatic checks and the Check status button. */
+    fun pendingPoller(transactionId: String): PendingStatusPoller =
+        pendingPollers.getOrPut(transactionId) { PendingStatusPoller() }
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -411,7 +451,7 @@ class BbpsViewModel(
         biller.params.forEach { param ->
             val value = _state.value.paramValues[param.name].orEmpty()
             if (!BbpsValidation.validParam(param, value)) {
-                errors[param.name] = "Check the ${param.label.lowercase(Locale.ROOT)}."
+                errors[param.name] = strings().checkParam(param.label.lowercase(Locale.ROOT))
             }
         }
         _state.update { it.copy(paramErrors = errors) }
@@ -425,7 +465,13 @@ class BbpsViewModel(
         }
     }
 
-    suspend fun fetchBill() {
+    suspend fun fetchBill() = try {
+        fetchBillNow()
+    } finally {
+        _state.update { it.copy(fetchingBill = false) }
+    }
+
+    private suspend fun fetchBillNow() {
         val biller = _state.value.selectedBiller ?: return
         if (!validateParams(biller)) return
         _state.update {
@@ -454,7 +500,7 @@ class BbpsViewModel(
                 _state.update {
                     it.copy(
                         fetchingBill = false,
-                        quoteNotice = "This bill quote expired. Fetch the bill again.",
+                        quoteNotice = strings().billQuoteExpired,
                     )
                 }
                 return
@@ -481,7 +527,7 @@ class BbpsViewModel(
                 return
             }
             val msg = if (error.code == "BILL_NOT_FOUND") {
-                "No bill was found for these account details."
+                strings().billNotFound
             } else {
                 error.message
             }
@@ -489,7 +535,13 @@ class BbpsViewModel(
         }
     }
 
-    suspend fun prepareReview(): Boolean {
+    suspend fun prepareReview(): Boolean = try {
+        prepareReviewNow()
+    } finally {
+        _state.update { it.copy(quoting = false) }
+    }
+
+    private suspend fun prepareReviewNow(): Boolean {
         val s = _state.value
         val biller = s.selectedBiller ?: return false
         if (biller.fetchRequired && s.fetchedBill == null) {
@@ -503,7 +555,7 @@ class BbpsViewModel(
         } else {
             s.amountInput
         }
-        val (amountPaise, amountErr) = BbpsValidation.paymentAmount(biller, effectiveInput, s.fetchedBill, nowEpochMs())
+        val (amountPaise, amountErr) = BbpsValidation.paymentAmount(biller, effectiveInput, s.fetchedBill, nowEpochMs(), strings())
         if (amountPaise == null) {
             _state.update { it.copy(amountError = amountErr) }
             return false
@@ -604,7 +656,7 @@ class BbpsViewModel(
         val s = _state.value
         val biller = s.selectedBiller ?: return false
         val quote = s.quote ?: return false
-        val errors = BbpsValidation.validatePayer(s.payerValues, s.postOffices)
+        val errors = BbpsValidation.validatePayer(s.payerValues, s.postOffices, strings = strings())
         _state.update { it.copy(payerErrors = errors) }
         if (errors.hasErrors) return false
 
@@ -639,7 +691,7 @@ class BbpsViewModel(
             _state.update {
                 it.copy(
                     fetchedBill = null,
-                    quoteNotice = "This bill quote expired. Fetch the bill again.",
+                    quoteNotice = strings().billQuoteExpired,
                 )
             }
             return
@@ -649,26 +701,42 @@ class BbpsViewModel(
                 it.copy(
                     quote = null,
                     prepared = null,
-                    quoteNotice = "This payment quote expired. Review the payment again.",
+                    quoteNotice = strings().paymentQuoteExpired,
                 )
             }
             return
         }
 
         val action = buildMoneyAction(prepared)
-        lastPendingAction = action
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.submit(action)
         handleMoneyOutcome(outcome, null)
     }
 
-    suspend fun resumePending(record: PendingMoneyRecord? = _state.value.pending?.record ?: _state.value.availablePendingRecord) {
-        if (record == null) return
-        val action = lastPendingAction ?: buildResumeActionFromRecord(record) ?: return
+    /** Always rebuilt from the saved record: fresh TPIN, same idempotency key and fields. */
+    suspend fun resumePending(record: PendingMoneyRecord? = _state.value.availablePendingRecord ?: _state.value.pending?.record) {
+        if (record == null || _state.value.submitting) return
+        val action = buildResumeActionFromRecord(record)
+        if (action == null) {
+            // The record stays: the payment may have reached the server.
+            _state.update {
+                it.copy(
+                    outcomeDialog = BbpsOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
+                    ),
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 submitting = true,
-                pending = (it.pending ?: BbpsPendingState(message = "Checking status…", record = record)).copy(
+                pending = (
+                    it.pending?.takeIf { pending -> pending.record == record }
+                        ?: BbpsPendingState(message = strings().checkingStatus, record = record)
+                    ).copy(
                     checking = true,
                     record = record,
                 ),
@@ -678,8 +746,10 @@ class BbpsViewModel(
         handleMoneyOutcome(outcome, record)
     }
 
-    suspend fun checkPendingStatusById(transactionId: String) {
-        _state.update { it.copy(pending = it.pending?.copy(checking = true)) }
+    /** Returns true once there is nothing left to check. [automatic] checks stay quiet on errors. */
+    suspend fun checkPendingStatusById(transactionId: String, automatic: Boolean = false): Boolean {
+        if (automatic && _state.value.pending == null) return true
+        if (!automatic) _state.update { it.copy(pending = it.pending?.copy(checking = true)) }
         try {
             val latest = host.call(
                 route = AppRoutes.appGetTransaction(transactionId),
@@ -687,7 +757,8 @@ class BbpsViewModel(
             )
             when (latest.state) {
                 AppGetTransactionResponseState.SUCCESS -> {
-                    _state.update { it.copy(pending = null, submitting = false) }
+                    clearFinishedRecord(transactionId)
+                    _state.update { it.copy(pending = null, submitting = false).withoutEntry() }
                     _lastNavEvent.value = BbpsNavEvent.OpenReceipt(latest.id)
                 }
                 AppGetTransactionResponseState.PENDING -> {
@@ -695,7 +766,7 @@ class BbpsViewModel(
                         it.copy(
                             pending = it.pending?.copy(
                                 checking = false,
-                                message = latest.message ?: "The bill payment is still pending.",
+                                message = latest.message ?: strings().paymentStillPending,
                             ),
                         )
                     }
@@ -703,17 +774,18 @@ class BbpsViewModel(
                 AppGetTransactionResponseState.FAILED,
                 AppGetTransactionResponseState.REVERSED,
                 -> {
+                    clearFinishedRecord(transactionId)
                     _state.update {
                         it.copy(
                             pending = null,
                             outcomeDialog = BbpsOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
                                 title = if (latest.state == AppGetTransactionResponseState.REVERSED) {
-                                    "Bill payment reversed"
+                                    strings().billPaymentReversedTitle
                                 } else {
-                                    "Bill payment failed"
+                                    strings().billPaymentFailedTitle
                                 },
-                                message = latest.message ?: "The bill payment could not be completed.",
+                                message = latest.message ?: strings().paymentFailedDefault,
                             ),
                         )
                     }
@@ -723,31 +795,58 @@ class BbpsViewModel(
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = BbpsNavEvent.SessionExpired
-                return
+                return true
             }
-            _state.update { it.copy(pending = it.pending?.copy(checking = false, message = error.message)) }
+            if (!automatic) {
+                _state.update { it.copy(pending = it.pending?.copy(checking = false, message = error.message)) }
+            }
+            return false
         }
+        return _state.value.pending == null
+    }
+
+    /** A status check by ID returned a final result: the saved payment for it is no longer needed. */
+    private fun clearFinishedRecord(statusId: String) {
+        val record = _state.value.pending?.takeIf { it.transactionId == statusId }?.record ?: return
+        host.money.clearAfterFinalStatus(record)
+        checkStoredPendingRecords()
     }
 
     fun selectHomeTab(tab: BbpsHomeTab) {
         _state.update { it.copy(homeTab = tab, complaintSuccessMessage = null) }
     }
 
-    suspend fun loadTodayPayments() {
-        _state.update { it.copy(todayLoading = true, todayError = null) }
+    /** Today's successful BBPS payments; [cursor] appends the next page. */
+    suspend fun loadTodayPayments(cursor: String? = null) {
+        _state.update {
+            it.copy(
+                todayLoading = true,
+                todayError = null,
+                todayItems = if (cursor == null) emptyList() else it.todayItems,
+            )
+        }
         try {
-            val path = "${AppRoutes.appListTransactions().path}?${encodeQuery("service" to "bbps", "limit" to "50")}"
+            val today = istTodayDate(nowEpochMs())
+            val route = AppRoutes.appListTransactions()
+            val query = encodeQuery("service" to "bbps", "from" to today, "to" to today, "cursor" to cursor)
             val response = host.call(
-                route = AppRoutes.appListTransactions(),
+                route = route,
                 responseSerializer = AppListTransactionsResponse.serializer(),
-                pathOverride = path,
+                pathOverride = "${route.path}?$query",
             )
             // Standing rule: success-only lists.
             val successful = response.items.filter {
                 it.service == AppListTransactionsResponseItemsItemService.BBPS &&
                     it.state == AppListTransactionsResponseItemsItemState.SUCCESS
             }
-            _state.update { it.copy(todayItems = successful, todayLoading = false, todayError = null) }
+            _state.update {
+                it.copy(
+                    todayItems = if (cursor == null) successful else it.todayItems + successful,
+                    todayNextCursor = response.nextCursor,
+                    todayLoading = false,
+                    todayError = null,
+                )
+            }
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -976,23 +1075,36 @@ class BbpsViewModel(
         outcome: MoneyOutcome<AppCreateTransactionResponse>,
         record: PendingMoneyRecord?,
     ) {
+        // A resume that ends here drops the spinner, and a failed one may have removed the record.
+        if (record != null && (outcome is MoneyOutcome.Failed || outcome == MoneyOutcome.Cancelled)) {
+            _state.update { it.copy(pending = it.pending?.copy(checking = false)) }
+            if (outcome is MoneyOutcome.Failed) checkStoredPendingRecords()
+        }
         when (outcome) {
             is MoneyOutcome.Success -> {
-                _state.update { it.copy(submitting = false, pending = null, availablePendingRecord = null) }
+                _state.update {
+                    it.copy(submitting = false, pending = null, availablePendingRecord = null).withoutEntry()
+                }
                 _lastNavEvent.value = BbpsNavEvent.OpenReceipt(outcome.response.id)
             }
             is MoneyOutcome.Pending -> {
                 val msg = outcome.message
-                    ?: "The bill payment status is pending. Check status before trying again."
+                    ?: strings().paymentPendingDefault
+                val sent = record ?: pendingRecordsProvider().lastOrNull { r -> r.serviceId == "bbps" }
                 _state.update {
                     it.copy(
                         submitting = false,
+                        // A sent entry is spent: another payment needs a new bill or quote and review.
+                        amountInput = if (record == null) "" else it.amountInput,
+                        fetchedBill = if (record == null) null else it.fetchedBill,
+                        quote = if (record == null) null else it.quote,
+                        prepared = if (record == null) null else it.prepared,
                         pending = BbpsPendingState(
                             transactionId = outcome.response?.id,
                             message = msg,
                             requestId = outcome.requestId,
                             checking = false,
-                            record = record ?: it.availablePendingRecord,
+                            record = sent,
                         ),
                     )
                 }
@@ -1017,8 +1129,8 @@ class BbpsViewModel(
                         submitting = false,
                         outcomeDialog = BbpsOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Bill payment failed",
-                            message = outcome.message ?: "The bill payment could not be completed.",
+                            title = strings().billPaymentFailedTitle,
+                            message = outcome.message ?: strings().paymentFailedDefault,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -1040,7 +1152,7 @@ class BbpsViewModel(
     ): MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse> = MoneyAction(
         serviceId = "bbps",
         route = AppRoutes.appCreateTransaction(),
-        title = "Confirm bill payment",
+        title = strings().confirmPaymentTitle,
         amountPaise = prepared.totalAmountPaise,
         buildBody = { tpin ->
             AppCreateTransactionRequest(

@@ -258,7 +258,7 @@ describe.skipIf(!dockerAvailable)("app auth with migrated Postgres and Redis", (
       resetToken: verified.json().resetToken,
       secret: { type: "tpin", value: tpin },
       proof: { type: "dob", value: fixtureProofs.dob },
-      newPassword: randomBytes(32).toString("base64url"),
+      newPassword: `a1${randomBytes(8).toString("hex")}`,
     };
     expect(
       (

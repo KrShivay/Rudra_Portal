@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.47";
+export const coreContractVersion = "1.0.0-draft.50";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -101,6 +101,13 @@ export const coreErrorCodes = [
   "KYC_REVIEW_CLOSED",
   "KYC_REVIEW_OPEN",
   "KYC_REVIEW_VERSION_MISMATCH",
+  "KYC_REASON_CODE_EXISTS",
+  "KYC_REASON_NOT_FOUND",
+  "KYC_REASON_VERSION_MISMATCH",
+  "KYC_REASON_PROTECTED",
+  "KYC_REASON_UNKNOWN",
+  "KYC_REASON_RETIRED",
+  "KYC_REASON_SCOPE_INVALID",
   "ONBOARDING_NOT_FOUND",
   "ONBOARDING_STATE_CONFLICT",
   "ONBOARDING_VERSION_MISMATCH",

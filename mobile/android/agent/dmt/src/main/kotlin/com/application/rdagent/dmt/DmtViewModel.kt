@@ -25,6 +25,9 @@ import com.application.rdagent.common.api.generated.AppListDmtBeneficiariesReque
 import com.application.rdagent.common.api.generated.AppListDmtBeneficiariesResponse
 import com.application.rdagent.common.api.generated.AppListDmtBeneficiariesResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListReportResponse
+import com.application.rdagent.common.api.generated.AppListTransactionsResponse
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListTransactionsResponseItemsItemState
 import com.application.rdagent.common.api.generated.AppListReportResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListReportResponseItemsItemKind
 import com.application.rdagent.common.api.generated.AppListReportResponseItemsItemMode
@@ -46,11 +49,13 @@ import com.application.rdagent.common.api.generated.AppVerifyDmtSenderResponse
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
 import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.money.PendingStatusPoller
 import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.common.net.callWithIdempotencyKey
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.ui.ReceiptStatus
 import dev.rd.kit.biometric.BiometricCaptureConfig
 import dev.rd.kit.biometric.BiometricCaptureState
@@ -106,6 +111,12 @@ data class DmtVerifyDialogState(
 }
 
 data class DmtUiState(
+    val homeTab: DmtHomeTab = DmtHomeTab.TRANSFER,
+    val todayItems: List<AppListTransactionsResponseItemsItem> = emptyList(),
+    val todayNextCursor: String? = null,
+    val todayLoading: Boolean = false,
+    val todayError: String? = null,
+
     // Config & Bank master
     val dmtConfig: AppGetDmtConfigResponse? = null,
     val banks: List<AppListDmtBanksResponseItemsItem> = emptyList(),
@@ -231,7 +242,32 @@ sealed interface DmtNavEvent {
     data object OpenAmount : DmtNavEvent
     data object OpenConfirm : DmtNavEvent
     data object OpenPending : DmtNavEvent
+    /** A split transfer that completed: its chunk results replace the confirm steps. */
+    data object OpenSplitResult : DmtNavEvent
     data object SessionExpired : DmtNavEvent
+}
+
+private fun DmtUiState.withoutTransferEntry() = copy(
+    amountInput = "",
+    amountError = null,
+    transferQuote = null,
+    reviewQuote = null,
+)
+
+internal fun dmtLeavePolicy(state: DmtUiState, strings: DmtMessageSet): AgentLeavePolicy? {
+    val otpWait = state.registerOtpRef != null || state.kycRef != null
+    val unsavedSender = state.senderNotFound &&
+        listOf(state.registerName, state.registerAddress, state.registerDob, state.registerPincode).any { it.isNotBlank() }
+    return when {
+        state.submitting || state.verifyDialog?.submitting == true -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+        state.quotingTransfer -> AgentLeavePolicy.Block(strings.leaveQuoting)
+        state.registeringSender || state.verifyingSenderOtp || state.startingKycOtp ||
+            state.verifyingKycOtp || state.submittingKycBiometric || state.addingBeneficiary ->
+            AgentLeavePolicy.Block(strings.leaveRequest)
+        otpWait -> AgentLeavePolicy.Confirm(strings.leaveOtp)
+        unsavedSender -> AgentLeavePolicy.Confirm(strings.leaveUnsaved)
+        else -> null
+    }
 }
 
 class DmtViewModel(
@@ -247,7 +283,12 @@ class DmtViewModel(
     private val _lastNavEvent = MutableStateFlow<DmtNavEvent?>(null)
     val lastNavEvent: StateFlow<DmtNavEvent?> = _lastNavEvent.asStateFlow()
 
-    private var lastPendingAction: MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse>? = null
+
+    private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+
+    /** One poller per pending ID, shared by the automatic checks and the Check status button. */
+    fun pendingPoller(transactionId: String): PendingStatusPoller =
+        pendingPollers.getOrPut(transactionId) { PendingStatusPoller() }
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -266,6 +307,46 @@ class DmtViewModel(
         _state.update { it.copy(outcomeDialog = null) }
     }
 
+    // --- Today ---
+
+    fun selectHomeTab(tab: DmtHomeTab) {
+        _state.update { it.copy(homeTab = tab) }
+    }
+
+    /** Today's successful transfers; [cursor] appends the next page. */
+    suspend fun loadToday(cursor: String? = null) {
+        _state.update {
+            it.copy(
+                todayLoading = true,
+                todayError = null,
+                todayItems = if (cursor == null) emptyList() else it.todayItems,
+            )
+        }
+        val today = istTodayDate(clock())
+        val route = AppRoutes.appListTransactions()
+        val query = encodeQuery("service" to "bc", "from" to today, "to" to today, "cursor" to cursor)
+        try {
+            val response = host.call(
+                route = route,
+                responseSerializer = AppListTransactionsResponse.serializer(),
+                pathOverride = "${route.path}?$query",
+            )
+            val successful = response.items.filter {
+                it.state == AppListTransactionsResponseItemsItemState.SUCCESS
+            }
+            _state.update {
+                it.copy(
+                    todayItems = if (cursor == null) successful else it.todayItems + successful,
+                    todayNextCursor = response.nextCursor,
+                    todayLoading = false,
+                )
+            }
+        } catch (error: AgentCallException) {
+            if (handleSessionExpiry(error)) return
+            _state.update { it.copy(todayLoading = false, todayError = error.message) }
+        }
+    }
+
     // --- Step 1: Sender lookup / register / KYC ---
 
     fun updateMobileInput(value: String) {
@@ -277,7 +358,7 @@ class DmtViewModel(
         val mobile = _state.value.mobileInput.trim()
         if (!DmtValidation.MOBILE_REGEX.matches(mobile)) {
             _state.update {
-                it.copy(mobileError = "Enter a 10-digit mobile number starting with 6–9.")
+                it.copy(mobileError = strings().mobileError)
             }
             return
         }
@@ -333,6 +414,7 @@ class DmtViewModel(
     fun clearSender() {
         _state.update {
             DmtUiState(
+                homeTab = it.homeTab,
                 availablePendingRecord = it.availablePendingRecord,
                 cooldownUntilByBeneficiary = it.cooldownUntilByBeneficiary,
             )
@@ -382,7 +464,13 @@ class DmtViewModel(
         _state.update { it.copy(registerOtp = value.filter { c -> c.isDigit() }.take(6), registerOtpError = null) }
     }
 
-    suspend fun registerSender() {
+    suspend fun registerSender() = try {
+        registerSenderNow()
+    } finally {
+        _state.update { it.copy(registeringSender = false) }
+    }
+
+    private suspend fun registerSenderNow() {
         val mobile = _state.value.lookedUpMobile ?: return
         val snapshot = _state.value
         val required = snapshot.dmtConfig?.requiredSenderFields.orEmpty().toSet()
@@ -391,18 +479,21 @@ class DmtViewModel(
         val dob = snapshot.registerDob.trim()
         val pincode = snapshot.registerPincode.trim()
 
-        val nameErr = if (name.isEmpty()) "Enter the customer's name." else null
+        val nameErr = if (name.isEmpty()) strings().customerNameError else null
         val addressErr = DmtValidation.validateAddress(
             address,
             required = AppGetDmtConfigResponseRequiredSenderFieldsItem.ADDRESS in required,
+            strings = strings(),
         )
         val dobErr = DmtValidation.validateDob(
             dob,
             required = AppGetDmtConfigResponseRequiredSenderFieldsItem.DATE_OF_BIRTH in required,
+            strings = strings(),
         )
         val pincodeErr = DmtValidation.validatePincode(
             pincode,
             required = AppGetDmtConfigResponseRequiredSenderFieldsItem.PINCODE in required,
+            strings = strings(),
         )
 
         if (nameErr != null || addressErr != null || dobErr != null || pincodeErr != null) {
@@ -465,12 +556,18 @@ class DmtViewModel(
         }
     }
 
-    suspend fun verifySenderOtp() {
+    suspend fun verifySenderOtp() = try {
+        verifySenderOtpNow()
+    } finally {
+        _state.update { it.copy(verifyingSenderOtp = false) }
+    }
+
+    private suspend fun verifySenderOtpNow() {
         val mobile = _state.value.lookedUpMobile ?: return
         val otpRef = _state.value.registerOtpRef ?: return
         val otp = _state.value.registerOtp.trim()
         if (!DmtValidation.OTP_REGEX.matches(otp)) {
-            _state.update { it.copy(registerOtpError = "Enter the 6-digit OTP.") }
+            _state.update { it.copy(registerOtpError = strings().otpError) }
             return
         }
         _state.update { it.copy(verifyingSenderOtp = true, registerOtpError = null) }
@@ -544,12 +641,18 @@ class DmtViewModel(
         _state.update { it.copy(kycRef = null, kycOtp = "", kycOtpError = null) }
     }
 
-    suspend fun startKycOtp() {
+    suspend fun startKycOtp() = try {
+        startKycOtpNow()
+    } finally {
+        _state.update { it.copy(startingKycOtp = false) }
+    }
+
+    private suspend fun startKycOtpNow() {
         val mobile = _state.value.sender?.mobile ?: _state.value.lookedUpMobile ?: return
         val aadhaar = _state.value.kycAadhaar
         val consent = _state.value.kycConsent
-        val aadhaarErr = DmtValidation.aadhaarError(aadhaar)
-        val consentErr = if (consent) null else "Consent is required to continue."
+        val aadhaarErr = DmtValidation.aadhaarError(aadhaar, strings())
+        val consentErr = if (consent) null else strings().consentRequiredError
         if (aadhaarErr != null || consentErr != null) {
             _state.update { it.copy(kycAadhaarError = aadhaarErr, kycConsentError = consentErr) }
             return
@@ -591,12 +694,18 @@ class DmtViewModel(
         }
     }
 
-    suspend fun verifyKycOtp() {
+    suspend fun verifyKycOtp() = try {
+        verifyKycOtpNow()
+    } finally {
+        _state.update { it.copy(verifyingKycOtp = false) }
+    }
+
+    private suspend fun verifyKycOtpNow() {
         val mobile = _state.value.sender?.mobile ?: _state.value.lookedUpMobile ?: return
         val kycRef = _state.value.kycRef ?: return
         val otp = _state.value.kycOtp.trim()
         if (!DmtValidation.OTP_REGEX.matches(otp)) {
-            _state.update { it.copy(kycOtpError = "Enter the 6-digit OTP.") }
+            _state.update { it.copy(kycOtpError = strings().otpError) }
             return
         }
         _state.update { it.copy(verifyingKycOtp = true, kycOtpError = null) }
@@ -650,7 +759,7 @@ class DmtViewModel(
         val consent = _state.value.kycConsent
         val captured = _state.value.kycBiometricState as? BiometricCaptureState.Captured
 
-        val aadhaarErr = DmtValidation.aadhaarError(aadhaar)
+        val aadhaarErr = DmtValidation.aadhaarError(aadhaar, strings)
         val consentErr = if (consent) null else strings.consentRequiredError
         val captureErr = if (captured != null) null else strings.fingerprintRequiredError
         if (aadhaarErr != null || consentErr != null || captureErr != null) {
@@ -788,7 +897,7 @@ class DmtViewModel(
 
     fun validateBeneficiarySelection(): Boolean {
         if (_state.value.selectedBeneficiary == null) {
-            _state.update { it.copy(beneficiaryError = "Select a beneficiary to continue.") }
+            _state.update { it.copy(beneficiaryError = strings().selectBeneficiaryError) }
             return false
         }
         _lastNavEvent.value = DmtNavEvent.OpenAmount
@@ -909,6 +1018,7 @@ class DmtViewModel(
             ifsc = s.addIfsc,
             ifscLookup = s.ifscLookup,
             ifscNotFound = s.ifscNotFound,
+            strings = strings(),
         )
         _state.update { it.copy(addFieldErrors = errors) }
         if (errors.hasErrors) return null
@@ -977,6 +1087,11 @@ class DmtViewModel(
         val sender = _state.value.sender ?: return
         val dialog = _state.value.verifyDialog ?: return
         val quote = dialog.quote ?: return
+        if (dialog.submitting || dialog.outcomeStatus == ReceiptStatus.PENDING ||
+            dialog.outcomeStatus == ReceiptStatus.SUCCESS
+        ) {
+            return
+        }
         val details = if (dialog.draft != null) {
             DmtValidation.buildVerifyDraftTransactionDetails(
                 senderMobile = sender.mobile,
@@ -994,7 +1109,7 @@ class DmtViewModel(
         val action = MoneyAction(
             serviceId = "dmt",
             route = AppRoutes.appCreateTransaction(),
-            title = if (dialog.isDraft) "Verify & add beneficiary" else "Verify account",
+            title = if (dialog.isDraft) strings().verifyAndAddTpinTitle else strings().verifyAccount,
             amountPaise = quote.fee,
             buildBody = { tpin ->
                 AppCreateTransactionRequest(
@@ -1059,7 +1174,7 @@ class DmtViewModel(
                         verifyDialog = it.verifyDialog?.copy(
                             submitting = false,
                             outcomeStatus = ReceiptStatus.SUCCESS,
-                            outcomeMessage = outcome.message ?: "Account verified.",
+                            outcomeMessage = outcome.message ?: strings().accountVerified,
                             verifiedName = verifiedName,
                             verificationRef = verificationRef,
                         ),
@@ -1076,7 +1191,7 @@ class DmtViewModel(
                         verifyDialog = it.verifyDialog?.copy(
                             submitting = false,
                             outcomeStatus = ReceiptStatus.PENDING,
-                            outcomeMessage = outcome.message ?: "Verification is pending. Check Transfer history before retrying.",
+                            outcomeMessage = outcome.message ?: strings().verificationPending,
                         ),
                     )
                 }
@@ -1087,7 +1202,7 @@ class DmtViewModel(
                         verifyDialog = it.verifyDialog?.copy(
                             submitting = false,
                             outcomeStatus = ReceiptStatus.FAILED,
-                            outcomeMessage = outcome.message ?: "Account verification failed.",
+                            outcomeMessage = outcome.message ?: strings().verificationFailed,
                         ),
                     )
                 }
@@ -1237,7 +1352,13 @@ class DmtViewModel(
         }
     }
 
-    suspend fun fetchTransferQuote(walletAvailablePaise: Long?) {
+    suspend fun fetchTransferQuote(walletAvailablePaise: Long?) = try {
+        quoteTransfer(walletAvailablePaise)
+    } finally {
+        _state.update { it.copy(quotingTransfer = false) }
+    }
+
+    private suspend fun quoteTransfer(walletAvailablePaise: Long?) {
         val sender = _state.value.sender ?: return
         val (err, paise) = DmtValidation.validateAmount(
             input = _state.value.amountInput,
@@ -1307,7 +1428,7 @@ class DmtViewModel(
         }
         val quote = s.transferQuote
         if (quote == null) {
-            _state.update { it.copy(quoteError = "Get a fee quote before continuing.") }
+            _state.update { it.copy(quoteError = strings().quoteRequiredError) }
             return false
         }
         if (isExpired(quote.expiresAt)) {
@@ -1326,6 +1447,7 @@ class DmtViewModel(
         val sender = s.sender ?: return
         val beneficiary = s.selectedBeneficiary ?: return
         val quote = s.reviewQuote ?: return
+        if (s.submitting) return
         if (s.isCoolingDown(beneficiary.id, clock())) return
         if (isExpired(quote.expiresAt)) {
             _state.update { it.copy(quoteExpired = true) }
@@ -1337,19 +1459,35 @@ class DmtViewModel(
             mode = s.mode,
             quote = quote,
         )
-        lastPendingAction = action
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.submit(action)
         handleTransferOutcome(outcome, beneficiary.id, record = null)
     }
 
-    suspend fun resumePending(record: PendingMoneyRecord? = _state.value.pending?.record ?: _state.value.availablePendingRecord) {
-        if (record == null) return
-        val action = lastPendingAction ?: buildResumeActionFromRecord(record) ?: return
+    /** Always rebuilt from the saved record: fresh TPIN, same idempotency key and fields. */
+    suspend fun resumePending(record: PendingMoneyRecord? = _state.value.availablePendingRecord ?: _state.value.pending?.record) {
+        if (record == null || _state.value.submitting) return
+        val action = buildResumeActionFromRecord(record)
+        if (action == null) {
+            // The record stays: the transfer may have reached the server.
+            _state.update {
+                it.copy(
+                    outcomeDialog = DmtOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
+                    ),
+                )
+            }
+            return
+        }
         _state.update {
             it.copy(
                 submitting = true,
-                pending = (it.pending ?: DmtPendingState(message = "Checking status…", record = record)).copy(
+                pending = (
+                    it.pending?.takeIf { pending -> pending.record == record }
+                        ?: DmtPendingState(message = strings().checkingStatusMessage, record = record)
+                    ).copy(
                     checking = true,
                     record = record,
                 ),
@@ -1359,8 +1497,10 @@ class DmtViewModel(
         handleTransferOutcome(outcome, beneficiaryId = null, record = record)
     }
 
-    suspend fun checkPendingStatusById(transactionId: String) {
-        _state.update { it.copy(pending = it.pending?.copy(checking = true)) }
+    /** Returns true once there is nothing left to check. [automatic] checks stay quiet on errors. */
+    suspend fun checkPendingStatusById(transactionId: String, automatic: Boolean = false): Boolean {
+        if (automatic && _state.value.pending == null) return true
+        if (!automatic) _state.update { it.copy(pending = it.pending?.copy(checking = true)) }
         try {
             val latest = host.call(
                 route = AppRoutes.appGetTransaction(transactionId),
@@ -1376,22 +1516,26 @@ class DmtViewModel(
                             clientRef = it.pending?.clientRef ?: it.pending?.record?.idempotencyKey ?: latest.id,
                             checking = false,
                             message = latest.message ?: when (latest.state) {
-                                AppGetTransactionResponseState.SUCCESS -> "Transfer completed. View individual chunk receipts below."
-                                AppGetTransactionResponseState.PENDING -> "Some transfer chunks are still pending."
-                                AppGetTransactionResponseState.FAILED -> "All transfer chunks failed."
-                                AppGetTransactionResponseState.REVERSED -> "Transfer reversed."
+                                AppGetTransactionResponseState.SUCCESS -> strings().splitCompletedMessage
+                                AppGetTransactionResponseState.PENDING -> strings().splitSomePendingMessage
+                                AppGetTransactionResponseState.FAILED -> strings().splitAllFailedMessage
+                                AppGetTransactionResponseState.REVERSED -> strings().reversedMessage
                             },
                             chunks = chunks,
                         ),
                     )
                 }
-                return
+                val finished = latest.state != AppGetTransactionResponseState.PENDING &&
+                    chunks.none { it.state == AppGetTransactionResponseDmtChunksItemState.PENDING }
+                if (finished) clearFinishedRecord(latest.id)
+                return finished
             }
             when (latest.state) {
                 AppGetTransactionResponseState.SUCCESS -> {
-                    _state.update { it.copy(pending = null, submitting = false) }
+                    clearFinishedRecord(transactionId)
+                    _state.update { it.copy(pending = null, submitting = false).withoutTransferEntry() }
                     refreshSenderSilently()
-                    host.navigator.openService("dashboard", "dashboard/receipt/${latest.id}")
+                    host.navigator.completeAndOpen("dmt", "dashboard/receipt/${latest.id}")
                     _lastNavEvent.value = DmtNavEvent.OpenReceipt(latest.id)
                 }
                 AppGetTransactionResponseState.PENDING -> {
@@ -1399,7 +1543,7 @@ class DmtViewModel(
                         it.copy(
                             pending = it.pending?.copy(
                                 checking = false,
-                                message = latest.message ?: "The transfer is still pending.",
+                                message = latest.message ?: strings().stillPendingMessage,
                             ),
                         )
                     }
@@ -1407,17 +1551,18 @@ class DmtViewModel(
                 AppGetTransactionResponseState.FAILED,
                 AppGetTransactionResponseState.REVERSED,
                 -> {
+                    clearFinishedRecord(transactionId)
                     _state.update {
                         it.copy(
                             pending = null,
                             outcomeDialog = DmtOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
                                 title = if (latest.state == AppGetTransactionResponseState.REVERSED) {
-                                    "Transfer reversed"
+                                    strings().transferReversedTitle
                                 } else {
-                                    "Transfer failed"
+                                    strings().transferFailedTitle
                                 },
-                                message = latest.message ?: "The transfer could not be completed.",
+                                message = latest.message ?: strings().transferIncompleteMessage,
                                 transactionId = latest.id,
                             ),
                         )
@@ -1425,11 +1570,22 @@ class DmtViewModel(
                 }
             }
         } catch (error: AgentCallException) {
-            if (handleSessionExpiry(error)) return
-            _state.update {
-                it.copy(pending = it.pending?.copy(checking = false, message = error.message))
+            if (handleSessionExpiry(error)) return true
+            if (!automatic) {
+                _state.update {
+                    it.copy(pending = it.pending?.copy(checking = false, message = error.message))
+                }
             }
+            return false
         }
+        return _state.value.pending == null
+    }
+
+    /** A status check by ID returned a final result: the saved payment for it is no longer needed. */
+    private fun clearFinishedRecord(statusId: String) {
+        val record = _state.value.pending?.takeIf { it.transactionId == statusId }?.record ?: return
+        host.money.clearAfterFinalStatus(record)
+        checkStoredPendingRecords()
     }
 
     suspend fun checkChunkStatus(chunkId: String, openReceiptOnSuccess: Boolean = false) {
@@ -1518,6 +1674,11 @@ class DmtViewModel(
         beneficiaryId: String?,
         record: PendingMoneyRecord?,
     ) {
+        // A resume that ends here drops the spinner, and a failed one may have removed the record.
+        if (record != null && (outcome is MoneyOutcome.Failed || outcome == MoneyOutcome.Cancelled)) {
+            _state.update { it.copy(pending = it.pending?.copy(checking = false)) }
+            if (outcome is MoneyOutcome.Failed) checkStoredPendingRecords()
+        }
         when (outcome) {
             is MoneyOutcome.Success -> {
                 val chunks = outcome.response.dmtChunks.orEmpty().mapIndexed { idx, chunk -> chunk.toStatusItem(idx + 1) }
@@ -1529,29 +1690,29 @@ class DmtViewModel(
                             pending = DmtPendingState(
                                 transactionId = outcome.response.id,
                                 clientRef = outcome.response.id,
-                                message = outcome.response.message ?: "Transfer completed. View individual chunk receipts below.",
+                                message = outcome.response.message ?: strings().splitCompletedMessage,
                                 checking = false,
                                 record = null,
                                 chunks = chunks,
                             ),
-                        )
+                        ).withoutTransferEntry()
                     }
-                    _lastNavEvent.value = DmtNavEvent.OpenPending
+                    _lastNavEvent.value = DmtNavEvent.OpenSplitResult
                 } else {
                     _state.update {
                         it.copy(
                             submitting = false,
                             pending = null,
                             availablePendingRecord = null,
-                        )
+                        ).withoutTransferEntry()
                     }
-                    host.navigator.openService("dashboard", "dashboard/receipt/${outcome.response.id}")
+                    host.navigator.completeAndOpen("dmt", "dashboard/receipt/${outcome.response.id}")
                     _lastNavEvent.value = DmtNavEvent.OpenReceipt(outcome.response.id)
                 }
             }
             is MoneyOutcome.Pending -> {
                 val msg = outcome.message
-                    ?: "The transfer status is pending. Check status before sending again."
+                    ?: strings().unknownOutcomeMessage
                 val chunks = outcome.response?.dmtChunks.orEmpty().mapIndexed { idx, chunk -> chunk.toStatusItem(idx + 1) }
                 _state.update {
                     val updatedCooldowns = if (beneficiaryId != null) {
@@ -1559,16 +1720,18 @@ class DmtViewModel(
                     } else {
                         it.cooldownUntilByBeneficiary
                     }
-                    it.copy(
+                    val sent = record ?: pendingRecordsProvider().lastOrNull { r -> r.serviceId == "dmt" }
+                    // A sent entry is spent: another transfer needs a new quote and review.
+                    (if (record == null) it.withoutTransferEntry() else it).copy(
                         submitting = false,
                         cooldownUntilByBeneficiary = updatedCooldowns,
                         pending = DmtPendingState(
                             transactionId = outcome.response?.id,
-                            clientRef = (record ?: it.availablePendingRecord)?.idempotencyKey ?: outcome.response?.id,
+                            clientRef = sent?.idempotencyKey ?: outcome.response?.id,
                             message = msg,
                             requestId = outcome.requestId,
                             checking = false,
-                            record = record ?: it.availablePendingRecord,
+                            record = sent,
                             chunks = chunks,
                         ),
                     )
@@ -1584,7 +1747,7 @@ class DmtViewModel(
                         outcomeDialog = DmtOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
                             title = strings().transferFailedTitle,
-                            message = outcome.message ?: "The transfer could not be completed.",
+                            message = outcome.message ?: strings().transferIncompleteMessage,
                             requestId = outcome.requestId,
                             quoteInvalid = isQuoteInvalid,
                         ),
@@ -1704,7 +1867,7 @@ class DmtViewModel(
 
     private suspend fun callNoContent(route: com.application.rdagent.common.api.generated.AppRoute) {
         val headers = host.session.authHeaders()
-            ?: throw AgentCallException("SESSION_EXPIRED", "Session expired", null, 401)
+            ?: throw AgentCallException("SESSION_EXPIRED", strings().sessionExpiredMessage, null, 401)
         val response = try {
             host.transport.delete(route.path, null, route.requiresAuth, headers)
         } catch (error: KitError) {
@@ -1719,7 +1882,7 @@ class DmtViewModel(
             val problem = parseProblem(response.bodyText)
             throw AgentCallException(
                 problem?.code ?: "HTTP_${response.status}",
-                problem?.detail ?: "Request failed",
+                problem?.detail ?: strings().requestFailedMessage,
                 problem?.requestId ?: response.requestId,
                 response.status,
             )

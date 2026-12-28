@@ -104,21 +104,21 @@ describe("report routes", () => {
     expect(select).not.toHaveBeenCalled();
   });
 
-  it("rejects services the agent is not entitled to on both report and export routes", async () => {
+  it("allows reading report and export routes even when the service entitlement is disabled", async () => {
     current.mockResolvedValue({
       session: { agentId },
       profile: { entitlements: [{ serviceCode: "upi", enabled: false }] },
     });
+    vi.mocked(core.listUpiCollections).mockResolvedValue({ items: [], nextCursor: null });
     for (const path of [url, url + "/export"]) {
       const response = await app.inject({
         url: path,
         headers,
         query: { service: "upi", from: query.from, to: query.to },
       });
-      expect(response.statusCode).toBe(403);
-      expect(response.json()).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
+      expect(response.statusCode).toBe(200);
     }
-    expect(core.listUpiCollections).not.toHaveBeenCalled();
+    expect(core.listUpiCollections).toHaveBeenCalledTimes(2);
   });
 
   it("requires an active session", async () => {

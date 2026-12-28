@@ -4,7 +4,7 @@ Part of the `mobile/android` Gradle project. `:onboarding` is the Kotlin and Com
 
 ## Build and test
 
-Use JDK 17, Android platform 35 and Android SDK Build Tools 35.0.0. Set `ANDROID_HOME` to the Android SDK directory. The first run needs access to Gradle distributions, Google Maven, Maven Central and the Gradle Plugin Portal. Robolectric also fetches the API 34 test runtime from Maven Central.
+Use JDK 17 and the Android SDK (compile SDK 36, target 35, min 24). Set `ANDROID_HOME`. The first run needs access to Gradle distributions, Google Maven, Maven Central and the Gradle Plugin Portal.
 
 ```sh
 cd mobile/android
@@ -13,11 +13,11 @@ cd mobile/android
 
 The APK is at `onboarding-demo/build/outputs/apk/debug/onboarding-demo-debug.apk`. The release AAR is at `onboarding/build/outputs/aar/onboarding-release.aar`. The unit test report is at `onboarding/build/reports/tests/testDebugUnitTest/index.html`. The Compose UI tests (Mobile + PAN, Aadhaar OTP, bank) run in that same JVM test task through Robolectric.
 
-Use the demo app with approximate location permission, a synthetic mobile/PAN/email, and code `123456` for both challenges. Both journeys return `Pending` after the acknowledgement. The demo's default "Fake backend" switch position uses a reserved HTTPS URL and makes zero network requests. The "Local deploy" position talks to the real BFF (see Demo app and local deploy).
+The test phone is a real device, not an emulator. Use the demo app with approximate location permission, a synthetic mobile/PAN/email, and code `123456` for both challenges. Both journeys return `Pending` after the acknowledgement. The demo's default "Fake backend" switch position uses a reserved HTTPS URL and makes zero network requests. The "Local deploy" position talks to the real BFF (see Demo app and local deploy).
 
 ## Host API
 
-Depend on `:onboarding` as a Gradle module during development. When distributing the AAR, publish its dependency metadata or declare the required AndroidX, coroutines and serialization dependencies in the host. The library uses min SDK 24 and compile and target SDK 35. The host sets the installed application's target SDK. The demo also targets 35.
+Depend on `:onboarding` as a Gradle module during development. When distributing the AAR, publish its dependency metadata or declare the required AndroidX, coroutines and serialization dependencies in the host. The host sets the installed application's target SDK.
 
 Register `OnboardingContract` with Activity Results before launch.
 
@@ -52,7 +52,7 @@ onboarding.launch(
 
 ## Flow and theme
 
-The ViewModel exposes repository state through StateFlow. The Navigation Compose graph renders the current step, and Continue forwards only a transition offered by the repository. Back and "edit" links also go through the repository. The fake repository (`FakeOnboardingRepository`) mirrors the Core draft.20 onboarding contract names and the simulator rules:
+The ViewModel exposes repository state through StateFlow. The Navigation Compose graph renders the current step, and Continue forwards only a transition offered by the repository. Back and "edit" links also go through the repository. The fake repository (`FakeOnboardingRepository`) follows the simulator rules:
 
 - PAN ending `M` returns a name mismatch (declaration step), ending `F` an inactive PAN (blocked).
 - Bank account ending `2` is pending then match, `3` pending then failure, `4` immediate mismatch, `5` pending then mismatch.
@@ -66,7 +66,7 @@ The SDK uses the same Get started screen for new and returning applicants. A lan
 
 Camera captures go to `filesDir/rd-onboarding/<id>/`, are compressed to JPEG (max 2048 px, quality 70, at most 5 MiB), previewed with retake, and deleted after upload, on cancel and when the session ends. Hosted wallet and eSign pages open in a hardened in-app WebView by default (JavaScript enabled only when needed, no JS bridges, no file/content/mixed-content access, Safe Browsing on, third-party cookies off, downloads blocked, SSL errors fail closed, cookies/storage/cache cleared on step exit) and return automatically on `returnUrl`. Only when the backend returns `openInBrowser: true` for an attempt does the SDK launch AndroidX `AuthTabIntent` (falling back to Custom Tabs if unsupported) instead of the WebView; there is no automatic browser fallback on WebView errors or blocked navigations and no user-facing "Open in browser" button. Every top-level URL is checked against the attempt's `allowedOrigins`; when the host also passes `OnboardingRequest.hostedOrigins`, the SDK restricts navigations to the intersection of both origin sets (`ONBOARDING_REDIRECT_ORIGINS` is superseded by `HOSTED_PROVIDERS`). Hosted steps are polled on resume and immediately when the return URL is intercepted. In-progress text is kept in `SavedStateHandle` (never the Aadhaar number, OTPs or account numbers) so process death can resume at the repository checkpoint.
 
-`theme/OnboardingTheme.kt` maps the generated portal colors in `packages/tokens/src/index.ts` to Material 3. The light scheme uses `primary`, `primaryTint`, `accent`, `canvas`, `surface`, `text`, `controlBorder` and `danger` with their related contrast and container tokens. The dark scheme uses `primaryDarkMode`, `primaryTintDark`, `accentMuted`, `canvasDark`, `panelDark`, `textDark`, `textMutedDark`, `controlBorderDark`, `lineDark` and `dangerDarkMode`. Typography translates the generated size scale to sp and the tight and normal line-height ratios to 1.25 and 1.5. The SDK bundles the existing Nunito body faces and uses system sans-serif for the heading role mapped to Poppins on the portal. The bundled Nunito license is under `META-INF`. The extra-small through extra-large shapes use the portal 4, 6, 8, 12 and 16 px radii as dp. Android font scaling remains enabled.
+Colours, type and shapes come from the generated brand tokens ([theme palettes](../../../docs/THEME_PALETTES.md)). Android font scaling stays enabled. The bundled Nunito license is under `META-INF`.
 
 ## Security baseline
 
@@ -112,8 +112,6 @@ Backup exclusions, if the host enables backups for other data (`android:fullBack
 
 The demo sets `android:allowBackup="false"` with its own copies of these rules.
 
-### Demo app and local deploy
-
 ## BFF client
 
 `OnboardingRequest.backend` selects the repository: `LIVE` (default) is `BffOnboardingRepository` against `<baseUrl>/sdk/onboarding/v1/*`; `SIMULATED` is the in-memory fake for tests and demos. `baseUrl` is the BFF origin (for example `https://api.<domain>`).
@@ -129,35 +127,27 @@ The demo sets `android:allowBackup="false"` with its own copies of these rules.
 
 ## Demo app and local deploy
 
-The SDK uses HTTPS. The demo's debug network config is generated from `demo/src/debug/network_security.xml` and trusts user-installed CAs through `debug-overrides`. The demo has a switch. "Fake backend" runs the simulator with no network. "Local deploy" sends `baseUrl = https://api.v2.localhost:8443` with `debugHostAddress = 10.0.2.2`: nginx routes by host name and listens on the host's loopback, which the emulator reaches at `10.0.2.2`, so the SDK resolves `api.v2.localhost` to `10.0.2.2` while TLS still checks the certificate for `api.v2.localhost`. The SDK honors `debugHostAddress` only when the host app is debuggable. Use the local deploy CA as described below. The deploy must run the BFF with a fake SMS and e-mail sender (non-production). If you configure `HOSTED_PROVIDERS`, include the simulator/local proxy origin used for hosted steps. For re-KYC enter a pending-reviewable `reviewId` and the agent's registered mobile.
+The SDK uses HTTPS. The demo's debug network config is generated from `onboarding-demo/src/debug/network_security.xml` and trusts user-installed CAs through `debug-overrides`. The demo has a switch. "Fake backend" runs the simulator with no network. "Local deploy" sends `baseUrl = https://api.v2.localhost:8443` with `debugHostAddress = 10.0.2.2`: nginx routes by host name and listens on the host's loopback, which the emulator reaches at `10.0.2.2`, so the SDK resolves `api.v2.localhost` to `10.0.2.2` while TLS still checks the certificate for `api.v2.localhost`. The SDK honors `debugHostAddress` only when the host app is debuggable. Use the local deploy CA as described below. The deploy must run the BFF with a fake SMS and e-mail sender (non-production). If you configure `HOSTED_PROVIDERS`, include the simulator/local proxy origin used for hosted steps. For re-KYC enter a pending-reviewable `reviewId` and the agent's registered mobile.
 
-## Emulator e2e
+## Device e2e
 
-- Use JDK 17, the Android SDK and build tools listed above, platform-tools, and an AVD named `Pixel_9_Pro` (API 36 supported by the runner's CA setup).
-- Use Node 22 or newer, the installed pnpm workspace dependencies, and `sops` with the local deploy's age key. Start a current local deploy with the BFF, Core simulator and test inbox enabled. The runner checks `https://api.v2.localhost:8443/readyz`. See the [local deployment runbook](../../../deploy/RUNBOOK.md).
+`LocalDeployOnboardingTest` (in `onboarding-demo`) submits a new agent through the SDK against the local deploy: mobile and email codes through an OTP relay, Aadhaar OTP, forms, generated JPEG uploads, cheque route with IFSC lookup and a pending penny drop, terms, eSign, submit, and `Pending` in the demo. Hosted wallet and browser pages are not covered.
 
-From the repository root, with `ANDROID_HOME` set:
+Needs: JDK 17, Android SDK and platform-tools, Node 22, the pnpm workspace, `sops` with the local deploy's age key, and a current local deploy with BFF, Core simulator and test inbox ([runbook](../../../deploy/RUNBOOK.md)). The runner checks `https://api.v2.localhost:8443/readyz`.
 
-```sh
-pnpm test:onboarding:emulator
-```
-
-The runner reuses `Pixel_9_Pro` or starts it headless. It runs `adb -s <serial> reverse tcp:3999 tcp:3999` and launches the connected test on that emulator. It collects the Gradle log and any new HTML and XML results under `mobile/android/onboarding/build/emulator-e2e/run.*`, removes its reverse mapping, and stops the relay. The emulator stays running. The relay binds to `127.0.0.1:3999`, consumes codes from the local Redis test inbox, and accepts only `99991xxxxx` mobiles or `@example.test` emails. The demo's debug network config permits cleartext only for `localhost`, where the test reaches the relay.
-
-Android API 36 installs user CAs through Settings. The headless runner uses `-PonboardingLocalCa="$HOME/.rudra-local/ca/ca.pem"` (or the CA under `LOCAL_ROOT`) to bundle the public CA in generated debug resources scoped to `api.v2.localhost`. For manual use without the Gradle property, push the public certificate with `adb push "$HOME/.rudra-local/ca/ca.pem" /sdcard/Download/rudra-local-ca.crt`, then select it in **Settings → Security → Encryption and credentials → Install a certificate → CA certificate**.
-
-The test drives the demo's **Local deploy** switch and submits a new agent through the SDK. It verifies mobile and email with the relay, chooses Aadhaar OTP with the simulator code, fills the applicant forms, and uploads generated JPEGs through preview and upload. A debug-only hook supplies the images in place of CameraX. It uses the cheque/passbook route to exercise bank proof, IFSC lookup and a pending penny drop. After accepting terms it starts eSign in the SDK and stays on that screen. When the SDK polls after the attempt is ready, the simulator creates the signed agreement and returns success. The test then submits, asserts **Application received**, and confirms that the demo gets `Pending` with the application reference. The hosted wallet and browser pages are outside this test's coverage.
-
-### On a physical device
-
-Set `ONBOARDING_DEVICE` to an `adb` serial or `host:port` (for example a phone with wireless debugging) to run the same test there instead of the AVD:
+From the repository root, with `ANDROID_HOME` set and the phone's `adb` serial or `host:port`:
 
 ```sh
 ONBOARDING_DEVICE=192.0.2.10:5555 pnpm test:onboarding:emulator
 ```
 
-The runner connects with `adb connect`, reverses `tcp:3999` (OTP relay) and `tcp:8443` (nginx), and builds the demo with `-PonboardingLocalHost=127.0.0.1`, so the SDK reaches `api.v2.localhost` through the reverse tunnel. The emulator default stays `10.0.2.2`. Some vendors (for example Xiaomi) also need **USB debugging (Security settings)** enabled before instrumentation can install and drive the app. `scripts/capture-screenshots.sh` also honours `ONBOARDING_DEVICE` in the same way.
+- The runner reverses `tcp:3999` (OTP relay) and `tcp:8443` (nginx) and builds the demo with `-PonboardingLocalHost=127.0.0.1`. Without `ONBOARDING_DEVICE` it falls back to a `Pixel_9_Pro` emulator.
+- Logs and results go under `onboarding/build/emulator-e2e/run.*`.
+- The relay binds to `127.0.0.1:3999` and accepts only `99991xxxxx` mobiles or `@example.test` emails.
+- Local CA: the runner bundles `~/.rudra-local/ca/ca.pem` with `-PonboardingLocalCa`. For manual use, `adb push` it and install it as a CA certificate in Settings.
+- Some vendors (for example Xiaomi) need **USB debugging (Security settings)** on.
+- `scripts/capture-screenshots.sh` also honours `ONBOARDING_DEVICE`.
 
 ## Dependencies
 
-Beyond the base Compose stack: CameraX 1.4.2 (`camera-camera2`, `camera-view`), `androidx.browser` 1.9.0-alpha01 (Auth Tab + Custom Tabs fallback), and OkHttp 4.12.0 (the last 4.x release; 5.x was not needed; tests add `mockwebserver` 4.12.0). These are the newest versions that build with AGP 8.8.2 and compile SDK 35; later releases need AGP 8.9.1 and compile SDK 36.
+Versions are in [the version catalog](../gradle/libs.versions.toml). The SDK uses CameraX, `androidx.browser` (Auth Tab with Custom Tabs fallback) and OkHttp 4.

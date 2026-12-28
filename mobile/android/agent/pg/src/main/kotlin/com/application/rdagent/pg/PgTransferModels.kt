@@ -418,6 +418,7 @@ data class PgCreditUiState(
 
 sealed interface PgTransferNavEvent {
     data object OpenImpsReceipt : PgTransferNavEvent
+    data object OpenImpsHistoryReceipt : PgTransferNavEvent
     data object OpenIntraReceipt : PgTransferNavEvent
     data object OpenInterReceipt : PgTransferNavEvent
     data class OpenTopUpHosted(val url: String) : PgTransferNavEvent

@@ -89,6 +89,8 @@ fun DmtAmountScreen(
                 KitButton(
                     label = dmtStrings.reviewAndConfirm,
                     onClick = onContinueToConfirm,
+                    loading = state.quotingTransfer,
+                    busyLabel = dmtStrings.quotingLabel,
                     enabled = !coolingDown && !state.quotingTransfer && state.transferQuote != null,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
@@ -108,10 +110,10 @@ fun DmtAmountScreen(
         ) {
             item {
                 KitStepperHeader(
-                    stageLabel = "Amount",
+                    stageLabel = dmtStrings.stageAmount,
                     currentStep = 3,
                     totalSteps = 4,
-                    upNext = "Confirm",
+                    upNext = dmtStrings.stageConfirm,
                 )
             }
 
@@ -120,7 +122,7 @@ fun DmtAmountScreen(
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
                         title = dmtStrings.cooldownActiveTitle,
-                        message = DmtValidation.PENDING_COOLDOWN_MESSAGE,
+                        message = dmtStrings.cooldownMessage,
                     )
                 }
             }
@@ -179,15 +181,15 @@ fun DmtAmountScreen(
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                     Text(
-                        text = "Transfer mode",
+                        text = dmtStrings.transferModeLabel,
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
                     )
                     DmtMode.entries.forEach { modeOption ->
-                        val title = if (modeOption == DmtMode.IMPS) "${modeOption.label} (Recommended)" else modeOption.label
+                        val title = if (modeOption == DmtMode.IMPS) "${modeOption.label} (${dmtStrings.recommended})" else modeOption.label
                         KitSelectableTile(
                             title = title,
-                            subtitle = modeOption.description,
+                            subtitle = dmtStrings.modeDescription(modeOption),
                             selected = state.mode == modeOption,
                             onClick = { onSelectMode(modeOption) },
                             modifier = Modifier
@@ -198,17 +200,13 @@ fun DmtAmountScreen(
                 }
             }
 
-            if (state.quotingTransfer) {
+            if (state.quoteExpired) {
                 item {
-                    KitSkeletonCard(modifier = Modifier.fillMaxWidth())
-                }
-            } else if (state.transferQuote != null) {
-                item {
-                    FeeBreakdownCard(
-                        quote = state.transferQuote,
-                        expired = state.quoteExpired,
-                        review = false,
-                        modifier = Modifier.testTag("dmt-fee-breakdown"),
+                    KitAlertBanner(
+                        severity = KitAlertSeverity.Warning,
+                        title = dmtStrings.quoteExpiredTitle,
+                        message = dmtStrings.quoteExpiredMessage,
+                        modifier = Modifier.testTag("dmt-quote-expired"),
                     )
                 }
             }
@@ -216,7 +214,7 @@ fun DmtAmountScreen(
             if (state.quoteExpired || (state.quoteError != null && !state.quotingTransfer)) {
                 item {
                     KitButton(
-                        label = if (state.quoteExpired) "Get new fee" else "Retry fee quote",
+                        label = if (state.quoteExpired) dmtStrings.getNewFee else dmtStrings.retryFeeQuote,
                         onClick = onRefreshQuote,
                         variant = KitButtonVariant.Secondary,
                         modifier = Modifier.fillMaxWidth(),
@@ -230,7 +228,7 @@ fun DmtAmountScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                             if (wallet != null && state.transferQuote != null) {
                                 Text(
-                                    text = "After this transfer: ${formatRupees(wallet.availablePaise - state.transferQuote.total)}",
+                                    text = dmtStrings.afterTransfer(formatRupees(wallet.availablePaise - state.transferQuote.total)),
                                     style = KitTheme.type.small,
                                     color = colors.textSecondary,
                                 )
@@ -252,7 +250,7 @@ fun DmtAmountScreen(
                     KitCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                             Text(
-                                text = "Recent to ${beneficiary.name}",
+                                text = dmtStrings.recentTo(beneficiary.name),
                                 style = KitTheme.type.sectionTitle,
                                 color = colors.textPrimary,
                             )
@@ -283,7 +281,15 @@ fun DmtAmountScreen(
                                         AppListReportResponseItemsItemState.REVERSED,
                                         -> KitStatus.Failed
                                     }
-                                    KitStatusPill(status = pillStatus, label = row.state.name.lowercase().replaceFirstChar { it.uppercase() })
+                                    KitStatusPill(
+                                        status = pillStatus,
+                                        label = when (row.state) {
+                                            AppListReportResponseItemsItemState.SUCCESS -> dmtStrings.statusSuccess
+                                            AppListReportResponseItemsItemState.PENDING -> dmtStrings.statusPending
+                                            AppListReportResponseItemsItemState.FAILED -> dmtStrings.statusFailed
+                                            AppListReportResponseItemsItemState.REVERSED -> dmtStrings.statusReversed
+                                        },
+                                    )
                                 }
                             }
                         }
@@ -335,7 +341,7 @@ fun DmtConfirmScreen(
                         label = dmtStrings.continueToTpin,
                         onClick = onSubmitTransfer,
                         loading = state.submitting,
-                        busyLabel = "Submitting…",
+                        busyLabel = dmtStrings.submittingLabel,
                         enabled = quote != null && !state.submitting,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
@@ -356,7 +362,7 @@ fun DmtConfirmScreen(
         ) {
             item {
                 KitStepperHeader(
-                    stageLabel = "Confirm",
+                    stageLabel = dmtStrings.stageConfirm,
                     currentStep = 4,
                     totalSteps = 4,
                 )
@@ -383,7 +389,7 @@ fun DmtConfirmScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         Text(
-                            text = "Transfer mode",
+                            text = dmtStrings.transferModeLabel,
                             style = KitTheme.type.body,
                             color = colors.textSecondary,
                         )
@@ -402,7 +408,7 @@ fun DmtConfirmScreen(
                     FeeBreakdownCard(
                         quote = quote,
                         expired = state.quoteExpired,
-                        review = true,
+                        modifier = Modifier.testTag("dmt-fee-breakdown"),
                     )
                 }
             }
@@ -443,7 +449,7 @@ fun DmtPendingScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = if (chunks.isNotEmpty()) "Split transfer results" else "Transfer pending",
+                title = if (chunks.isNotEmpty()) dmtStrings.splitResultsTitle else dmtStrings.pendingTitle,
                 onBack = onBack,
             )
         },
@@ -454,7 +460,7 @@ fun DmtPendingScreen(
                         label = dmtStrings.checkStatus,
                         onClick = onCheckStatus,
                         loading = pending?.checking == true,
-                        busyLabel = "Checking…",
+                        busyLabel = dmtStrings.checkingLabel,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -476,18 +482,18 @@ fun DmtPendingScreen(
                 KitAlertBanner(
                     severity = if (chunks.isNotEmpty() && !hasPendingChunks) KitAlertSeverity.Success else KitAlertSeverity.Warning,
                     title = when {
-                        chunks.isNotEmpty() && !hasPendingChunks -> "Split transfer processed"
-                        chunks.isNotEmpty() -> "Split transfer in progress"
-                        pending?.transactionId != null -> "Transfer pending"
-                        else -> "Transfer status unknown"
+                        chunks.isNotEmpty() && !hasPendingChunks -> dmtStrings.splitProcessedTitle
+                        chunks.isNotEmpty() -> dmtStrings.splitProgressTitle
+                        pending?.transactionId != null -> dmtStrings.pendingTitle
+                        else -> dmtStrings.statusUnknownTitle
                     },
-                    message = pending?.message ?: "Check the transfer status before sending again.",
+                    message = pending?.message ?: dmtStrings.checkBeforeResend,
                 )
             }
             if (chunks.isEmpty() || hasPendingChunks) {
                 item {
                     Text(
-                        text = DmtValidation.PENDING_COOLDOWN_MESSAGE,
+                        text = dmtStrings.cooldownMessage,
                         style = KitTheme.type.small,
                         color = colors.textSecondary,
                     )
@@ -497,7 +503,7 @@ fun DmtPendingScreen(
                 item {
                     KitCard(modifier = Modifier.fillMaxWidth()) {
                         KitKeyValueList(
-                            rows = listOf(KitKeyValueRow("Transaction ID", id)),
+                            rows = listOf(KitKeyValueRow(dmtStrings.transactionIdLabel, id)),
                         )
                     }
                 }
@@ -517,10 +523,10 @@ fun DmtPendingScreen(
             items(chunks.size) { idx ->
                 val chunk = chunks[idx]
                 val statusPill = when (chunk.state) {
-                    AppGetTransactionResponseDmtChunksItemState.SUCCESS -> KitStatus.Success to "Success"
-                    AppGetTransactionResponseDmtChunksItemState.PENDING -> KitStatus.Pending to "Pending"
-                    AppGetTransactionResponseDmtChunksItemState.FAILED -> KitStatus.Failed to "Failed"
-                    AppGetTransactionResponseDmtChunksItemState.REVERSED -> KitStatus.Neutral to "Reversed"
+                    AppGetTransactionResponseDmtChunksItemState.SUCCESS -> KitStatus.Success to dmtStrings.statusSuccess
+                    AppGetTransactionResponseDmtChunksItemState.PENDING -> KitStatus.Pending to dmtStrings.statusPending
+                    AppGetTransactionResponseDmtChunksItemState.FAILED -> KitStatus.Failed to dmtStrings.statusFailed
+                    AppGetTransactionResponseDmtChunksItemState.REVERSED -> KitStatus.Neutral to dmtStrings.statusReversed
                 }
                 KitCard(modifier = Modifier.fillMaxWidth().testTag("dmt-chunk-card-${chunk.index}")) {
                     Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
@@ -530,7 +536,7 @@ fun DmtPendingScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = "Transfer ${chunk.index} · ${formatRupees(chunk.amountPaise)}",
+                                text = "${dmtStrings.splitRow(chunk.index)} · ${formatRupees(chunk.amountPaise)}",
                                 style = KitTheme.type.bodyMedium,
                                 fontWeight = FontWeight.SemiBold,
                                 color = colors.textPrimary,
@@ -539,8 +545,8 @@ fun DmtPendingScreen(
                         }
                         KitKeyValueList(
                             rows = listOf(
-                                KitKeyValueRow("Fee", formatRupees(chunk.feePaise)),
-                                KitKeyValueRow("Reference", chunk.reference),
+                                KitKeyValueRow(dmtStrings.receiptFee, formatRupees(chunk.feePaise)),
+                                KitKeyValueRow(dmtStrings.referenceLabel, chunk.reference),
                             ),
                         )
                         chunk.message?.let { msg ->
@@ -678,7 +684,6 @@ private fun SummaryPairCard(
 private fun FeeBreakdownCard(
     quote: AppQuoteDmtResponse,
     expired: Boolean,
-    review: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val dmtStrings = rememberDmtStrings()
@@ -686,24 +691,22 @@ private fun FeeBreakdownCard(
     KitCard(modifier = modifier.fillMaxWidth()) {
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
             Text(
-                text = "Fee breakdown",
+                text = dmtStrings.feeBreakdownTitle,
                 style = KitTheme.type.sectionTitle,
                 color = colors.textPrimary,
             )
             val rows = buildList {
-                add(KitKeyValueRow(if (review) "Amount sent" else "Transfer amount", formatRupees(quote.amount)))
-                add(KitKeyValueRow("Customer fee", formatRupees(quote.fee)))
-                add(KitKeyValueRow(if (review) "Cash to collect" else "Collect from customer", formatRupees(quote.total)))
-                if (review) {
-                    add(KitKeyValueRow("Wallet debit", formatRupees(quote.total)))
-                }
+                add(KitKeyValueRow(dmtStrings.amountSentLabel, formatRupees(quote.amount)))
+                add(KitKeyValueRow(dmtStrings.customerFeeLabel, formatRupees(quote.fee)))
+                add(KitKeyValueRow(dmtStrings.cashToCollectLabel, formatRupees(quote.total)))
+                add(KitKeyValueRow(dmtStrings.walletDebitLabel, formatRupees(quote.total)))
             }
             KitKeyValueList(rows = rows)
             val split = quote.split
             if (split != null && split.chunks.size > 1) {
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
-                    text = "Split plan (${split.chunks.size} transfers)",
+                    text = dmtStrings.splitPlan(split.chunks.size),
                     style = KitTheme.type.bodyMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = colors.textPrimary,
@@ -711,8 +714,8 @@ private fun FeeBreakdownCard(
                 KitKeyValueList(
                     rows = split.chunks.mapIndexed { idx, chunk ->
                         KitKeyValueRow(
-                            "Transfer ${idx + 1}",
-                            "${formatRupees(chunk.amount)} + ${formatRupees(chunk.fee)} fee",
+                            dmtStrings.splitRow(idx + 1),
+                            dmtStrings.amountPlusFee(formatRupees(chunk.amount), formatRupees(chunk.fee)),
                         )
                     },
                 )
@@ -722,7 +725,7 @@ private fun FeeBreakdownCard(
                 KitAlertBanner(
                     severity = KitAlertSeverity.Warning,
                     title = dmtStrings.quoteExpiredTitle,
-                    message = DmtValidation.QUOTE_EXPIRED_MESSAGE,
+                    message = dmtStrings.quoteExpiredMessage,
                 )
             }
         }

@@ -1,5 +1,6 @@
 package com.application.rdagent.push
 
+import com.application.rdagent.dmt.DmtRoutes
 import android.content.Context
 import android.content.Intent
 import com.application.rdagent.allAgentModules
@@ -65,6 +66,16 @@ class PushServiceTest {
         assertNull(InAppDeepLinkRouter.resolve("rd://../etc/passwd", services, allAgentModules))
         assertNull(InAppDeepLinkRouter.resolve("rd://credit/home?foo=bar", services, allAgentModules))
         assertNull(InAppDeepLinkRouter.resolve("rd://unknown/route", services, allAgentModules))
+    }
+
+    @Test
+    fun deepLinkToAServiceWaitingForRegistrationOpensItsStartOnly() {
+        val services = ServiceConfig(setOf("bbps"), registerServices = setOf("dmt"))
+        assertEquals(
+            InAppTarget.Service("dmt", DmtRoutes.HOME),
+            InAppDeepLinkRouter.resolve("rd://dmt", services, allAgentModules),
+        )
+        assertNull(InAppDeepLinkRouter.resolve("rd://dmt/beneficiaries", services, allAgentModules))
     }
 
     @Test

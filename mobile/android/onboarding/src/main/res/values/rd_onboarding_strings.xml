@@ -352,4 +352,10 @@
     <string name="rd_err_accept_declaration">Accept the declaration to continue</string>
     <string name="rd_err_select_name">Select a name to continue</string>
     <string name="rd_err_confirm_name">Confirm your name selection to continue</string>
+    <string name="rd_field_self_declaration">Self-declaration</string>
+    <string name="rd_field_aadhaar_name">Name on Aadhaar</string>
+    <string name="rd_field_aadhaar_dob">Date of birth on Aadhaar</string>
+    <string name="rd_field_bank_name">Bank name</string>
+    <string name="rd_field_other">Other details</string>
+    <string name="rd_reviewer_remark">Remark: %1$s</string>
 </resources>

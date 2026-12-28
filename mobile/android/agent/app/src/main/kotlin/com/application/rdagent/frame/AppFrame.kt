@@ -1,5 +1,11 @@
 package com.application.rdagent.frame
 
+import dev.rd.kit.ui.components.KitAlertSeverity
+import dev.rd.kit.ui.components.KitAlertBanner
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import com.application.rdagent.common.ui.rememberAgentStrings
+import com.application.rdagent.common.serviceOffer
+import com.application.rdagent.common.ServiceOffer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -213,6 +219,7 @@ fun AppFrameScreen(
                     )
                     AppTab.SERVICES -> ServicesTabContent(
                         services = services,
+                        hasUnfinished = { host.money.pendingRecords(it).isNotEmpty() },
                         language = language,
                         onOpenModule = onOpenModule,
                     )
@@ -540,12 +547,16 @@ internal fun AppNavigationDrawerBody(
     }
 
 @Composable
-private fun ServicesTabContent(
+internal fun ServicesTabContent(
     services: ServiceConfig,
+    hasUnfinished: (String) -> Boolean,
     language: String,
     onOpenModule: (AgentModule) -> Unit,
 ) {
-    val modules = visibleModules(allAgentModules, services)
+    val strings = rememberAgentStrings()
+    val modules = visibleModules(allAgentModules, services, hasUnfinished)
+    val offers = modules.associate { it.id to serviceOffer(it.id, services, hasUnfinished(it.id)) }
+    val resumeOnly = modules.filter { offers[it.id] == ServiceOffer.RESUME_ONLY }
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         modifier = Modifier
@@ -555,9 +566,20 @@ private fun ServicesTabContent(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (resumeOnly.isNotEmpty()) {
+            item(key = "service-off-notice", span = { GridItemSpan(maxLineSpan) }) {
+                KitAlertBanner(
+                    severity = KitAlertSeverity.Warning,
+                    message = resumeOnly.joinToString { it.localizedTitle(language) } + ": " +
+                        strings.serviceUnavailable,
+                    modifier = Modifier.testTag("service-unavailable-notice"),
+                )
+            }
+        }
         items(modules, key = { it.id }) { module ->
             KitSelectableTile(
                 title = module.localizedTitle(language),
+                subtitle = strings.serviceRegisterHint.takeIf { offers[module.id] == ServiceOffer.REGISTER },
                 icon = module.icon,
                 selected = false,
                 onClick = { onOpenModule(module) },

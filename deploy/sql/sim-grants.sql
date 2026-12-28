@@ -37,3 +37,5 @@ GRANT SELECT, INSERT ON public.aeps_agent_ekyc TO coresim_app;
 GRANT SELECT ON public.registration_options TO coresim_app;
 GRANT SELECT, INSERT, UPDATE ON public.registration_state TO coresim_app;
 GRANT SELECT, INSERT ON public.registration_writes TO coresim_app;
+GRANT SELECT, INSERT, UPDATE ON public.kyc_review_reasons TO coresim_app;
+GRANT SELECT, INSERT ON public.kyc_review_reason_writes TO coresim_app;

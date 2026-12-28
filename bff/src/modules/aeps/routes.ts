@@ -1,5 +1,4 @@
 import { coreOperations } from "../../core/contract/paths.js";
-import { and, eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -18,7 +17,7 @@ import {
   aepsBanksSchema,
 } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
-import { entitlements } from "../../platform/db-schema.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { AepsCatalogue } from "./catalogue.js";
@@ -44,6 +43,7 @@ export async function registerAepsRoutes(
     redis: Redis;
     factors: Pick<ReturnType<typeof createFactorService>, "current"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
@@ -51,15 +51,12 @@ export async function registerAepsRoutes(
   const agentIds = new WeakMap<FastifyRequest, string>();
   api.addHook("preValidation", async (request, reply) => {
     const { session } = await currentFor(request, true);
-    const [row] = await deps.database.db
-      .select({ enabled: entitlements.enabled })
-      .from(entitlements)
-      .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "aeps")))
-      .limit(1);
-    if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "AEPS_SERVICE_DISABLED",
-      });
+    await assertServiceEnabled("AEPS_SERVICE_DISABLED", {
+      serviceCode: "aeps",
+      agentId: session.agentId,
+      catalogue: deps.serviceCatalogue,
+      db: deps.database.db,
+    });
 
     agentIds.set(request, session.agentId);
     const authenticate = request.method === "POST";

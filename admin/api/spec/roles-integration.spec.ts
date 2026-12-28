@@ -93,6 +93,19 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
     scopedUserId = scopedUser!.id;
 
     // Re-run 0056 down + up after test users exist so backfill is exercised meaningfully.
+    // Roll back 0065 first because sales.employees references admin.backoffice_roles.
+    const down0065 = readFileSync(
+      fileURLToPath(
+        new URL("../../../bff/drizzle/down/0065_sales_schema_and_permissions.sql", import.meta.url),
+      ),
+      "utf8",
+    );
+    const up0065 = readFileSync(
+      fileURLToPath(
+        new URL("../../../bff/drizzle/0065_sales_schema_and_permissions.sql", import.meta.url),
+      ),
+      "utf8",
+    );
     const downSql = readFileSync(
       fileURLToPath(
         new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url),
@@ -105,8 +118,10 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
       ),
       "utf8",
     );
+    await database.db.execute(sql.raw(down0065));
     await database.db.execute(sql.raw(downSql));
     await database.db.execute(sql.raw(upSql));
+    await database.db.execute(sql.raw(up0065));
 
     redis = createRedis(config);
     await redis.connect();
@@ -336,13 +351,20 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
       after: { id: customRoleId, name: "Options editor" },
     });
 
-    // 10. Down migration cleanly drops the 5 tables
+    // 10. Down migration cleanly drops the 5 tables (after rolling back dependent 0065)
+    const down0065 = readFileSync(
+      fileURLToPath(
+        new URL("../../../bff/drizzle/down/0065_sales_schema_and_permissions.sql", import.meta.url),
+      ),
+      "utf8",
+    );
     const downSql = readFileSync(
       fileURLToPath(
         new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url),
       ),
       "utf8",
     );
+    await database.db.execute(sql.raw(down0065));
     await database.db.execute(sql.raw(downSql));
     const checkTables = await database.db.execute(sql`
       SELECT count(*)::int AS cnt

@@ -263,6 +263,54 @@ it("settles later into the PG wallet and retries a timeout with the same key and
   );
 });
 
+it("suggests predictable in-range amounts for Settle Now before quoting", async () => {
+  await open("/pg", [
+    http.post(pgUrl + "/customers/lookup", () =>
+      HttpResponse.json({
+        id: sampleId,
+        mobile: "9876543210",
+        name: "Fictional Customer",
+        email: "fictional@example.test",
+        status: "verified",
+        digiLockerVerified: true,
+      }),
+    ),
+    http.get(pgUrl + "/customers/" + sampleId + "/accounts", () =>
+      HttpResponse.json({ items: [savedAccount] }),
+    ),
+  ]);
+  await screen.findByLabelText("Customer mobile");
+  fill("Customer mobile", "9876543210");
+  fireEvent.click(button("Look up customer"));
+  await screen.findByRole("combobox", { name: "Bank account" });
+  await choose("Bank account", "RAVI FICTIONAL · •••• 7890");
+  fireEvent.click(button("Continue"));
+  const category = await screen.findByTestId("pg-collect-category");
+  fireEvent.change(category, { target: { value: "Trav" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Travel" }));
+  const amount = screen.getByTestId("pg-collect-amount");
+  const review = screen.getByTestId("pg-collect-review");
+  fireEvent.change(amount, { target: { value: "500" } });
+  expect(review).toBeDisabled();
+  const chips = () => within(screen.getByTestId("pg-collect-limit-amounts"));
+  expect(
+    chips()
+      .getAllByRole("button")
+      .map((chip) => chip.textContent),
+  ).toEqual(["₹1,400", "₹1,300", "₹1,200", "₹1,100", "₹1,000"]);
+  fireEvent.change(amount, { target: { value: "16000" } });
+  expect(review).toBeDisabled();
+  expect(
+    chips()
+      .getAllByRole("button")
+      .map((chip) => chip.textContent),
+  ).toEqual(["₹15,000", "₹14,900", "₹14,800", "₹14,700", "₹14,600"]);
+  fireEvent.click(screen.getByTestId("pg-collect-limit-amounts-chip-1"));
+  expect(amount).toHaveValue("15000");
+  expect(screen.queryByTestId("pg-collect-limit-amounts")).toBeNull();
+  expect(review).toBeEnabled();
+});
+
 it("maps a stale Settle Now quote to its field and focuses the form", async () => {
   await open("/pg", [
     http.post(pgUrl + "/customers/lookup", () =>

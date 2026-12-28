@@ -169,6 +169,8 @@ export {
   type AadhaarFieldProps,
 } from "./AadhaarField";
 export { SensitiveInput, type SensitiveInputProps } from "./SensitiveInput";
+export { isValidNewPassword } from "./password-rule";
+export { PasswordStrengthHint } from "./PasswordStrengthHint";
 export { fieldWidth, type FieldWidthKey } from "./fieldWidth";
 export {
   extractFieldErrors,

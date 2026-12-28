@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-export const PORTALS = ["admin", "kyc", "support"];
+export const PORTALS = ["admin", "kyc", "support", "sales"];
 export const portalSchema = z.enum(PORTALS);
 
 export const PERMISSION_CATALOGUE = [
@@ -34,6 +34,22 @@ export const PERMISSION_CATALOGUE = [
     labelKey: "perm.admin.security-settings.edit",
     label: "Edit security settings",
     description: "Update Play Integrity and money-write location settings.",
+    scopeType: null,
+  },
+  {
+    code: "admin.default-services.read",
+    portal: "admin",
+    labelKey: "perm.admin.default-services.read",
+    label: "View default services",
+    description: "View default service entitlements per agent type.",
+    scopeType: null,
+  },
+  {
+    code: "admin.default-services.edit",
+    portal: "admin",
+    labelKey: "perm.admin.default-services.edit",
+    label: "Edit default services",
+    description: "Update default service entitlements per agent type.",
     scopeType: null,
   },
   {
@@ -122,6 +138,30 @@ export const PERMISSION_CATALOGUE = [
     labelKey: "perm.admin.agents.integrity-exemption.manage",
     label: "Manage agent integrity exemptions",
     description: "Grant or revoke temporary Play Integrity exemptions for an agent.",
+    scopeType: null,
+  },
+  {
+    code: "admin.agents.status.manage",
+    portal: "admin",
+    labelKey: "perm.admin.agents.status.manage",
+    label: "Suspend and restore agents",
+    description: "Suspend active agents and restore suspended agents.",
+    scopeType: null,
+  },
+  {
+    code: "admin.services.read",
+    portal: "admin",
+    labelKey: "perm.admin.services.read",
+    label: "View service switches",
+    description: "View global service catalogue availability.",
+    scopeType: null,
+  },
+  {
+    code: "admin.services.manage",
+    portal: "admin",
+    labelKey: "perm.admin.services.manage",
+    label: "Manage service switches",
+    description: "Enable or disable services for all agents or selected agents.",
     scopeType: null,
   },
   {
@@ -277,6 +317,39 @@ export const PERMISSION_CATALOGUE = [
     scopeType: null,
   },
   {
+    code: "admin.employees.read",
+    portal: "admin",
+    labelKey: "perm.admin.employees.read",
+    label: "View sales employees",
+    description: "List and inspect sales employee profiles and history.",
+    scopeType: null,
+  },
+  {
+    code: "admin.employees.manage",
+    portal: "admin",
+    labelKey: "perm.admin.employees.manage",
+    label: "Manage sales employees",
+    description: "Create, edit, import, and deactivate sales employees.",
+    scopeType: null,
+  },
+  {
+    code: "admin.hierarchy.read",
+    portal: "admin",
+    labelKey: "perm.admin.hierarchy.read",
+    label: "View sales hierarchy",
+    description: "View sales hierarchy levels, reporting tree, and tail mappings.",
+    scopeType: null,
+  },
+  {
+    code: "admin.hierarchy.manage",
+    portal: "admin",
+    labelKey: "perm.admin.hierarchy.manage",
+    label: "Manage sales hierarchy",
+    description:
+      "Create, reorder, and retire hierarchy levels, move reporting lines, and manage tail mappings.",
+    scopeType: null,
+  },
+  {
     code: "kyc.cases.read",
     portal: "kyc",
     labelKey: "perm.kyc.cases.read",
@@ -333,6 +406,14 @@ export const PERMISSION_CATALOGUE = [
     scopeType: null,
   },
   {
+    code: "kyc.reasons.manage",
+    portal: "kyc",
+    labelKey: "perm.kyc.reasons.manage",
+    label: "Manage KYC rejection reasons",
+    description: "Add, edit, retire, and restore KYC review rejection reasons.",
+    scopeType: null,
+  },
+  {
     code: "support.tickets.read",
     portal: "support",
     labelKey: "perm.support.tickets.read",
@@ -348,13 +429,59 @@ export const PERMISSION_CATALOGUE = [
     description: "Post replies and internal remarks on support tickets.",
     scopeType: null,
   },
+  {
+    code: "sales.team.read",
+    portal: "sales",
+    labelKey: "perm.sales.team.read",
+    label: "View sales team",
+    description: "View subordinates and tail-mapped employees and their activity.",
+    scopeType: null,
+  },
+  {
+    code: "sales.leads.read",
+    portal: "sales",
+    labelKey: "perm.sales.leads.read",
+    label: "View sales leads",
+    description: "View and search leads within permitted visibility scope.",
+    scopeType: null,
+  },
+  {
+    code: "sales.leads.create",
+    portal: "sales",
+    labelKey: "perm.sales.leads.create",
+    label: "Create sales leads",
+    description: "Create new leads and record shop visits.",
+    scopeType: null,
+  },
+  {
+    code: "sales.leads.remap",
+    portal: "sales",
+    labelKey: "perm.sales.leads.remap",
+    label: "Remap sales leads",
+    description: "Reassign leads between employees within permitted visibility scope.",
+    scopeType: null,
+  },
+  {
+    code: "sales.attendance.self",
+    portal: "sales",
+    labelKey: "perm.sales.attendance.self",
+    label: "Record own attendance",
+    description: "Punch in and punch out for daily field attendance.",
+    scopeType: null,
+  },
+  {
+    code: "sales.attendance.team",
+    portal: "sales",
+    labelKey: "perm.sales.attendance.team",
+    label: "View team attendance",
+    description: "View attendance and location trail for subordinate and tail-mapped employees.",
+    scopeType: null,
+  },
 ];
 
 export const PERMISSION_CODES = PERMISSION_CATALOGUE.map((p) => p.code);
 
-export const permissionCodeSchema = z.enum(
-  /** @type {[string, ...string[]]} */ (PERMISSION_CODES),
-);
+export const permissionCodeSchema = z.enum(/** @type {[string, ...string[]]} */ (PERMISSION_CODES));
 
 export const permissionByCode = new Map(PERMISSION_CATALOGUE.map((entry) => [entry.code, entry]));
 
@@ -365,6 +492,8 @@ export const DEFAULT_PORTAL_FOR_ROLE = {
   support: "support",
   kyc_officer: "kyc",
   kyc_manager: "kyc",
+  sales_executive: "sales",
+  sales_manager: "sales",
 };
 
 export const SYSTEM_ROLE_PERMISSIONS = {
@@ -373,11 +502,16 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "admin.auth-settings.edit",
     "admin.security-settings.read",
     "admin.security-settings.edit",
+    "admin.default-services.read",
+    "admin.default-services.edit",
     "admin.users.read",
     "admin.users.manage",
     "admin.credit-accounts.manage",
     "admin.agents.read",
     "admin.agents.integrity-exemption.manage",
+    "admin.agents.status.manage",
+    "admin.services.read",
+    "admin.services.manage",
     "admin.downloads.manage",
     "admin.onboarding-config.read",
     "admin.onboarding-config.edit",
@@ -393,6 +527,11 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "admin.attendance.correct",
     "admin.attendance.settings",
     "admin.roles.manage",
+    "admin.employees.read",
+    "admin.employees.manage",
+    "admin.hierarchy.read",
+    "admin.hierarchy.manage",
+    "kyc.reasons.manage",
   ],
   manager: [
     "admin.credit-requests.read",
@@ -431,17 +570,22 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "support.tickets.read",
     "support.tickets.reply",
   ],
-  kyc_officer: [
-    "kyc.cases.read",
-    "kyc.cases.mine",
-    "kyc.cases.decide",
-  ],
+  kyc_officer: ["kyc.cases.read", "kyc.cases.mine", "kyc.cases.decide"],
   kyc_manager: [
     "admin.onboarding-config.read",
     "admin.sdk-config.read",
     "admin.i18n.read",
     "kyc.cases.read",
     "kyc.cases.manage",
+  ],
+  sales_executive: ["sales.leads.read", "sales.leads.create", "sales.attendance.self"],
+  sales_manager: [
+    "sales.team.read",
+    "sales.leads.read",
+    "sales.leads.create",
+    "sales.leads.remap",
+    "sales.attendance.self",
+    "sales.attendance.team",
   ],
 };
 
@@ -450,7 +594,8 @@ export const SYSTEM_ROLE_PERMISSIONS = {
  * @returns {Array<{ permission: string, scopes: string[] | null }>}
  */
 export function permissionsForRole(role) {
-  const list = SYSTEM_ROLE_PERMISSIONS[/** @type {keyof typeof SYSTEM_ROLE_PERMISSIONS} */ (role)] ?? [];
+  const list =
+    SYSTEM_ROLE_PERMISSIONS[/** @type {keyof typeof SYSTEM_ROLE_PERMISSIONS} */ (role)] ?? [];
   return list.map((permission) => ({ permission, scopes: null }));
 }
 
@@ -466,7 +611,10 @@ export function permissionsForGrants(grants, role) {
   for (const grant of grants ?? []) {
     if (grant === "kyc_crm_agent") out.push("kyc.crm.read");
     else if (grant === "kyc_profile_edit") out.push("kyc.profile.edit");
-    else if (grant === "kyc_document_verification" && (role === "kyc_officer" || role === "kyc_manager"))
+    else if (
+      grant === "kyc_document_verification" &&
+      (role === "kyc_officer" || role === "kyc_manager")
+    )
       out.push("kyc.documents.verify");
   }
   return out.map((permission) => ({ permission, scopes: null }));

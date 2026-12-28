@@ -23,6 +23,7 @@ import com.application.rdagent.common.api.generated.AppResetPasswordRequestSecre
 import com.application.rdagent.common.api.generated.AppResetPasswordRequestSecretType
 import com.application.rdagent.common.api.generated.AppSetupPinRequest
 import com.application.rdagent.common.api.generated.AppVerifyRecoveryPasswordRequest
+import com.application.rdagent.common.auth.NewPasswordRule
 import com.application.rdagent.common.session.AgentSessionManager
 import com.application.rdagent.common.session.AppAuthApi
 import com.application.rdagent.common.session.AppAuthException
@@ -1199,7 +1200,7 @@ class SignInViewModel(
             RecoveryProofType.PAN -> if (!PAN_REGEX.matches(trimmedProof)) strings().recoveryPanErrorInvalid else null
             RecoveryProofType.DOB -> if (!DOB_REGEX.matches(trimmedProof)) strings().recoveryDobErrorInvalid else null
         }
-        val passwordError = if (newPassword.length !in 12..128) strings().recoveryPasswordErrorLength else null
+        val passwordError = if (!NewPasswordRule.isValid(newPassword)) strings().recoveryPasswordErrorLength else null
 
         if (secretError != null || proofError != null || passwordError != null) {
             updateState {

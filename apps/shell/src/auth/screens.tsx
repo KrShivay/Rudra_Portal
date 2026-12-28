@@ -6,6 +6,8 @@ import {
   Button,
   formColumnSx,
   FlowStepper,
+  isValidNewPassword,
+  PasswordStrengthHint,
   OtpInput,
   PinInput,
   ResendTimer,
@@ -170,6 +172,7 @@ export function LoginPage() {
           />
           <SensitiveInput
             testId="signin-password-input"
+            blockPaste
             label={copy.password}
             showLabel={copy.showPassword}
             hideLabel={copy.hidePassword}
@@ -557,7 +560,9 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
   const retryRemaining = useRemainingSeconds(retryUntil);
   const feedback = error === undefined ? undefined : authFeedback(error);
   const weakPassword = password && feedback?.code === "WEAK_PASSWORD";
+  const [ruleFailed, setRuleFailed] = useState(false);
   const fieldError =
+    (ruleFailed ? shellMessages[language].newPasswordRequired : undefined) ??
     fieldMessage(error, password ? "newPassword" : pin ? "pin" : "tpin") ??
     (weakPassword || isPinPolicyError(feedback?.code) ? feedback?.message : undefined);
   const currentPasswordError =
@@ -568,6 +573,10 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
     event.preventDefault();
     if (busy || retryRemaining || (!password && (value.length !== 6 || value !== confirmation)))
       return;
+    if (password && !isValidNewPassword(value)) {
+      setRuleFailed(true);
+      return;
+    }
     setBusy(true);
     setError(undefined);
     try {
@@ -609,6 +618,7 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
             <>
               <SensitiveInput
                 testId="setup-current-password-input"
+                blockPaste
                 label={m.currentPassword}
                 autoComplete="new-password"
                 value={currentPassword}
@@ -620,21 +630,26 @@ function SetupStep({ next, steps }: { next: SetupItem; steps: SetupItem[] }) {
                 required
                 inputProps={{ maxLength: 1024 }}
               />
-              <SensitiveInput
-                testId="setup-new-password-input"
-                label={m.newPassword}
-                autoComplete="new-password"
-                value={value}
-                error={Boolean(fieldError)}
-                helperText={fieldError}
-                FormHelperTextProps={{ "aria-live": "polite" }}
-                onChange={(e) => {
-                  setValue(e.target.value);
-                  if (weakPassword) setError(undefined);
-                }}
-                required
-                inputProps={{ minLength: 12, maxLength: 128 }}
-              />
+              <Stack>
+                <SensitiveInput
+                  testId="setup-new-password-input"
+                  blockPaste
+                  label={m.newPassword}
+                  autoComplete="new-password"
+                  value={value}
+                  error={Boolean(fieldError)}
+                  helperText={fieldError}
+                  FormHelperTextProps={{ "aria-live": "polite" }}
+                  onChange={(e) => {
+                    setValue(e.target.value);
+                    setRuleFailed(false);
+                    if (weakPassword) setError(undefined);
+                  }}
+                  required
+                  inputProps={{ minLength: 8, maxLength: 20 }}
+                />
+                <PasswordStrengthHint testId="setup-new-password-hint" value={value} />
+              </Stack>
             </>
           ) : (
             <>

@@ -145,7 +145,10 @@ export function createRolesRepository(db: Database["db"]) {
       )
       .orderBy(asc(backofficeResponsibilities.name));
 
-    const map = new Map<string, Array<{ id: string; name: string; status: "active" | "disabled" }>>();
+    const map = new Map<
+      string,
+      Array<{ id: string; name: string; status: "active" | "disabled" }>
+    >();
     for (const j of joinRows) {
       const list = map.get(j.roleId) ?? [];
       list.push({ id: j.id, name: j.name, status: j.status });
@@ -642,6 +645,18 @@ export function createRolesRepository(db: Database["db"]) {
             reason: "ADMIN_ROLES_ASSIGN_ROLE_NOT_FOUND",
           });
         }
+        if (role.portal === "sales") {
+          throw new ApplicationError(
+            422,
+            "VALIDATION_ERROR",
+            "Sales portal roles cannot be assigned to back-office users",
+            ["roleId"],
+            {
+              reason: "ADMIN_ROLES_SALES_PORTAL_FORBIDDEN",
+              fieldErrors: { roleId: "Sales portal roles cannot be assigned to back-office users" },
+            },
+          );
+        }
         const perms = await permissionsForResponsibilities(
           tx,
           role.responsibilities.map((r) => r.id),
@@ -651,7 +666,9 @@ export function createRolesRepository(db: Database["db"]) {
         const [existing] = await tx
           .select()
           .from(backofficeUserRoles)
-          .where(and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.roleId, roleId)));
+          .where(
+            and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.roleId, roleId)),
+          );
 
         const now = new Date();
         await tx
@@ -698,11 +715,19 @@ export function createRolesRepository(db: Database["db"]) {
         const [existing] = await tx
           .select()
           .from(backofficeUserRoles)
-          .where(and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.roleId, roleId)));
+          .where(
+            and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.roleId, roleId)),
+          );
         if (!existing) {
-          throw new ApplicationError(404, "NOT_FOUND", "User role assignment not found", undefined, {
-            reason: "ADMIN_ROLES_ASSIGNMENT_NOT_FOUND",
-          });
+          throw new ApplicationError(
+            404,
+            "NOT_FOUND",
+            "User role assignment not found",
+            undefined,
+            {
+              reason: "ADMIN_ROLES_ASSIGNMENT_NOT_FOUND",
+            },
+          );
         }
         const now = new Date();
         await tx
@@ -712,7 +737,9 @@ export function createRolesRepository(db: Database["db"]) {
             revokedBy: context.actor?.id ?? null,
             revokedAt: now,
           })
-          .where(and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.roleId, roleId)));
+          .where(
+            and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.roleId, roleId)),
+          );
 
         const after = { userId, roleId, status: "revoked" as const };
         await appendAudit(

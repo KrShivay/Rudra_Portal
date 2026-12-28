@@ -1,5 +1,6 @@
 package com.application.rdagent.dmt
 
+import com.application.rdagent.common.ui.ReceiptStatus
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -72,6 +73,7 @@ class DmtScreensTest {
         }
 
         rule.onNodeWithText("₹ ••••").assertIsDisplayed()
+        rule.onNodeWithTag("dmt-sender-list").performScrollToNode(hasTestTag("dmt-lookup-button"))
         rule.onNodeWithTag("dmt-lookup-button").assertIsDisplayed().performClick()
         assertTrue(lookupClicked)
     }
@@ -522,5 +524,63 @@ class DmtScreensTest {
             cur = cur.parent
         }
         return false
+    }
+
+    @Test
+    fun verifyResultLeadsWithTheNameMismatchAndShowsBothNames() {
+        val bene = AppListDmtBeneficiariesResponseItemsItem(
+            id = "b1",
+            name = "Neha Gupta",
+            bankName = "State Bank of India",
+            ifsc = "SBIN0000001",
+            accountMasked = "••••9012",
+            verified = false,
+            verifiedName = null,
+            accountNumber = "123456789012",
+        )
+        val state = DmtUiState(
+            verifyDialog = DmtVerifyDialogState(
+                existingBeneficiary = bene,
+                outcomeStatus = ReceiptStatus.SUCCESS,
+                verifiedName = "RAVI KUMAR",
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                DmtBeneficiariesScreen(
+                    state = state,
+                    agentCode = "10000001",
+                    onBack = {},
+                    onRetryBeneficiaries = {},
+                    onSearchChange = {},
+                    onSelectBeneficiary = {},
+                    onOpenAddBeneficiary = {},
+                    onVerifyExisting = {},
+                    onRequestDelete = {},
+                    onConfirmDelete = {},
+                    onCancelDelete = {},
+                    onContinueToAmount = {},
+                    onAddNameChange = {},
+                    onAddAccountChange = {},
+                    onAddConfirmAccountChange = {},
+                    onAddIfscChange = {},
+                    onRetryIfsc = {},
+                    onAddDirectly = {},
+                    onVerifyAndAdd = {},
+                    onCloseAdd = {},
+                    onRetryVerifyQuote = {},
+                    onSubmitVerify = {},
+                    onSaveVerifiedDraft = {},
+                    onCloseVerify = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        rule.onNodeWithText(DmtStrings.en.nameDiffersTitle).assertIsDisplayed()
+        rule.onNodeWithText(DmtStrings.en.verificationSuccessful).assertDoesNotExist()
+        rule.onNodeWithText("Neha Gupta", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("RAVI KUMAR", useUnmergedTree = true).assertExists()
     }
 }

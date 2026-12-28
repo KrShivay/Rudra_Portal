@@ -56,7 +56,7 @@ async function fixture() {
             throw new ApplicationError(401, "SESSION_EXPIRED", "Session expired", {
               reason: "TEST_SESSION_EXPIRED",
             });
-          return { agentId: id, services: ["settlement", "recharge"] };
+          return { agentId: id, pastServices: ["settlement", "recharge"] };
         },
       }),
     { prefix: "/portal/support/v1" },

@@ -1,6 +1,8 @@
 import { useId, useState, type FormEvent, type PropsWithChildren } from "react";
 import { TextField } from "@mui/material";
 import {
+  isValidNewPassword,
+  PasswordStrengthHint,
   SensitiveInput,
   Alert,
   Box,
@@ -66,7 +68,7 @@ export function AuthForm({
           ? m.emailRequired
           : undefined,
       password: password ? undefined : m.passwordRequired,
-      new: mustChange && newPassword.trim().length < 12 ? m.newPasswordRequired : undefined,
+      new: mustChange && !isValidNewPassword(newPassword) ? m.newPasswordRequired : undefined,
     }));
     if (!ok) return;
     void auth.run(async () => {
@@ -140,6 +142,7 @@ export function AuthForm({
           label={mustChange ? "Current password" : m.password}
           name={passwordName}
           testId="kyc-auth-password"
+          blockPaste
           autoComplete="new-password"
           value={password}
           onChange={(event) => {
@@ -152,21 +155,25 @@ export function AuthForm({
           required
         />
         {mustChange && (
-          <SensitiveInput
-            testId="kyc-auth-new-password"
-            label="New password"
-            name="new"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => {
-              setNewPassword(event.target.value);
-              fields.clearError("new");
-            }}
-            error={fields.errorFor("new")}
-            helperText={fields.helperFor("new")}
-            inputProps={{ minLength: 12, maxLength: 128 }}
-            required
-          />
+          <Stack>
+            <SensitiveInput
+              testId="kyc-auth-new-password"
+              blockPaste
+              label="New password"
+              name="new"
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+                fields.clearError("new");
+              }}
+              error={fields.errorFor("new")}
+              helperText={fields.helperFor("new")}
+              inputProps={{ minLength: 8, maxLength: 20 }}
+              required
+            />
+            <PasswordStrengthHint testId="kyc-auth-new-password-hint" value={newPassword} />
+          </Stack>
         )}
         <Button type="submit" variant="contained" disabled={auth.busy} testId="kyc-auth-submit">
           {title}

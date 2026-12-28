@@ -380,8 +380,8 @@ class DashboardScreensTest {
 
     @Test
     fun iibfScreenRendersCertificateStatus() {
-        val state = ProfileUiState(
-            iibf = AppGetIibfCertificateResponse(
+        val state = IibfUiState(
+            view = AppGetIibfCertificateResponse(
                 status = AppGetIibfCertificateResponseStatus.PENDING_REVIEW,
                 contentType = null,
                 size = null,
@@ -390,7 +390,18 @@ class DashboardScreensTest {
             ),
         )
         rule.setContent {
-            KitTheme { ProfileIibfScreen(state = state, onBack = {}, onRefresh = {}) }
+            KitTheme {
+                ProfileIibfScreen(
+                    state = state,
+                    onBack = {},
+                    onRefresh = {},
+                    onChooseFile = {},
+                    onUpload = {},
+                    onView = {},
+                    onDownload = {},
+                    onClosePreview = {},
+                )
+            }
         }
         rule.onNodeWithTag("profile-iibf-card").assertIsDisplayed()
         rule.onNodeWithText("Pending review").assertIsDisplayed()

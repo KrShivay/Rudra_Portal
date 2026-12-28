@@ -54,3 +54,11 @@ export const availableBalance = "Available to spend";
 export const readyToCapture = (prompt: string) => `Stage: Ready to capture. ${prompt}`;
 export const capturing = (prompt: string) => `Stage: Capturing. ${prompt}`;
 export const quality = (score: number) => `Quality ${score}/100.`;
+export const serviceUnavailable = "This service is not available. Contact support.";
+export const contactSupport = "Contact support";
+export const viewEarlierPayments = "View earlier payments";
+export const viewReports = "View reports";
+export const serviceRegisterMessage =
+  "This service is not active on your account. Register to start using it.";
+export const serviceRegister = "Register";
+export const serviceRegisterHint = "Register to use";

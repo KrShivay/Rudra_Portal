@@ -142,8 +142,12 @@ export function DevicesBooking({
         notify({ message: "TPIN locked — contact support" });
         onClose();
       } else {
-        // A rejected order did not book, so the next attempt needs a new key.
-        if (code && code !== "REQUEST_IN_PROGRESS" && code !== "SERVICE_UNAVAILABLE")
+        // A rejected order did not book, so the next attempt needs a new key. A switched-off service
+        // keeps it: nothing was accepted and there is nothing to order again.
+        if (
+          code &&
+          !["REQUEST_IN_PROGRESS", "SERVICE_UNAVAILABLE", "SERVICE_NOT_ENABLED"].includes(code)
+        )
           attempt.current = undefined;
         const mapped = extractFieldErrors(error);
         if (mapped) {

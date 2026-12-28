@@ -354,7 +354,7 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
 
     await setExpiry(new Date(Date.now() + 3_600_000));
     expect((await login()).json().code).toBe("TWO_FACTOR_REQUIRED");
-    const newPassword = "Monsoon-Lantern-82-Ridge";
+    const newPassword = "Monsoon-Lantern-82";
     const changed = await app.inject({
       method: "POST",
       url: "/portal/auth/v1/password/change",
@@ -368,6 +368,25 @@ describe.skipIf(!dockerAvailable)("auth: real Postgres 16 and Redis 7", () => {
       .where(eq(agentCredentials.agentId, id));
     expect(credential).toMatchObject({ mustChange: false, temporaryExpiresAt: null });
     expect((await login(newPassword)).json().code).toBe("TWO_FACTOR_REQUIRED");
+  });
+
+  it("keeps a 30-character password set before the 8–20 rule working", async () => {
+    const { app, login, id, active } = await fixture();
+    const existing = "Fictional-old-passphrase-2026!";
+    expect(existing).toHaveLength(30);
+    await database.db
+      .update(agentCredentials)
+      .set({ passwordHash: await hashPassword(existing) })
+      .where(eq(agentCredentials.agentId, id));
+    expect((await login(existing)).json().code).toBe("TWO_FACTOR_REQUIRED");
+    const changed = await app.inject({
+      method: "POST",
+      url: "/portal/auth/v1/password/change",
+      headers: { ...headers, cookie: await active() },
+      payload: { currentPassword: existing, newPassword: "kv7!mq2z" },
+    });
+    expect(changed.statusCode, changed.body).toBe(200);
+    expect((await login("kv7!mq2z")).json().code).toBe("TWO_FACTOR_REQUIRED");
   });
 
   it("lists only the agent's sign-in activity and revokes indexed sessions with TPIN", async () => {

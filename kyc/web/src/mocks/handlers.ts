@@ -317,6 +317,9 @@ export function createMocks(origin: string) {
           const doc = input.documents.find(({ documentId }) => documentId === file.documentId)!;
           file.status = doc.outcome;
           file.reasonCode = doc.outcome === "rejected" ? doc.reasonCode : null;
+          const reason = reasons.items.find(({ code }) => code === file.reasonCode);
+          file.reasonLabel = reason ? { en: reason.labelEn, hi: reason.labelHi } : null;
+          file.remark = doc.outcome === "rejected" ? (doc.remark ?? null) : null;
         }
         item.version += 1;
         item.status = input.outcome === "approved" ? "APPROVED" : "REJECTED";

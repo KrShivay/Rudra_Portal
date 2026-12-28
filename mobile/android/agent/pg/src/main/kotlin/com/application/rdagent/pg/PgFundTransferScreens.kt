@@ -85,7 +85,7 @@ fun PgIntraFtScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = tStrings.intraFtTitle, onBack = onBack) },
+        topBar = { PgPendingTopBar { KitTopAppBar(title = tStrings.intraFtTitle, onBack = onBack) } },
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -298,7 +298,7 @@ fun PgInterFtScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = tStrings.interFtTitle, onBack = onBack) },
+        topBar = { PgPendingTopBar { KitTopAppBar(title = tStrings.interFtTitle, onBack = onBack) } },
     ) { padding ->
         LazyColumn(
             state = listState,

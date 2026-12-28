@@ -39,32 +39,25 @@ Browser requests send credentials over HTTPS. Writes require
 requests per IP and 10 per normalized email in 15 minutes. Five incorrect
 password attempts lock the account for one hour.
 
-## Routes and roles
+## Routes and permissions
 
-All routes in this table are under `/v1`.
+Routes are `/admin/<domain>/v1/...` and `/kyc/cases/v1/...`; the full list is the [admin-api contract](../../contracts/admin-api/openapi.json). Modules are under `src/modules`: `auth` (sign-in and settings), `bootstrap`, `users`, `roles`, `agents`, `kyc`, `onboarding-config`, `sdk-config`, `i18n`, `attendance`, `content` (banners and notices), `brand`, `credit`, `downloads`, `support`, `iibf` and `incidents`.
 
-| Routes                                                                                                                                                  | Access                                                             |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `POST /login`                                                                                                                                           | Public                                                             |
-| `GET /me`, `POST /logout`, `POST /password/change`                                                                                                      | Signed-in staff, including those required to change their password |
-| `GET /users`, `POST /users`, `PATCH /users/:id`                                                                                                         | Admin                                                              |
-| `GET /agents?mobile=`, `GET /agents/:id`                                                                                                                | Manager, officer, support                                          |
-| `POST /agents`, `POST /agents/:id/activate`, `PUT /agents/:id/entitlements`                                                                             | Manager                                                            |
-| `PUT /agents/:id/proofs`                                                                                                                                | Manager, officer                                                   |
-| `POST /agents/:id/factors/pin/reset`, `POST /agents/:id/factors/tpin/reset`, `POST /agents/:id/password/reset`, `POST /agents/:id/money-cooldown/clear` | Manager, support                                                   |
-| `GET /banners`, `POST /banners`, `PATCH /banners/:id`, `DELETE /banners/:id` and the same routes for `/notices`                                         | Manager                                                            |
+Every route is guarded by a permission from `packages/server-kit/src/permissions.js`, granted through roles and responsibilities.
 
 Temporary passwords are returned on staff creation, agent creation and agent
 password reset. They expire after `TEMP_CREDENTIAL_TTL_HOURS` and require a
 password change when used. Agent detail and staff management responses expose
-`temporaryExpiresAt` as an ISO timestamp or `null`. Agent searches (`GET /agents?mobile=`) accept a 10-digit mobile number or a
+`temporaryExpiresAt` as an ISO timestamp or `null`. Agent searches (`GET /admin/agents/v1?mobile=`) accept a 10-digit mobile number or a
 10-character PAN (resolved via Core `POST /v1/agents/lookup`) and mask the
 mobile number. Agent detail includes the full number, factor state, proof
 presence and entitlements. During identity pepper rotation, replace both
 existing proofs together to migrate their version.
 
 Errors use `application/problem+json` with a machine-readable code and request
-ID. Validation errors can include an `invalidFields` array of field names.
+ID. A new staff password needs 8–20 characters with at least one letter and one
+digit (`FIELD_PASSWORD_LENGTH` or `FIELD_PASSWORD_COMPOSITION` in
+`fieldErrors`); sign-in and current passwords accept up to 1024. Validation errors can include an `invalidFields` array of field names.
 Authentication returns `INVALID_CREDENTIALS` (401), `ACCOUNT_LOCKED` (423), or
 `TEMPORARY_PASSWORD_EXPIRED` (401 after a correct temporary password). Protected
 routes return `UNAUTHENTICATED` (401), `FORBIDDEN` or
@@ -106,7 +99,7 @@ restart `admin-api`. With an empty back-office user table, send one HTTPS reques
 curl --fail-with-body --request POST 'https://<admin-api-host>/admin/auth/v1/bootstrap' \
   --header 'Authorization: Bearer <bootstrap-token>' \
   --header 'Content-Type: application/json' \
-  --data '{"email":"<admin-email>","name":"<admin-name>","password":"<12–128 character password>"}'
+  --data '{"email":"<admin-email>","name":"<admin-name>","password":"<8–20 characters with a letter and a digit>"}'
 ```
 
 A 201 response contains the new admin's ID, email and role. Subsequent requests

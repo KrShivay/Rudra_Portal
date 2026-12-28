@@ -14,6 +14,8 @@ import androidx.navigation.navArgument
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.ForegroundPendingStatus
 import java.util.WeakHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -26,6 +28,11 @@ object NetworkModule : AgentModule {
         if (lang.equals("hi", ignoreCase = true)) "मेरा नेटवर्क" else defaultTitle
     override val icon = Icons.Filled.AccountCircle
     override val startRoute: String = NetworkRoutes.HOME
+
+    /** Opens Pending over Home only, so Back can never return to a sent payment's Confirm step. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, NetworkRoutes.PENDING, NetworkRoutes.HOME, inclusive = false)
+    }
 
     private val viewModels = WeakHashMap<AgentHost, NetworkViewModel>()
 
@@ -83,15 +90,17 @@ object NetworkModule : AgentModule {
                     }
                     NetworkNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, NetworkRoutes.PENDING)
+                        openPending(host)
                     }
                     is NetworkNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, NetworkRoutes.receipt(event.transferId))
+                        host.navigator.completeAndOpen(id, NetworkRoutes.receipt(event.transferId))
                     }
                     null -> Unit
                 }
             }
+
+            AgentLeaveGuard(host.navigator, networkLeavePolicy(state, rememberNetworkStrings()))
 
             NetworkHomeScreen(
                 state = state,
@@ -133,17 +142,19 @@ object NetworkModule : AgentModule {
                 when (val event = navEvent) {
                     NetworkNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, NetworkRoutes.PENDING)
+                        openPending(host)
                     }
                     is NetworkNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, NetworkRoutes.receipt(event.transferId))
+                        host.navigator.completeAndOpen(id, NetworkRoutes.receipt(event.transferId))
                     }
                     NetworkNavEvent.OpenConfirm,
                     null,
                     -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, networkLeavePolicy(state, rememberNetworkStrings()))
 
             NetworkConfirmScreen(
                 state = state,
@@ -165,10 +176,17 @@ object NetworkModule : AgentModule {
                 when (val event = navEvent) {
                     is NetworkNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, NetworkRoutes.receipt(event.transferId))
+                        host.navigator.completeAndOpen(id, NetworkRoutes.receipt(event.transferId))
                     }
                     else -> vm.consumeNavEvent()
                 }
+            }
+
+            AgentLeaveGuard(host.navigator, networkLeavePolicy(state, rememberNetworkStrings()))
+            val statusId = state.pending?.statusId
+            val poller = statusId?.let { vm.pendingPoller(it) }
+            if (poller != null) {
+                ForegroundPendingStatus(poller) { vm.checkPendingStatus(automatic = true) }
             }
 
             NetworkPendingScreen(
@@ -178,10 +196,10 @@ object NetworkModule : AgentModule {
                 onCheckStatus = {
                     val pending = state.pending
                     host.scope.launch {
-                        if (pending?.transferId != null || pending?.isReversal == true) {
-                            vm.checkPendingStatus()
+                        if (poller != null) {
+                            poller.checkNow { vm.checkPendingStatus() }
                         } else {
-                            vm.resumePending()
+                            vm.resumePending(pending?.record ?: state.availablePendingRecord)
                         }
                     }
                 },

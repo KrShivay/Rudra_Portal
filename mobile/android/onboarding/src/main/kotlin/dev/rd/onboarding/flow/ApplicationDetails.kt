@@ -165,6 +165,8 @@ internal sealed interface Correction {
     val reasonCode: String
     val field: String?
     val remark: String?
+    /** The reason's text from the server, in the language used when the correction began; absent on old data. */
+    val reasonLabel: String?
 
     @Serializable
     @SerialName("section")
@@ -173,6 +175,7 @@ internal sealed interface Correction {
         override val reasonCode: String,
         override val field: String? = null,
         override val remark: String? = null,
+        override val reasonLabel: String? = null,
     ) : Correction
 
     @Serializable
@@ -182,6 +185,7 @@ internal sealed interface Correction {
         override val reasonCode: String,
         override val field: String? = null,
         override val remark: String? = null,
+        override val reasonLabel: String? = null,
     ) : Correction
 }
 
@@ -190,6 +194,8 @@ internal enum class DocumentAcceptanceStatus { UPLOADED, ACCEPTED, REJECTED }
 internal data class DocumentReviewInfo(
     val reviewStatus: DocumentAcceptanceStatus = DocumentAcceptanceStatus.UPLOADED,
     val reasonCode: String? = null,
+    val reasonLabel: String? = null,
+    val remark: String? = null,
 )
 
 internal data class SupportContact(

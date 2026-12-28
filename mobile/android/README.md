@@ -25,17 +25,18 @@ cd mobile/android
 
 ## Modules
 
-| Module       | Package                | Depends on                                                     | Status |
-| ------------ | ---------------------- | -------------------------------------------------------------- | ------ |
-| `:ui`        | `dev.rd.kit.ui`        | Compose BOM, Material 3, Foundation, Core Splashscreen         | ready  |
-| `:core`      | `dev.rd.kit.core`      | `:ui`                                                          | shell  |
-| `:camera`    | `dev.rd.kit.camera`    | `:core`                                                        | shell  |
-| `:location`  | `dev.rd.kit.location`  | `:core`                                                        | shell  |
-| `:forms`     | `dev.rd.kit.forms`     | `:core`, `:camera`, `:location`                                | shell  |
-| `:biometric` | `dev.rd.kit.biometric` | `:core`                                                        | shell  |
-| `:onboarding` | `dev.rd.onboarding`   | `:core`, `:camera`, `:location`                                | ready ([onboarding README](onboarding/README.md)) |
-| `:onboarding-demo` | `dev.rd.onboarding.demo` | `:onboarding`                                             | debug-only demo |
-| `:demo`      | `dev.rd.kit.demo`      | `:ui`, `:core`, `:camera`, `:location`, `:forms`, `:biometric` | shell  |
+Kit and SDK modules (package, then what each depends on):
+
+- `:ui` (`dev.rd.kit.ui`): design system. Compose BOM, Material 3, Foundation, Core Splashscreen.
+- `:core` (`dev.rd.kit.core`): runtime (HTTP, config, brand, i18n, permissions, secure store). Depends on `:ui`.
+- `:camera` (`dev.rd.kit.camera`): depends on `:core`.
+- `:location` (`dev.rd.kit.location`): depends on `:core`.
+- `:forms` (`dev.rd.kit.forms`): form and journey engine. Depends on `:core`, `:camera`, `:location`.
+- `:biometric` (`dev.rd.kit.biometric`): RD-device capture. Depends on `:core`, `:ui`.
+- `:onboarding` (`dev.rd.onboarding`): depends on `:core`, `:camera`, `:location`, `:forms`. See the [onboarding README](onboarding/README.md).
+- `:onboarding-demo` and `:demo`: debug-only hosts.
+
+The agent app modules are listed under [Agent app](#agent-app-p10).
 
 ## `:ui` Design System
 
@@ -79,47 +80,37 @@ Hosts call `FieldKit.init(context, KitConfig(...))` once in `Application.onCreat
 
 ### Field SDK hardening checklist (P9 WP9)
 
-| Item | Where it is covered | Still manual (TEST-M, on the phone) |
-| ---- | ------------------- | ----------------------------------- |
+| Item                       | Where it is covered                                                                                                                                                                                                                                                                                                                                                                                        | Still manual (TEST-M, on the phone)                                               |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | Process death and rotation | `:forms` `JourneyViewModel` checkpoints step, page, history and non-sensitive values to `SavedStateHandle` (`FormsStateAndRedactionTest` round-trips a Bundle). `:location` keeps `disclosureAccepted` and `hasRequestedOnce`, `:camera` keeps lens, flash, pending file, OCR and liveness state, via `rememberSaveable` (`LocationHardeningUiTest` recreates the gate). Sensitive fields are never saved. | Rotate and kill the process during capture, tracking and submit on a real device. |
-| Font scale 200 % | One `fontScale = 2f` test per module main screen (`CameraA11yFontScaleTest`, `LocationHardeningUiTest`, `FormsA11yFontScaleTest`, `FormsUiTest`, `BiometricA11yFontScaleTest`). | Visual check of the live camera overlay at 200 %. |
-| TalkBack | Semantics assertions (button role, click action, enabled state). Camera icons, shutter, flash state, preview and captured image have descriptions. | A real TalkBack walk-through of every journey. |
-| No field values in logs | The four modules have no `Log`, `Timber` or `println` calls. Types holding coordinates, addresses, PAN, UPI, PID and form answers override `toString` (`CameraRedactionTest`, `LocationRedactionTest`, `BiometricRedactionTest`, `FormsStateAndRedactionTest`). `:core` `Redactor` covers HTTP logs. | None. |
-| Release AAR content | `Release*AbsenceTest` scans the shipped class names for simulator, fake, debug, demo and gallery types. | None. |
-| Play Data safety | Notes below. | Owner fills the Play Console form from these notes. |
+| Font scale 200 %           | One `fontScale = 2f` test per module main screen (`CameraA11yFontScaleTest`, `LocationHardeningUiTest`, `FormsA11yFontScaleTest`, `FormsUiTest`, `BiometricA11yFontScaleTest`).                                                                                                                                                                                                                            | Visual check of the live camera overlay at 200 %.                                 |
+| TalkBack                   | Semantics assertions (button role, click action, enabled state). Camera icons, shutter, flash state, preview and captured image have descriptions.                                                                                                                                                                                                                                                         | A real TalkBack walk-through of every journey.                                    |
+| No field values in logs    | The four modules have no `Log`, `Timber` or `println` calls. Types holding coordinates, addresses, PAN, UPI, PID and form answers override `toString` (`CameraRedactionTest`, `LocationRedactionTest`, `BiometricRedactionTest`, `FormsStateAndRedactionTest`). `:core` `Redactor` covers HTTP logs.                                                                                                       | None.                                                                             |
+| Release AAR content        | `Release*AbsenceTest` scans the shipped class names for simulator, fake, debug, demo and gallery types.                                                                                                                                                                                                                                                                                                    | None.                                                                             |
+| Play Data safety           | Notes below.                                                                                                                                                                                                                                                                                                                                                                                               | Owner fills the Play Console form from these notes.                               |
 
 ### Play Data safety notes per module
 
 "Leaves the device" means sent to the Rudra BFF (or the host's configured submit target) over HTTPS. Nothing is sent to a third-party SDK. ML Kit runs on the device.
 
-| Module | Data it handles | Leaves the device | Why | Retention on device |
-| ------ | --------------- | ----------------- | --- | ------------------- |
-| `:camera` | Photos, document images, QR and OCR text (PAN, UPI), selfie and liveness result; camera permission only | Only when the host app or a `:forms` field uploads the captured file | Shop, document and selfie proof | Files live in app-private `filesDir/rd-kit/<session>/`; removed when the session is discarded or the host deletes them. Nothing is written to shared storage. |
-| `:location` | Precise and approximate coordinates, accuracy, mock flag, resolved address, pincode; optional day-tracking trail (foreground service only after the user starts it) | Yes: fix with form submissions and requests (geo headers), trail batches to the tracking endpoint, pincode lookups | Visit and attendance verification, field-agent audit | Trail points sit in the encrypted `SecureStore` buffer until the server acknowledges them, then are removed. Single fixes are not stored. |
-| `:forms` | Form answers (name, mobile, address, anything the journey config defines), attachments, submission references | Yes: to the journey's submit target when the user submits | Capture the visit, lead or attendance record | Drafts and the offline queue are encrypted in `SecureStore`. Fields marked `sensitive` (for example Aadhaar) are never stored. Drafts expire after `offline.maxAgeHours`; queue items are removed after a successful send. |
-| `:biometric` | Fingerprint PID block from the RD Service app, device info, quality score | PID goes to the host app, which sends it to the server for verification; the SDK itself never uploads or stores it | Aadhaar-based authentication (AePS, DMT, KYC) | In memory only, never written to disk or saved state; `toString` is redacted. |
-| `:agent:common` (Play Integrity) | Play Integrity attestation token (device integrity, app recognition, licensing status) bound to a SHA-256 request hash | Yes: sent to the Rudra BFF in `X-Integrity` on money writes; Google Play Services receives the opaque request hash | Verify genuine app and device integrity to prevent tampering and fraud on money transactions | In-memory token provider only; tokens are single-use and never persisted on device or server (only the verdict summary is audited on BFF). |
+| Module                           | Data it handles                                                                                                                                                     | Leaves the device                                                                                                  | Why                                                                                          | Retention on device                                                                                                                                                                                                        |
+| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `:camera`                        | Photos, document images, QR and OCR text (PAN, UPI), selfie and liveness result; camera permission only                                                             | Only when the host app or a `:forms` field uploads the captured file                                               | Shop, document and selfie proof                                                              | Files live in app-private `filesDir/rd-kit/<session>/`; removed when the session is discarded or the host deletes them. Nothing is written to shared storage.                                                              |
+| `:location`                      | Precise and approximate coordinates, accuracy, mock flag, resolved address, pincode; optional day-tracking trail (foreground service only after the user starts it) | Yes: fix with form submissions and requests (geo headers), trail batches to the tracking endpoint, pincode lookups | Visit and attendance verification, field-agent audit                                         | Trail points sit in the encrypted `SecureStore` buffer until the server acknowledges them, then are removed. Single fixes are not stored.                                                                                  |
+| `:forms`                         | Form answers (name, mobile, address, anything the journey config defines), attachments, submission references                                                       | Yes: to the journey's submit target when the user submits                                                          | Capture the visit, lead or attendance record                                                 | Drafts and the offline queue are encrypted in `SecureStore`. Fields marked `sensitive` (for example Aadhaar) are never stored. Drafts expire after `offline.maxAgeHours`; queue items are removed after a successful send. |
+| `:biometric`                     | Fingerprint PID block from the RD Service app, device info, quality score                                                                                           | PID goes to the host app, which sends it to the server for verification; the SDK itself never uploads or stores it | Aadhaar-based authentication (AePS, DMT, KYC)                                                | In memory only, never written to disk or saved state; `toString` is redacted.                                                                                                                                              |
+| `:agent:common` (Play Integrity) | Play Integrity attestation token (device integrity, app recognition, licensing status) bound to a SHA-256 request hash                                              | Yes: sent to the Rudra BFF in `X-Integrity` on money writes; Google Play Services receives the opaque request hash | Verify genuine app and device integrity to prevent tampering and fraud on money transactions | In-memory token provider only; tokens are single-use and never persisted on device or server (only the verdict summary is audited on BFF).                                                                                 |
 
 ## Agent app (P10)
 
-| Module              | Package                              | Depends on                                             | Status         |
-| ------------------- | ------------------------------------ | ------------------------------------------------------ | -------------- |
-| `:agent:common`     | `com.application.rdagent.common`     | `:ui`, `:core`, Navigation Compose                     | scaffold       |
-| `:agent:app`        | `com.application.rdagent`            | `:agent:common`, all feature modules, Activity Compose | A4 wrapper     |
-| `:agent:sandbox`    | `com.application.rdagent.sandbox`    | `:agent:common`, all feature modules, Activity Compose | A4 TPIN sheet  |
-| `:agent:dashboard`  | `com.application.rdagent.dashboard`  | `:agent:common`                                        | A5 dashboard   |
-| `:agent:recharge`   | `com.application.rdagent.recharge`   | `:agent:common`                                        | A6 recharge    |
-| `:agent:bbps`       | `com.application.rdagent.bbps`       | `:agent:common`                                        | A6 bbps        |
-| `:agent:credit`     | `com.application.rdagent.credit`     | `:agent:common`                                        | A7a credit     |
-| `:agent:settlement` | `com.application.rdagent.settlement` | `:agent:common`                                        | A7b settlement |
-| `:agent:dmt`        | `com.application.rdagent.dmt`        | `:agent:common`                                        | A9a dmt        |
-| `:agent:aeps`       | `com.application.rdagent.aeps`       | `:agent:common`, `:biometric`                          | scaffold       |
-| `:agent:upi`        | `com.application.rdagent.upi`        | `:agent:common`                                        | A7a upi        |
-| `:agent:pg`         | `com.application.rdagent.pg`         | `:agent:common`                                        | A9b pg         |
-| `:agent:cms`        | `com.application.rdagent.cms`        | `:agent:common`                                        | A9b cms        |
-| `:agent:network`    | `com.application.rdagent.network`    | `:agent:common`                                        | A7b network    |
+Modules are under `agent/`. Product rules and architecture: [P10_AGENT_APP.md](../../docs/P10_AGENT_APP.md).
 
-Run from the repository root with `pnpm android:agent:test` and `pnpm android:agent:build`. The sandbox is debug-only. See [P10_AGENT_APP.md](../../docs/P10_AGENT_APP.md).
+- `:agent:common` (`com.application.rdagent.common`): shared session, client, money pipeline and UI. Depends on `:ui`, `:core`, `:biometric`, `:location`, Navigation Compose.
+- `:agent:app` (`com.application.rdagent`): the wrapper APK. Depends on `:agent:common` and every feature module.
+- Feature modules (`com.application.rdagent.<name>`), each depending on `:agent:common`: `dashboard`, `recharge`, `bbps`, `credit`, `settlement`, `dmt`, `aeps` (also `:biometric`), `upi`, `pg`, `cms`, `network`, `registration`.
+- `:agent:sandbox` (`com.application.rdagent.sandbox`): debug-only module picker.
+
+Run from the repository root with `pnpm android:agent:test` and `pnpm android:agent:build`. The sandbox is debug-only. `android:agent:test` runs only the `:agent:common` and `:agent:app` debug tests; for a feature module run `./gradlew :agent:<name>:testDebugUnitTest :agent:<name>:testReleaseUnitTest`.
 
 ### Running `:agent:app` and developer settings
 
@@ -135,4 +126,4 @@ Only the generator writes to `api/generated/`.
 
 `:agent:common` provides the typed app auth client, Android Keystore device and biometric keys, and the session manager. A bound device starts locked and locks again after the configured background timeout. The access token lives in memory and refresh tokens rotate through the encrypted store.
 
-Modules submit money actions through `AgentHost.money`. Each action prompts for the TPIN and keeps the same idempotency key across retries. The encrypted pending record supports recovery for 24 hours and omits TPIN fields. When the outcome is unknown, the module directs the agent to check the report.
+Modules submit money actions through `AgentHost.money`. Each action prompts for the TPIN (also on retry) and keeps the same idempotency key across retries. The encrypted pending record supports recovery for 24 hours and omits TPIN fields. When the outcome is unknown, the module directs the agent to check the report.

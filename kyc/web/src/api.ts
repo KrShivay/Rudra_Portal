@@ -15,6 +15,7 @@ import type {
   PostKycCasesV1ReviewsByReviewIdDecisionApiArg,
 } from "./api/generated-api";
 import { messages as m } from "./messages";
+import { quietUrls } from "./outcome";
 
 export type Profile = PostKycCasesV1ProfileLookupApiResponse;
 export type Correction = PatchKycCasesV1ProfileApiArg["body"];
@@ -246,8 +247,21 @@ export function createApi(origin: string, onExpired: () => void, onPasswordRequi
       read(dispatch(e.getKycCasesV1QueueCounts.initiate(undefined, fresh)), signal),
     detail: (reviewId: string, signal: AbortSignal) =>
       read(dispatch(e.getKycCasesV1ReviewsByReviewId.initiate({ reviewId }, fresh)), signal),
+    /** The review a resubmission came from; it may belong to another officer. */
+    async sourceDetail(reviewId: string, signal: AbortSignal) {
+      const url = `${kycPath}/reviews/${encodeURIComponent(reviewId)}`;
+      quietUrls.add(url);
+      try {
+        return await read(
+          dispatch(e.getKycCasesV1ReviewsByReviewId.initiate({ reviewId }, fresh)),
+          signal,
+        );
+      } finally {
+        quietUrls.delete(url);
+      }
+    },
     reasons: (signal: AbortSignal) =>
-      read(dispatch(e.getKycCasesV1Reasons.initiate(undefined, fresh)), signal),
+      read(dispatch(e.getKycCasesV1Reasons.initiate({}, fresh)), signal),
     decide: (reviewId: string, body: DecisionInput) =>
       read(
         dispatch(e.postKycCasesV1ReviewsByReviewIdDecision.initiate({ reviewId, body }, untracked)),

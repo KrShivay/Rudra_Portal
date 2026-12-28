@@ -26,8 +26,9 @@ import type { Config } from "../../platform/config.js";
 import { auditLog } from "../../platform/db-schema.js";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError, moneyProblemSchema, problemSchema } from "../../platform/errors.js";
-import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
+import { createIdempotencyStore, normalizeIdempotencyKey } from "../../platform/idempotency.js";
 import { outcomeMessage } from "../../platform/messages/index.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
 import type { Session } from "../../platform/session.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
@@ -136,9 +137,11 @@ export async function registerUpiRoutes(
     factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     events?: { scheduleStandaloneCheck?(id: string, attempt: number): Promise<void> };
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const { core, redis, config } = deps;
+  const idem = createIdempotencyStore(deps.database, redis, config.IDEMPOTENCY_LOCK_MS, app.log);
   const submitMoney = createMoneySubmitter(deps.database, redis, config, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
   const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
@@ -147,14 +150,31 @@ export async function registerUpiRoutes(
     requestId: r.id,
     ...(typeof r.headers.traceparent === "string" ? { traceparent: r.headers.traceparent } : {}),
   });
+  const historyOperations = new Set([
+    "listUpiCollections",
+    "getUpiCollection",
+    "cancelUpiCollection",
+    "listDynamicQr",
+    "getDynamicQr",
+  ]);
+  const idempotentOperations = new Set(["createUpiCollection", "createDynamicQr"]);
   api.addHook("preValidation", async (request, reply) => {
     const write = request.method === "POST";
     const { session, profile } = await currentFor(request, true);
-    if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "upi"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "UPI_SERVICE_DISABLED",
-      });
     const operation = request.routeOptions.schema?.operationId;
+    if (!operation || !historyOperations.has(operation)) {
+      const rawKey = request.headers["idempotency-key"];
+      await assertServiceEnabled("UPI_SERVICE_DISABLED", {
+        serviceCode: "upi",
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        entitlements: profile.entitlements,
+        idempotency:
+          operation && idempotentOperations.has(operation) && typeof rawKey === "string"
+            ? { idem, key: rawKey }
+            : undefined,
+      });
+    }
     const money = operation === "createUpiCollection" || operation === "createDynamicQr";
     const required = money
       ? profile.required

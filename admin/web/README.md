@@ -11,3 +11,11 @@ Secure cookies across the admin web and API hostnames.
 
 Run `pnpm --filter @rd/admin-web generate` after updating the admin OpenAPI
 document. The unit tests use MSW and require no running API.
+
+## Design decisions (14 December 2026)
+
+- Admin and KYC web share one sidebar shell, `BackofficeShell`.
+- Credit requests and complaints open in a detail drawer.
+- Show staff names, not actor UUIDs.
+- The environment badge appears in non-production builds only.
+- Back-office colours come from tokens only ([theme palettes](../../docs/THEME_PALETTES.md)).

@@ -666,6 +666,36 @@ class BffOnboardingRepositoryTest {
         assertEquals(setOf(DocumentKind.BANK_PROOF), corrections.state.requiredDocuments)
     }
 
+    @Test fun serverReasonLabelAndRemarkReachTheCorrectionAndItsDocument() = blocking {
+        val repo = toOtp()
+        val rejected = DocumentDto(
+            "doc-1", contentType = "image/jpeg", sizeBytes = 1, uploadedAt = "2026-12-28T00:00:00.000Z",
+            type = DocumentKind.BANK_PROOF, sha256 = "0".repeat(64),
+            reviewStatus = DocumentReviewStatus.REJECTED, reasonCode = "BLURRED",
+        )
+        server.enqueueToken(
+            rekycCorrection().copy(
+                corrections = listOf(
+                    Correction.Document(DocumentKind.BANK_PROOF, "BLURRED", reasonLabel = "Blurred photo", remark = "Retake it"),
+                ),
+                documents = listOf(rejected),
+            ),
+        )
+        val state = repo.saveStep(MOBILE_OTP, StepInput.Otp("123456"), AGENT_TYPE).active().state
+        val info = state.details.documentStatuses.getValue(DocumentKind.BANK_PROOF)
+        assertEquals("Blurred photo", info.reasonLabel)
+        assertEquals("Retake it", info.remark)
+    }
+
+    @Test fun oldCorrectionWithoutLabelOrRemarkStillDecodes() {
+        val old = bffJson.decodeFromString(
+            Correction.serializer(),
+            """{"kind":"document","key":"bank_proof","reasonCode":"DOCUMENT_UNREADABLE"}""",
+        )
+        assertNull(old.reasonLabel)
+        assertNull(old.remark)
+    }
+
     @Test fun reportsPanConflictAfterOtp() = blocking {
         val repo = toOtp()
         server.enqueueProblem(403, "ONBOARDING_PAN_IN_USE")

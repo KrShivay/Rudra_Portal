@@ -132,6 +132,10 @@ data class UpiMessageSet(
     val statusUnknownTitle: String,
     val statusUnknownMessage: String,
     val generateQrFailedTitle: String,
+    val leaveSubmitting: String = "Your request is being sent. Wait for the result before leaving.",
+    val leaveQuoting: String = "The quote is loading. Wait a moment before leaving.",
+    val leaveCancelling: String = "The QR is being cancelled. Wait a moment before leaving.",
+    val leaveLiveQr: String = "This QR is still live and the customer can still pay it.",
 )
 
 object UpiStrings {
@@ -269,6 +273,10 @@ object UpiStrings {
     )
 
     val hi = UpiMessageSet(
+        leaveSubmitting = "आपका अनुरोध भेजा जा रहा है। बाहर जाने से पहले नतीजे का इंतज़ार करें।",
+        leaveQuoting = "कोट लोड हो रहा है। बाहर जाने से पहले थोड़ा रुकें।",
+        leaveCancelling = "QR रद्द हो रहा है। बाहर जाने से पहले थोड़ा रुकें।",
+        leaveLiveQr = "यह QR अभी चालू है और ग्राहक इससे भुगतान कर सकता है।",
         withdrawalSuccessTitle = { amount -> "भुगतान प्राप्त हुआ। ग्राहक को $amount नकद दें।" },
         withdrawalFailedTitle = "भुगतान विफल रहा। नकद न दें।",
         withdrawalExpiredTitle = "QR की समय सीमा समाप्त हो गई। नकद न दें।",

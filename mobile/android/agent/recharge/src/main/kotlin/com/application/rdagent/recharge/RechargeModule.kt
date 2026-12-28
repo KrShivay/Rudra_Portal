@@ -12,6 +12,8 @@ import androidx.navigation.compose.composable
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.ForegroundPendingStatus
 import com.application.rdagent.common.ui.rememberLocationSubmitGate
 import java.util.WeakHashMap
 import kotlinx.coroutines.delay
@@ -25,6 +27,11 @@ object RechargeModule : AgentModule {
         if (lang.equals("hi", ignoreCase = true)) "रीचार्ज" else defaultTitle
     override val icon = Icons.Filled.Phone
     override val startRoute: String = RechargeRoutes.HOME
+
+    /** Opens Pending over Home only, so Back can never return to a sent payment's Confirm step. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, RechargeRoutes.PENDING, RechargeRoutes.HOME, inclusive = false)
+    }
 
     private val viewModels = WeakHashMap<AgentHost, RechargeViewModel>()
 
@@ -70,7 +77,7 @@ object RechargeModule : AgentModule {
                 when (navEvent) {
                     is RechargeNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, RechargeRoutes.PENDING)
+                        openPending(host)
                     }
                     is RechargeNavEvent.OpenReceipt,
                     RechargeNavEvent.BackToHome,
@@ -80,6 +87,12 @@ object RechargeModule : AgentModule {
                 }
             }
 
+            LaunchedEffect(state.homeTab) {
+                if (state.homeTab == RechargeHomeTab.TODAY) vm.loadToday()
+            }
+
+            AgentLeaveGuard(host.navigator, rechargeLeavePolicy(state, strings))
+
             RechargeHomeScreen(
                 state = state,
                 wallet = wallet,
@@ -88,8 +101,14 @@ object RechargeModule : AgentModule {
                 onRetryCatalogue = { scope.launch { vm.loadCatalogue() } },
                 onSelectKind = { kind -> scope.launch { vm.selectKind(kind) } },
                 onNumberChange = vm::updateNumber,
-                onSelectOperator = vm::selectOperator,
-                onSelectCircle = vm::selectCircle,
+                onSelectOperator = { code ->
+                    vm.selectOperator(code)
+                    scope.launch { vm.reloadSuggestions() }
+                },
+                onSelectCircle = { code ->
+                    vm.selectCircle(code)
+                    scope.launch { vm.reloadSuggestions() }
+                },
                 onEmailChange = vm::updateEmail,
                 onAmountChange = vm::updateAmount,
                 onApplySuggestion = vm::applySuggestedAmount,
@@ -107,6 +126,10 @@ object RechargeModule : AgentModule {
                 onDismissPendingBanner = vm::dismissAvailablePendingBanner,
                 onDismissOutcome = vm::dismissOutcomeDialog,
                 onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
+                onSelectTab = vm::selectHomeTab,
+                onRefreshToday = { scope.launch { vm.loadToday() } },
+                onLoadMoreToday = { scope.launch { vm.loadToday(state.todayNextCursor) } },
+                onOpenTodayReceipt = { txnId -> host.navigator.openService("dashboard", "dashboard/receipt/$txnId") },
             )
         }
 
@@ -147,7 +170,7 @@ object RechargeModule : AgentModule {
                 when (navEvent) {
                     is RechargeNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, RechargeRoutes.PENDING)
+                        openPending(host)
                     }
                     RechargeNavEvent.BackToHome -> {
                         vm.consumeNavEvent()
@@ -163,6 +186,8 @@ object RechargeModule : AgentModule {
             val gatedPay = rememberLocationSubmitGate {
                 host.scope.launch { vm.submitPayment() }
             }
+
+            AgentLeaveGuard(host.navigator, rechargeLeavePolicy(state, strings))
 
             RechargeConfirmScreen(
                 state = state,
@@ -182,17 +207,23 @@ object RechargeModule : AgentModule {
             val strings = rememberRechargeStrings()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
+            AgentLeaveGuard(host.navigator, rechargeLeavePolicy(state, strings))
+            val transactionId = state.pending?.transactionId
+            val poller = transactionId?.let { vm.pendingPoller(it) }
+            if (transactionId != null && poller != null) {
+                ForegroundPendingStatus(poller) { vm.checkPendingStatusById(transactionId, automatic = true) }
+            }
+
             RechargePendingScreen(
                 state = state,
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onCheckStatus = {
-                    val txnId = state.pending?.transactionId
                     host.scope.launch {
-                        if (txnId != null) {
-                            vm.checkPendingStatusById(txnId)
+                        if (transactionId != null && poller != null) {
+                            poller.checkNow { vm.checkPendingStatusById(transactionId) }
                         } else {
-                            vm.resumePending()
+                            vm.resumePending(state.pending?.record ?: state.availablePendingRecord)
                         }
                     }
                 },

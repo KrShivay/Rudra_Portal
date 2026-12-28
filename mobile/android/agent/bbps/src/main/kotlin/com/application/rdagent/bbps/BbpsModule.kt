@@ -14,6 +14,8 @@ import androidx.navigation.navArgument
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.ForegroundPendingStatus
 import com.application.rdagent.common.ui.rememberLocationSubmitGate
 import java.util.WeakHashMap
 import kotlinx.coroutines.delay
@@ -26,6 +28,11 @@ object BbpsModule : AgentModule {
     override fun localizedTitle(lang: String): String = BbpsStrings.forLang(lang).title
     override val icon = Icons.Filled.Build
     override val startRoute: String = BbpsRoutes.HOME
+
+    /** Opens Pending over Home only, so Back can never return to a sent payment's Confirm step. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, BbpsRoutes.PENDING, BbpsRoutes.HOME, inclusive = false)
+    }
 
     private val viewModels = WeakHashMap<AgentHost, BbpsViewModel>()
 
@@ -65,15 +72,17 @@ object BbpsModule : AgentModule {
                 when (val event = navEvent) {
                     is BbpsNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, BbpsRoutes.PENDING)
+                        openPending(host)
                     }
                     is BbpsNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, BbpsRoutes.receipt(event.transactionId))
+                        host.navigator.completeAndOpen(id, BbpsRoutes.receipt(event.transactionId))
                     }
                     else -> if (navEvent != null) vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, bbpsLeavePolicy(state, strings))
 
             BbpsCategoriesScreen(
                 state = state,
@@ -89,6 +98,7 @@ object BbpsModule : AgentModule {
                     host.navigator.openService(id, BbpsRoutes.billers(code))
                 },
                 onRefreshToday = { scope.launch { vm.loadTodayPayments() } },
+                onLoadMoreToday = { scope.launch { vm.loadTodayPayments(state.todayNextCursor) } },
                 onOpenReceipt = { txnId -> host.navigator.openService(id, BbpsRoutes.receipt(txnId)) },
                 onRaiseComplaint = { txnId -> scope.launch { vm.openRaiseComplaint(txnId) } },
                 onDismissRaiseComplaint = vm::dismissRaiseComplaint,
@@ -169,7 +179,7 @@ object BbpsModule : AgentModule {
                     }
                     BbpsNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, BbpsRoutes.PENDING)
+                        openPending(host)
                     }
                     BbpsNavEvent.RequireConsent -> {
                         vm.consumeNavEvent()
@@ -185,6 +195,8 @@ object BbpsModule : AgentModule {
                     -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, bbpsLeavePolicy(state, rememberBbpsStrings()))
 
             BbpsPayScreen(
                 state = state,
@@ -220,6 +232,8 @@ object BbpsModule : AgentModule {
                 }
             }
 
+            AgentLeaveGuard(host.navigator, bbpsPayerLeavePolicy(state, rememberBbpsStrings()))
+
             BbpsPayerScreen(
                 state = state,
                 onBack = host.navigator::back,
@@ -240,7 +254,7 @@ object BbpsModule : AgentModule {
                 when (val event = navEvent) {
                     is BbpsNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, BbpsRoutes.PENDING)
+                        openPending(host)
                     }
                     is BbpsNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
@@ -257,6 +271,8 @@ object BbpsModule : AgentModule {
             val gatedPay = rememberLocationSubmitGate {
                 host.scope.launch { vm.submitPayment() }
             }
+
+            AgentLeaveGuard(host.navigator, bbpsLeavePolicy(state, rememberBbpsStrings()))
 
             BbpsConfirmScreen(
                 state = state,
@@ -289,17 +305,23 @@ object BbpsModule : AgentModule {
                 }
             }
 
+            AgentLeaveGuard(host.navigator, bbpsLeavePolicy(state, rememberBbpsStrings()))
+            val transactionId = state.pending?.transactionId
+            val poller = transactionId?.let { vm.pendingPoller(it) }
+            if (transactionId != null && poller != null) {
+                ForegroundPendingStatus(poller) { vm.checkPendingStatusById(transactionId, automatic = true) }
+            }
+
             BbpsPendingScreen(
                 state = state,
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onCheckStatus = {
-                    val txnId = state.pending?.transactionId
                     host.scope.launch {
-                        if (txnId != null) {
-                            vm.checkPendingStatusById(txnId)
+                        if (transactionId != null && poller != null) {
+                            poller.checkNow { vm.checkPendingStatusById(transactionId) }
                         } else {
-                            vm.resumePending()
+                            vm.resumePending(state.pending?.record ?: state.availablePendingRecord)
                         }
                     }
                 },

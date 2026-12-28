@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -87,9 +88,14 @@ fun RechargeHomeScreen(
     onDismissPendingBanner: () -> Unit,
     onDismissOutcome: () -> Unit,
     onRaiseComplaint: ((String?) -> Unit)? = null,
+    onSelectTab: (RechargeHomeTab) -> Unit = {},
+    onRefreshToday: () -> Unit = {},
+    onLoadMoreToday: () -> Unit = {},
+    onOpenTodayReceipt: (String) -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberRechargeStrings()
+    val today = state.homeTab == RechargeHomeTab.TODAY
     val isPrepaid = state.kind == RechargeKind.PREPAID
     val isDth = state.kind == RechargeKind.DTH
     val isOtt = state.kind == RechargeKind.OTT
@@ -109,7 +115,7 @@ fun RechargeHomeScreen(
         errors = errorMap,
         formState = formFocus,
         lazyListState = listState,
-        lazyItemIndex = { field -> if (field == "amount") 1 else 0 },
+        lazyItemIndex = { field -> if (field == "amount") 2 else 1 },
     )
 
     Scaffold(
@@ -121,7 +127,7 @@ fun RechargeHomeScreen(
             )
         },
         bottomBar = {
-            if (state.catalogueError == null && !state.loadingCatalogue) {
+            if (state.catalogueError == null && !state.loadingCatalogue && !today) {
                 KitStickyBottomBar {
                     KitButton(
                         label = strings.continueLabel,
@@ -166,6 +172,27 @@ fun RechargeHomeScreen(
                         textStyle = KitTheme.type.small,
                     )
                 }
+            }
+
+            item {
+                KitSegmentedTabs(
+                    tabs = RechargeHomeTab.entries,
+                    selected = state.homeTab,
+                    onSelect = onSelectTab,
+                    tabLabel = {
+                        when (it) {
+                            RechargeHomeTab.RECHARGE -> strings.tabRecharge
+                            RechargeHomeTab.TODAY -> strings.tabToday
+                        }
+                    },
+                    tabTestTag = { if (it == RechargeHomeTab.TODAY) "recharge-tab-today" else "recharge-tab-flow" },
+                    modifier = Modifier.testTag("recharge-tabs"),
+                )
+            }
+
+            if (today) {
+                todayRecharges(state, strings, onRefreshToday, onLoadMoreToday, onOpenTodayReceipt)
+                return@LazyColumn
             }
 
             item {
@@ -377,7 +404,7 @@ fun RechargeHomeScreen(
                         if (!isOtt && suggestions != null && (suggestions.last != null || suggestions.popular.isNotEmpty())) {
                             suggestions.last?.let { last ->
                                 Text(
-                                    text = "Last recharge ${formatRupees(last.amount)} on ${formatIstDate(last.at)}",
+                                    text = strings.lastRecharge(formatRupees(last.amount), formatIstDate(last.at)),
                                     style = KitTheme.type.caption,
                                     color = colors.textSecondary,
                                 )
@@ -418,6 +445,78 @@ fun RechargeHomeScreen(
             ),
             onRaiseComplaint = onRaiseComplaint?.let { cb -> { cb(dialog.transactionId) } },
         )
+    }
+}
+
+private fun LazyListScope.todayRecharges(
+    state: RechargeUiState,
+    strings: RechargeMessageSet,
+    onRefresh: () -> Unit,
+    onLoadMore: () -> Unit,
+    onOpenReceipt: (String) -> Unit,
+) {
+    item {
+        KitButton(
+            label = strings.refreshLabel,
+            onClick = onRefresh,
+            enabled = !state.todayLoading,
+            variant = KitButtonVariant.Outline,
+            size = KitButtonSize.Sm,
+            leadingIcon = Icons.Filled.Refresh,
+            modifier = Modifier.testTag("recharge-today-refresh"),
+        )
+    }
+    items(state.todayItems, key = { it.id }) { item ->
+        KitCard(modifier = Modifier.fillMaxWidth().testTag("recharge-today-row-${item.id}")) {
+            Text(
+                text = formatRupees(item.amount),
+                style = KitTheme.type.sectionTitle,
+                color = KitTheme.colors.textPrimary,
+            )
+            KitStatusPill(status = KitStatus.Success, label = strings.successBadge)
+            Text(
+                text = listOfNotNull(formatIstDate(item.createdAt), item.partnerRef?.takeIf { it.isNotBlank() })
+                    .joinToString(" · "),
+                style = KitTheme.type.caption,
+                color = KitTheme.colors.textSecondary,
+            )
+            KitButton(
+                label = strings.invoiceLabel,
+                onClick = { onOpenReceipt(item.id) },
+                variant = KitButtonVariant.Text,
+                size = KitButtonSize.Sm,
+                modifier = Modifier.testTag("recharge-today-invoice-${item.id}"),
+            )
+        }
+    }
+    when {
+        state.todayLoading -> item { KitSkeletonCard(modifier = Modifier.testTag("recharge-today-loading")) }
+        state.todayError != null -> item {
+            KitErrorState(
+                title = strings.todayUnavailableTitle,
+                message = state.todayError,
+                retryLabel = strings.retry,
+                onRetry = onRefresh,
+                modifier = Modifier.testTag("recharge-today-error"),
+            )
+        }
+        state.todayItems.isEmpty() -> item {
+            KitEmptyState(
+                title = strings.todayEmptyTitle,
+                description = strings.todayEmptyDesc,
+                actionLabel = strings.refreshLabel,
+                onAction = onRefresh,
+                modifier = Modifier.testTag("recharge-today-empty"),
+            )
+        }
+        state.todayNextCursor != null -> item {
+            KitButton(
+                label = strings.loadMoreLabel,
+                onClick = onLoadMore,
+                variant = KitButtonVariant.Outline,
+                modifier = Modifier.fillMaxWidth().testTag("recharge-today-more"),
+            )
+        }
     }
 }
 
@@ -480,7 +579,7 @@ fun RechargePlansScreen(
                             FilterChip(
                                 selected = state.selectedPlanCategory == cat,
                                 onClick = { onSelectCategory(cat) },
-                                label = { Text(RechargeValidation.planCategoryLabel(cat)) },
+                                label = { Text(RechargeValidation.planCategoryLabel(cat, strings)) },
                             )
                         }
                     }
@@ -500,9 +599,9 @@ fun RechargePlansScreen(
                 }
                 state.plansError != null -> {
                     KitErrorState(
-                        title = "Plans unavailable",
+                        title = strings.plansUnavailable,
                         message = state.plansError,
-                        retryLabel = "Retry",
+                        retryLabel = strings.retry,
                         onRetry = onRetry,
                         modifier = Modifier
                             .padding(KitTheme.spacing.lg)
@@ -551,7 +650,7 @@ fun RechargePlansScreen(
                                     color = colors.textPrimary,
                                 )
                                 Text(
-                                    text = RechargeValidation.planCategoryLabel(plan.category),
+                                    text = RechargeValidation.planCategoryLabel(plan.category, strings),
                                     style = KitTheme.type.caption,
                                     color = colors.textSecondary,
                                 )
@@ -582,7 +681,7 @@ fun RechargeConfirmScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Confirm recharge",
+                title = strings.confirmTitle,
                 onBack = onBack,
             )
         },
@@ -592,7 +691,7 @@ fun RechargeConfirmScreen(
                     label = strings.payAmountLabel(formatRupees(amountPaise)),
                     onClick = onPay,
                     loading = state.submitting,
-                    busyLabel = "Sending…",
+                    busyLabel = strings.sendingLabel,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -642,13 +741,13 @@ fun RechargeConfirmScreen(
                     state.selectedPlan?.let { plan ->
                         add(KitKeyValueRow(strings.summaryPlan, "${plan.validity} · ${plan.description}"))
                     }
-                    add(KitKeyValueRow("Collect from customer", formatRupees(amountPaise)))
+                    add(KitKeyValueRow(strings.collectLabel, formatRupees(amountPaise)))
                 }
                 KitKeyValueList(rows = items)
             }
 
             Text(
-                text = "You will be asked to enter your 6-digit TPIN to authorize this recharge.",
+                text = strings.tpinHint,
                 style = KitTheme.type.caption,
                 color = colors.textSecondary,
             )
@@ -687,7 +786,7 @@ fun RechargePendingScreen(
         containerColor = colors.background,
         topBar = {
             KitTopAppBar(
-                title = "Recharge pending",
+                title = strings.pendingTitle,
                 onBack = onBack,
             )
         },
@@ -697,7 +796,7 @@ fun RechargePendingScreen(
                     label = strings.checkStatus,
                     onClick = onCheckStatus,
                     loading = pending?.checking == true,
-                    busyLabel = "Checking…",
+                    busyLabel = strings.checkingLabel,
                     leadingIcon = Icons.Filled.Refresh,
                     size = KitButtonSize.Lg,
                     modifier = Modifier
@@ -719,17 +818,17 @@ fun RechargePendingScreen(
                 KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
-                    text = pending?.message ?: "The recharge status is still pending.",
+                    text = pending?.message ?: strings.pendingFallback,
                     style = KitTheme.type.body,
                     color = colors.textPrimary,
                 )
                 pending?.transactionId?.let { txnId ->
-                    KitKeyValueList(rows = listOf(KitKeyValueRow("Transaction ID", txnId)))
+                    KitKeyValueList(rows = listOf(KitKeyValueRow(strings.transactionIdLabel, txnId)))
                 }
             }
             KitAlertBanner(
                 severity = KitAlertSeverity.Warning,
-                message = "Do not pay again until you check the final status.",
+                message = strings.doNotPayAgain,
             )
             val txnId = pending?.transactionId
             if (txnId != null && onRaiseComplaint != null) {

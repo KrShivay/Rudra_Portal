@@ -32,6 +32,7 @@ import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.common.ui.ReceiptStatus
+import com.application.rdagent.common.ui.formatMillisToIstIsoDate
 import com.application.rdagent.common.ui.formatRupees
 import java.net.URLEncoder
 import java.util.UUID
@@ -40,10 +41,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
 
 class CmsViewModel(
     private val host: AgentHost,
     private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { host.money.pendingRecords("cms") },
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val _state = MutableStateFlow(CmsUiState())
     val state: StateFlow<CmsUiState> = _state.asStateFlow()
@@ -51,16 +56,51 @@ class CmsViewModel(
     private val _lastNavEvent = MutableStateFlow<CmsNavEvent?>(null)
     val lastNavEvent: StateFlow<CmsNavEvent?> = _lastNavEvent.asStateFlow()
 
-    private var lastPendingAction: MoneyAction<AppPayCmsRequest, AppPayCmsResponse>? = null
+    /** Saved pickup record whose deposition a status check found but that is not final yet. */
+    private var pickupRecord: PendingMoneyRecord? = null
+
+    private var reportsRequest = 0
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
     }
 
     fun checkStoredPendingRecords() {
-        val pending = pendingRecordsProvider().firstOrNull { it.serviceId == "cms" }
-        _state.update { it.copy(availablePendingRecord = pending) }
+        val records = pendingRecordsProvider().filter { it.serviceId == "cms" }
+        val pay = records.firstOrNull { it.routePath == AppRoutes.appPayCms().path }
+        _state.update { it.copy(availablePendingRecord = pay) }
+        restorePendingPickup(records)
     }
+
+    /** A saved pickup keeps the tab locked on its key, so a restart cannot start a second one. */
+    private fun restorePendingPickup(records: List<PendingMoneyRecord>) {
+        val current = _state.value
+        if (current.pickupPendingKey != null || current.pickupDeposition != null || current.submitting) return
+        val record = records.firstOrNull { it.routePath == AppRoutes.appInitiateCmsDeposition().path } ?: return
+        val saved = decodePickup(record)
+        _state.update {
+            it.copy(
+                pickupPendingKey = record.idempotencyKey,
+                pickupCode = saved?.employeeCode ?: it.pickupCode,
+                pickupAmount = saved?.rupees?.toString() ?: it.pickupAmount,
+            )
+        }
+    }
+
+    private fun decodePickup(record: PendingMoneyRecord): AppInitiateCmsDepositionRequest? = runCatching {
+        AppJson.decodeFromString(AppInitiateCmsDepositionRequest.serializer(), record.bodyWithoutTpinJson.withBlankTpin())
+    }.getOrNull()
+
+    private fun storedRecord(key: String): PendingMoneyRecord? =
+        pendingRecordsProvider().firstOrNull { it.idempotencyKey == key }
+
+    private fun clearFinishedRecord(record: PendingMoneyRecord?) {
+        if (record == null) return
+        host.money.clearAfterFinalStatus(record)
+        checkStoredPendingRecords()
+    }
+
+    private fun strings(): CmsMessageSet = CmsStrings.forLang(host.language.value)
 
     fun dismissPendingBanner() {
         _state.update { it.copy(availablePendingRecord = null) }
@@ -126,12 +166,12 @@ class CmsViewModel(
     suspend fun fetchReference() {
         val biller = _state.value.selectedBiller
         if (biller == null) {
-            _state.update { it.copy(billerError = "Select a biller.") }
+            _state.update { it.copy(billerError = strings().selectBillerError) }
             return
         }
         val errors = mutableMapOf<String, String>()
         biller.fields.forEach { field ->
-            val msg = CmsValidation.fieldError(field, _state.value.fieldValues[field.id].orEmpty())
+            val msg = CmsValidation.fieldError(field, _state.value.fieldValues[field.id].orEmpty(), strings())
             if (msg != null) errors[field.id] = msg
         }
         if (errors.isNotEmpty()) {
@@ -174,7 +214,7 @@ class CmsViewModel(
                     fetchingReference = false,
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Reference lookup failed",
+                        title = strings().referenceLookupFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -197,7 +237,7 @@ class CmsViewModel(
                 if (parsed == null || parsed < rule.minPaise || parsed > rule.maxPaise) {
                     _state.update {
                         it.copy(
-                            amountError = "Enter an amount from ${formatRupees(rule.minPaise)} to ${formatRupees(rule.maxPaise)}.",
+                            amountError = strings().amountRangeError(formatRupees(rule.minPaise), formatRupees(rule.maxPaise)),
                         )
                     }
                     return
@@ -226,7 +266,7 @@ class CmsViewModel(
                     quoting = false,
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Quote failed",
+                        title = strings().quoteFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -243,21 +283,34 @@ class CmsViewModel(
             amountPaise = quote.amount,
             expectedTotalPaise = quote.total,
         )
-        lastPendingAction = action
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.submit(action)
-        handleMoneyOutcome(outcome)
+        handleMoneyOutcome(outcome, resumed = null)
     }
 
-    suspend fun resumePending() {
-        val record = _state.value.availablePendingRecord ?: return
-        val action = lastPendingAction ?: runCatching {
-            val body = AppJson.decodeFromString(AppPayCmsRequest.serializer(), record.bodyWithoutTpinJson)
-            buildPayAction(body.fetchRef, body.amount, body.expectedTotal)
-        }.getOrNull() ?: return
+    suspend fun resumePending(
+        record: PendingMoneyRecord? = _state.value.availablePendingRecord ?: _state.value.pending?.record,
+    ) {
+        if (record == null || _state.value.submitting) return
+        val body = runCatching {
+            AppJson.decodeFromString(AppPayCmsRequest.serializer(), record.bodyWithoutTpinJson.withBlankTpin())
+        }.getOrNull()
+        if (body == null) {
+            _state.update {
+                it.copy(
+                    outcomeDialog = CmsOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
+                    ),
+                )
+            }
+            return
+        }
+        val action = buildPayAction(body.fetchRef, body.amount, body.expectedTotal)
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.resume(record, action)
-        handleMoneyOutcome(outcome)
+        handleMoneyOutcome(outcome, resumed = record)
     }
 
     private fun buildPayAction(
@@ -267,7 +320,7 @@ class CmsViewModel(
     ): MoneyAction<AppPayCmsRequest, AppPayCmsResponse> = MoneyAction(
         serviceId = "cms",
         route = AppRoutes.appPayCms(),
-        title = "Confirm cash collection",
+        title = strings().confirmTpinTitle,
         amountPaise = expectedTotalPaise,
         buildBody = { tpin ->
             CmsRequestBuilders.buildPayRequest(fetchRef, amountPaise, expectedTotalPaise, tpin)
@@ -303,7 +356,7 @@ class CmsViewModel(
         tpinRequired = true,
     )
 
-    private fun handleMoneyOutcome(outcome: MoneyOutcome<AppPayCmsResponse>) {
+    private fun handleMoneyOutcome(outcome: MoneyOutcome<AppPayCmsResponse>, resumed: PendingMoneyRecord?) {
         when (outcome) {
             is MoneyOutcome.Success -> {
                 _state.update {
@@ -320,18 +373,32 @@ class CmsViewModel(
                         quote = null,
                     )
                 }
+                checkStoredPendingRecords()
                 _lastNavEvent.value = CmsNavEvent.OpenReceipt
             }
             is MoneyOutcome.Pending -> {
+                // The record just saved (not the banner's) is what the pending screen resumes.
+                val record = resumed ?: pendingRecordsProvider().lastOrNull { r ->
+                    r.serviceId == "cms" && r.routePath == AppRoutes.appPayCms().path
+                }
                 _state.update {
-                    it.copy(
+                    val next = it.copy(
                         submitting = false,
                         pending = CmsPendingState(
                             paymentId = outcome.response?.id,
-                            message = outcome.message ?: "Collection is pending confirmation.",
+                            message = outcome.message ?: strings().pendingDefaultMessage,
                             requestId = outcome.requestId,
-                            record = pendingRecordsProvider().firstOrNull { r -> r.serviceId == "cms" },
+                            record = record,
                         ),
+                    )
+                    // A sent collection leaves the entry, so Confirm cannot send it again under a new key.
+                    if (resumed != null) next else next.copy(
+                        selectedBiller = null,
+                        fieldValues = emptyMap(),
+                        reference = null,
+                        amountRule = null,
+                        amountInput = "",
+                        quote = null,
                     )
                 }
                 _lastNavEvent.value = CmsNavEvent.OpenPending
@@ -342,11 +409,15 @@ class CmsViewModel(
                         submitting = false,
                         outcomeDialog = CmsOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Collection failed",
-                            message = outcome.message ?: "The biller declined this payment.",
+                            title = strings().collectionFailedTitle,
+                            message = outcome.message ?: strings().billerDeclinedMessage,
                             requestId = outcome.requestId,
                         ),
                     )
+                }
+                if (resumed != null) {
+                    checkStoredPendingRecords()
+                    _state.update { it.copy(pending = null) }
                 }
             }
             MoneyOutcome.Cancelled -> {
@@ -365,7 +436,7 @@ class CmsViewModel(
         val pending = _state.value.pending ?: return
         val id = pending.paymentId
         if (id == null) {
-            if (pending.record != null) resumePending()
+            if (pending.record != null) resumePending(pending.record)
             return
         }
         _state.update { it.copy(pending = pending.copy(checking = true)) }
@@ -382,6 +453,7 @@ class CmsViewModel(
                             receipt = res.toReceiptModel(host.language.value),
                         )
                     }
+                    clearFinishedRecord(pending.record)
                     _lastNavEvent.value = CmsNavEvent.OpenReceipt
                 }
                 AppGetCmsPaymentResponseStatus.PENDING -> {
@@ -400,11 +472,12 @@ class CmsViewModel(
                             pending = null,
                             outcomeDialog = CmsOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Collection failed",
-                                message = res.message ?: "The biller declined this payment.",
+                                title = strings().collectionFailedTitle,
+                                message = res.message ?: strings().billerDeclinedMessage,
                             ),
                         )
                     }
+                    clearFinishedRecord(pending.record)
                 }
             }
         } catch (error: AgentCallException) {
@@ -418,7 +491,7 @@ class CmsViewModel(
                     pending = pending.copy(checking = false),
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Status check failed",
+                        title = strings().statusCheckFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -427,18 +500,32 @@ class CmsViewModel(
         }
     }
 
-    suspend fun loadReports(statusFilter: String? = _state.value.reportStatusFilter, loadMore: Boolean = false) {
-        val cursor = if (loadMore) _state.value.reportsNextCursor else null
-        if (loadMore && cursor == null) return
+    suspend fun loadReports(range: CmsReportRange = _state.value.reportRange, loadMore: Boolean = false) {
+        val current = _state.value
+        val cursor = if (loadMore) current.reportsNextCursor else null
+        if (loadMore && (cursor == null || current.reportsLoading)) return
+        // Load more stays on the first page's dates, even if the IST day has changed since.
+        val (from, to) = if (loadMore) {
+            current.reportsFrom to current.reportsTo
+        } else {
+            range.dates(formatMillisToIstIsoDate(clock()))
+        }
+        val sameDates = from == current.reportsFrom && to == current.reportsTo
+        val request = ++reportsRequest
         _state.update {
             it.copy(
-                reportStatusFilter = statusFilter,
+                reportRange = range,
+                reportsFrom = from,
+                reportsTo = to,
+                reports = if (sameDates) it.reports else emptyList(),
+                reportsNextCursor = if (sameDates) it.reportsNextCursor else null,
                 reportsLoading = true,
                 reportsError = null,
             )
         }
         val params = buildList {
-            if (!statusFilter.isNullOrBlank()) add("status=${URLEncoder.encode(statusFilter, "UTF-8")}")
+            add("from=$from")
+            add("to=$to")
             if (!cursor.isNullOrBlank()) add("cursor=${URLEncoder.encode(cursor, "UTF-8")}")
             add("limit=20")
         }.joinToString("&")
@@ -449,6 +536,7 @@ class CmsViewModel(
                 responseSerializer = AppListCmsPaymentsResponse.serializer(),
                 pathOverride = path,
             )
+            if (request != reportsRequest) return
             val rows = res.items.map { it.toReportRow(host.language.value) }
             _state.update {
                 it.copy(
@@ -464,12 +552,48 @@ class CmsViewModel(
                 _lastNavEvent.value = CmsNavEvent.SessionExpired
                 return
             }
+            if (request != reportsRequest) return
             _state.update {
                 it.copy(
                     reportsLoading = false,
                     reportsError = error.message,
                 )
             }
+        }
+    }
+
+    suspend fun loadToday(loadMore: Boolean = false) {
+        val current = _state.value
+        val cursor = if (loadMore) current.todayNextCursor else null
+        if (current.todayLoading || (loadMore && cursor == null)) return
+        _state.update { it.copy(todayLoading = true, todayError = null) }
+        val today = formatMillisToIstIsoDate(clock())
+        val params = buildList {
+            add("from=$today")
+            add("to=$today")
+            if (!cursor.isNullOrBlank()) add("cursor=${URLEncoder.encode(cursor, "UTF-8")}")
+            add("limit=25")
+        }.joinToString("&")
+        try {
+            val res = host.call(
+                route = AppRoutes.appListCmsPayments(),
+                responseSerializer = AppListCmsPaymentsResponse.serializer(),
+                pathOverride = "${AppRoutes.appListCmsPayments().path}?$params",
+            )
+            _state.update {
+                it.copy(
+                    todayItems = if (loadMore) it.todayItems + res.items else res.items,
+                    todayNextCursor = res.nextCursor,
+                    todayLoading = false,
+                )
+            }
+        } catch (error: AgentCallException) {
+            if (error.isSessionExpired) {
+                host.navigator.sessionExpired()
+                _lastNavEvent.value = CmsNavEvent.SessionExpired
+                return
+            }
+            _state.update { it.copy(todayLoading = false, todayError = error.message) }
         }
     }
 
@@ -480,7 +604,7 @@ class CmsViewModel(
                 responseSerializer = AppGetCmsPaymentResponse.serializer(),
             )
             _state.update { it.copy(receipt = res.toReceiptModel(host.language.value)) }
-            _lastNavEvent.value = CmsNavEvent.OpenReceipt
+            _lastNavEvent.value = CmsNavEvent.OpenHistoryReceipt
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -491,7 +615,7 @@ class CmsViewModel(
                 it.copy(
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Could not load payment",
+                        title = strings().loadPaymentFailedTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -529,6 +653,7 @@ class CmsViewModel(
     }
 
     fun resetPickup() {
+        pickupRecord = null
         _state.update {
             it.copy(
                 pickupCode = "",
@@ -583,13 +708,14 @@ class CmsViewModel(
     }
 
     suspend fun proceedPickupToTpin() {
+        restorePendingPickup(pendingRecordsProvider().filter { it.serviceId == "cms" })
         val current = _state.value
         if (current.pickupQuoting || current.submitting || current.pickupPendingKey != null) return
         if (current.pickupEmployee == null) {
             val msg = if (current.pickupCode.length == 7) {
-                current.pickupCodeError ?: "Enter a seven-digit employee ID."
+                current.pickupCodeError ?: strings().employeeCodeError
             } else {
-                "Enter a seven-digit employee ID."
+                strings().employeeCodeError
             }
             _state.update { it.copy(pickupCodeError = msg) }
             return
@@ -597,7 +723,7 @@ class CmsViewModel(
         val rupees = CmsValidation.parsePickupRupees(current.pickupAmount)
         if (rupees == null) {
             _state.update {
-                it.copy(pickupAmountError = "Enter a whole-rupee amount of up to eight digits.")
+                it.copy(pickupAmountError = strings().pickupAmountError)
             }
             return
         }
@@ -629,7 +755,7 @@ class CmsViewModel(
                         pickupQuoting = false,
                         outcomeDialog = CmsOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Cash pickup",
+                            title = strings().cashPickupTitle,
                             message = error.message,
                             requestId = error.requestId,
                         ),
@@ -640,28 +766,49 @@ class CmsViewModel(
         }
         _state.update { it.copy(pickupQuoting = false, pickupQuote = quote) }
         val key = UUID.randomUUID().toString()
-        submitPickupWithKey(quote, key)
+        submitPickup(quote.employeeCode, quote.rupees, quote.total, key, record = null)
     }
 
     suspend fun retryPickupDeposition() {
         val current = _state.value
-        val quote = current.pickupQuote ?: return
         val key = current.pickupPendingKey ?: return
         if (current.submitting) return
-        submitPickupWithKey(quote, key)
+        val record = storedRecord(key)
+        val saved = record?.let(::decodePickup)
+        val quote = current.pickupQuote
+        when {
+            saved != null -> submitPickup(saved.employeeCode, saved.rupees, saved.expectedTotal, key, record)
+            record == null && quote != null ->
+                submitPickup(quote.employeeCode, quote.rupees, quote.total, key, record = null)
+            else -> _state.update {
+                it.copy(
+                    outcomeDialog = CmsOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
+                    ),
+                )
+            }
+        }
     }
 
-    private suspend fun submitPickupWithKey(quote: AppQuoteCmsDepositionResponse, key: String) {
+    private suspend fun submitPickup(
+        employeeCode: String,
+        rupees: Long,
+        total: Long,
+        key: String,
+        record: PendingMoneyRecord?,
+    ) {
         val action = MoneyAction(
             serviceId = "cms",
             route = AppRoutes.appInitiateCmsDeposition(),
-            title = "Authorize cash pickup",
-            amountPaise = quote.total,
+            title = strings().pickupTpinTitle,
+            amountPaise = total,
             buildBody = { tpin ->
                 AppInitiateCmsDepositionRequest(
-                    employeeCode = quote.employeeCode,
-                    rupees = quote.rupees,
-                    expectedTotal = quote.total,
+                    employeeCode = employeeCode,
+                    rupees = rupees,
+                    expectedTotal = total,
                     tpin = tpin,
                 )
             },
@@ -688,13 +835,15 @@ class CmsViewModel(
             tpinRequired = true,
         )
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
-        when (val outcome = host.money.submit(action, key)) {
+        val outcome = if (record == null) host.money.submit(action, key) else host.money.resume(record, action)
+        when (outcome) {
             is MoneyOutcome.Success -> {
                 val dep = (outcome.response as? CmsDepositionSubmitResponse.Confirmed)?.deposition?.toDeposition()
                 if (dep != null && dep.status == AppGetCmsDepositionResponseStatus.SUCCESS) {
                     val receipt = dep.toReceiptModel(host.language.value)
                     resetPickup()
                     _state.update { it.copy(submitting = false, receipt = receipt) }
+                    checkStoredPendingRecords()
                     _lastNavEvent.value = CmsNavEvent.OpenReceipt
                 } else {
                     _state.update {
@@ -726,6 +875,8 @@ class CmsViewModel(
                 }
             }
             is MoneyOutcome.Failed -> {
+                // Only a removed record frees the tab for a new pickup.
+                if (storedRecord(key) == null) _state.update { it.copy(pickupPendingKey = null) }
                 val rupeesErr = outcome.fieldErrors["rupees"]?.firstOrNull()
                 if (rupeesErr != null) {
                     _state.update { it.copy(submitting = false, pickupAmountError = rupeesErr) }
@@ -735,8 +886,8 @@ class CmsViewModel(
                             submitting = false,
                             outcomeDialog = CmsOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = "Cash pickup",
-                                message = outcome.message ?: "The cash pickup could not be completed.",
+                                title = strings().cashPickupTitle,
+                                message = outcome.message ?: strings().pickupDeclined,
                                 requestId = outcome.requestId,
                             ),
                         )
@@ -770,16 +921,24 @@ class CmsViewModel(
             }
             if (dep.status == AppGetCmsDepositionResponseStatus.SUCCESS) {
                 val receipt = dep.toReceiptModel(host.language.value)
+                val record = storedRecord(key)
                 resetPickup()
                 _state.update { it.copy(receipt = receipt) }
+                clearFinishedRecord(record)
                 _lastNavEvent.value = CmsNavEvent.OpenReceipt
             } else {
+                val record = storedRecord(key)
                 _state.update {
                     it.copy(
                         pickupCheckingPending = false,
                         pickupPendingKey = null,
                         pickupDeposition = dep,
                     )
+                }
+                if (dep.status == AppGetCmsDepositionResponseStatus.PENDING) {
+                    pickupRecord = record
+                } else {
+                    clearFinishedRecord(record)
                 }
             }
         } catch (error: AgentCallException) {
@@ -793,7 +952,7 @@ class CmsViewModel(
                     pickupCheckingPending = false,
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Cash pickup",
+                        title = strings().cashPickupTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -809,7 +968,7 @@ class CmsViewModel(
         if (current.pickupVerifying || current.pickupResending) return
         val otp = current.pickupOtp
         if (otp.length != 6) {
-            _state.update { it.copy(pickupOtpError = "Enter the six-digit OTP.") }
+            _state.update { it.copy(pickupOtpError = strings().pickupOtpError) }
             return
         }
         _state.update { it.copy(pickupVerifying = true, pickupOtp = "", pickupOtpError = null) }
@@ -840,6 +999,7 @@ class CmsViewModel(
                     val updated = res.deposition.toDeposition()
                     if (updated.status == AppGetCmsDepositionResponseStatus.SUCCESS) {
                         val receipt = updated.toReceiptModel(host.language.value)
+                        confirmPickupRecord(updated.id)
                         resetPickup()
                         _state.update { it.copy(receipt = receipt) }
                         _lastNavEvent.value = CmsNavEvent.OpenReceipt
@@ -851,6 +1011,7 @@ class CmsViewModel(
                                 pickupOtpError = if (updated.reason == "CMS_DEPOSITION_OTP_INVALID") updated.message else null,
                             )
                         }
+                        if (updated.status == AppGetCmsDepositionResponseStatus.FAILED) confirmPickupRecord(updated.id)
                     }
                 }
             }
@@ -869,7 +1030,7 @@ class CmsViewModel(
                         pickupVerifying = false,
                         outcomeDialog = CmsOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Cash pickup",
+                            title = strings().cashPickupTitle,
                             message = error.message,
                             requestId = error.requestId,
                         ),
@@ -911,7 +1072,7 @@ class CmsViewModel(
                     pickupResending = false,
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Cash pickup",
+                        title = strings().cashPickupTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -928,10 +1089,12 @@ class CmsViewModel(
                 route = AppRoutes.appGetCmsDeposition(dep.id),
                 responseSerializer = AppGetCmsDepositionResponse.serializer(),
             )
+            val record = pickupRecord
             if (latest.status == AppGetCmsDepositionResponseStatus.SUCCESS) {
                 val receipt = latest.toReceiptModel(host.language.value)
                 resetPickup()
                 _state.update { it.copy(receipt = receipt) }
+                clearFinishedRecord(record)
                 _lastNavEvent.value = CmsNavEvent.OpenReceipt
             } else {
                 _state.update {
@@ -939,6 +1102,10 @@ class CmsViewModel(
                         pickupCheckingPending = false,
                         pickupDeposition = latest,
                     )
+                }
+                if (latest.status == AppGetCmsDepositionResponseStatus.FAILED) {
+                    pickupRecord = null
+                    clearFinishedRecord(record)
                 }
             }
         } catch (error: AgentCallException) {
@@ -952,7 +1119,7 @@ class CmsViewModel(
                     pickupCheckingPending = false,
                     outcomeDialog = CmsOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
-                        title = "Cash pickup",
+                        title = strings().cashPickupTitle,
                         message = error.message,
                         requestId = error.requestId,
                     ),
@@ -960,4 +1127,26 @@ class CmsViewModel(
             }
         }
     }
+
+    /** The OTP answer ended the deposition: confirm it by ID before forgetting the saved record. */
+    private suspend fun confirmPickupRecord(depositionId: String) {
+        val record = pickupRecord ?: return
+        val latest = try {
+            host.call(
+                route = AppRoutes.appGetCmsDeposition(depositionId),
+                responseSerializer = AppGetCmsDepositionResponse.serializer(),
+            )
+        } catch (_: AgentCallException) {
+            return
+        }
+        if (latest.status != AppGetCmsDepositionResponseStatus.PENDING) {
+            pickupRecord = null
+            host.money.clearAfterFinalStatus(record)
+        }
+    }
 }
+
+/** The saved body has no TPIN; a blank one lets it decode. The sheet supplies the real one. */
+private fun String.withBlankTpin(): String = JsonObject(
+    AppJson.parseToJsonElement(this).jsonObject + ("tpin" to JsonPrimitive("")),
+).toString()

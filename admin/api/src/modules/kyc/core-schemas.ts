@@ -1,17 +1,18 @@
 import { z } from "zod";
 import { documentId, fileSchema, key, recordSchema } from "../agents/kyc.js";
 
-// Mirrors the Core draft.26 review contract. The browser supplies no actor reference.
+// Mirrors the Core draft.50 review contract. The browser supplies no actor reference.
 const date = z.iso.datetime();
 const reasonCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{1,63}$/);
-const kycReviewReasonCodes = [
-  "DOCUMENT_UNREADABLE",
-  "KYC_DOCUMENT_MISMATCH",
-  "DOCUMENT_EXPIRED",
-  "INFORMATION_MISMATCH",
-  "OTHER",
-] as const;
-const kycReviewReasonCodeSchema = z.enum(kycReviewReasonCodes);
+const kycReviewReasonCodeSchema = reasonCodeSchema;
+const kycReasonLabelSchema = z.object({
+  en: z.string().min(1).max(200),
+  hi: z.string().min(1).max(200),
+});
+const containsSensitiveIdInRemark = (value: string) =>
+  /(?<!\d)\d{4}[\s-]?\d{4}[\s-]?\d{4}(?!\d)/.test(value) ||
+  /(?<![A-Za-z0-9])[A-Za-z]{5}[0-9]{4}[A-Za-z](?![A-Za-z0-9])/.test(value);
+const remarkTextError = "Remark must not contain an Aadhaar or PAN number";
 const correctionFieldSchema = z
   .string()
   .regex(/^[a-z][a-zA-Z0-9_]*\.[a-z][a-zA-Z0-9_]*$/)
@@ -79,6 +80,8 @@ const kycReviewDocumentSchema = recordSchema.shape.documents.element
   .extend({
     status: reviewStatusSchema,
     reasonCode: kycReviewReasonCodeSchema.nullable(),
+    reasonLabel: kycReasonLabelSchema.nullable().optional(),
+    remark: z.string().min(1).max(300).nullable().optional(),
     field: correctionFieldSchema.nullable().optional(),
   });
 const reviewWriteFields = {
@@ -93,12 +96,30 @@ export const kycReviewClassificationSchema = z.object({
   version: versionSchema,
   document: kycReviewDocumentSchema,
 });
-const reviewDocumentDecisionSchema = z.discriminatedUnion("outcome", [
+const reviewDocumentDecisionInputSchema = z.discriminatedUnion("outcome", [
   z.strictObject({ documentId: documentId, outcome: z.literal("approved") }),
   z.strictObject({
     documentId: documentId,
     outcome: z.literal("rejected"),
     reasonCode: kycReviewReasonCodeSchema,
+    remark: z
+      .string()
+      .trim()
+      .min(1)
+      .max(300)
+      .refine((value) => !containsSensitiveIdInRemark(value), remarkTextError)
+      .optional(),
+    field: correctionFieldSchema.optional(),
+  }),
+]);
+const reviewDocumentDecisionResponseSchema = z.discriminatedUnion("outcome", [
+  z.strictObject({ documentId: documentId, outcome: z.literal("approved") }),
+  z.strictObject({
+    documentId: documentId,
+    outcome: z.literal("rejected"),
+    reasonCode: kycReviewReasonCodeSchema,
+    reasonLabel: kycReasonLabelSchema.optional(),
+    remark: z.string().min(1).max(300).optional(),
     field: correctionFieldSchema.optional(),
   }),
 ]);
@@ -108,10 +129,15 @@ export const decideKycReviewSchema = z
     outcome: reviewOutcomeSchema,
     reasonCode: kycReviewReasonCodeSchema.optional(),
     field: correctionFieldSchema.optional(),
-    remark: z.string().trim().min(1).max(500),
-    documents: z.array(reviewDocumentDecisionSchema).max(30),
+    remark: z
+      .string()
+      .trim()
+      .min(1)
+      .max(500)
+      .refine((value) => !containsSensitiveIdInRemark(value), remarkTextError),
+    documents: z.array(reviewDocumentDecisionInputSchema).max(30),
   })
-  .superRefine(({ outcome, reasonCode, documents }, context) => {
+  .superRefine(({ outcome, reasonCode, field, documents }, context) => {
     if (new Set(documents.map((document) => document.documentId)).size !== documents.length)
       context.addIssue({
         code: "custom",
@@ -132,17 +158,24 @@ export const decideKycReviewSchema = z
       documents.every((doc) => doc.outcome === "approved")
     )
       context.addIssue({ code: "custom", message: "Rejection requires a case or document reason" });
+    if (outcome === "rejected" && !field && documents.every((doc) => doc.outcome === "approved"))
+      context.addIssue({
+        code: "custom",
+        path: ["field"],
+        message: "Rejection requires at least one rejected document or a rejected field",
+      });
   });
 
 const kycReviewDecisionSchema = z.object({
   outcome: reviewOutcomeSchema,
   reasonCode: kycReviewReasonCodeSchema.nullable(),
+  reasonLabel: kycReasonLabelSchema.nullable().optional(),
   field: correctionFieldSchema.nullable().optional(),
   remark: z.string().min(1).max(500),
   actorRef: actorRefSchema,
   decidedAt: date,
   version: versionSchema,
-  documents: z.array(reviewDocumentDecisionSchema).max(30),
+  documents: z.array(reviewDocumentDecisionResponseSchema).max(30),
 });
 const captureGeoSchema = z.strictObject({
   latitude: z.number().min(-90).max(90),
@@ -176,6 +209,29 @@ const captureContextSchema = z.strictObject({
   serverIp: z.union([z.ipv4(), z.ipv6()]),
 });
 
+const kycReviewPreviousDocumentDecisionSchema = z.discriminatedUnion("outcome", [
+  z.strictObject({ outcome: z.literal("approved") }),
+  z.strictObject({
+    outcome: z.literal("rejected"),
+    reasonCode: kycReviewReasonCodeSchema,
+    reasonLabel: kycReasonLabelSchema.optional(),
+    remark: z.string().min(1).max(300).optional(),
+    field: correctionFieldSchema.optional(),
+  }),
+]);
+const kycReviewDocumentChangeSchema = z.object({
+  documentId,
+  type: key,
+  change: z.enum(["added", "replaced", "unchanged"]),
+  previousDecision: kycReviewPreviousDocumentDecisionSchema.optional(),
+});
+const kycReviewChangesSchema = z.object({
+  sourceReviewId: reviewIdSchema,
+  documents: z.array(kycReviewDocumentChangeSchema).max(30),
+  removedDocumentTypes: z.array(key).max(30),
+  previousField: correctionFieldSchema.optional(),
+  fields: z.array(correctionFieldSchema).max(800),
+});
 export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
   captureContext: captureContextSchema.optional(),
   captured: recordSchema.shape.captured,
@@ -190,11 +246,51 @@ export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
       reason: z.string().max(500),
     })
     .optional(),
+  changes: kycReviewChangesSchema.optional(),
+});
+const kycReviewReasonStatusSchema = z.enum(["active", "retired"]);
+const kycReviewReasonScopeSchema = z.enum(["document", "case", "both"]);
+export const kycReviewReasonParamsSchema = z.object({ code: kycReviewReasonCodeSchema });
+export const kycReviewReasonsQuerySchema = z.strictObject({
+  includeRetired: z.enum(["true", "false"]).optional(),
+});
+export const kycReviewReasonItemSchema = z.object({
+  code: kycReviewReasonCodeSchema,
+  label: z.string().min(1).max(200),
+  labelEn: z.string().min(1).max(200),
+  labelHi: z.string().min(1).max(200),
+  status: kycReviewReasonStatusSchema,
+  scope: kycReviewReasonScopeSchema,
+  version: versionSchema,
 });
 export const kycReviewReasonsSchema = z.object({
-  items: z.array(z.object({ code: kycReviewReasonCodeSchema, label: z.string().min(1).max(200) })),
+  items: z.array(kycReviewReasonItemSchema),
+});
+export const adminCreateKycReviewReasonSchema = z.strictObject({
+  clientRef: z.uuid(),
+  code: kycReviewReasonCodeSchema,
+  labelEn: z.string().trim().min(1).max(200),
+  labelHi: z.string().trim().min(1).max(200),
+  scope: kycReviewReasonScopeSchema.default("both"),
+  reason: z.string().trim().min(1).max(500),
+});
+export const adminUpdateKycReviewReasonSchema = z.strictObject({
+  clientRef: z.uuid(),
+  expectedVersion: versionSchema,
+  labelEn: z.string().trim().min(1).max(200),
+  labelHi: z.string().trim().min(1).max(200),
+  scope: kycReviewReasonScopeSchema.optional(),
+  reason: z.string().trim().min(1).max(500),
+});
+export const adminKycReviewReasonStateSchema = z.strictObject({
+  clientRef: z.uuid(),
+  expectedVersion: versionSchema,
+  reason: z.string().trim().min(1).max(500),
 });
 
+export type CreateKycReasonInput = z.input<typeof adminCreateKycReviewReasonSchema>;
+export type UpdateKycReasonInput = z.input<typeof adminUpdateKycReviewReasonSchema>;
+export type KycReasonStateInput = z.infer<typeof adminKycReviewReasonStateSchema>;
 export type ReviewSummary = z.infer<typeof kycReviewSummarySchema>;
 export type ReviewDetail = z.infer<typeof kycReviewDetailSchema>;
 export type Decision = z.infer<typeof decideKycReviewSchema>;

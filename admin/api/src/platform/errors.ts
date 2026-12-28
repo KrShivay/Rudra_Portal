@@ -15,6 +15,7 @@ export const problemSchema = z.object({
   requestId: z.string(),
   invalidFields: z.array(z.string()).optional(),
   fieldErrors: fieldErrorsSchema.optional(),
+  unknownIds: z.array(z.uuid()).optional(),
 });
 
 export class ApplicationError extends Error {
@@ -23,7 +24,11 @@ export class ApplicationError extends Error {
     public readonly code: string,
     message: string,
     public readonly invalidFields: string[] | undefined,
-    public readonly extras: { fieldErrors?: Record<string, string>; reason: string },
+    public readonly extras: {
+      fieldErrors?: Record<string, string>;
+      reason: string;
+      unknownIds?: string[];
+    },
   ) {
     super(message);
   }
@@ -47,6 +52,7 @@ export function mapError(error: unknown, requestId: string, language: "en" | "hi
       ? validationError.issues
       : undefined;
   let manualFields: Record<string, string> | undefined;
+  let unknownIds: string[] | undefined;
   if (error instanceof ApplicationError) {
     status = error.status;
     code = error.code;
@@ -55,6 +61,7 @@ export function mapError(error: unknown, requestId: string, language: "en" | "hi
     detail = error.message;
     invalidFields = error.invalidFields;
     manualFields = error.extras.fieldErrors;
+    unknownIds = error.extras.unknownIds;
   } else if (issues) {
     // Only expose field identifiers, never validation messages or submitted values.
     const fields = [
@@ -133,5 +140,6 @@ export function mapError(error: unknown, requestId: string, language: "en" | "hi
     requestId,
     ...(invalidFields && { invalidFields }),
     ...(manualFields || Object.keys(fieldErrors).length ? { fieldErrors } : {}),
+    ...(unknownIds && { unknownIds }),
   };
 }

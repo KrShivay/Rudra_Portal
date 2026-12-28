@@ -526,8 +526,8 @@ describe.skipIf(!available)("Settlement with Redis, PostgreSQL and the Core simu
           `/portal/reports/v1/reports?service=settlement&from=${day}&to=${day}`,
           otherCookie,
         )
-      ).json(),
-    ).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
+      ).json().items,
+    ).toEqual([]);
     await owner.db
       .insert(entitlements)
       .values({ agentId: otherId, serviceCode: "settlement", enabled: true });

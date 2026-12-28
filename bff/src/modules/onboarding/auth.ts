@@ -184,6 +184,7 @@ export function createOnboardingAuth(
     sourceReviewId: string,
     context: CoreCallContext,
     pan?: string,
+    lang: "en" | "hi" = "en",
   ) {
     const scope = `review:${sourceReviewId}`;
     let record = await repository.get(scope);
@@ -197,7 +198,7 @@ export function createOnboardingAuth(
         throw forbidden("ONBOARDING_REKYC_ENTRY_STATE_INELIGIBLE");
       const pending = {
         sourceReviewId,
-        corrections: correctionsFromReview(review),
+        corrections: correctionsFromReview(review, lang),
       };
       record = await repository.reserve(scope, seal(keyring, JSON.stringify(pending)));
       if (!record) throw forbidden("ONBOARDING_REKYC_ENTRY_RESERVATION_FAILED");
@@ -336,6 +337,7 @@ export function createOnboardingAuth(
   async function resolveEntry(
     identity: EntryIdentity,
     context: CoreCallContext,
+    lang: "en" | "hi" = identity.locale,
   ): Promise<VerifiedEntry> {
     const { record, agent } = await entryBinding(identity, context);
     const registered = await findAgent(identity.mobile);
@@ -367,6 +369,7 @@ export function createOnboardingAuth(
             latest.reviewId,
             context,
             identity.pan,
+            lang,
           ),
         };
       }
@@ -425,6 +428,7 @@ export function createOnboardingAuth(
     code: string,
     ip: string,
     context: CoreCallContext,
+    lang: "en" | "hi" = "en",
   ): Promise<VerifiedEntry> {
     await quota(`verify-ip:${sha256(ip)}`, config.AUTH_IP_LIMIT, config.AUTH_WINDOW_SECONDS);
     const { input, challengeId } = await challenge(id);
@@ -463,6 +467,7 @@ export function createOnboardingAuth(
                 latest.reviewId,
                 context,
                 parsed.value,
+                lang,
               ),
             );
           }
@@ -521,6 +526,7 @@ export function createOnboardingAuth(
           latest.reviewId,
           context,
           parsed.value,
+          lang,
         ),
       );
     }
@@ -549,12 +555,19 @@ export function createOnboardingAuth(
         sourceReviewId = latest.reviewId;
       }
       return legacyResult(
-        await openRekycApplication(input.mobile, registered, sourceReviewId, context),
+        await openRekycApplication(
+          input.mobile,
+          registered,
+          sourceReviewId,
+          context,
+          undefined,
+          lang,
+        ),
       );
     }
 
     const { mobile, pan, locale } = input;
-    return resolveEntry({ mobile, pan, locale }, context);
+    return resolveEntry({ mobile, pan, locale }, context, lang);
   }
 
   async function issueToken(

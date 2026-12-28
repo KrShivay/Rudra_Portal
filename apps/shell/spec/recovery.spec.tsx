@@ -171,6 +171,11 @@ it.each(["pin", "tpin"] as const)(
       expect(input).toHaveAttribute("autocomplete", "new-password");
     }
     const newPassword = screen.getByLabelText(/^New password/, { selector: "input" });
+    expect(fireEvent.paste(newPassword)).toBe(false);
+    expect(fireEvent.drop(newPassword)).toBe(false);
+    expect(screen.getByTestId("recovery-new-password-input-visibility")).toBeInTheDocument();
+    expect(newPassword).toHaveAttribute("maxlength", "20");
+    expect(fireEvent.paste(screen.getByLabelText(/PAN/, { selector: "input" }))).toBe(true);
     fireEvent.change(newPassword, { target: { value: "distributor2026!" } });
     fireEvent.change(screen.getByLabelText(label, { selector: "input" }), {
       target: { value: "123456" },
@@ -186,7 +191,7 @@ it.each(["pin", "tpin"] as const)(
     expect(
       screen.queryByText(/choose a less predictable password/i, outcomeMessage),
     ).not.toBeInTheDocument();
-    fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82-Ridge" } });
+    fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82" } });
     fireEvent.click(screen.getByRole("button", { name: "Reset password" }));
     expect(await screen.findByRole("link", { name: "Go to login" })).toHaveAttribute(
       "href",
@@ -194,7 +199,7 @@ it.each(["pin", "tpin"] as const)(
     );
     expect(requests).toEqual([
       { mobile: "9000000001", id, code: "123456" },
-      ...["distributor2026!", "Monsoon-Lantern-82-Ridge"].map((replacement) => ({
+      ...["distributor2026!", "Monsoon-Lantern-82"].map((replacement) => ({
         resetToken: "a".repeat(43),
         newPassword: replacement,
         secret: { type, value: "123456" },

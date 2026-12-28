@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -10,7 +9,7 @@ import {
 import { bbpsQuoteRequestSchema } from "../../core/contract/schemas.js";
 import { coreOperations } from "../../core/contract/paths.js";
 import type { Database } from "../../platform/db.js";
-import { entitlements } from "../../platform/db-schema.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { selectMessageLanguage } from "../../platform/messages/index.js";
 import { bbpsCategoryNames } from "../../platform/messages/catalogue.js";
@@ -39,22 +38,28 @@ export async function registerBbpsRoutes(
     redis: Redis;
     factors: Pick<ReturnType<typeof createFactorService>, "current"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const agentIds = new WeakMap<FastifyRequest, string>();
+  const complaintOperations = new Set([
+    "listBbpsComplaintReasons",
+    "raiseBbpsComplaint",
+    "listBbpsComplaints",
+  ]);
   api.addHook("preValidation", async (request, reply) => {
     const { session } = await currentFor(request, true);
-    const [row] = await deps.database.db
-      .select({ enabled: entitlements.enabled })
-      .from(entitlements)
-      .where(and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "bbps")))
-      .limit(1);
-    if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "BBPS_SERVICE_DISABLED",
+    const operation = request.routeOptions.schema?.operationId;
+    if (!operation || !complaintOperations.has(operation)) {
+      await assertServiceEnabled("BBPS_SERVICE_DISABLED", {
+        serviceCode: "bbps",
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        db: deps.database.db,
       });
+    }
     agentIds.set(request, session.agentId);
     const limiter = request.routeOptions.url?.endsWith("/payments/quote")
       ? "quote"

@@ -1,6 +1,7 @@
 import type { FastifyInstance, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
+import { newPasswordSchema as newPassword } from "@rd/server-kit/password-policy";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { sessionCookie, sessionCookieOptions } from "../../platform/session.js";
 import type { AppSession } from "../app-auth/repository.js";
@@ -37,7 +38,6 @@ const challenge = z.object({
   resendIn: z.number().int().nullable(),
   sendsLeft: z.number().int().min(0),
 });
-const newPassword = z.string().min(12).max(128);
 const passwordProblemResponse = problemSchema.describe(
   "Invalid request or a replacement password rejected as WEAK_PASSWORD.",
 );

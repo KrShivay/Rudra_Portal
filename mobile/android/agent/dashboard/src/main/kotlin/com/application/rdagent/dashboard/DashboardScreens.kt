@@ -1,5 +1,8 @@
 package com.application.rdagent.dashboard
 
+import com.application.rdagent.common.ui.SaveResult
+import com.application.rdagent.common.ui.SaveFileEffect
+import com.application.rdagent.common.ui.rememberAgentStrings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -261,6 +264,7 @@ private fun ErrorOutcomeHost(
 fun HomeScreen(
     state: HomeUiState,
     enabledServiceCodes: List<String>,
+    registerServiceCodes: Set<String> = emptySet(),
     agentCode: String?,
     onBack: (() -> Unit)?,
     onRefresh: () -> Unit,
@@ -465,6 +469,8 @@ fun HomeScreen(
                                             ShortcutCell(
                                                 code = code,
                                                 label = DashboardServiceLabels.label(code, lang),
+                                                hint = rememberAgentStrings().serviceRegisterHint
+                                                    .takeIf { code in registerServiceCodes },
                                                 onClick = { onOpenService(code) },
                                                 modifier = Modifier.weight(1f),
                                             )
@@ -605,6 +611,7 @@ private fun ShortcutCell(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    hint: String? = null,
 ) {
     val colors = KitTheme.colors
     Column(
@@ -638,6 +645,15 @@ private fun ShortcutCell(
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
+        if (hint != null) {
+            Text(
+                text = hint,
+                style = KitTheme.type.caption,
+                color = colors.textSecondary,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag("shortcut-$code-register-hint"),
+            )
+        }
     }
 }
 
@@ -745,6 +761,8 @@ fun ReportsScreen(
         serviceFilters: Map<String, String>,
     ) -> Unit)? = null,
     supportsDetailForRow: (String) -> Boolean = { true },
+    onExport: () -> Unit = {},
+    onExportSaved: (SaveResult) -> Unit = {},
 ) {
     val strings = rememberDashboardStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -863,6 +881,8 @@ fun ReportsScreen(
             }
         }
         KitDivider()
+        ReportExportBar(state = state, onExport = onExport)
+        SaveFileEffect(file = state.exportFile, onResult = onExportSaved)
 
         ReportList(
             rows = state.rows,
@@ -931,6 +951,49 @@ fun ReportsScreen(
         agentCode = agentCode,
         onDismiss = onDismissOutcome,
     )
+}
+
+/** CSV export of the chosen service for the current filters. */
+@Composable
+private fun ReportExportBar(state: ReportsUiState, onExport: () -> Unit) {
+    val strings = rememberDashboardFormStrings()
+    val spacing = KitTheme.spacing
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = spacing.lg, vertical = spacing.xs),
+        verticalArrangement = Arrangement.spacedBy(spacing.xs),
+    ) {
+        if (state.selectedService == null) {
+            Text(
+                text = strings.exportChooseService,
+                style = KitTheme.type.small,
+                color = KitTheme.colors.textSecondary,
+                modifier = Modifier.testTag("report-export-hint"),
+            )
+        } else {
+            KitButton(
+                label = strings.exportCsv,
+                onClick = onExport,
+                variant = KitButtonVariant.Outline,
+                size = KitButtonSize.Sm,
+                loading = state.exporting,
+                modifier = Modifier.testTag("report-export"),
+            )
+        }
+        state.exportError?.let {
+            KitAlertBanner(
+                severity = KitAlertSeverity.Warning,
+                message = it,
+                modifier = Modifier.testTag("report-export-error"),
+            )
+        }
+        if (state.exportSaved) {
+            KitAlertBanner(
+                severity = KitAlertSeverity.Success,
+                message = strings.exportSaved,
+                modifier = Modifier.testTag("report-export-saved"),
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

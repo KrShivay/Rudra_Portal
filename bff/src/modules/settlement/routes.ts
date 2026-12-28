@@ -12,12 +12,8 @@ import {
   settlementManualAccountSchema,
 } from "../../core/contract/schemas.js";
 import type { Database } from "../../platform/db.js";
-import {
-  auditLog,
-  entitlements,
-  settlementAccounts,
-  settlementSlips,
-} from "../../platform/db-schema.js";
+import { auditLog, settlementAccounts, settlementSlips } from "../../platform/db-schema.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { selectMessageLanguage, userMessage } from "../../platform/messages/index.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import {
@@ -68,6 +64,7 @@ export async function registerSettlementRoutes(
     keyring: Parameters<typeof seal>[0] & Parameters<typeof unseal>[0];
     factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const { core, database, redis, keyring, limits } = deps;
@@ -79,17 +76,12 @@ export async function registerSettlementRoutes(
   const otp = createOtpStore(redis, deps.config);
   api.addHook("preValidation", async (request, reply) => {
     const { session, identity } = await currentFor(request, true);
-    const [row] = await database.db
-      .select({ enabled: entitlements.enabled })
-      .from(entitlements)
-      .where(
-        and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "settlement")),
-      )
-      .limit(1);
-    if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "SETTLEMENT_SERVICE_DISABLED",
-      });
+    await assertServiceEnabled("SETTLEMENT_SERVICE_DISABLED", {
+      serviceCode: "settlement",
+      agentId: session.agentId,
+      catalogue: deps.serviceCatalogue,
+      db: database.db,
+    });
     sessions.set(request, session);
     if (identity?.mobile) mobiles.set(request, identity.mobile);
     const { bucket, max } = (

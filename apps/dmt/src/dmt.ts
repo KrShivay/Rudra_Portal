@@ -78,7 +78,7 @@ export function dmtErrorMessage(error: unknown) {
     case "SENDER_NOT_ACTIVE":
       return "This sender is not verified yet. Complete the OTP check first.";
     case "SERVICE_NOT_ENABLED":
-      return "Money transfer is not enabled for this account.";
+      return describeApiError(error).message;
     case "BENEFICIARY_EXISTS":
       return "This account is already saved for this sender.";
     case "BENEFICIARY_NOT_FOUND":

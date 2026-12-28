@@ -1,7 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useLocation, useSearchParams } from "react-router-dom";
 import { useGetPgConfigQuery, type GetPgConfigApiResponse } from "@rd/api-client";
-import { useSession } from "@rd/platform";
+import { isEarlierPaymentsView, useServiceOff, useSession } from "@rd/platform";
 import { istToday } from "@rd/history";
 import { Alert, Box, SegmentedTabs, ServiceIcon, ServicePaymentHeader, Stack } from "@rd/ui";
 import { AddFunds } from "./AddFunds";
@@ -38,11 +38,20 @@ const tabs = [
   { value: "add-funds", message: "topUp" },
 ] as const;
 
+function EarlierPayments({ reports }: { reports: boolean }) {
+  const [range, setRange] = useState(() => ({ from: istToday(), to: istToday() }));
+  return reports ? <PgReports range={range} onRange={setRange} /> : <Today />;
+}
+
 export function PgAccess({ children }: { children: ReactNode }) {
   const msg = usePgMessages();
   const session = useSession();
+  const off = useServiceOff();
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
   if (session.status === "loading") return <PgLoad />;
   if (
+    !off &&
     session.status === "active" &&
     session.agent.entitlements.some((item) => item.enabled && item.serviceCode === "pg")
   )
@@ -56,9 +65,13 @@ export function PgAccess({ children }: { children: ReactNode }) {
         title={msg.title}
         description={msg.description}
       />
-      <Alert data-testid="pg-unavailable" severity="info">
-        {msg.unavailable}
-      </Alert>
+      {isEarlierPaymentsView(pathname, params) ? (
+        <EarlierPayments reports={params.get("tab") === "reports"} />
+      ) : (
+        <Alert data-testid="pg-unavailable" severity="info">
+          {msg.unavailable}
+        </Alert>
+      )}
     </Stack>
   );
 }

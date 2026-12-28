@@ -275,6 +275,9 @@ class PgFundTransferViewModel(
                     _intraState.update {
                         it.copy(
                             submitting = false,
+                            idempotencyKey = null,
+                            quote = null,
+                            amountInput = "",
                             outcomeDialog = PgOutcomeDialogState(
                                 ReceiptStatus.PENDING,
                                 strings.paymentPendingTitle,
@@ -554,6 +557,10 @@ class PgFundTransferViewModel(
                     _interState.update {
                         it.copy(
                             submitting = false,
+                            idempotencyKey = null,
+                            amountInput = "",
+                            selectedParty = null,
+                            originalTransferIdInput = "",
                             outcomeDialog = PgOutcomeDialogState(
                                 ReceiptStatus.PENDING,
                                 strings.paymentPendingTitle,

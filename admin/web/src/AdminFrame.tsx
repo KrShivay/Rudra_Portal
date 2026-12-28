@@ -1,12 +1,15 @@
 import { useId, useState, type FormEvent, type PropsWithChildren } from "react";
 import AccountBalanceOutlined from "@mui/icons-material/AccountBalanceOutlined";
+import AccountTreeOutlined from "@mui/icons-material/AccountTreeOutlined";
 import AdminPanelSettingsOutlined from "@mui/icons-material/AdminPanelSettingsOutlined";
+import BadgeOutlined from "@mui/icons-material/BadgeOutlined";
 import AssignmentOutlined from "@mui/icons-material/AssignmentOutlined";
 import CampaignOutlined from "@mui/icons-material/CampaignOutlined";
 import DownloadOutlined from "@mui/icons-material/DownloadOutlined";
 import EventAvailableOutlined from "@mui/icons-material/EventAvailableOutlined";
 import GroupsOutlined from "@mui/icons-material/GroupsOutlined";
 import ManageAccountsOutlined from "@mui/icons-material/ManageAccountsOutlined";
+import ManageSearchOutlined from "@mui/icons-material/ManageSearchOutlined";
 import NotificationsOutlined from "@mui/icons-material/NotificationsOutlined";
 import PaletteOutlined from "@mui/icons-material/PaletteOutlined";
 import ReportProblemOutlined from "@mui/icons-material/ReportProblemOutlined";
@@ -51,6 +54,7 @@ import {
 } from "./messages";
 const m = bundledMessages;
 import { onboardingConfigPath } from "./onboarding-config/access";
+import { employeesPath, hierarchyPath } from "./sales/access";
 import { can, rolesPath } from "./roles/access";
 import { rolesMessages } from "./roles/messages";
 import { sdkConfigPath } from "./sdk-config/access";
@@ -214,6 +218,48 @@ export function AdminFrame({
       icon: TuneOutlined,
       group: configuration,
       permission: "admin.security-settings.read",
+    },
+    {
+      path: "/settings/default-services",
+      label: m.defaultServices,
+      icon: TuneOutlined,
+      group: configuration,
+      permission: "admin.default-services.read",
+    },
+    {
+      path: "/settings/services",
+      label: m.serviceSwitches,
+      icon: TuneOutlined,
+      group: configuration,
+      permission: "admin.services.read",
+    },
+    {
+      path: "/settings/kyc-reasons",
+      label: m.kycReasons,
+      icon: TuneOutlined,
+      group: configuration,
+      permission: "kyc.reasons.manage",
+    },
+    {
+      path: "/request-lookup",
+      label: m.requestLookup,
+      icon: ManageSearchOutlined,
+      group: operations,
+      permission: "support.tickets.read",
+    },
+    {
+      path: employeesPath,
+      label: m.salesEmployees,
+      icon: BadgeOutlined,
+      group: operations,
+      permission: "admin.employees.read",
+    },
+    {
+      path: hierarchyPath,
+      label: m.salesHierarchy,
+      icon: AccountTreeOutlined,
+      group: operations,
+      permission: "admin.hierarchy.read",
     },
     {
       path: rolesPath,

@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -29,6 +28,8 @@ import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetCmsDepositionResponseStatus
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItemFormat
+import com.application.rdagent.common.api.generated.AppListCmsPaymentsResponseItemsItem
+import com.application.rdagent.common.api.generated.AppListCmsPaymentsResponseItemsItemStatus
 import com.application.rdagent.common.ui.AgentAmountField
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
@@ -37,6 +38,7 @@ import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.ReportList
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.createReceiptImageUri
+import com.application.rdagent.common.ui.formatIstDate
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.rememberAmountInWords
@@ -93,6 +95,9 @@ fun CmsHomeScreen(
     onPickupVerifyOtp: () -> Unit = {},
     onPickupResendOtp: () -> Unit = {},
     onPickupRestart: () -> Unit = {},
+    onRefreshToday: () -> Unit = {},
+    onLoadMoreToday: () -> Unit = {},
+    onOpenTodayPayment: (String) -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberCmsStrings()
@@ -166,6 +171,7 @@ fun CmsHomeScreen(
                         when (tab) {
                             CmsTab.COLLECTION -> strings.collectionTabLabel
                             CmsTab.CASH_PICKUP -> strings.cashPickupTitle
+                            CmsTab.TODAY -> strings.todayTab
                         }
                     },
                     tabTestTag = { tab -> "cms-tab-${tab.name.lowercase()}" },
@@ -173,7 +179,56 @@ fun CmsHomeScreen(
                 )
             }
 
-            if (state.activeTab == CmsTab.CASH_PICKUP) {
+            if (state.activeTab == CmsTab.TODAY) {
+                item(key = "today-refresh") {
+                    KitButton(
+                        label = strings.refresh,
+                        onClick = onRefreshToday,
+                        loading = state.todayLoading,
+                        variant = KitButtonVariant.Outline,
+                        size = KitButtonSize.Sm,
+                        modifier = Modifier.testTag("cms-today-refresh"),
+                    )
+                }
+                state.todayError?.let { error ->
+                    item(key = "today-error") {
+                        KitErrorState(
+                            title = strings.todayErrorTitle,
+                            message = error,
+                            retryLabel = strings.retry,
+                            onRetry = onRefreshToday,
+                            modifier = Modifier.testTag("cms-today-error"),
+                        )
+                    }
+                }
+                if (state.todayLoading && state.todayItems.isEmpty()) {
+                    item(key = "today-loading") { KitSkeletonCard(modifier = Modifier.testTag("cms-today-loading")) }
+                } else if (state.todayItems.isEmpty() && state.todayError == null) {
+                    item(key = "today-empty") {
+                        KitEmptyState(
+                            title = strings.todayEmptyTitle,
+                            description = strings.todayEmptyDescription,
+                            actionLabel = strings.refresh,
+                            onAction = onRefreshToday,
+                            modifier = Modifier.testTag("cms-today-empty"),
+                        )
+                    }
+                }
+                items(count = state.todayItems.size, key = { "today-${state.todayItems[it].id}" }) { index ->
+                    TodayPaymentCard(state.todayItems[index], strings, onOpenTodayPayment)
+                }
+                if (state.todayNextCursor != null) {
+                    item(key = "today-more") {
+                        KitButton(
+                            label = strings.loadMoreButton,
+                            onClick = onLoadMoreToday,
+                            enabled = !state.todayLoading,
+                            variant = KitButtonVariant.Outline,
+                            modifier = Modifier.fillMaxWidth().testTag("cms-today-next"),
+                        )
+                    }
+                }
+            } else if (state.activeTab == CmsTab.CASH_PICKUP) {
                 item(key = "cash-pickup") {
                     CashPickupSection(
                         state = state,
@@ -270,6 +325,37 @@ fun CmsHomeScreen(
             message = dialog.message,
             onClose = onDismissOutcome,
             support = SupportDetails(agentCode = agentCode, requestId = dialog.requestId),
+        )
+    }
+}
+
+@Composable
+private fun TodayPaymentCard(
+    payment: AppListCmsPaymentsResponseItemsItem,
+    strings: CmsMessageSet,
+    onOpen: (String) -> Unit,
+) {
+    val colors = KitTheme.colors
+    KitCard(modifier = Modifier.fillMaxWidth().testTag("cms-today-row-${payment.id}")) {
+        Text(formatRupees(payment.total), style = KitTheme.type.sectionTitle, color = colors.textPrimary)
+        val name = if (payment.kind == "cash_pickup") strings.cashPickupTitle else payment.billerName
+        Text("$name · ${payment.reference}", style = KitTheme.type.small, color = colors.textPrimary)
+        Text(formatIstDate(payment.createdAt), style = KitTheme.type.caption, color = colors.textSecondary)
+        Text(
+            strings.amountLine(formatRupees(payment.amount)),
+            style = KitTheme.type.caption,
+            color = colors.textSecondary,
+        )
+        KitButton(
+            label = if (payment.status == AppListCmsPaymentsResponseItemsItemStatus.SUCCESS) {
+                strings.invoiceButton
+            } else {
+                strings.detailsButton
+            },
+            onClick = { onOpen(payment.id) },
+            variant = KitButtonVariant.Outline,
+            size = KitButtonSize.Sm,
+            modifier = Modifier.testTag("cms-today-details-${payment.id}"),
         )
     }
 }
@@ -538,6 +624,8 @@ fun CmsAmountScreen(
                 KitEmptyState(
                     title = strings.noReferenceTitle,
                     description = strings.noReferenceDesc,
+                    actionLabel = strings.backButton,
+                    onAction = onBack,
                     modifier = Modifier.testTag("cms-amount-empty"),
                 )
             } else {
@@ -563,7 +651,7 @@ fun CmsAmountScreen(
                         onValueChange = onAmountChange,
                         label = strings.cashCollectedLabel,
                         error = state.amountError,
-                        helperText = "${formatRupees(rule.minPaise)} to ${formatRupees(rule.maxPaise)}",
+                        helperText = strings.amountRangeHint(formatRupees(rule.minPaise), formatRupees(rule.maxPaise)),
                         enabled = !state.quoting,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -631,6 +719,8 @@ fun CmsConfirmScreen(
                 KitEmptyState(
                     title = strings.quoteUnavailableTitle,
                     description = strings.quoteUnavailableDesc,
+                    actionLabel = strings.backButton,
+                    onAction = onBack,
                     modifier = Modifier.testTag("cms-confirm-empty"),
                 )
             } else {
@@ -774,16 +864,13 @@ fun CmsReceiptScreen(
 fun CmsReportsScreen(
     state: CmsUiState,
     onBack: () -> Unit,
-    onFilterChange: (String?) -> Unit,
+    onRangeChange: (CmsReportRange) -> Unit,
     onRetry: () -> Unit,
     onLoadMore: () -> Unit,
     onSelectPayment: (String) -> Unit,
 ) {
     val colors = KitTheme.colors
     val strings = rememberCmsStrings()
-    var selectedTab by remember(state.reportStatusFilter) {
-        mutableStateOf(state.reportStatusFilter ?: "all")
-    }
     Scaffold(
         containerColor = colors.background,
         topBar = {
@@ -807,14 +894,12 @@ fun CmsReportsScreen(
                 .padding(padding),
         ) {
             KitSegmentedTabs(
-                tabs = listOf("all", "success", "pending", "failed"),
-                selected = selectedTab,
-                onSelect = { tab ->
-                    selectedTab = tab
-                    onFilterChange(if (tab == "all") null else tab)
-                },
-                tabLabel = { tab -> strings.reportTabLabel(tab) },
-                tabTestTag = { tab -> "cms-reports-tab-$tab" },
+                tabs = CmsReportRange.entries,
+                selected = state.reportRange,
+                onSelect = onRangeChange,
+                tabLabel = { range -> strings.reportRangeLabel(range) },
+                tabTestTag = { range -> "cms-reports-range-${range.id}" },
+                scrollable = true,
                 modifier = Modifier.padding(horizontal = KitTheme.spacing.lg, vertical = KitTheme.spacing.sm),
             )
             ReportList(
@@ -826,6 +911,9 @@ fun CmsReportsScreen(
                 onLoadMore = onLoadMore,
                 onRowClick = { row -> onSelectPayment(row.id) },
                 onInvoice = { row -> if (row.status == ReceiptStatus.SUCCESS) onSelectPayment(row.id) },
+                emptyAction = {
+                    KitButton(label = strings.refresh, onClick = onRetry, variant = KitButtonVariant.Outline)
+                },
                 modifier = Modifier.weight(1f),
             )
         }

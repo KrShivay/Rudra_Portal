@@ -14,6 +14,8 @@ import androidx.navigation.navArgument
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.ForegroundPendingStatus
 import java.util.WeakHashMap
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -37,6 +39,11 @@ object SettlementModule : AgentModule {
         }
     }
 
+    /** Opens Pending over Home only, so Back can never return to a sent payment's Confirm step. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, SettlementRoutes.PENDING, SettlementRoutes.HOME, inclusive = false)
+    }
+
     override fun onSessionEnded() {
         synchronized(viewModels) { viewModels.clear() }
     }
@@ -44,6 +51,7 @@ object SettlementModule : AgentModule {
     override fun register(graph: NavGraphBuilder, host: AgentHost) {
         graph.composable(SettlementRoutes.HOME) {
             val vm = remember(host) { viewModelFor(host) }
+            val strings = rememberSettlementStrings()
             val state by vm.state.collectAsState()
             val wallet by host.wallet.collectAsState()
             val sessionState by host.session.state.collectAsState()
@@ -72,17 +80,23 @@ object SettlementModule : AgentModule {
                     }
                     SettlementNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, SettlementRoutes.PENDING)
+                        openPending(host)
                     }
                     is SettlementNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, SettlementRoutes.receipt(event.transactionId))
+                        host.navigator.completeAndOpen(id, SettlementRoutes.receipt(event.transactionId))
+                    }
+                    SettlementNavEvent.OpenVerified -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, SettlementRoutes.ADD_ACCOUNT)
                     }
                     SettlementNavEvent.CloseAddAccount,
                     null,
                     -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, settlementLeavePolicy(state.copy(otpPrompt = null), strings))
 
             SettlementHomeScreen(
                 state = state,
@@ -114,6 +128,7 @@ object SettlementModule : AgentModule {
 
         graph.composable(SettlementRoutes.PAYOUT_CONFIRM) {
             val vm = remember(host) { viewModelFor(host) }
+            val strings = rememberSettlementStrings()
             val state by vm.state.collectAsState()
             val sessionState by host.session.state.collectAsState()
             val navEvent by vm.lastNavEvent.collectAsState()
@@ -131,18 +146,21 @@ object SettlementModule : AgentModule {
                 when (val event = navEvent) {
                     SettlementNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, SettlementRoutes.PENDING)
+                        openPending(host)
                     }
                     is SettlementNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, SettlementRoutes.receipt(event.transactionId))
+                        host.navigator.completeAndOpen(id, SettlementRoutes.receipt(event.transactionId))
                     }
                     SettlementNavEvent.OpenPayoutConfirm,
+                    SettlementNavEvent.OpenVerified,
                     SettlementNavEvent.CloseAddAccount,
                     null,
                     -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, settlementLeavePolicy(state.copy(otpPrompt = null), strings))
 
             SettlementPayoutConfirmScreen(
                 state = state,
@@ -156,6 +174,7 @@ object SettlementModule : AgentModule {
 
         graph.composable(SettlementRoutes.ADD_ACCOUNT) {
             val vm = remember(host) { viewModelFor(host) }
+            val strings = rememberSettlementStrings()
             val state by vm.state.collectAsState()
             val sessionState by host.session.state.collectAsState()
             val navEvent by vm.lastNavEvent.collectAsState()
@@ -179,7 +198,7 @@ object SettlementModule : AgentModule {
                     }
                     SettlementNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, SettlementRoutes.PENDING)
+                        openPending(host)
                     }
                     else -> vm.consumeNavEvent()
                 }
@@ -193,6 +212,8 @@ object SettlementModule : AgentModule {
                     vm.tickOtpTimers()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, settlementLeavePolicy(state, strings))
 
             AddAccountScreen(
                 state = state,
@@ -236,14 +257,20 @@ object SettlementModule : AgentModule {
                 when (val event = navEvent) {
                     is SettlementNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, SettlementRoutes.receipt(event.transactionId))
+                        host.navigator.completeAndOpen(id, SettlementRoutes.receipt(event.transactionId))
                     }
-                    SettlementNavEvent.CloseAddAccount -> {
+                    SettlementNavEvent.OpenVerified -> {
                         vm.consumeNavEvent()
-                        host.navigator.back()
+                        host.navigator.openServicePopUpTo(id, SettlementRoutes.ADD_ACCOUNT, SettlementRoutes.HOME, inclusive = false)
                     }
                     else -> vm.consumeNavEvent()
                 }
+            }
+
+            val transactionId = state.pending?.transactionId
+            val poller = transactionId?.let { vm.pendingPoller(it) }
+            if (transactionId != null && poller != null) {
+                ForegroundPendingStatus(poller) { vm.checkPendingStatusById(transactionId, automatic = true) }
             }
 
             SettlementPendingScreen(
@@ -251,12 +278,11 @@ object SettlementModule : AgentModule {
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onCheckStatus = {
-                    val txnId = state.pending?.transactionId
                     host.scope.launch {
-                        if (txnId != null) {
-                            vm.checkPendingStatusById(txnId)
+                        if (transactionId != null && poller != null) {
+                            poller.checkNow { vm.checkPendingStatusById(transactionId) }
                         } else {
-                            vm.resumePending()
+                            vm.resumePending(state.pending?.record ?: state.availablePendingRecord)
                         }
                     }
                 },

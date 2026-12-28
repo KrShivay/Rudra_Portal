@@ -54,7 +54,7 @@ async function tpin(otp = "123456", next = "864209") {
   click("Change TPIN");
 }
 
-async function password(current = "fictional-password", next = "Monsoon-Lantern-82-Ridge") {
+async function password(current = "fictional-password", next = "Monsoon-Lantern-82") {
   await waitForButton("Change password");
   fill("Current password", current);
   fill("New password", next);
@@ -229,10 +229,23 @@ it("validates and shows or hides a new password, then refreshes after changing i
   fill("New password", "too-short");
   fill("Confirm password", "too-short");
   fireEvent.click(submit);
-  expect(field("New password")).toHaveAccessibleDescription(/12 to 128 characters/i);
+  expect(field("New password")).toHaveAccessibleDescription(
+    /8–20 characters, at least one letter and one digit/i,
+  );
   expect(field("New password")).toHaveAttribute("aria-invalid", "true");
   expect(field("New password")).toHaveFocus();
-  expect(field("New password")).toHaveAttribute("maxlength", "128");
+  expect(field("New password")).toHaveAttribute("maxlength", "20");
+  for (const [id, label] of [
+    ["profile-password-current", "Current password"],
+    ["profile-password-next", "New password"],
+    ["profile-password-confirm", "Confirm password"],
+  ] as const) {
+    expect(fireEvent.paste(field(label)), label).toBe(false);
+    expect(fireEvent.drop(field(label)), label).toBe(false);
+    expect(screen.getByTestId(`${id}-visibility`)).toBeInTheDocument();
+  }
+  expect(field("Current password")).toHaveAttribute("maxlength", "1024");
+  expect(field("Confirm password")).toHaveAttribute("maxlength", "20");
   click("Show new password");
   expect(field("New password")).toHaveAttribute("type", "text");
   click("Hide new password");

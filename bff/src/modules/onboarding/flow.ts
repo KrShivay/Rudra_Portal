@@ -398,14 +398,21 @@ export function applicationView(
   };
 }
 
+const pickReasonLabel = (
+  label: { en: string; hi: string } | null | undefined,
+  lang: "en" | "hi" = "en",
+) => (label ? (lang === "hi" ? label.hi : label.en) || label.en : undefined);
+
 export function applicationStatus(
   app: OnboardingApplication,
   signInReady = false,
   decision?: KycReviewDetail["decisionHistory"][number],
   support?: { phone?: string; email?: string },
+  lang: "en" | "hi" = "en",
 ) {
   const { applicationId, reviewId, reviewStatus, status } = app;
   const docById = new Map(app.documents.map((doc) => [doc.documentId, doc]));
+  const caseReasonLabel = pickReasonLabel(decision?.reasonLabel, lang);
   return {
     applicationId,
     reviewId,
@@ -418,6 +425,7 @@ export function applicationStatus(
               ? [
                   {
                     code: decision.reasonCode,
+                    ...(caseReasonLabel ? { reasonLabel: caseReasonLabel } : {}),
                     ...(decision.field ? { field: decision.field } : {}),
                     ...(decision.reasonCode === "OTHER" && decision.remark
                       ? { remark: decision.remark }
@@ -425,23 +433,25 @@ export function applicationStatus(
                   },
                 ]
               : []),
-            ...decision.documents.flatMap((doc) =>
-              doc.outcome === "rejected"
-                ? [
-                    {
-                      code: doc.reasonCode,
-                      documentId: doc.documentId,
-                      ...(docById.get(doc.documentId)?.type
-                        ? { documentType: docById.get(doc.documentId)!.type }
-                        : {}),
-                      ...(doc.field ? { field: doc.field } : {}),
-                      ...(doc.reasonCode === "OTHER" && decision.remark
-                        ? { remark: decision.remark }
-                        : {}),
-                    },
-                  ]
-                : [],
-            ),
+            ...decision.documents.flatMap((doc) => {
+              if (doc.outcome !== "rejected") return [];
+              const reasonLabel = pickReasonLabel(doc.reasonLabel, lang);
+              const remark =
+                doc.remark ??
+                (doc.reasonCode === "OTHER" && decision.remark ? decision.remark : undefined);
+              return [
+                {
+                  code: doc.reasonCode,
+                  ...(reasonLabel ? { reasonLabel } : {}),
+                  documentId: doc.documentId,
+                  ...(docById.get(doc.documentId)?.type
+                    ? { documentType: docById.get(doc.documentId)!.type }
+                    : {}),
+                  ...(doc.field ? { field: doc.field } : {}),
+                  ...(remark ? { remark } : {}),
+                },
+              ];
+            }),
           ]
         : [],
     ...(support ? { support } : {}),
@@ -467,7 +477,10 @@ const allCorrectionSections = new Set<string>([
   "bank",
 ]);
 
-export function correctionsFromReview(review: KycReviewDetail): Correction[] {
+export function correctionsFromReview(
+  review: KycReviewDetail,
+  lang: "en" | "hi" = "en",
+): Correction[] {
   const corrections = new Map<string, Correction>();
   const decision = review.decisionHistory[0];
   const add = (candidate: object) => {
@@ -479,11 +492,14 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
   for (const document of review.documents) {
     if (document.status !== "rejected") continue;
     const remark =
-      document.reasonCode === "OTHER" && decision?.remark ? decision.remark : undefined;
+      document.remark ??
+      (document.reasonCode === "OTHER" && decision?.remark ? decision.remark : undefined);
+    const reasonLabel = pickReasonLabel(document.reasonLabel, lang);
     add({
       kind: "document",
       key: document.type,
       reasonCode: document.reasonCode,
+      ...(reasonLabel ? { reasonLabel } : {}),
       ...(document.field ? { field: document.field } : {}),
       ...(remark ? { remark } : {}),
     });
@@ -495,6 +511,7 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
         key: fieldSection,
         field: document.field,
         reasonCode: document.reasonCode,
+        ...(reasonLabel ? { reasonLabel } : {}),
         ...(remark ? { remark } : {}),
       });
     } else if (document.reasonCode === "KYC_DOCUMENT_MISMATCH" && mismatchSections[type]) {
@@ -502,6 +519,7 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
         kind: "section",
         key: mismatchSections[type],
         reasonCode: document.reasonCode,
+        ...(reasonLabel ? { reasonLabel } : {}),
         ...(remark ? { remark } : {}),
       });
     }
@@ -510,33 +528,31 @@ export function correctionsFromReview(review: KycReviewDetail): Correction[] {
     const fieldSection = decision.field.split(".")[0];
     if (fieldSection && allCorrectionSections.has(fieldSection)) {
       const reasonCode = decision.reasonCode ?? "INFORMATION_MISMATCH";
+      const reasonLabel = pickReasonLabel(decision.reasonLabel, lang);
       add({
         kind: "section",
         key: fieldSection,
         field: decision.field,
         reasonCode,
+        ...(reasonLabel ? { reasonLabel } : {}),
         ...(reasonCode === "OTHER" && decision.remark ? { remark: decision.remark } : {}),
       });
     }
   }
-  if (!corrections.size && decision?.reasonCode === "INFORMATION_MISMATCH") {
+  if (!corrections.size && decision?.outcome === "rejected" && decision.reasonCode) {
     const captured = review.captured.filter(({ key }) =>
       sections.some((section) => section === key),
     );
-    if (captured.length === 1)
-      add({ kind: "section", key: captured[0]!.key, reasonCode: "INFORMATION_MISMATCH" });
-  }
-  if (!corrections.size && decision?.reasonCode === "OTHER") {
-    const captured = review.captured.filter(({ key }) =>
-      sections.some((section) => section === key),
-    );
-    if (captured.length === 1)
+    if (captured.length === 1) {
+      const reasonLabel = pickReasonLabel(decision.reasonLabel, lang);
       add({
         kind: "section",
         key: captured[0]!.key,
-        reasonCode: "OTHER",
-        remark: decision.remark,
+        reasonCode: decision.reasonCode,
+        ...(reasonLabel ? { reasonLabel } : {}),
+        ...(decision.reasonCode === "OTHER" && decision.remark ? { remark: decision.remark } : {}),
       });
+    }
   }
   if (!corrections.size || corrections.size > 15)
     throw stepUnavailable("ONBOARDING_CORRECTION_COUNT_INVALID");

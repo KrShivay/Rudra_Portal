@@ -1,5 +1,10 @@
 package com.application.rdagent.upi
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.junit.Assert.assertEquals
 import android.content.res.Configuration
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalConfiguration
@@ -358,5 +363,49 @@ class UpiScreensTest {
             cur = cur.parent
         }
         return false
+    }
+
+    @Test
+    fun qrStatusIsPolledOnlyInTheForeground() {
+        val owner = object : LifecycleOwner {
+            val registry = LifecycleRegistry.createUnsafe(this)
+            override val lifecycle: Lifecycle get() = registry
+        }
+        var refreshes = 0
+        val state = UpiUiState(
+            activeCollection = UpiCollectionView(
+                id = "c-1", clientRef = "r-1", customerMobile = "9876543210", amount = 50_000L, fee = 0L,
+                payable = 50_000L, commission = 0L, status = "pending", reasonMessage = null, qrPayload = "upi://pay",
+                expiresAt = "2099-01-01T00:00:00Z", utr = null, walletCredit = null,
+                createdAt = "2026-12-12T10:00:00Z", updatedAt = "2026-12-12T10:00:00Z", completedAt = null, message = null,
+            ),
+        )
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        rule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                KitTheme {
+                    UpiQrPanelScreen(
+                        state = state,
+                        onBack = {},
+                        onRefreshStatus = { refreshes++ },
+                        onCancelQr = {},
+                        onViewReceipt = {},
+                        onDone = {},
+                    )
+                }
+            }
+        }
+        rule.mainClock.advanceTimeBy(10_000L)
+        val inForeground = refreshes
+        assertTrue(inForeground > 0)
+
+        rule.runOnUiThread { owner.registry.currentState = Lifecycle.State.CREATED }
+        rule.mainClock.advanceTimeBy(30_000L)
+        assertEquals(inForeground, refreshes)
+
+        rule.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
+        rule.mainClock.advanceTimeBy(10_000L)
+        assertTrue(refreshes > inForeground)
     }
 }

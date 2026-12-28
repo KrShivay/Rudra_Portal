@@ -92,16 +92,7 @@ To search every log line for one request ID:
 
 ## Error tracking (Sentry, opt-in)
 
-Full self-hosted Sentry requires ~16 GB RAM and is not part of the default
-`compose.yml`. See [deploy/ops/sentry/README.md](sentry/README.md) and
-`deploy/ops/sentry/setup.sh` to install the pinned `getsentry/self-hosted`
-release outside the repo.
-
-Planned SDK runtime variables (OBS-2..4, documented in `deploy/secrets/README.md`):
-
-- `SENTRY_DSN` — optional Sentry DSN per service; empty disables reporting.
-- `SENTRY_ENVIRONMENT` — environment tag (`local`, `test`, `production`).
-- `SENTRY_TRACES_SAMPLE_RATE` — trace sample rate (`0`..`1`).
+Self-hosted Sentry needs about 16 GB RAM and is not in `compose.yml`. See [sentry/README.md](sentry/README.md). Server processes, the web shell and the agent app report to it when `SENTRY_DSN` is set; the variables are in the [deployment inventory](../secrets/README.md).
 
 ## Alert checks
 
@@ -127,7 +118,7 @@ Counts reflect successful audit inserts, or failed inserts for `audit_write_fail
 For transactional staff operations, an insert is observed before the enclosing
 transaction commits. Lockout events can include repeat denials against a locked
 account or factor. Central log forwarding and the monitored sink are hosting
-decisions under item 15 of the project plan.
+decisions under the project plan.
 
 | Alert                 | Severity | Fires when                                                                     |
 | --------------------- | -------- | ------------------------------------------------------------------------------ |

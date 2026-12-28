@@ -1,6 +1,6 @@
 # P8 onboarding flow (approved)
 
-Proposed step flow for the rebuilt Android onboarding SDK, derived from the A0 inventory and the owner decisions of 23 November 2026 in P7/P8. The BFF returns the current step and the allowed next steps, so this order lives in the contract, not hard-coded in the app. Steps marked _deferred_ are out of the first release. Owner approved this flow on 23 November 2026.
+Proposed step flow for the rebuilt Android onboarding SDK, derived from the A0 inventory of the legacy SDK and the owner decisions of 23 November 2026 in P7/P8. The BFF returns the current step and the allowed next steps, so this order lives in the contract, not hard-coded in the app. Steps marked _deferred_ are out of the first release. Owner approved this flow on 23 November 2026.
 
 ## New agent
 

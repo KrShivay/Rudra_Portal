@@ -155,6 +155,10 @@ it("opens sign-in with empty, immediately editable fields", async () => {
   start();
   const mobile = await screen.findByLabelText(/Mobile number/);
   const password = screen.getByLabelText(/^Password\b/);
+  expect(fireEvent.paste(password)).toBe(false);
+  expect(fireEvent.drop(password)).toBe(false);
+  expect(fireEvent.paste(mobile)).toBe(true);
+  expect(screen.getByTestId("signin-password-input-visibility")).toBeInTheDocument();
   const captcha = screen.getByLabelText(/Captcha answer/);
   for (const input of [mobile, password, captcha]) {
     expect(input).toHaveValue("");
@@ -653,6 +657,23 @@ it("lets an agent change a temporary password from the setup gate", async () => 
       { once: true },
     ),
   );
+  for (const id of ["setup-current-password-input", "setup-new-password-input"]) {
+    expect(fireEvent.paste(screen.getByTestId(id)), id).toBe(false);
+    expect(fireEvent.drop(screen.getByTestId(id)), id).toBe(false);
+    expect(screen.getByTestId(`${id}-visibility`)).toBeInTheDocument();
+  }
+  expect(screen.getByTestId("setup-new-password-input")).toHaveAttribute("maxlength", "20");
+  expect(screen.getByTestId("setup-current-password-input")).toHaveAttribute("maxlength", "1024");
+  fireEvent.change(screen.getByLabelText(/Current password/, { selector: "input" }), {
+    target: { value: "fictional-password" },
+  });
+  fireEvent.change(screen.getByLabelText(/New password/, { selector: "input" }), {
+    target: { value: "lettersonly" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Change password" }));
+  expect(screen.getByLabelText(/New password/, { selector: "input" })).toHaveAccessibleDescription(
+    /8–20 characters, at least one letter and one digit/,
+  );
   fireEvent.change(screen.getByLabelText(/Current password/, { selector: "input" }), {
     target: { value: "wrong-password" },
   });
@@ -691,7 +712,7 @@ it("lets an agent change a temporary password from the setup gate", async () => 
   expect(
     screen.queryByText(/choose a less predictable password/i, outcomeMessage),
   ).not.toBeInTheDocument();
-  fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82-Ridge" } });
+  fireEvent.change(newPassword, { target: { value: "Monsoon-Lantern-82" } });
   fireEvent.click(screen.getByRole("button", { name: "Change password" }));
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
 });

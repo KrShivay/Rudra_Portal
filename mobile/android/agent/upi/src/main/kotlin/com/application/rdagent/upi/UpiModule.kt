@@ -14,6 +14,8 @@ import androidx.navigation.navArgument
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.newTransactionAction
 import java.util.WeakHashMap
 import kotlinx.coroutines.launch
 
@@ -23,6 +25,8 @@ object UpiModule : AgentModule {
     override val defaultTitle = "UPI"
     override val icon = Icons.Filled.Share
     override val startRoute: String = UpiRoutes.HOME
+
+    private const val HOME_PATTERN = "${UpiRoutes.HOME}?amount={amount}"
 
     private val viewModels = WeakHashMap<AgentHost, UpiViewModel>()
 
@@ -42,7 +46,7 @@ object UpiModule : AgentModule {
 
     override fun register(graph: NavGraphBuilder, host: AgentHost) {
         graph.composable(
-            route = "${UpiRoutes.HOME}?amount={amount}",
+            route = HOME_PATTERN,
             arguments = listOf(
                 navArgument("amount") {
                     type = NavType.StringType
@@ -94,11 +98,17 @@ object UpiModule : AgentModule {
                     }
                     UpiNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
+                        host.navigator.completeAndOpen(id, UpiRoutes.RECEIPT)
+                    }
+                    UpiNavEvent.OpenHistoryReceipt -> {
+                        vm.consumeNavEvent()
                         host.navigator.openService(id, UpiRoutes.RECEIPT)
                     }
                     UpiNavEvent.SessionExpired, null -> vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, upiLeavePolicy(state, rememberUpiStrings()))
 
             UpiHomeScreen(
                 state = state,
@@ -145,15 +155,18 @@ object UpiModule : AgentModule {
                 when (navEvent) {
                     UpiNavEvent.OpenQrPanel -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, UpiRoutes.QR_PANEL)
+                        // The confirm step is spent once the QR exists.
+                        host.navigator.openServicePopUpTo(id, UpiRoutes.QR_PANEL, UpiRoutes.CONFIRM, inclusive = true)
                     }
                     UpiNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, UpiRoutes.RECEIPT)
+                        host.navigator.completeAndOpen(id, UpiRoutes.RECEIPT)
                     }
-                    UpiNavEvent.OpenConfirm, UpiNavEvent.SessionExpired, null -> vm.consumeNavEvent()
+                    else -> if (navEvent != null) vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, upiLeavePolicy(state, rememberUpiStrings()))
 
             UpiConfirmScreen(
                 state = state,
@@ -174,11 +187,13 @@ object UpiModule : AgentModule {
             LaunchedEffect(navEvent) {
                 if (navEvent == UpiNavEvent.OpenReceipt) {
                     vm.consumeNavEvent()
-                    host.navigator.openService(id, UpiRoutes.RECEIPT)
+                    host.navigator.completeAndOpen(id, UpiRoutes.RECEIPT)
                 } else {
                     vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, upiQrLeavePolicy(state, rememberUpiStrings()))
 
             UpiQrPanelScreen(
                 state = state,
@@ -190,7 +205,7 @@ object UpiModule : AgentModule {
                 onDone = {
                     vm.clearActiveAndStartNew()
                     vm.selectTab(UpiTab.WITHDRAW)
-                    host.navigator.openService(id, UpiRoutes.HOME)
+                    host.navigator.openServicePopUpTo(id, UpiRoutes.HOME, HOME_PATTERN, inclusive = true)
                 },
             )
         }
@@ -199,14 +214,17 @@ object UpiModule : AgentModule {
             val vm = remember(host) { viewModelFor(host) }
             val state by vm.state.collectAsState()
 
+            val reset = {
+                vm.clearActiveAndStartNew()
+                vm.selectTab(UpiTab.WITHDRAW)
+            }
+            // A fresh receipt starts a new transaction; an old one from History is a plain Back.
+            val startNew = newTransactionAction(host.navigator) { reset() }
+
             UpiReceiptScreen(
                 collection = state.receiptCollection,
                 onBack = host.navigator::back,
-                onDone = {
-                    vm.clearActiveAndStartNew()
-                    vm.selectTab(UpiTab.WITHDRAW)
-                    host.navigator.openService(id, UpiRoutes.HOME)
-                },
+                onDone = startNew ?: host.navigator::back,
                 onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
             )
         }

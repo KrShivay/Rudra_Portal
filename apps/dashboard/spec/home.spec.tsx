@@ -53,10 +53,9 @@ it("masks the available wallet balance by default and reveals on toggle, showing
   expect(addMoney).toHaveTextContent("Add money");
   expect(screen.getByText("Held ₹20.00")).toBeVisible();
   expect(screen.getByRole("heading", { name: /Critical notice\. AePS paused/i })).toBeVisible();
-  const settlement = screen.getByRole("button", { name: /^Settlement/ });
-  expect(settlement).toBeDisabled();
-  expect(settlement).toHaveAccessibleDescription("Not enabled");
-  expect(screen.getByTestId("service-shortcut-tag-settlement")).toHaveTextContent("Not enabled");
+  // A switched-off service is not offered for new business.
+  expect(screen.queryByRole("button", { name: /^Settlement/ })).toBeNull();
+  expect(screen.queryByText("Not enabled")).toBeNull();
   expect(screen.queryByText(/Not enabled for your account/)).toBeNull();
   const critical = within(screen.getByRole("region", { name: "Critical notices" }));
   expect(critical.queryByRole("link", { name: /AePS/i })).toBeNull();
@@ -71,7 +70,7 @@ it("uses the Hindi afternoon greeting and service access link on Home", async ()
     expect(screen.getByTestId("home-service-access-support")).toHaveTextContent(
       "सेवा चालू कराने के लिए सहायता टीम से संपर्क करें",
     );
-    expect(screen.getByTestId("service-shortcut-tag-settlement")).toHaveTextContent("सक्षम नहीं");
+    expect(screen.queryByTestId("service-shortcut-tag-settlement")).toBeNull();
   } finally {
     act(() => setLanguage("en"));
     vi.useRealTimers();
@@ -96,7 +95,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
     const services = screen.getByRole("region", { name: "Start a transaction" });
     const all = await within(services).findByRole("button", { name: "All services" });
     expect(within(services).getAllByRole("button")).toHaveLength(8);
-    expect(within(services).getByRole("button", { name: /^Settlement/ })).toBeDisabled();
+    expect(within(services).queryByRole("button", { name: /^Settlement/ })).toBeNull();
     fireEvent.click(all);
     expect(openServices).toHaveBeenCalledOnce();
 
@@ -123,7 +122,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
       );
     }
     expect(within(services).getByRole("button", { name: /^Recharge/ })).toBeEnabled();
-    expect(within(services).getByText("Not enabled")).toBeVisible();
+    expect(within(services).queryByText("Not enabled")).toBeNull();
     expect(
       within(screen.getByRole("region", { name: "Notices" })).queryByText("AePS paused"),
     ).toBeNull();
@@ -313,7 +312,7 @@ it("uses the displayed service shortcut and ignores inputs and open dialogs", as
     const recharge = await screen.findByRole("button", { name: /^Recharge/ });
     expect(recharge).toHaveAttribute("aria-keyshortcuts", "1");
     fireEvent.keyDown(input, { key: "1" });
-    fireEvent.keyDown(document.body, { key: "5" });
+    fireEvent.keyDown(document.body, { key: "0" });
     document.body.append(dialog);
     fireEvent.keyDown(document.body, { key: "1" });
     expect(router.state.location.pathname).toBe("/");
@@ -323,6 +322,45 @@ it("uses the displayed service shortcut and ignores inputs and open dialogs", as
   } finally {
     input.remove();
     dialog.remove();
+  }
+});
+
+it.each([
+  ["en", "Register to use"],
+  ["hi", "उपयोग के लिए पंजीकरण करें"],
+] as const)("keeps unregistered DMT and AePS tiles open in %s", async (language, hint) => {
+  setLanguage(language);
+  try {
+    const tile = (code: string, route: string) => ({
+      code,
+      titleKey: `services.${code}`,
+      icon: "bank",
+      route,
+      remote: code === "bc" ? "dmt" : code,
+      available: false,
+      incident: null,
+    });
+    const { router } = await open(Component, {
+      handlers: [
+        http.get(`${apiUrl}/portal/dashboard/v1/home`, () =>
+          HttpResponse.json({
+            tiles: [tile("bc", "/dmt"), tile("aeps", "/aeps"), tile("pg", "/pg")],
+            banners: [],
+            notices: [],
+            recentTransactions: [],
+          }),
+        ),
+      ],
+    });
+    const dmt = await screen.findByTestId("home-service-bc");
+    expect(dmt).toBeEnabled();
+    expect(dmt).toHaveTextContent(hint);
+    expect(screen.getByTestId("home-service-aeps")).toHaveTextContent(hint);
+    expect(screen.queryByTestId("home-service-pg")).toBeNull();
+    fireEvent.click(dmt);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/dmt"));
+  } finally {
+    act(() => setLanguage("en"));
   }
 });
 
@@ -480,9 +518,7 @@ it("shows the IST cooldown and keeps service tiles visible and disabled", async 
   expect(recharge).toHaveAccessibleDescription(
     "Temporarily unavailable. Wait until the pause ends.",
   );
-  const settlement = screen.getByRole("button", { name: /^Settlement/ });
-  expect(settlement).toBeDisabled();
-  expect(settlement).toHaveAccessibleDescription("Not enabled");
+  expect(screen.queryByRole("button", { name: /^Settlement/ })).toBeNull();
   expect(await screen.findByRole("link", { name: "Today's statement" })).toBeEnabled();
   expect(screen.queryByText("Ready to use for service transactions")).toBeNull();
 });

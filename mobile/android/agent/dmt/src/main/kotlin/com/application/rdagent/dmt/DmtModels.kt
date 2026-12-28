@@ -35,15 +35,14 @@ object DmtRoutes {
     const val PENDING = "dmt/pending"
 }
 
-enum class DmtMode(val apiValue: String, val label: String, val description: String) {
-    IMPS("imps", "IMPS", "Reaches in seconds, any time"),
-    NEFT("neft", "NEFT", "Reaches in about 30 minutes"),
+enum class DmtMode(val apiValue: String, val label: String) {
+    IMPS("imps", "IMPS"),
+    NEFT("neft", "NEFT"),
 }
 
-enum class DmtKycTab(val label: String) {
-    OTP("Aadhaar OTP"),
-    FINGERPRINT("Fingerprint"),
-}
+enum class DmtKycTab { OTP, FINGERPRINT }
+
+enum class DmtHomeTab { TRANSFER, TODAY }
 
 enum class DmtSenderStatus { OTP_PENDING, ACTIVE }
 enum class DmtKycStatus { NONE, VERIFIED }
@@ -167,11 +166,6 @@ object DmtValidation {
     const val MAX_TRANSACTION_PAISE = 100_000_000L // ₹10,00,000
     const val MAX_OTP_SENDS = 3
     const val PENDING_COOLDOWN_MS = 10 * 60_000L
-    const val QUOTE_EXPIRED_MESSAGE = "Fee quote expired, get a new fee."
-    const val KYC_CONSENT =
-        "I confirm the customer has consented to Aadhaar-based e-KYC for this money transfer service."
-    const val PENDING_COOLDOWN_MESSAGE =
-        "New transfers to this beneficiary are paused for 10 minutes to avoid charging the customer twice."
 
     val QUICK_AMOUNTS_RUPEES = listOf(1_000L, 2_000L, 5_000L, 10_000L)
     val MOBILE_REGEX = Regex("^[6-9][0-9]{9}$")
@@ -184,24 +178,24 @@ object DmtValidation {
     val PINCODE_REGEX = Regex("^[1-9][0-9]{5}$")
     private val RUPEES_REGEX = Regex("^\\d+(\\.\\d{1,2})?$")
 
-    fun validateAddress(input: String, required: Boolean): String? {
+    fun validateAddress(input: String, required: Boolean, strings: DmtMessageSet = DmtStrings.en): String? {
         val trimmed = input.trim()
-        if (trimmed.isEmpty()) return if (required) "Enter the customer's address." else null
-        if (!ADDRESS_REGEX.matches(trimmed)) return "Enter a valid English address (3 to 200 characters)."
+        if (trimmed.isEmpty()) return if (required) strings.addressRequiredError else null
+        if (!ADDRESS_REGEX.matches(trimmed)) return strings.addressInvalidError
         return null
     }
 
-    fun validateDob(input: String, required: Boolean): String? {
+    fun validateDob(input: String, required: Boolean, strings: DmtMessageSet = DmtStrings.en): String? {
         val trimmed = input.trim()
-        if (trimmed.isEmpty()) return if (required) "Enter the date of birth (YYYY-MM-DD)." else null
-        if (!DOB_REGEX.matches(trimmed)) return "Enter the date of birth as YYYY-MM-DD."
+        if (trimmed.isEmpty()) return if (required) strings.dobRequiredError else null
+        if (!DOB_REGEX.matches(trimmed)) return strings.dobFormatError
         return null
     }
 
-    fun validatePincode(input: String, required: Boolean): String? {
+    fun validatePincode(input: String, required: Boolean, strings: DmtMessageSet = DmtStrings.en): String? {
         val trimmed = input.trim()
-        if (trimmed.isEmpty()) return if (required) "Enter the 6-digit pincode." else null
-        if (!PINCODE_REGEX.matches(trimmed)) return "Enter a valid 6-digit pincode."
+        if (trimmed.isEmpty()) return if (required) strings.pincodeRequiredError else null
+        if (!PINCODE_REGEX.matches(trimmed)) return strings.pincodeInvalidError
         return null
     }
 
@@ -227,10 +221,10 @@ object DmtValidation {
             return strings.amountMinError to null
         }
         if (paise > senderAvailablePaise) {
-            return "The amount is over the sender's available limit of ${formatRupees(senderAvailablePaise)}." to null
+            return strings.overSenderLimit(formatRupees(senderAvailablePaise)) to null
         }
         if (walletAvailablePaise != null && paise > walletAvailablePaise) {
-            return "The amount is over the available wallet balance." to null
+            return strings.overWalletError to null
         }
         return null to paise
     }
@@ -242,22 +236,23 @@ object DmtValidation {
         ifsc: String,
         ifscLookup: AppLookupDmtIfscResponse?,
         ifscNotFound: Boolean,
+        strings: DmtMessageSet = DmtStrings.en,
     ): BeneficiaryFieldErrors {
-        val nameErr = if (name.trim().isEmpty()) "Enter the beneficiary's name." else null
+        val nameErr = if (name.trim().isEmpty()) strings.beneficiaryNameError else null
         val accErr = if (!ACCOUNT_REGEX.matches(account)) {
-            "Enter the account number (9 to 18 digits)."
+            strings.accountNumberError
         } else {
             null
         }
         val confirmErr = if (accErr == null && confirmAccount != account) {
-            "The account numbers do not match."
+            strings.accountMismatchError
         } else {
             null
         }
         val ifscErr = when {
-            !IFSC_REGEX.matches(ifsc) -> "Enter the 11-character IFSC."
-            ifscNotFound -> "IFSC not found."
-            ifscLookup == null || ifscLookup.ifsc != ifsc -> "Verify the IFSC before continuing."
+            !IFSC_REGEX.matches(ifsc) -> strings.ifscFormatError
+            ifscNotFound -> strings.ifscNotFoundError
+            ifscLookup == null || ifscLookup.ifsc != ifsc -> strings.ifscVerifyError
             else -> null
         }
         return BeneficiaryFieldErrors(
@@ -268,9 +263,9 @@ object DmtValidation {
         )
     }
 
-    fun aadhaarError(aadhaar: String): String? {
-        if (!AADHAAR_REGEX.matches(aadhaar)) return "Enter a 12-digit Aadhaar number."
-        if (!verhoeffValid(aadhaar)) return "Enter a valid Aadhaar number."
+    fun aadhaarError(aadhaar: String, strings: DmtMessageSet = DmtStrings.en): String? {
+        if (!AADHAAR_REGEX.matches(aadhaar)) return strings.aadhaarLengthError
+        if (!verhoeffValid(aadhaar)) return strings.aadhaarInvalidError
         return null
     }
 

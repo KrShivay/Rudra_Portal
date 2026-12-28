@@ -1,5 +1,11 @@
 package com.application.rdagent.network
 
+import com.application.rdagent.common.net.AppJson
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentNavigator
 import com.application.rdagent.common.AgentSession
@@ -394,4 +400,179 @@ class NetworkViewModelTest {
         assertEquals(NetworkNavEvent.OpenReceipt("rev-2"), vm.lastNavEvent.value)
         assertNull(vm.state.value.pending)
     }
+
+    @Test
+    fun resumeAsksFreshTpinAndReusesKeyAndBodyAndCancelKeepsRecord() = runTest {
+        var nextTpin: String? = "111111"
+        var prompts = 0
+        val bodies = mutableListOf<String>()
+        val keys = mutableListOf<String?>()
+        val host = FakeNetworkHost(
+            tpinHandler = {
+                prompts++
+                nextTpin
+            },
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/network/v1/members/search" -> ok(membersJson)
+                    "/app/network/v1/quote" -> ok(quoteJson)
+                    else -> {
+                        bodies.add(body)
+                        keys.add(key)
+                        err(500, "OUTCOME_UNKNOWN", "Outcome unknown")
+                    }
+                }
+            },
+        )
+        val records = { host.money.pendingRecords("network") }
+        val firstVm = NetworkViewModel(host, pendingRecordsProvider = records)
+        firstVm.searchMembers()
+        firstVm.selectMember(firstVm.state.value.members.first())
+        firstVm.updateAmount("500")
+        assertTrue(firstVm.reviewAndQuote())
+        firstVm.submitTransfer()
+
+        val resumedVm = NetworkViewModel(host, pendingRecordsProvider = records)
+        resumedVm.checkStoredPendingRecords()
+        nextTpin = null
+        resumedVm.resumePending()
+        assertFalse(resumedVm.state.value.submitting)
+        assertNotNull(resumedVm.state.value.availablePendingRecord)
+        assertEquals(1, records().size)
+        assertEquals(1, bodies.size)
+
+        nextTpin = "222222"
+        resumedVm.resumePending()
+        assertEquals(3, prompts)
+        assertTrue(bodies[1].contains("\"tpin\":\"222222\""))
+        assertEquals(bodies[0].replace("111111", "222222"), bodies[1])
+        assertEquals(keys[0], keys[1])
+
+        nextTpin = "333333"
+        resumedVm.resumePending()
+        assertEquals(4, prompts)
+        assertEquals(bodies[0].replace("111111", "333333"), bodies[2])
+        assertEquals(keys[0], keys[2])
+    }
+
+    @Test
+    fun resumedReversalUsesReversalRouteAndCancelledRetryKeepsRecord() = runTest {
+        val reversalQuoteJson = """{"kind":"reversal","recipientId":"m-1","amount":50000,"id":"q-rev-3","recipient":{"id":"m-1","name":"Aarav Telecom","mobile":"9811122233"},"fee":0,"total":50000,"minAmount":100,"maxAmount":500000,"expiresAt":"2099-12-12T10:15:00Z"}"""
+        val tpins = ArrayDeque<String?>(listOf("111111", "222222"))
+        var reply = err(500, "OUTCOME_UNKNOWN", "Outcome unknown")
+        val paths = mutableListOf<String>()
+        val bodies = mutableListOf<String>()
+        val keys = mutableListOf<String?>()
+        val host = FakeNetworkHost(
+            tpinHandler = { tpins.removeFirstOrNull() },
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/network/v1/members/search" -> ok(membersJson)
+                    "/app/network/v1/quote" -> ok(reversalQuoteJson)
+                    else -> {
+                        paths.add(path)
+                        bodies.add(body)
+                        keys.add(key)
+                        reply
+                    }
+                }
+            },
+        )
+        val records = { host.money.pendingRecords("network") }
+        val firstVm = NetworkViewModel(host, pendingRecordsProvider = records)
+        firstVm.selectKind(NetworkKind.REVERSAL)
+        firstVm.searchMembers()
+        firstVm.selectReversalMember(firstVm.state.value.members.first())
+        firstVm.updateAmount("500")
+        assertTrue(firstVm.reviewAndQuote())
+        firstVm.submitTransfer()
+
+        val resumedVm = NetworkViewModel(host, pendingRecordsProvider = records)
+        resumedVm.checkStoredPendingRecords()
+        resumedVm.resumePending()
+        assertEquals("/app/network/v1/reversals", paths[1])
+        assertEquals(bodies[0].replace("111111", "222222"), bodies[1])
+        assertEquals(keys[0], keys[1])
+        assertEquals(true, resumedVm.state.value.pending?.isReversal)
+
+        // Wrong TPIN, then the sheet is cancelled: the pending record stays.
+        tpins.add("999999")
+        reply = err(400, "TPIN_INVALID", "Wrong TPIN")
+        resumedVm.retryPendingReversal()
+        assertEquals("999999", Regex("\\d{6}(?=\"})").find(bodies.last())?.value)
+        assertEquals(keys[0], keys.last())
+        assertFalse(resumedVm.state.value.submitting)
+        assertEquals(1, records().size)
+    }
+
+    @Test
+    fun leaveGuardBlocksOnlyWhileARequestIsInFlight() {
+        val idle = NetworkUiState()
+        assertNull(networkLeavePolicy(idle, NetworkStrings.en))
+        assertTrue(networkLeavePolicy(idle.copy(submitting = true), NetworkStrings.en) is AgentLeavePolicy.Block)
+        assertTrue(networkLeavePolicy(idle.copy(quoting = true), NetworkStrings.hi) is AgentLeavePolicy.Block)
+        // Once the outcome is known (pending screen, idle) the agent is free to leave.
+        assertNull(networkLeavePolicy(idle.copy(pending = NetworkPendingState(message = "Processing")), NetworkStrings.en))
+    }
+
+    @Test
+    fun pendingPollerIsSharedPerIdAndStopsAfterTheFinalStatus() = runTest {
+        val vm = NetworkViewModel(FakeNetworkHost())
+        val poller = vm.pendingPoller("tr-p")
+        assertSame(poller, vm.pendingPoller("tr-p"))
+
+        var checks = 0
+        poller.poll { ++checks == 3 }
+        assertEquals(3, checks)
+
+        // The Check status button uses the same poller, so nothing runs after the final result.
+        poller.checkNow { ++checks > 0 }
+        assertEquals(3, checks)
+    }
+
+    @Test
+    fun sentTransferIsSpentUntilANewReview() = runTest {
+        val sent = mutableListOf<Pair<String?, String>>()
+        val host = FakeNetworkHost(
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/network/v1/members/search" -> ok(membersJson)
+                    "/app/network/v1/quote" -> ok(quoteJson)
+                    "/app/network/v1/transfers" -> {
+                        sent.add(key to body)
+                        err(409, "OUTCOME_UNKNOWN", "Outcome unknown")
+                    }
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = NetworkViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("network") })
+        suspend fun review() {
+            vm.searchMembers()
+            vm.selectMember(vm.state.value.members.first())
+            vm.updateAmount("500")
+            assertTrue(vm.reviewAndQuote())
+        }
+        review()
+        vm.submitTransfer()
+        val first = host.money.pendingRecords("network").single()
+        assertEquals(first, vm.state.value.pending?.record)
+
+        // A stale Confirm screen cannot send it again.
+        vm.submitTransfer()
+        assertEquals(1, sent.size)
+        assertEquals(listOf(first), host.money.pendingRecords("network"))
+
+        review()
+        vm.submitTransfer()
+        assertEquals(2, sent.size)
+        assertNotEquals(sent[0].first, sent[1].first)
+
+        vm.resumePending(first)
+        assertEquals(first.idempotencyKey, sent[2].first)
+        assertEquals(withoutTpin(first.bodyWithoutTpinJson), withoutTpin(sent[2].second))
+    }
+
+    private fun withoutTpin(body: String) =
+        JsonObject(AppJson.parseToJsonElement(body).jsonObject.filterKeys { it != "tpin" })
 }

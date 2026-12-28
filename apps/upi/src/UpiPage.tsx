@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams, useLocation } from "react-router-dom";
 import {
   useGetUpiCollectionQuery,
   useGetDynamicQrQuery,
@@ -8,7 +8,7 @@ import {
   useListUpiCollectionsQuery,
 } from "@rd/api-client";
 import { istToday, ServicePageLayout } from "@rd/history";
-import { useLanguage, useSession } from "@rd/platform";
+import { isEarlierPaymentsView, useServiceOff, useLanguage, useSession } from "@rd/platform";
 import {
   Alert,
   Button,
@@ -263,7 +263,11 @@ function Upi() {
 
 export function Component() {
   const session = useSession();
+  const off = useServiceOff();
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
   const enabled =
+    !off &&
     session.status === "active" &&
     session.agent.entitlements.some(({ enabled, serviceCode }) => enabled && serviceCode === "upi");
   return (
@@ -283,6 +287,11 @@ export function Component() {
             <Typography role="status" data-testid="upi-loading">
               Loading UPI cash withdrawal…
             </Typography>
+          ) : isEarlierPaymentsView(pathname, params) ? (
+            <Stack spacing={2}>
+              <History />
+              <MerchantHistory />
+            </Stack>
           ) : (
             <Alert severity="info" data-testid="upi-access-unavailable">
               UPI cash withdrawal is unavailable for this account.

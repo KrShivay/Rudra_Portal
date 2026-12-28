@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -281,6 +282,7 @@ private fun LocationGateBlockingContent(
         modifier = Modifier
             .fillMaxSize()
             .background(colors.background)
+            .systemBarsPadding()
             .padding(spacing.lg)
             .testTag("location-gate"),
         verticalArrangement = Arrangement.spacedBy(spacing.md),

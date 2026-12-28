@@ -16,18 +16,6 @@ import {
 
 const coreReportServices = new Set<ReportService>(["upi", "pg", "insurance", "cms", "network"]);
 
-function ensureServiceEntitled(
-  service: ReportService,
-  entitlements: readonly { serviceCode: string; enabled: boolean }[],
-) {
-  if (service === "credit") return;
-  if (!entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === service)) {
-    throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-      reason: "REPORTS_SERVICE_DISABLED",
-    });
-  }
-}
-
 export async function registerReportRoutes(
   app: FastifyInstance,
   deps: {
@@ -59,8 +47,7 @@ export async function registerReportRoutes(
       },
     },
     async (request) => {
-      const { session, profile } = await currentFor(request, true);
-      ensureServiceEntitled(request.query.service, profile.entitlements);
+      const { session } = await currentFor(request, true);
       if (coreReportServices.has(request.query.service)) {
         if (!deps.core)
           throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {
@@ -113,8 +100,7 @@ export async function registerReportRoutes(
       },
     },
     async (request, reply) => {
-      const { session, profile } = await currentFor(request, true);
-      ensureServiceEntitled(request.query.service, profile.entitlements);
+      const { session } = await currentFor(request, true);
       if (coreReportServices.has(request.query.service)) {
         if (!deps.core)
           throw new ApplicationError(503, "NOT_READY", "Dependencies are unavailable", {

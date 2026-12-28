@@ -84,6 +84,14 @@ export function createCoreTransport(config: CoreConfig, fetcher: typeof fetch = 
               undefined,
               { reason: "STAFF_CORE_KYC_REVIEW_LOOKUP_EMPTY" },
             );
+          case "KYC_REASON_NOT_FOUND":
+            throw new ApplicationError(
+              404,
+              "KYC_REASON_NOT_FOUND",
+              "This rejection reason could not be found.",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_LOOKUP_EMPTY" },
+            );
           default:
             throw new ApplicationError(
               404,
@@ -128,6 +136,22 @@ export function createCoreTransport(config: CoreConfig, fetcher: typeof fetch = 
               undefined,
               { reason: "STAFF_CORE_KYC_WRITE_REVIEW_VERSION_CHANGED" },
             );
+          case "KYC_REASON_CODE_EXISTS":
+            throw new ApplicationError(
+              409,
+              "KYC_REASON_CODE_EXISTS",
+              "This rejection reason code already exists",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_WRITE_CODE_EXISTS" },
+            );
+          case "KYC_REASON_VERSION_MISMATCH":
+            throw new ApplicationError(
+              409,
+              "KYC_REASON_VERSION_MISMATCH",
+              "This rejection reason was changed by someone else",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_WRITE_VERSION_CHANGED" },
+            );
           default:
             throw new ApplicationError(
               409,
@@ -138,14 +162,52 @@ export function createCoreTransport(config: CoreConfig, fetcher: typeof fetch = 
             );
         }
       }
-      if (write && response.status === 422)
-        throw new ApplicationError(
-          422,
-          "VALIDATION_ERROR",
-          write.readOnly ? "Core rejected the lookup request" : "Core rejected the review change",
-          undefined,
-          { reason: "STAFF_CORE_KYC_WRITE_INPUT_REJECTED" },
-        );
+      if (write && response.status === 422) {
+        switch (code) {
+          case "KYC_REASON_PROTECTED":
+            throw new ApplicationError(
+              422,
+              "KYC_REASON_PROTECTED",
+              "The OTHER rejection reason cannot be retired.",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_PROTECTED" },
+            );
+          case "KYC_REASON_UNKNOWN":
+            throw new ApplicationError(
+              422,
+              "KYC_REASON_UNKNOWN",
+              "The selected rejection reason does not exist.",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_UNKNOWN" },
+            );
+          case "KYC_REASON_RETIRED":
+            throw new ApplicationError(
+              422,
+              "KYC_REASON_RETIRED",
+              "The selected rejection reason has been retired.",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_RETIRED" },
+            );
+          case "KYC_REASON_SCOPE_INVALID":
+            throw new ApplicationError(
+              422,
+              "KYC_REASON_SCOPE_INVALID",
+              "The selected rejection reason cannot be used for this target.",
+              undefined,
+              { reason: "STAFF_CORE_KYC_REASON_SCOPE_INVALID" },
+            );
+          default:
+            throw new ApplicationError(
+              422,
+              "VALIDATION_ERROR",
+              write.readOnly
+                ? "Core rejected the lookup request"
+                : "Core rejected the review change",
+              undefined,
+              { reason: "STAFF_CORE_KYC_WRITE_INPUT_REJECTED" },
+            );
+        }
+      }
       throw coreUnavailable("STAFF_CORE_PROBLEM_UNMAPPED");
     }
     const parsed = schema.safeParse(await response.json().catch(() => undefined));

@@ -19,8 +19,10 @@ import {
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError, moneyProblemSchema, problemSchema } from "../../platform/errors.js";
+import { createIdempotencyStore } from "../../platform/idempotency.js";
 import { outcomeMessage } from "../../platform/messages/index.js";
 import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 
 import { registerDeviceDispatchRoutes, type DeviceDispatchCore } from "./dispatch-routes.js";
@@ -85,11 +87,13 @@ export async function registerDeviceRoutes(
     config: Config;
     factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
   appSurface = false,
 ) {
   const { core, redis, config } = deps;
   const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
+  const idem = createIdempotencyStore(deps.database, redis, config.IDEMPOTENCY_LOCK_MS, app.log);
   const submitMoney = createMoneySubmitter(deps.database, redis, config, app.log);
   const api = app.withTypeProvider<ZodTypeProvider>();
   const access = new WeakMap<
@@ -104,16 +108,35 @@ export async function registerDeviceRoutes(
     requestId: r.id,
     ...(typeof r.headers.traceparent === "string" ? { traceparent: r.headers.traceparent } : {}),
   });
+  const historyOperations = new Set([
+    "listDeviceBookings",
+    "getDeviceBooking",
+    "listDeviceSubscriptions",
+    "listDeviceDispatches",
+    "getDeviceDispatch",
+    "findDeviceDispatch",
+  ]);
+  const idempotentOperations = new Set(["createDeviceBooking", "dispatchDevices"]);
   // Devices are sold to AePS agents (RD and mATM hardware), so the AePS entitlement gates them.
   api.addHook("preValidation", async (request, reply) => {
     const write =
       request.method === "POST" &&
       !request.routeOptions.url?.endsWith("/dispatch-recipients/lookup");
     const { session, profile } = await currentFor(request, true);
-    if (!profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === "aeps"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "DEVICES_AEPS_SERVICE_DISABLED",
+    const operation = request.routeOptions.schema?.operationId;
+    if (!operation || !historyOperations.has(operation)) {
+      const rawKey = request.headers["idempotency-key"];
+      await assertServiceEnabled("DEVICES_AEPS_SERVICE_DISABLED", {
+        serviceCode: "aeps",
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        entitlements: profile.entitlements,
+        idempotency:
+          operation && idempotentOperations.has(operation) && typeof rawKey === "string"
+            ? { idem, key: rawKey }
+            : undefined,
       });
+    }
     if (write && profile.required.length) {
       const only = profile.required.every((item) => item === "tpin_setup");
       throw new ApplicationError(

@@ -68,7 +68,8 @@ function checkSchema(schema) {
   for (const key of Object.keys(schema))
     assert(keywords.has(key), `Unsupported schema keyword ${key}`);
   if (schema.$ref) dereference(schema.$ref);
-  if (schema.type) assert(Object.hasOwn(types, schema.type), `Unsupported type ${schema.type}`);
+  for (const type of [schema.type ?? []].flat())
+    assert(Object.hasOwn(types, type), `Unsupported type ${type}`);
   if (schema.format)
     assert(Object.hasOwn(formats, schema.format), `Unsupported format ${schema.format}`);
   const children = [
@@ -97,7 +98,8 @@ function mismatch(value, schema, path) {
   }
   if (Object.hasOwn(schema, "not") && !mismatch(value, schema.not, path))
     return `${path} is forbidden`;
-  if (schema.type && !types[schema.type](value)) return `${path} must be ${schema.type}`;
+  if (schema.type && ![schema.type].flat().some((type) => types[type](value)))
+    return `${path} must be ${[schema.type].flat().join(" or ")}`;
   if (Object.hasOwn(schema, "const") && !Object.is(value, schema.const))
     return `${path} must equal ${JSON.stringify(schema.const)}`;
   if (schema.enum && !schema.enum.includes(value)) return `${path} is outside its enum`;
@@ -349,7 +351,9 @@ function renderOperation(operation, method, path, example) {
       example.responses[status] ?? (status === "503" && !isCreate ? [unavailable] : []);
     assert(variants.length, `${label}: missing HTTP ${status} example`);
     for (const variant of variants)
-      output += renderResponse(operation, status, variant, `${label} HTTP ${status}`, requestId);
+      output += variant.declaredOnly
+        ? `#### HTTP ${status}\n\n${variant.declaredOnly}\n\n`
+        : renderResponse(operation, status, variant, `${label} HTTP ${status}`, requestId);
   }
 
   if (example.variants?.length) output += "### Additional request and response examples\n\n";
@@ -372,6 +376,13 @@ const marker =
 const pages = new Map();
 for (const [prefix, [file, title]] of groups)
   pages.set(prefix, { file, title, operations: [], count: 0 });
+// Paths outside the group prefixes that belong on an existing page.
+const aliases = {
+  "agents/dmt": "dmt",
+  "agents/bbps": "bbps",
+  insurance: "agents/insurance",
+  credit: "transactions",
+};
 const seen = new Set();
 const methods = new Set(["get", "post", "put", "patch", "delete", "head", "options", "trace"]);
 for (const [path, item] of Object.entries(contract.paths)) {
@@ -381,7 +392,7 @@ for (const [path, item] of Object.entries(contract.paths)) {
     // Agent-scoped routes render on the page for their service (4th segment).
     const key =
       prefix === "agents" ? (service === "devices" ? "devices" : `agents/${service}`) : prefix;
-    const page = pages.get(key) ?? pages.get(prefix);
+    const page = pages.get(aliases[key] ?? key) ?? pages.get(prefix);
     assert(version === "v1" && page, `No service group for ${path}`);
     assert(!seen.has(operation.operationId), `Duplicate operation ID ${operation.operationId}`);
     seen.add(operation.operationId);

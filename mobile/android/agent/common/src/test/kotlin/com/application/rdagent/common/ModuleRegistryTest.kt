@@ -23,4 +23,26 @@ class ModuleRegistryTest {
         val error = assertThrows(IllegalArgumentException::class.java) { visibleModules(listOf(module("bbps"), module("bbps")), ServiceConfig()) }
         assertEquals("Duplicate module id: bbps", error.message)
     }
+
+    private val config = ServiceConfig(setOf("bbps", "credit"), registerServices = setOf("dmt", "aeps"))
+
+    @Test fun registrableServicesStayVisible() = assertEquals(
+        listOf("dashboard", "bbps", "dmt"),
+        visibleModules(listOf(module("dashboard"), module("bbps"), module("upi"), module("dmt")), config).map { it.id },
+    )
+
+    @Test fun unfinishedPaymentKeepsASwitchedOffServiceVisible() = assertEquals(
+        listOf("upi"),
+        visibleModules(listOf(module("upi"), module("pg")), config) { it == "upi" }.map { it.id },
+    )
+
+    @Test fun offersEachState() {
+        assertEquals(ServiceOffer.OPEN, serviceOffer("bbps", config, false))
+        assertEquals(ServiceOffer.OPEN, serviceOffer("registration", config, false))
+        assertEquals(ServiceOffer.OPEN, serviceOffer("dmt", ServiceConfig(), false))
+        assertEquals(ServiceOffer.REGISTER, serviceOffer("dmt", config, false))
+        assertEquals(ServiceOffer.RESUME_ONLY, serviceOffer("dmt", config, true))
+        assertEquals(ServiceOffer.RESUME_ONLY, serviceOffer("upi", config, true))
+        assertEquals(ServiceOffer.UNAVAILABLE, serviceOffer("upi", config, false))
+    }
 }

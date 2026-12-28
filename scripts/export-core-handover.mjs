@@ -40,7 +40,6 @@ const repoOnly = new Map([
   ["V2_PLAN.md", "portal team plan, not included"],
   ["bff/README.md", "in the portal repo"],
   ["bff/spec/core-contract.spec.ts", "in the portal repo"],
-  ["docs/archive/p8-onboarding-sdk-inventory.md", "portal team doc, not included"],
   ["docs/P7_KYC_ONBOARDING.md", "portal team doc, not included"],
 ]);
 

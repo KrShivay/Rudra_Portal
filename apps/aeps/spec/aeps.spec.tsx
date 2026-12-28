@@ -933,3 +933,38 @@ it(
     expect(order).toEqual(["intent", "ekyc", "send_otp", "verify_otp", "verify_otp", "submit"]);
   },
 );
+
+it.each([
+  ["en", "This service is not active on your account. Register to start using it.", "Register"],
+  [
+    "hi",
+    "यह सेवा आपके खाते पर चालू नहीं है। इसका उपयोग शुरू करने के लिए पंजीकरण करें।",
+    "पंजीकरण करें",
+  ],
+] as const)("offers Registration to an unregistered agent in %s", async (language, text, label) => {
+  setLanguage(language);
+  try {
+    await open({
+      overrides: [
+        http.get(`${apiUrl}/portal/auth/v1/me`, () =>
+          HttpResponse.json({
+            id: "00000000-0000-4000-8000-000000000001",
+            mobile: "9000000001",
+            name: "Fictional Agent",
+            role: "agent",
+            entitlements: [],
+            required: [],
+            agentCode: "10000001",
+            moneyBlockedUntil: null,
+          }),
+        ),
+      ],
+    });
+    expect(await screen.findByText(text)).toBeVisible();
+    const register = screen.getByTestId("aeps-access-unavailable-register");
+    expect(register).toHaveTextContent(label);
+    expect(register).toHaveAttribute("href", "/registration");
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});

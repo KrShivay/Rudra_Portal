@@ -435,6 +435,34 @@
       "when": 1798030000000,
       "tag": "0061_admin_temp_password_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 62,
+      "version": "7",
+      "when": 1798040000000,
+      "tag": "0062_default_services",
+      "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798050000000,
+      "tag": "0063_onb2_block_and_service_switch",
+      "breakpoints": true
+    },
+    {
+      "idx": 64,
+      "version": "7",
+      "when": 1798060000000,
+      "tag": "0064_kyc_reason_catalogue_permission",
+      "breakpoints": true
+    },
+    {
+      "idx": 65,
+      "version": "7",
+      "when": 1798070000000,
+      "tag": "0065_sales_schema_and_permissions",
+      "breakpoints": true
     }
   ]
 }

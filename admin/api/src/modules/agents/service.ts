@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import type { AuditContext } from "../../platform/audit.js";
 import type { Config } from "../../platform/config.js";
 import { coreUnavailable } from "../../platform/core.js";
@@ -8,6 +8,7 @@ import { queueTempPasswordOutbox, type OutboxDispatcher } from "../../platform/o
 import type { Sealer } from "../../platform/sealed.js";
 import { createTemporaryCredential } from "@rd/server-kit/password";
 import type { CoreReviews } from "../kyc/core.js";
+import { appRefreshTokens } from "./app-device-schema.js";
 import { createProofRepository } from "./proofs.js";
 import {
   replaceEntitlements,
@@ -217,8 +218,7 @@ export function createAgentService(
       const { temporaryPassword, passwordHash, temporaryExpiresAt } =
         await createTemporaryCredential(config.TEMP_CREDENTIAL_TTL_HOURS);
       let queued:
-        | { outboxId: string; emailMasked: string | null; smsMasked: string | null }
-        | undefined;
+        { outboxId: string; emailMasked: string | null; smsMasked: string | null } | undefined;
       await repository.mutate(context, id, "password_reset", async (tx, agent, credential) => {
         const emailEnc = await repository.findProfileEmailEnc(tx, id);
         const email = emailEnc ? sealer.unseal(emailEnc) : null;
@@ -256,6 +256,56 @@ export function createAgentService(
       return repository.mutate(context, id, "money_cooldown_clear", async (tx) => {
         await updateCredential(tx, id, { moneyBlockedUntil: null });
       });
+    },
+    suspend(context: AuditContext, id: string, reason: string) {
+      return repository.mutate(
+        context,
+        id,
+        "suspend",
+        async (tx, agent, credential) => {
+          if (agent.status !== "active")
+            throw new ApplicationError(
+              409,
+              "INVALID_AGENT_STATUS",
+              "Agent must be active",
+              undefined,
+              { reason: "STAFF_AGENT_SUSPEND_NOT_ACTIVE" },
+            );
+          const now = new Date();
+          await tx
+            .update(agents)
+            .set({ status: "suspended", updatedAt: now })
+            .where(eq(agents.id, id));
+          await updateCredential(tx, id, { generation: credential.generation + 1 });
+          await tx
+            .update(appRefreshTokens)
+            .set({ status: "revoked", revokedReason: "admin", revokedAt: now })
+            .where(and(eq(appRefreshTokens.agentId, id), ne(appRefreshTokens.status, "revoked")));
+        },
+        reason,
+      );
+    },
+    restore(context: AuditContext, id: string, reason: string) {
+      return repository.mutate(
+        context,
+        id,
+        "restore",
+        async (tx, agent) => {
+          if (agent.status !== "suspended")
+            throw new ApplicationError(
+              409,
+              "INVALID_AGENT_STATUS",
+              "Agent must be suspended",
+              undefined,
+              { reason: "STAFF_AGENT_RESTORE_NOT_SUSPENDED" },
+            );
+          await tx
+            .update(agents)
+            .set({ status: "active", updatedAt: new Date() })
+            .where(eq(agents.id, id));
+        },
+        reason,
+      );
     },
   };
 }

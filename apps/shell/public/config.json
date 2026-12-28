@@ -12,7 +12,9 @@
     "pg": "http://127.0.0.1:4209/mf-manifest.json",
     "insurance": "http://127.0.0.1:4210/mf-manifest.json",
     "cms": "http://127.0.0.1:4211/mf-manifest.json",
-    "network": "http://127.0.0.1:4212/mf-manifest.json"
+    "network": "http://127.0.0.1:4212/mf-manifest.json",
+    "devices": "http://127.0.0.1:4213/mf-manifest.json",
+    "registration": "http://127.0.0.1:4214/mf-manifest.json"
   },
   "flags": {
     "mockApi": true

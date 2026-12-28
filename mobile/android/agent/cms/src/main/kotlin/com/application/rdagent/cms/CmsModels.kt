@@ -43,6 +43,7 @@ import com.application.rdagent.common.ui.ReportRow
 import com.application.rdagent.common.ui.formatRupees
 import java.math.BigDecimal
 import java.time.Instant
+import java.time.LocalDate
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -70,6 +71,7 @@ object CmsRoutes {
 enum class CmsTab {
     COLLECTION,
     CASH_PICKUP,
+    TODAY,
 }
 
 sealed interface CmsAmountRule {
@@ -91,6 +93,26 @@ data class CmsPendingState(
     val checking: Boolean = false,
     val record: PendingMoneyRecord? = null,
 )
+
+/** Report periods, matching the web (packages/history/src/dates.ts). */
+enum class CmsReportRange(val id: String) {
+    TODAY("today"),
+    YESTERDAY("yesterday"),
+    LAST_7_DAYS("last7"),
+    THIS_MONTH("this-month"),
+    ;
+
+    /** Inclusive `from` to `to` ISO dates for an IST `today`. */
+    fun dates(today: String): Pair<String, String> {
+        val day = LocalDate.parse(today)
+        return when (this) {
+            TODAY -> today to today
+            YESTERDAY -> day.minusDays(1).toString().let { it to it }
+            LAST_7_DAYS -> day.minusDays(6).toString() to today
+            THIS_MONTH -> day.withDayOfMonth(1).toString() to today
+        }
+    }
+}
 
 data class CmsUiState(
     val activeTab: CmsTab = CmsTab.COLLECTION,
@@ -117,7 +139,13 @@ data class CmsUiState(
     val reportsNextCursor: String? = null,
     val reportsLoading: Boolean = false,
     val reportsError: String? = null,
-    val reportStatusFilter: String? = null,
+    val reportRange: CmsReportRange = CmsReportRange.TODAY,
+    val reportsFrom: String = "",
+    val reportsTo: String = "",
+    val todayItems: List<AppListCmsPaymentsResponseItemsItem> = emptyList(),
+    val todayNextCursor: String? = null,
+    val todayLoading: Boolean = false,
+    val todayError: String? = null,
     // Cash pickup state
     val pickupCode: String = "",
     val pickupCodeError: String? = null,
@@ -141,6 +169,8 @@ sealed interface CmsNavEvent {
     data object OpenConfirm : CmsNavEvent
     data object OpenPending : CmsNavEvent
     data object OpenReceipt : CmsNavEvent
+    /** An old payment opened from a list: Back returns to that list. */
+    data object OpenHistoryReceipt : CmsNavEvent
     data object SessionExpired : CmsNavEvent
 }
 
@@ -150,9 +180,13 @@ object CmsValidation {
     private val MOBILE_REGEX = Regex("^[6-9]\\d{9}$")
     private val AMOUNT_REGEX = Regex("^\\d{1,7}(\\.\\d{1,2})?$")
 
-    fun fieldError(field: AppListCmsBillersResponseItemsItemFieldsItem, rawValue: String): String? {
+    fun fieldError(
+        field: AppListCmsBillersResponseItemsItemFieldsItem,
+        rawValue: String,
+        strings: CmsMessageSet = CmsStrings.en,
+    ): String? {
         val value = rawValue.trim()
-        if (value.isEmpty()) return if (field.required) "This field is required." else null
+        if (value.isEmpty()) return if (field.required) strings.fieldRequiredError else null
         val formatRegex = when (field.format) {
             AppListCmsBillersResponseItemsItemFieldsItemFormat.DIGITS -> DIGITS_REGEX
             AppListCmsBillersResponseItemsItemFieldsItemFormat.ALPHANUMERIC -> ALPHANUMERIC_REGEX
@@ -167,11 +201,11 @@ object CmsValidation {
             "${field.minLength}–${field.maxLength}"
         }
         val formatLabel = when (field.format) {
-            AppListCmsBillersResponseItemsItemFieldsItemFormat.DIGITS -> "digits"
-            AppListCmsBillersResponseItemsItemFieldsItemFormat.ALPHANUMERIC -> "letters or digits"
-            AppListCmsBillersResponseItemsItemFieldsItemFormat.MOBILE -> "digits, starting with 6–9"
+            AppListCmsBillersResponseItemsItemFieldsItemFormat.DIGITS -> strings.formatDigits
+            AppListCmsBillersResponseItemsItemFieldsItemFormat.ALPHANUMERIC -> strings.formatLettersOrDigits
+            AppListCmsBillersResponseItemsItemFieldsItemFormat.MOBILE -> strings.formatMobile
         }
-        return "Enter $lengthLabel $formatLabel."
+        return strings.fieldFormatError(lengthLabel, formatLabel)
     }
 
     fun parsePickupRupees(input: String): Long? {

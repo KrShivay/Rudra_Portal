@@ -12,20 +12,22 @@ the configured dashboard and service remotes, and redirects anonymous users to s
 The standalone dashboard is at http://127.0.0.1:4201/dashboard. Development uses
 MSW for local UI work without BFF, Postgres or Redis processes.
 
-| Remote     | Dev port | Local deployment host   |
-| ---------- | -------: | ----------------------- |
-| dashboard  |     4201 | dashboard.v2.localhost  |
-| credit     |     4202 | credit.v2.localhost     |
-| recharge   |     4203 | recharge.v2.localhost   |
-| bbps       |     4204 | bbps.v2.localhost       |
-| dmt        |     4205 | dmt.v2.localhost        |
-| aeps       |     4206 | aeps.v2.localhost       |
-| settlement |     4207 | settlement.v2.localhost |
-| upi        |     4208 | upi.v2.localhost        |
-| pg         |     4209 | pg.v2.localhost         |
-| insurance  |     4210 | insurance.v2.localhost  |
-| cms        |     4211 | cms.v2.localhost        |
-| network    |     4212 | network.v2.localhost    |
+| Remote       | Dev port | Local deployment host     |
+| ------------ | -------: | ------------------------- |
+| dashboard    |     4201 | dashboard.v2.localhost    |
+| credit       |     4202 | credit.v2.localhost       |
+| recharge     |     4203 | recharge.v2.localhost     |
+| bbps         |     4204 | bbps.v2.localhost         |
+| dmt          |     4205 | dmt.v2.localhost          |
+| aeps         |     4206 | aeps.v2.localhost         |
+| settlement   |     4207 | settlement.v2.localhost   |
+| upi          |     4208 | upi.v2.localhost          |
+| pg           |     4209 | pg.v2.localhost           |
+| insurance    |     4210 | insurance.v2.localhost    |
+| cms          |     4211 | cms.v2.localhost          |
+| network      |     4212 | network.v2.localhost      |
+| devices      |     4213 | devices.v2.localhost      |
+| registration |     4214 | registration.v2.localhost |
 
 Runtime configuration is public data. Never put credentials in it.
 
@@ -49,26 +51,6 @@ headroom above its baseline. For the shell and admin web, the async group
 measures all JavaScript outside the initial group. Run
 `pnpm frontend:budget -- --shared` to list raw and gzip sizes for each shared
 manifest entry and its chunks.
-
-Historical production build measurements before the remote async budget split,
-in raw / gzip bytes:
-
-| App and assets                       |                     Before sharing |       After sharing |
-| ------------------------------------ | ---------------------------------: | ------------------: |
-| Shell initial                        |                   199,919 / 53,616 |    218,173 / 55,574 |
-| Shell async                          |                1,296,263 / 413,361 | 1,474,220 / 476,496 |
-| Dashboard initial                    |                  397,890 / 106,977 |   434,363 / 110,870 |
-| Dashboard async                      |                1,228,831 / 393,843 | 1,407,188 / 457,115 |
-| Shell MUI material shared chunk      |                  454,335 / 125,282 |   455,700 / 120,706 |
-| Dashboard MUI material shared chunk  |                  454,339 / 125,285 |   455,708 / 120,716 |
-| Shell Emotion cache shared chunk     | bundled in Emotion / styled-engine |       9,572 / 4,144 |
-| Dashboard Emotion cache shared chunk | bundled in Emotion / styled-engine |       9,580 / 4,147 |
-
-The manifest lists singleton providers for MUI, Emotion and their imported
-subpaths in both apps. Each app still emits its own fallback files for standalone
-use; federation chooses one provider at runtime. Shared entries can refer to the
-same chunk, so their sizes must not be added together. These measurements do not
-verify cache identity in a running browser; include that in remote smoke testing.
 
 | Key           | Meaning                                                                                                                                             |
 | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -138,9 +120,7 @@ share the toast context and API error bus across the shell and remotes. Calling
 
 ## Tokens
 
-Edit only packages/tokens/tokens.json and packages/tokens/brand.json. Then run
-`pnpm gen:tokens`. There is no second JSON copy. The generator writes the typed
-@rd/tokens export (`src/index.ts`), `fintech.css` and `portal.css`.
+Edit only the JSON sources in `packages/tokens` (`tokens.json`, `brand.json`, `fintech.json`, `palettes.json`). Then run `pnpm gen:tokens`. Never hand-edit generated outputs.
 
 ## API generation and mocks
 
@@ -177,39 +157,6 @@ stateful auth scenarios: `success`, `invalid-credentials`, `captcha-invalid`,
 `rate-limit`, `otp-expired`, `otp-limit`, `session-expired`, `server-error`,
 `pending-otp`, `pending-pin` (OTP and PIN offered) and `first-login` (PIN and TPIN setup). Mock factor codes are `123456`.
 The real BFF harness disables mocks and reads OTPs through the fixture inbox.
-
-## Wallet funding API
-
-Active agents can list available bank accounts and paise limits with
-`GET /portal/credit/v1/accounts`. To attach a slip, send the file bytes to
-`POST /portal/credit/v1/slips` with its PNG, JPEG or PDF content type. The upload limit is
-1 MiB. The worker deletes unattached uploads older than 24 hours.
-
-Send `POST /portal/credit/v1/requests` with a UUID `Idempotency-Key`, the selected
-account and mode, an amount in paise, and an IST deposit date in `YYYY-MM-DD`
-format. Include a UTR for transfers and an optional `slipId` from the upload
-response. A branch is allowed for cash. Writes require the portal CSRF headers.
-Reusing the key with the same input returns the current request. Reads expose
-only the UTR's last four characters.
-
-`GET /portal/credit/v1/requests` takes inclusive IST creation dates `from` and `to`
-(up to 31 days) and an optional `state`. Send `nextCursor` back as `cursor`
-with the same filters for the next 25 results. Use
-`GET /portal/credit/v1/requests/:id` for the current state and
-`POST /portal/credit/v1/requests/:id/cancel` to cancel a pending request. An unavailable
-Core decision can leave the cancellation queued, so the response may still show
-`pending`. Credit updates use the `credit` event on
-`GET /portal/transactions/v1/transactions/events` and refresh the wallet query.
-
-The admin API submits one `credit_decisions` row per request. Set `request_id`,
-`actor = 'admin'`, `decided_by` to the staff UUID, and `decision` to `approve`
-or `reject`. Reject requires `reason_code` of `UTR_NOT_FOUND`,
-`AMOUNT_MISMATCH` or `DUPLICATE_UTR`. An optional `note` is limited to 200
-characters. The row starts `queued` with zero attempts. The BFF writes the
-attempt count and timestamp in `processed_at`, retries unavailable decisions
-with backoff, and sets `applied` after Core confirms the decision. If Core has
-already recorded an incompatible outcome, the BFF copies that outcome and
-sets `conflict`. Core owns the wallet credit.
 
 ## Reports and Today history
 
@@ -250,8 +197,7 @@ For the macOS local deployment, follow the local deployment section of
 `deploy/RUNBOOK.md`, then run `pnpm test:v2:local`. It uses the deployed HTTPS
 origins and dedicated local fixtures, rather than starting development servers.
 
-For a test server, follow `docs/TEST_SERVER_AUTH_DESIGN.md` and the test-server
-auth section of `deploy/RUNBOOK.md`. Set `E2E_TARGET=test-server`,
+For a test server, follow the [test-server auth section of the runbook](../deploy/RUNBOOK.md#test-server-auth-test-server-only). Set `E2E_TARGET=test-server`,
 `E2E_BASE_URL`, `E2E_API_URL`, `E2E_INBOX_SSH`, `TEST_FIXTURE_PASSWORD`,
 `TEST_FIXTURE_PIN`, and `TEST_FIXTURE_TPIN` in the environment; keep
 credentials out of shell history and logs. The inbox SSH account is restricted
@@ -265,18 +211,7 @@ not require the reset account.
 
 ## Checks
 
-```sh
-pnpm verify:v2
-pnpm --filter @rd/shell exec playwright install chromium
-pnpm test:v2:smoke
-pnpm verify
-```
-
-verify:v2 runs the BFF and frontend typechecks, lint, behavior tests, production
-builds and API generation check. The separate Playwright smoke command starts both
-development servers when necessary and verifies a real manifest request, the
-dashboard route and the MSW health response. CI installs Chromium and runs it in
-the verify-v2 job. BFF container tests require Docker.
+Gate and browser test commands are in the [handover guide](HANDOVER.md#build-test-and-verify).
 
 To manually check deployment URL changes without a rebuild:
 

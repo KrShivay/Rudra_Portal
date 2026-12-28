@@ -592,6 +592,14 @@ export const messages = {
     en: "Remove the extra fields and try again",
     hi: "अतिरिक्त फ़ील्ड हटाएँ और फिर कोशिश करें",
   },
+  FIELD_PASSWORD_LENGTH: {
+    en: "Use 8–20 characters.",
+    hi: "8–20 अक्षर रखें।",
+  },
+  FIELD_PASSWORD_COMPOSITION: {
+    en: "Use at least one letter and one digit.",
+    hi: "कम से कम एक अंग्रेज़ी अक्षर और एक अंक रखें।",
+  },
   FIELD_WEAK_PASSWORD: {
     en: "Choose a less predictable password.",
     hi: "ऐसा पासवर्ड चुनें जिसका अंदाज़ा लगाना मुश्किल हो।",
@@ -696,6 +704,34 @@ export const messages = {
   KYC_REVIEW_VERSION_MISMATCH: {
     en: "Refresh and open the latest KYC review.",
     hi: "पेज रीफ़्रेश करें और सबसे नई KYC समीक्षा खोलें।",
+  },
+  KYC_REASON_CODE_EXISTS: {
+    en: "A rejection reason with this code already exists.",
+    hi: "इस कोड के साथ अस्वीकृति कारण पहले से मौजूद है।",
+  },
+  KYC_REASON_NOT_FOUND: {
+    en: "We couldn't find that rejection reason.",
+    hi: "वह अस्वीकृति कारण नहीं मिला।",
+  },
+  KYC_REASON_VERSION_MISMATCH: {
+    en: "Refresh and try updating the rejection reason again.",
+    hi: "पेज रीफ़्रेश करें और अस्वीकृति कारण को फिर से अपडेट करें।",
+  },
+  KYC_REASON_PROTECTED: {
+    en: "The OTHER rejection reason cannot be retired.",
+    hi: "OTHER अस्वीकृति कारण को हटाया नहीं जा सकता।",
+  },
+  KYC_REASON_UNKNOWN: {
+    en: "The selected rejection reason was not found.",
+    hi: "चुना गया अस्वीकृति कारण नहीं मिला।",
+  },
+  KYC_REASON_RETIRED: {
+    en: "The selected rejection reason has been retired.",
+    hi: "चुना गया अस्वीकृति कारण अब सक्रिय नहीं है।",
+  },
+  KYC_REASON_SCOPE_INVALID: {
+    en: "The selected rejection reason cannot be used here.",
+    hi: "चुना गया अस्वीकृति कारण यहाँ उपयोग नहीं किया जा सकता।",
   },
   KYC_SESSION_NOT_FOUND: {
     en: "Start Aadhaar verification again.",

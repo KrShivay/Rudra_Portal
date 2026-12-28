@@ -33,7 +33,7 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
   const payload = {
     email: "First.Admin@example.test",
     name: "Fictional Admin",
-    password: "Monsoon-Lantern-82-Ridge",
+    password: "Monsoon-Lantern-82",
   };
   const config = { ...testConfig(), ADMIN_BOOTSTRAP_TOKEN: token, LOG_LEVEL: "info" as const };
   let pg: StartedPostgreSqlContainer | undefined;
@@ -147,13 +147,35 @@ describe.skipIf(!available)("first-admin bootstrap as admin_app", () => {
     expect(await database.db.select().from(backofficeUsers)).toHaveLength(0);
   });
 
+  it("applies the 8–20 rule to the first admin password", async () => {
+    for (const [index, [password, fieldCode]] of (
+      [
+        ["abcde12", "FIELD_PASSWORD_LENGTH"],
+        ["abcdefghij12345678901", "FIELD_PASSWORD_LENGTH"],
+        ["abcdefgh", "FIELD_PASSWORD_COMPOSITION"],
+        ["12345678", "FIELD_PASSWORD_COMPOSITION"],
+      ] as const
+    ).entries()) {
+      const response = await app.inject({
+        method: "POST",
+        url: "/admin/auth/v1/bootstrap",
+        headers: { authorization: `Bearer ${token}` },
+        payload: { ...payload, password },
+        remoteAddress: `198.51.100.${index + 1}`,
+      });
+      expect(response.statusCode, password).toBe(422);
+      expect(response.json().fieldErrors).toEqual({ password: fieldCode });
+    }
+    expect(await database.db.select().from(backofficeUsers)).toHaveLength(0);
+  });
+
   it("creates the admin once without a cookie and audits only identifiers", async () => {
     try {
       const weak = await app.inject({
         method: "POST",
         url: "/admin/auth/v1/bootstrap",
         headers: { authorization: `Bearer ${token}` },
-        payload: { ...payload, password: "Admin-Lantern-82-Ridge" },
+        payload: { ...payload, password: "Admin-Lantern-82" },
         remoteAddress: "192.0.2.3",
       });
       expect(weak.statusCode).toBe(422);

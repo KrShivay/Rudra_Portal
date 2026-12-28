@@ -48,6 +48,9 @@ export function showOutcome(event: OutcomeEvent) {
   for (const listener of listeners) listener(payload);
 }
 
+/** Lookups whose failure the screen handles itself, such as a source review outside this queue. */
+export const quietUrls = new Set<string>();
+
 const INLINE_ENDPOINTS = new Set([
   "getKycCasesV1ReviewsByReviewIdDocumentsAndDocumentId",
   "getKycCasesV1ProfileReviewsByReviewIdDocumentsAndDocumentId",

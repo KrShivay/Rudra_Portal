@@ -43,6 +43,11 @@ while True:
         break' "$@"
 }
 
+# 18 characters; the fixed prefix guarantees a letter and a digit (8–20 password rule).
+gen_password() {
+  printf 'a1%s' "$(openssl rand -hex 8)"
+}
+
 umask 077
 PG_PASS=$(openssl rand -hex 24)
 REDIS_PASS=$(openssl rand -hex 24)
@@ -51,10 +56,10 @@ ID_PEPPER=$(openssl rand -hex 32)
 DATA_KEY=$(openssl rand -hex 32)
 ADMIN_PEPPER=$(openssl rand -hex 32)
 BOOTSTRAP_TOKEN=$(openssl rand -hex 32)
-FIXTURE_PASS=$(openssl rand -hex 16)
+FIXTURE_PASS=$(gen_password)
 FIXTURE_PIN=$(gen_pin)
 FIXTURE_TPIN=$(gen_pin "$FIXTURE_PIN")
-ADMIN_PASS=$(openssl rand -hex 16)
+ADMIN_PASS=$(gen_password)
 
 tmp=$(mktemp "$DIR/.env.XXXXXX")
 trap 'rm -f "$tmp"' EXIT

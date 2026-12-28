@@ -4,6 +4,18 @@ This describes the v2 code in the workspace. See the [data, scalability and secu
 
 ## Runtime boundaries
 
+```text
+ Agent browser          Android app and SDKs          Staff browser
+   | cookie                | bearer token                | cookie
+   v                       v                             v
+ apps/shell + remotes ->  bff (Fastify)           admin/web, kyc/web -> admin/api
+                           |        |  bff worker                        |
+                        Postgres   Redis  <------- shared, own roles ----+
+                           |
+                           v  HTTP contract (mTLS in production)
+                 Core simulator (own database)  or  Java Core
+```
+
 | Component                              | Responsibility                                                                                                                                                           |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `apps/shell`                           | Hosts the portal document and owns sign-in, session, routing, navigation, theme and remote registration.                                                                 |
@@ -26,3 +38,14 @@ The portal team (us) owns the frontend, BFF, back office, KYC portal, Android ag
 3. Remote routes render inside the shell and use its shared API store. Standalone development uses MSW and its own store.
 
 Apps consume shared packages. Admin and the agent stack have separate app and server entry points. Use the shared Rspack configuration for singleton dependencies. Use the `@rd/ui` token theme and shared components, and pass stable `defaultValues` to React Hook Form's `useForm`. See the [frontend guide](docs/V2_FRONTEND.md) for runtime configuration, code generation and conventions.
+
+## Request and money flow
+
+- The BFF keeps sessions in Redis. It stores records and an append-only audit log in Postgres.
+- A money request is saved before Core is called. A timeout leaves it `pending` and the worker finishes it later.
+- Updates reach the browser over server-sent events.
+- Admins edit, publish and roll back versioned onboarding configs. Each application pins the published version when it is created.
+- Cookies are host-only, `Secure` and `HttpOnly` (`SameSite=Lax` for agents, `Strict` for staff). Every browser write needs the exact origin and a CSRF header.
+- Personal data is encrypted with versioned AES-256 keys. Identity proofs are stored as peppered hashes.
+
+More: [data, scaling and security](docs/ARCHITECTURE_V2.md) and the [authentication threat model](docs/THREAT_MODEL_AUTH.md).

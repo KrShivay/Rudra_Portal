@@ -6,6 +6,424 @@
 
 Agent authentication expires at midnight IST. Use [transaction create](transactions.md#post-v1transactions) with `service: "aeps"` after authenticating. The PID examples contain synthetic simulator markers.
 
+## `GET /v1/aeps/limits`
+
+Read AePS money limits and bank steps
+
+### Request schema
+
+| In     | Field          | Required | Schema | Applies when |
+| ------ | -------------- | -------- | ------ | ------------ |
+| header | `X-Request-ID` | Yes      | string | —            |
+| header | `traceparent`  | No       | string | —            |
+
+### Request example
+
+```http
+GET /v1/aeps/limits
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the limits. A bank in `bankSteps` overrides the default step.
+
+Media type `application/json` using schema `GetAepsLimitsResult`.
+
+```json
+{
+  "minAmount": 10000,
+  "maxAmount": 1000000,
+  "step": 5000,
+  "bankSteps": {
+    "900002": 10000
+  }
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/aeps/agents/{agentId}/intents`
+
+Start an AePS customer transaction intent
+
+### Request schema
+
+| In     | Field            | Required | Schema                                            | Applies when |
+| ------ | ---------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`        | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`   | Yes      | string                                            | —            |
+| header | `traceparent`    | No       | string                                            | —            |
+| Body   | `kind`           | Yes      | `"withdrawal"`, `"aadhaar_pay"`, `"cash_deposit"` | —            |
+| Body   | `iin`            | Yes      | string, pattern `^[0-9]{6}$`                      | —            |
+| Body   | `customerMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`                 | —            |
+| Body   | `amount`         | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+
+### Request example
+
+```http
+POST /v1/aeps/agents/42953e99-d24f-4878-a13e-832729b77916/intents
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "kind": "withdrawal",
+  "iin": "900002",
+  "customerMobile": "9876543210",
+  "amount": 100000
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+IIN 900002 and 900004 require a customer OTP for withdrawals and Aadhaar Pay. IIN 900003 and 900004 require agent capture on each transaction. IIN 900004 requires one-time agent eKYC.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Start a withdrawal at IIN 900002, which requires a customer OTP. The intent lasts ten minutes.
+
+Media type `application/json` using schema `StartAepsIntentResult`.
+
+```json
+{
+  "intentId": "b81f2c6d-4e7a-4d39-8c05-a2e9f6b3d710",
+  "customerOtpRequired": true,
+  "perTxn2faRequired": false,
+  "ekycRequired": false,
+  "expiresAt": "2026-11-21T09:10:00.000Z"
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Send an amount below ₹100, above ₹10,000 or off the bank's step.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount is outside AePS bank limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount is outside AePS bank limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use an IIN outside the bank list.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unknown AePS bank",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "Unknown AePS bank",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/aeps/agents/{agentId}/intents/{intentId}/proofs`
+
+Send or verify customer OTP or verify agent eKYC
+
+### Request schema
+
+| In     | Field                | Required | Schema                                     | Applies when |
+| ------ | -------------------- | -------- | ------------------------------------------ | ------------ |
+| path   | `agentId`            | Yes      | string, uuid                               | —            |
+| path   | `intentId`           | Yes      | string, uuid                               | —            |
+| header | `X-Request-ID`       | Yes      | string                                     | —            |
+| header | `traceparent`        | No       | string                                     | —            |
+| Body   | `action`             | Yes      | `"send_otp"`                               | —            |
+| Body   | `otp`                | Yes      | string, pattern `^\d{6}$`                  | —            |
+| Body   | `action`             | Yes      | `"verify_otp"`                             | —            |
+| Body   | `pidData`            | Yes      | string, min length `1`, max length `20000` | —            |
+| Body   | `deviceInfo`         | Yes      | object                                     | —            |
+| Body   | `deviceInfo.dpId`    | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.rdsId`   | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.mi`      | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.dc`      | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.profile` | No       | `"mantra-l1"`, `"startek-l1"`              | —            |
+| Body   | `action`             | Yes      | `"ekyc"`                                   | —            |
+
+### Request example
+
+```http
+POST /v1/aeps/agents/42953e99-d24f-4878-a13e-832729b77916/intents/b81f2c6d-4e7a-4d39-8c05-a2e9f6b3d710/proofs
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "action": "verify_otp",
+  "otp": "123456"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Send `send_otp` first, then verify with OTP `123456`.
+
+Media type `application/json` using schema `ProveAepsIntentResult`.
+
+```json
+{
+  "accepted": true
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `AEPS_INTENT_REQUIRED`
+
+Simulator — Use an unknown, expired or already used intent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Start a new AePS intent",
+  "status": 422,
+  "code": "AEPS_INTENT_REQUIRED",
+  "detail": "Start a new AePS intent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `OTP_INVALID`
+
+Simulator — Verify before sending the OTP, use a wrong OTP, or exceed five attempts.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Customer OTP is invalid",
+  "status": 422,
+  "code": "OTP_INVALID",
+  "detail": "Customer OTP is invalid",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `KYC_FAILED`
+
+Simulator — Send `ekyc` on an IIN 900004 intent with a PID block whose qScore is below 40.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Agent eKYC failed",
+  "status": 422,
+  "code": "KYC_FAILED",
+  "detail": "Agent eKYC failed",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send an OTP action on an intent whose bank needs no customer OTP.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "OTP is not required for this intent",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "OTP is not required for this intent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+### Additional request and response examples
+
+**Send the customer OTP**
+
+```http
+POST /v1/aeps/agents/42953e99-d24f-4878-a13e-832729b77916/intents/b81f2c6d-4e7a-4d39-8c05-a2e9f6b3d710/proofs
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "action": "send_otp"
+}
+```
+
+#### HTTP 200
+
+Simulator — Repeated sends reuse the same challenge.
+
+Media type `application/json` using schema `ProveAepsIntentResult`.
+
+```json
+{
+  "accepted": true
+}
+```
+
+**Agent eKYC**
+
+```http
+POST /v1/aeps/agents/42953e99-d24f-4878-a13e-832729b77916/intents/b81f2c6d-4e7a-4d39-8c05-a2e9f6b3d710/proofs
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "action": "ekyc",
+  "pidData": "<PidData><Resp qScore='40'/></PidData>",
+  "deviceInfo": {
+    "dpId": "Demo.RD",
+    "rdsId": "Demo.Service",
+    "mi": "Demo Scanner",
+    "dc": "DEMO-001"
+  }
+}
+```
+
+#### HTTP 200
+
+Simulator — Start an intent at IIN 900004 and send a PID block with qScore 40 or more.
+
+Media type `application/json` using schema `ProveAepsIntentResult`.
+
+```json
+{
+  "accepted": true
+}
+```
+
 ## `GET /v1/aeps/banks`
 
 List AePS banks by IIN
@@ -193,17 +611,18 @@ Authenticate the agent for AePS until midnight IST
 
 ### Request schema
 
-| In     | Field              | Required | Schema                                     | Applies when |
-| ------ | ------------------ | -------- | ------------------------------------------ | ------------ |
-| path   | `agentId`          | Yes      | string, uuid                               | —            |
-| header | `X-Request-ID`     | Yes      | string                                     | —            |
-| header | `traceparent`      | No       | string                                     | —            |
-| Body   | `pidData`          | Yes      | string, min length `1`, max length `20000` | —            |
-| Body   | `deviceInfo`       | Yes      | object                                     | —            |
-| Body   | `deviceInfo.dpId`  | Yes      | string, min length `1`, max length `128`   | —            |
-| Body   | `deviceInfo.rdsId` | Yes      | string, min length `1`, max length `128`   | —            |
-| Body   | `deviceInfo.mi`    | Yes      | string, min length `1`, max length `128`   | —            |
-| Body   | `deviceInfo.dc`    | Yes      | string, min length `1`, max length `128`   | —            |
+| In     | Field                | Required | Schema                                     | Applies when |
+| ------ | -------------------- | -------- | ------------------------------------------ | ------------ |
+| path   | `agentId`            | Yes      | string, uuid                               | —            |
+| header | `X-Request-ID`       | Yes      | string                                     | —            |
+| header | `traceparent`        | No       | string                                     | —            |
+| Body   | `pidData`            | Yes      | string, min length `1`, max length `20000` | —            |
+| Body   | `deviceInfo`         | Yes      | object                                     | —            |
+| Body   | `deviceInfo.dpId`    | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.rdsId`   | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.mi`      | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.dc`      | Yes      | string, min length `1`, max length `128`   | —            |
+| Body   | `deviceInfo.profile` | No       | `"mantra-l1"`, `"startek-l1"`              | —            |
 
 ### Request example
 

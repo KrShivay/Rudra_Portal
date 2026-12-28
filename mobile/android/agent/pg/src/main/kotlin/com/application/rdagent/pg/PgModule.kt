@@ -4,18 +4,35 @@ import android.content.Context
 import android.net.Uri
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.api.generated.AppGetPgPaymentResponseStatus
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.AgentLeavePolicy
+import com.application.rdagent.common.ui.ForegroundPendingStatus
+import com.application.rdagent.common.ui.AgentOutcomeDialog
+import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.money.PendingMoneyRecord
+import dev.rd.kit.ui.components.KitModalDialog
+import dev.rd.kit.ui.theme.KitTheme
 import java.util.WeakHashMap
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 object PgModule : AgentModule {
@@ -31,7 +48,15 @@ object PgModule : AgentModule {
         val impsVm: PgImpsViewModel = PgImpsViewModel(host) { pgVm.updateWalletBalanceFromTransfer(it) }
         val ftVm: PgFundTransferViewModel = PgFundTransferViewModel(host) { pgVm.updateWalletBalanceFromTransfer(it) }
         val topUpCreditVm: PgTopUpCreditViewModel = PgTopUpCreditViewModel(host) { pgVm.updateWalletBalanceFromTransfer(it) }
+        val resumeVm: PgResumeViewModel = PgResumeViewModel(host, pgVm, topUpCreditVm)
     }
+
+    private const val PG_RESUME_RECEIPT = "pg/resume-receipt"
+    private val PG_ACCOUNT_KINDS = setOf(
+        PgPendingKind.ADD_ACCOUNT,
+        PgPendingKind.ADD_CUSTOMER_ACCOUNT,
+        PgPendingKind.ACCOUNT_STATUS,
+    )
 
     private val holders = WeakHashMap<AgentHost, PgModuleHolders>()
 
@@ -72,55 +97,68 @@ object PgModule : AgentModule {
                         vm.consumeNavEvent()
                         host.navigator.openService(id, PgRoutes.HOSTED)
                     }
+                    PgNavEvent.OpenHistoryReceipt -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, PgRoutes.RECEIPT)
+                    }
                     else -> if (navEvent != null) vm.consumeNavEvent()
                 }
             }
 
-            PgHomeScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onRetryInitial = { scope.launch { vm.loadInitial() } },
-                onRefreshWallet = { scope.launch { vm.refreshWallet() } },
-                onOpenSettle = { host.navigator.openService(id, PgRoutes.SETTLE) },
-                onOpenAccounts = {
-                    vm.setAccountScope(PgAccountOwnerScope.AGENT)
-                    host.navigator.openService(id, PgRoutes.ACCOUNTS)
-                },
-                onOpenReports = { host.navigator.openService(id, PgRoutes.REPORTS) },
-                onOpenDmp = { host.navigator.openService(id, PgRoutes.DMP) },
-                onOpenVendorTransfer = { host.navigator.openService(id, PgRoutes.VENDOR_TRANSFER) },
-                onOpenIntraFt = { host.navigator.openService(id, PgRoutes.INTRA_FT) },
-                onOpenInterFt = { host.navigator.openService(id, PgRoutes.INTER_FT) },
-                onOpenAddFunds = { host.navigator.openService(id, PgRoutes.ADD_FUNDS) },
-                onOpenCreditRequest = { host.navigator.openService(id, PgRoutes.CREDIT_REQUEST) },
-                onSelectStatsPeriod = { period -> scope.launch { vm.selectStatsPeriod(period) } },
-                onSelectMode = vm::selectMode,
-                onCustomerMobileChange = vm::updateCustomerMobile,
-                onLookupCustomer = { scope.launch { vm.lookupCustomer(strings) } },
-                onChangeCustomer = vm::changeCustomer,
-                onSendOnboardingOtp = { scope.launch { vm.sendOnboardingOtp(strings) } },
-                onOnboardingOtpChange = vm::updateOnboardingOtp,
-                onVerifyOnboardingOtp = { scope.launch { vm.verifyOnboardingOtp(strings) } },
-                onStartKyc = { scope.launch { vm.startCustomerKyc(strings) } },
-                onCheckKycStatus = { scope.launch { vm.checkCustomerKycStatus(strings = strings) } },
-                onCustomerEmailChange = vm::updateCustomerEmailInput,
-                onSaveCustomerEmail = { scope.launch { vm.saveCustomerEmail(strings) } },
-                onSelectCustomerAccount = vm::selectCustomerAccount,
-                onAddCustomerAccount = {
-                    vm.setAccountScope(PgAccountOwnerScope.CUSTOMER)
-                    host.navigator.openService(id, PgRoutes.ACCOUNTS)
-                },
-                onPayerMobileChange = vm::updatePayerMobile,
-                onSelectMethod = vm::selectMethod,
-                onSelectCategory = vm::selectCategory,
-                onBinChange = vm::updateBin,
-                onLast4Change = vm::updateLast4,
-                onAmountChange = vm::updateAmountInput,
-                onSelectSuggestedAmount = vm::selectSuggestedAmount,
-                onContinue = { scope.launch { vm.requestQuote(strings) } },
-                onDismissOutcome = vm::dismissOutcomeDialog,
-            )
+            LaunchedEffect(vm) { vm.loadToday() }
+
+            AgentLeaveGuard(host.navigator, pgLeavePolicy(state, strings, otpWait = false, resuming = resuming(host)))
+
+            PgResumeFrame(host, null, refreshKey = state.outcomeDialog) {
+                PgHomeScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onRetryInitial = { scope.launch { vm.loadInitial() } },
+                    onRefreshWallet = { scope.launch { vm.refreshWallet() } },
+                    onOpenSettle = { host.navigator.openService(id, PgRoutes.SETTLE) },
+                    onOpenAccounts = {
+                        vm.setAccountScope(PgAccountOwnerScope.AGENT)
+                        host.navigator.openService(id, PgRoutes.ACCOUNTS)
+                    },
+                    onOpenReports = { host.navigator.openService(id, PgRoutes.REPORTS) },
+                    onOpenDmp = { host.navigator.openService(id, PgRoutes.DMP) },
+                    onOpenVendorTransfer = { host.navigator.openService(id, PgRoutes.VENDOR_TRANSFER) },
+                    onOpenIntraFt = { host.navigator.openService(id, PgRoutes.INTRA_FT) },
+                    onOpenInterFt = { host.navigator.openService(id, PgRoutes.INTER_FT) },
+                    onOpenAddFunds = { host.navigator.openService(id, PgRoutes.ADD_FUNDS) },
+                    onOpenCreditRequest = { host.navigator.openService(id, PgRoutes.CREDIT_REQUEST) },
+                    onSelectStatsPeriod = { period -> scope.launch { vm.selectStatsPeriod(period) } },
+                    onSelectMode = vm::selectMode,
+                    onCustomerMobileChange = vm::updateCustomerMobile,
+                    onLookupCustomer = { scope.launch { vm.lookupCustomer(strings) } },
+                    onChangeCustomer = vm::changeCustomer,
+                    onSendOnboardingOtp = { scope.launch { vm.sendOnboardingOtp(strings) } },
+                    onOnboardingOtpChange = vm::updateOnboardingOtp,
+                    onVerifyOnboardingOtp = { scope.launch { vm.verifyOnboardingOtp(strings) } },
+                    onStartKyc = { scope.launch { vm.startCustomerKyc(strings) } },
+                    onCheckKycStatus = { scope.launch { vm.checkCustomerKycStatus(strings = strings) } },
+                    onCustomerEmailChange = vm::updateCustomerEmailInput,
+                    onSaveCustomerEmail = { scope.launch { vm.saveCustomerEmail(strings) } },
+                    onSelectCustomerAccount = vm::selectCustomerAccount,
+                    onAddCustomerAccount = {
+                        vm.setAccountScope(PgAccountOwnerScope.CUSTOMER)
+                        host.navigator.openService(id, PgRoutes.ACCOUNTS)
+                    },
+                    onPayerMobileChange = vm::updatePayerMobile,
+                    onSelectMethod = vm::selectMethod,
+                    onSelectCategory = vm::selectCategory,
+                    onBinChange = vm::updateBin,
+                    onLast4Change = vm::updateLast4,
+                    onAmountChange = vm::updateAmountInput,
+                    onSelectSuggestedAmount = vm::selectSuggestedAmount,
+                    onContinue = { scope.launch { vm.requestQuote(strings) } },
+                    onDismissOutcome = vm::dismissOutcomeDialog,
+                    onRefreshToday = { scope.launch { vm.loadToday() } },
+                    onLoadMoreToday = { scope.launch { vm.loadToday(loadMore = true) } },
+                    onOpenTodayReceipt = { paymentId -> scope.launch { vm.openPaymentReceipt(paymentId, strings) } },
+                )
+            }
         }
 
         graph.composable(PgRoutes.CONFIRM) {
@@ -141,8 +179,12 @@ object PgModule : AgentModule {
                         if (url != null && tryLaunchCustomTab(context, url)) {
                             host.navigator.openServicePopUpTo(id, PgRoutes.STATUS, PgRoutes.HOME)
                         } else {
-                            host.navigator.openService(id, PgRoutes.HOSTED)
+                            host.navigator.openServicePopUpTo(id, PgRoutes.HOSTED, PgRoutes.HOME)
                         }
+                    }
+                    PgNavEvent.ReturnHome -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openServicePopUpTo(id, PgRoutes.HOME, PgRoutes.HOME, inclusive = true)
                     }
                     PgNavEvent.OpenStatus -> {
                         vm.consumeNavEvent()
@@ -152,16 +194,20 @@ object PgModule : AgentModule {
                 }
             }
 
-            PgConfirmScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onSendPaymentOtp = { scope.launch { vm.sendPaymentOtp(strings) } },
-                onPaymentOtpChange = vm::updatePaymentOtp,
-                onVerifyAndPay = { host.scope.launch { vm.verifyPaymentOtpAndPay(strings) } },
-                onConfirmPay = { host.scope.launch { vm.createSession(strings) } },
-                onDismissOutcome = vm::dismissOutcomeDialog,
-            )
+            AgentLeaveGuard(host.navigator, pgLeavePolicy(state, strings, otpWait = state.paymentOtpRef != null, resuming = resuming(host)))
+
+            PgResumeFrame(host, setOf(PgPendingKind.SESSION), refreshKey = state.submitting) {
+                PgConfirmScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onSendPaymentOtp = { scope.launch { vm.sendPaymentOtp(strings) } },
+                    onPaymentOtpChange = vm::updatePaymentOtp,
+                    onVerifyAndPay = { host.scope.launch { vm.verifyPaymentOtpAndPay(strings) } },
+                    onConfirmPay = { host.scope.launch { vm.createSession(strings) } },
+                    onDismissOutcome = vm::dismissOutcomeDialog,
+                )
+            }
         }
 
         graph.composable(PgRoutes.HOSTED) {
@@ -214,19 +260,51 @@ object PgModule : AgentModule {
             }
 
             LaunchedEffect(navEvent) {
-                if (navEvent == PgNavEvent.OpenReceipt) {
-                    vm.consumeNavEvent()
-                    host.navigator.openService(id, PgRoutes.RECEIPT)
-                } else if (navEvent != null) {
-                    vm.consumeNavEvent()
+                when (navEvent) {
+                    PgNavEvent.OpenReceipt -> {
+                        vm.consumeNavEvent()
+                        host.navigator.completeAndOpen(id, PgRoutes.RECEIPT)
+                    }
+                    PgNavEvent.OpenHistoryReceipt -> {
+                        vm.consumeNavEvent()
+                        host.navigator.openService(id, PgRoutes.RECEIPT)
+                    }
+                    else -> if (navEvent != null) vm.consumeNavEvent()
                 }
+            }
+
+            // Checks stay on while the payment window is open; the button works after it closes.
+            val paymentId = state.activePaymentId
+            val expiresAt = state.paymentStatus?.expiresAt
+            var windowOpen by remember(paymentId, expiresAt) { mutableStateOf(true) }
+            LaunchedEffect(paymentId, expiresAt) {
+                if (expiresAt != null) {
+                    delay((parseIsoMillis(expiresAt) - System.currentTimeMillis()).coerceAtLeast(0L))
+                    windowOpen = false
+                }
+            }
+            val poller = remember(vm, paymentId) { paymentId?.let(vm::pendingPoller) }
+            if (poller != null) {
+                val status = state.paymentStatus?.status
+                ForegroundPendingStatus(
+                    poller = poller,
+                    enabled = windowOpen && (status == null || status == AppGetPgPaymentResponseStatus.PENDING),
+                ) { vm.pollPaymentStatus(automatic = true) }
             }
 
             PgStatusScreen(
                 state = state,
                 agentCode = agentCode,
                 onBack = host.navigator::back,
-                onCheckStatus = { scope.launch { vm.pollPaymentStatus() } },
+                onCheckStatus = {
+                    scope.launch {
+                        if (poller == null || state.paymentStatus == null) {
+                            vm.pollPaymentStatus()
+                        } else {
+                            poller.checkNow { vm.pollPaymentStatus() }
+                        }
+                    }
+                },
                 onViewReceipt = vm::openReceiptForCurrentPayment,
                 onDismissOutcome = vm::dismissOutcomeDialog,
             )
@@ -264,24 +342,28 @@ object PgModule : AgentModule {
                 }
             }
 
-            PgAccountsScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onRetry = { scope.launch { vm.loadAccounts() } },
-                onIfscChange = vm::updateIfsc,
-                onLookupIfsc = { scope.launch { vm.lookupIfsc(strings) } },
-                onAccountNumberChange = vm::updateAccountNumber,
-                onSelectAccountType = vm::selectAccountType,
-                onVerifyPennyDrop = { scope.launch { vm.verifyPennyDrop(strings) } },
-                onConfirmAddAccount = { host.scope.launch { vm.confirmAddAccount(strings) } },
-                onOpenOtp = vm::openOtpForAccount,
-                onOtpChange = vm::updateOtpInput,
-                onVerifyOtp = { scope.launch { vm.verifyAccountOtp(strings) } },
-                onDismissOtp = { vm.openOtpForAccount(null) },
-                onToggleStatus = { account -> host.scope.launch { vm.toggleAccountStatus(account, strings) } },
-                onDismissOutcome = vm::dismissOutcomeDialog,
-            )
+            AgentLeaveGuard(host.navigator, pgLeavePolicy(state, strings, otpWait = false, resuming = resuming(host)))
+
+            PgResumeFrame(host, PG_ACCOUNT_KINDS, refreshKey = state.addingAccount) {
+                PgAccountsScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onRetry = { scope.launch { vm.loadAccounts() } },
+                    onIfscChange = vm::updateIfsc,
+                    onLookupIfsc = { scope.launch { vm.lookupIfsc(strings) } },
+                    onAccountNumberChange = vm::updateAccountNumber,
+                    onSelectAccountType = vm::selectAccountType,
+                    onVerifyPennyDrop = { scope.launch { vm.verifyPennyDrop(strings) } },
+                    onConfirmAddAccount = { host.scope.launch { vm.confirmAddAccount(strings) } },
+                    onOpenOtp = vm::openOtpForAccount,
+                    onOtpChange = vm::updateOtpInput,
+                    onVerifyOtp = { scope.launch { vm.verifyAccountOtp(strings) } },
+                    onDismissOtp = { vm.openOtpForAccount(null) },
+                    onToggleStatus = { account -> host.scope.launch { vm.toggleAccountStatus(account, strings) } },
+                    onDismissOutcome = vm::dismissOutcomeDialog,
+                )
+            }
         }
 
         graph.composable(PgRoutes.SETTLE) {
@@ -301,27 +383,31 @@ object PgModule : AgentModule {
             LaunchedEffect(navEvent) {
                 if (navEvent == PgNavEvent.OpenReceipt) {
                     vm.consumeNavEvent()
-                    host.navigator.openService(id, PgRoutes.RECEIPT)
+                    host.navigator.completeAndOpen(id, PgRoutes.RECEIPT)
                 } else if (navEvent != null) {
                     vm.consumeNavEvent()
                 }
             }
 
-            PgSettleScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onRefreshWallet = { scope.launch { vm.refreshWallet() } },
-                onSelectAccount = vm::selectSettleAccount,
-                onOpenAccounts = {
-                    vm.setAccountScope(PgAccountOwnerScope.AGENT)
-                    host.navigator.openService(id, PgRoutes.ACCOUNTS)
-                },
-                onAmountChange = vm::updateSettleAmount,
-                onCalculateCharges = { scope.launch { vm.quoteSettlement(strings) } },
-                onConfirmSettle = { host.scope.launch { vm.confirmSettlement(strings) } },
-                onDismissOutcome = vm::dismissOutcomeDialog,
-            )
+            AgentLeaveGuard(host.navigator, pgLeavePolicy(state, strings, otpWait = false, resuming = resuming(host)))
+
+            PgResumeFrame(host, setOf(PgPendingKind.SETTLEMENT), refreshKey = state.settlingWallet) {
+                PgSettleScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onRefreshWallet = { scope.launch { vm.refreshWallet() } },
+                    onSelectAccount = vm::selectSettleAccount,
+                    onOpenAccounts = {
+                        vm.setAccountScope(PgAccountOwnerScope.AGENT)
+                        host.navigator.openService(id, PgRoutes.ACCOUNTS)
+                    },
+                    onAmountChange = vm::updateSettleAmount,
+                    onCalculateCharges = { scope.launch { vm.quoteSettlement(strings) } },
+                    onConfirmSettle = { host.scope.launch { vm.confirmSettlement(strings) } },
+                    onDismissOutcome = vm::dismissOutcomeDialog,
+                )
+            }
         }
 
         graph.composable(PgRoutes.REPORTS) {
@@ -346,8 +432,14 @@ object PgModule : AgentModule {
                     }
                     is PgNavEvent.OpenImpsInvoice -> {
                         vm.consumeNavEvent()
-                        holdersFor(host).impsVm.openTransferReceipt(ev.transferId, strings)
-                        host.navigator.openService(id, "pg/imps-receipt")
+                        scope.launch {
+                            val impsVm = holdersFor(host).impsVm
+                            impsVm.openTransferReceipt(ev.transferId, strings)
+                            if (impsVm.navEvent.value == PgTransferNavEvent.OpenImpsHistoryReceipt) {
+                                impsVm.consumeNavEvent()
+                                host.navigator.openService(id, "pg/imps-receipt")
+                            }
+                        }
                     }
                     is PgNavEvent.OpenInterFtPull -> {
                         vm.consumeNavEvent()
@@ -356,8 +448,10 @@ object PgModule : AgentModule {
                     }
                     is PgNavEvent.OpenCreditDetails -> {
                         vm.consumeNavEvent()
-                        holdersFor(host).topUpCreditVm.openCreditRequestDetails(ev.requestId, strings)
-                        host.navigator.openService(id, PgRoutes.CREDIT_REQUEST)
+                        scope.launch {
+                            holdersFor(host).topUpCreditVm.openCreditRequestDetails(ev.requestId, strings)
+                            host.navigator.openService(id, PgRoutes.CREDIT_REQUEST)
+                        }
                     }
                     else -> if (ev != null) vm.consumeNavEvent()
                 }
@@ -379,7 +473,105 @@ object PgModule : AgentModule {
             )
         }
 
+        graph.composable(PG_RESUME_RECEIPT) {
+            val vm = remember(host) { holdersFor(host).resumeVm }
+            val state by vm.state.collectAsState()
+            val strings = rememberPgStrings()
+            PgTransferReceiptScreen(
+                receipt = state.receipt,
+                title = state.receiptKind?.let { strings.kindLabel(it) } ?: strings.title,
+                onDone = host.navigator::back,
+                onRaiseComplaint = { ref -> host.navigator.openSupport(service = id, reference = ref) },
+            )
+        }
+
         registerPgTransferRoutes(graph, host)
+    }
+
+    @Composable
+    private fun resuming(host: AgentHost): Boolean {
+        val state by remember(host) { holdersFor(host).resumeVm }.state.collectAsState()
+        return state.resuming
+    }
+
+    /**
+     * Adds the unfinished-payment notice to a PG screen and handles what a resume produces.
+     * [kinds] null lists every unfinished payment; otherwise the screen warns about its own types.
+     */
+    @Composable
+    private fun PgResumeFrame(
+        host: AgentHost,
+        kinds: Set<PgPendingKind>?,
+        refreshKey: Any?,
+        content: @Composable () -> Unit,
+    ) {
+        val vm = remember(host) { holdersFor(host).resumeVm }
+        val state by vm.state.collectAsState()
+        val event by vm.event.collectAsState()
+        val sessionState by host.session.state.collectAsState()
+        val context = LocalContext.current
+        val strings = rememberPgStrings()
+
+        LaunchedEffect(vm, refreshKey) { vm.refresh() }
+        LaunchedEffect(event) {
+            when (val next = vm.takeEvent()) {
+                PgResumeEvent.OpenReceipt -> host.navigator.completeAndOpen(id, PG_RESUME_RECEIPT)
+                is PgResumeEvent.OpenHostedPayment -> {
+                    val route = if (tryLaunchCustomTab(context, next.url)) PgRoutes.STATUS else PgRoutes.HOSTED
+                    host.navigator.openServicePopUpTo(id, route, PgRoutes.HOME)
+                }
+                PgResumeEvent.OpenPaymentStatus -> host.navigator.openServicePopUpTo(id, PgRoutes.STATUS, PgRoutes.HOME)
+                // Already on that screen: it shows the result itself, and reopening would drop its hosted page.
+                PgResumeEvent.OpenTopUp -> if (kinds != setOf(PgPendingKind.TOP_UP)) {
+                    host.navigator.openServicePopUpTo(id, PgRoutes.ADD_FUNDS, PgRoutes.HOME)
+                }
+                PgResumeEvent.OpenCreditRequest -> if (kinds != setOf(PgPendingKind.CREDIT)) {
+                    host.navigator.openServicePopUpTo(id, PgRoutes.CREDIT_REQUEST, PgRoutes.HOME)
+                }
+                null -> Unit
+            }
+        }
+
+        val resume: (PendingMoneyRecord) -> Unit = { record -> host.scope.launch { vm.resume(record) } }
+        CompositionLocalProvider(
+            LocalPgPendingBanner provides {
+                if (kinds == null) {
+                    PgPendingList(state, resume)
+                } else {
+                    PgPendingWarning(state, kinds, resume) {
+                        host.navigator.openServicePopUpTo(id, PgRoutes.HOME, PgRoutes.HOME, inclusive = true)
+                    }
+                }
+            },
+            content = content,
+        )
+
+        state.dialog?.let { dialog ->
+            if (dialog.beneficiary != null) {
+                KitModalDialog(
+                    title = dialog.title,
+                    onDismissRequest = {},
+                    confirmLabel = strings.saveBeneficiaryAction,
+                    onConfirm = { host.scope.launch { vm.saveBeneficiary() } },
+                    dismissLabel = strings.cancel,
+                    onDismiss = vm::dismissDialog,
+                    modifier = Modifier.testTag("pg-pending-save-beneficiary"),
+                ) {
+                    Text(text = dialog.message, style = KitTheme.type.body, color = KitTheme.colors.textPrimary)
+                }
+            } else {
+                AgentOutcomeDialog(
+                    status = dialog.status,
+                    title = dialog.title,
+                    message = dialog.message,
+                    onClose = vm::dismissDialog,
+                    support = SupportDetails(
+                        agentCode = (sessionState as? SessionState.Active)?.agentCode,
+                        requestId = dialog.requestId,
+                    ),
+                )
+            }
+        }
     }
 
     private fun registerPgTransferRoutes(graph: NavGraphBuilder, host: AgentHost) {
@@ -401,60 +593,76 @@ object PgModule : AgentModule {
                 LaunchedEffect(navEvent) {
                     if (navEvent == PgTransferNavEvent.OpenImpsReceipt) {
                         vm.consumeNavEvent()
+                        host.navigator.completeAndOpen(id, "pg/imps-receipt")
+                    } else if (navEvent == PgTransferNavEvent.OpenImpsHistoryReceipt) {
+                        vm.consumeNavEvent()
                         host.navigator.openService(id, "pg/imps-receipt")
                     } else if (navEvent != null) {
                         vm.consumeNavEvent()
                     }
                 }
 
-                PgImpsScreen(
-                    state = state,
-                    agentCode = agentCode,
-                    onBack = host.navigator::back,
-                    onRefreshWallet = { scope.launch { vm.refreshWallet() } },
-                    onSenderMobileChange = vm::updateSenderMobile,
-                    onLookupSender = { scope.launch { vm.lookupSender(strings) } },
-                    onChangeSender = vm::changeSender,
-                    onSendViewOtp = { scope.launch { vm.sendViewOtp(strings) } },
-                    onViewOtpChange = vm::updateViewOtp,
-                    onVerifyViewOtp = { scope.launch { vm.verifyViewOtp(strings) } },
-                    onRegFirstNameChange = vm::updateRegFirstName,
-                    onRegLastNameChange = vm::updateRegLastName,
-                    onRegDobChange = vm::updateRegDob,
-                    onRegGenderSelect = vm::selectRegGender,
-                    onRegPincodeChange = vm::updateRegPincode,
-                    onLookupPincode = { scope.launch { vm.lookupPincode(strings, tStrings) } },
-                    onRegStateChange = vm::updateRegStateName,
-                    onRegDistrictChange = vm::updateRegDistrict,
-                    onRegCityChange = vm::updateRegCity,
-                    onRegAddress1Change = vm::updateRegAddress1,
-                    onRegAddress2Change = vm::updateRegAddress2,
-                    onRegDocTypeSelect = vm::selectRegDocType,
-                    onRegDocNumberChange = vm::updateRegDocNumber,
-                    onRegisterSender = { scope.launch { vm.registerSender(strings, tStrings) } },
-                    onToggleAddBeneficiary = vm::toggleAddBeneficiary,
-                    onSelectBank = vm::selectBank,
-                    onBeneAccountChange = vm::updateBeneAccountNumber,
-                    onBeneIfscChange = vm::updateBeneIfsc,
-                    onBeneNicknameChange = vm::updateBeneNickname,
-                    onQuotePennyDrop = { scope.launch { vm.quotePennyDrop(strings, tStrings) } },
-                    onVerifyPennyDrop = { host.scope.launch { vm.verifyPennyDrop(strings, tStrings) } },
-                    onConfirmBeneficiary = { scope.launch { vm.confirmBeneficiary(strings) } },
-                    onDeactivateBeneficiary = { beneId -> scope.launch { vm.deactivateBeneficiary(beneId, strings) } },
-                    onSelectBeneficiary = vm::selectBeneficiaryForTransfer,
-                    onClearSelectedBeneficiary = vm::clearSelectedBeneficiary,
-                    onTransferNicknameChange = vm::updateTransferNickname,
-                    onTransferAmountChange = vm::updateTransferAmount,
-                    onSetMerchantOtp = vm::setMerchantOtp,
-                    onQuoteTransfer = { scope.launch { vm.quoteTransfer(strings, tStrings) } },
-                    onSendTransferOtp = { scope.launch { vm.sendTransferOtp(strings) } },
-                    onTransferOtpChange = vm::updateTransferOtp,
-                    onVerifyTransferOtp = { scope.launch { vm.verifyTransferOtp(strings) } },
-                    onSubmitTransfer = { host.scope.launch { vm.submitTransfer(strings, tStrings) } },
-                    onOpenRecentReceipt = { txId -> scope.launch { vm.openTransferReceipt(txId, strings) } },
-                    onDismissOutcome = vm::dismissOutcomeDialog,
+                AgentLeaveGuard(
+                    host.navigator,
+                    pgBusyPolicy(
+                        sending = state.submittingTransfer || state.verifyingPennyDrop || state.registeringSender ||
+                            state.confirmingBeneficiary || state.verifyingTransferOtp || resuming(host),
+                        loading = state.quotingTransfer || state.quotingPennyDrop || state.sendingTransferOtp,
+                        otpWait = state.transferOtpRef != null,
+                        strings = strings,
+                    ),
                 )
+
+                PgResumeFrame(host, setOf(PgPendingKind.PENNY_DROP, PgPendingKind.IMPS_TRANSFER), refreshKey = state.submittingTransfer to state.verifyingPennyDrop) {
+                PgImpsScreen(
+                        state = state,
+                        agentCode = agentCode,
+                        onBack = host.navigator::back,
+                        onRefreshWallet = { scope.launch { vm.refreshWallet() } },
+                        onSenderMobileChange = vm::updateSenderMobile,
+                        onLookupSender = { scope.launch { vm.lookupSender(strings) } },
+                        onChangeSender = vm::changeSender,
+                        onSendViewOtp = { scope.launch { vm.sendViewOtp(strings) } },
+                        onViewOtpChange = vm::updateViewOtp,
+                        onVerifyViewOtp = { scope.launch { vm.verifyViewOtp(strings) } },
+                        onRegFirstNameChange = vm::updateRegFirstName,
+                        onRegLastNameChange = vm::updateRegLastName,
+                        onRegDobChange = vm::updateRegDob,
+                        onRegGenderSelect = vm::selectRegGender,
+                        onRegPincodeChange = vm::updateRegPincode,
+                        onLookupPincode = { scope.launch { vm.lookupPincode(strings, tStrings) } },
+                        onRegStateChange = vm::updateRegStateName,
+                        onRegDistrictChange = vm::updateRegDistrict,
+                        onRegCityChange = vm::updateRegCity,
+                        onRegAddress1Change = vm::updateRegAddress1,
+                        onRegAddress2Change = vm::updateRegAddress2,
+                        onRegDocTypeSelect = vm::selectRegDocType,
+                        onRegDocNumberChange = vm::updateRegDocNumber,
+                        onRegisterSender = { scope.launch { vm.registerSender(strings, tStrings) } },
+                        onToggleAddBeneficiary = vm::toggleAddBeneficiary,
+                        onSelectBank = vm::selectBank,
+                        onBeneAccountChange = vm::updateBeneAccountNumber,
+                        onBeneIfscChange = vm::updateBeneIfsc,
+                        onBeneNicknameChange = vm::updateBeneNickname,
+                        onQuotePennyDrop = { scope.launch { vm.quotePennyDrop(strings, tStrings) } },
+                        onVerifyPennyDrop = { host.scope.launch { vm.verifyPennyDrop(strings, tStrings) } },
+                        onConfirmBeneficiary = { scope.launch { vm.confirmBeneficiary(strings) } },
+                        onDeactivateBeneficiary = { beneId -> scope.launch { vm.deactivateBeneficiary(beneId, strings) } },
+                        onSelectBeneficiary = vm::selectBeneficiaryForTransfer,
+                        onClearSelectedBeneficiary = vm::clearSelectedBeneficiary,
+                        onTransferNicknameChange = vm::updateTransferNickname,
+                        onTransferAmountChange = vm::updateTransferAmount,
+                        onSetMerchantOtp = vm::setMerchantOtp,
+                        onQuoteTransfer = { scope.launch { vm.quoteTransfer(strings, tStrings) } },
+                        onSendTransferOtp = { scope.launch { vm.sendTransferOtp(strings) } },
+                        onTransferOtpChange = vm::updateTransferOtp,
+                        onVerifyTransferOtp = { scope.launch { vm.verifyTransferOtp(strings) } },
+                        onSubmitTransfer = { host.scope.launch { vm.submitTransfer(strings, tStrings) } },
+                        onOpenRecentReceipt = { txId -> scope.launch { vm.openTransferReceipt(txId, strings) } },
+                        onDismissOutcome = vm::dismissOutcomeDialog,
+                    )
             }
+        }
         }
         registerImps(PgRoutes.DMP, PgImpsService.SENDER_TRANSFER)
         registerImps(PgRoutes.VENDOR_TRANSFER, PgImpsService.VENDOR_TRANSFER)
@@ -488,26 +696,30 @@ object PgModule : AgentModule {
             LaunchedEffect(navEvent) {
                 if (navEvent == PgTransferNavEvent.OpenIntraReceipt) {
                     vm.consumeNavEvent()
-                    host.navigator.openService(id, "pg/intra-receipt")
+                    host.navigator.completeAndOpen(id, "pg/intra-receipt")
                 } else if (navEvent != null) {
                     vm.consumeNavEvent()
                 }
             }
 
-            PgIntraFtScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onRefreshWallet = { scope.launch { vm.refreshIntraWallet() } },
-                onMobileChange = vm::updateIntraMobile,
-                onLookupRecipient = { scope.launch { vm.lookupIntraRecipient(strings) } },
-                onClearRecipient = vm::clearIntraRecipient,
-                onAmountChange = vm::updateIntraAmount,
-                onCustomChargeChange = vm::updateIntraCustomCharge,
-                onQuote = { scope.launch { vm.quoteIntraTransfer(strings, tStrings) } },
-                onSubmit = { host.scope.launch { vm.submitIntraTransfer(strings, tStrings) } },
-                onDismissOutcome = vm::dismissIntraOutcome,
-            )
+            AgentLeaveGuard(host.navigator, pgBusyPolicy(state.submitting || resuming(host), state.quoting, false, strings))
+
+            PgResumeFrame(host, setOf(PgPendingKind.INTRA), refreshKey = state.submitting) {
+                PgIntraFtScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onRefreshWallet = { scope.launch { vm.refreshIntraWallet() } },
+                    onMobileChange = vm::updateIntraMobile,
+                    onLookupRecipient = { scope.launch { vm.lookupIntraRecipient(strings) } },
+                    onClearRecipient = vm::clearIntraRecipient,
+                    onAmountChange = vm::updateIntraAmount,
+                    onCustomChargeChange = vm::updateIntraCustomCharge,
+                    onQuote = { scope.launch { vm.quoteIntraTransfer(strings, tStrings) } },
+                    onSubmit = { host.scope.launch { vm.submitIntraTransfer(strings, tStrings) } },
+                    onDismissOutcome = vm::dismissIntraOutcome,
+                )
+            }
         }
 
         graph.composable("pg/intra-receipt") {
@@ -538,25 +750,29 @@ object PgModule : AgentModule {
             LaunchedEffect(navEvent) {
                 if (navEvent == PgTransferNavEvent.OpenInterReceipt) {
                     vm.consumeNavEvent()
-                    host.navigator.openService(id, "pg/inter-receipt")
+                    host.navigator.completeAndOpen(id, "pg/inter-receipt")
                 } else if (navEvent != null) {
                     vm.consumeNavEvent()
                 }
             }
 
-            PgInterFtScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onSearchMobileChange = vm::updateInterSearchMobile,
-                onSearchAgent = { scope.launch { vm.searchInterAgent(strings) } },
-                onSelectParty = vm::selectInterParty,
-                onSelectMode = vm::selectInterMode,
-                onOriginalTransferIdChange = vm::updateInterOriginalTransferId,
-                onAmountChange = vm::updateInterAmount,
-                onSubmit = { host.scope.launch { vm.submitInterTransfer(strings, tStrings) } },
-                onDismissOutcome = vm::dismissInterOutcome,
-            )
+            AgentLeaveGuard(host.navigator, pgBusyPolicy(state.submitting || resuming(host), false, false, strings))
+
+            PgResumeFrame(host, setOf(PgPendingKind.INTER), refreshKey = state.submitting) {
+                PgInterFtScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onSearchMobileChange = vm::updateInterSearchMobile,
+                    onSearchAgent = { scope.launch { vm.searchInterAgent(strings) } },
+                    onSelectParty = vm::selectInterParty,
+                    onSelectMode = vm::selectInterMode,
+                    onOriginalTransferIdChange = vm::updateInterOriginalTransferId,
+                    onAmountChange = vm::updateInterAmount,
+                    onSubmit = { host.scope.launch { vm.submitInterTransfer(strings, tStrings) } },
+                    onDismissOutcome = vm::dismissInterOutcome,
+                )
+            }
         }
 
         graph.composable("pg/inter-receipt") {
@@ -597,16 +813,20 @@ object PgModule : AgentModule {
                 }
             }
 
-            PgAddFundsScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onAmountChange = vm::updateAddFundsAmount,
-                onStartTopUp = { host.scope.launch { vm.startTopUp(strings, tStrings) } },
-                onCheckStatus = { scope.launch { vm.refreshTopUpStatus() } },
-                onAddMore = vm::resetAddFunds,
-                onDismissOutcome = vm::dismissAddFundsOutcome,
-            )
+            AgentLeaveGuard(host.navigator, pgBusyPolicy(state.submitting || resuming(host), false, false, strings))
+
+            PgResumeFrame(host, setOf(PgPendingKind.TOP_UP), refreshKey = state.submitting to state.topUpStatus?.status) {
+                PgAddFundsScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onAmountChange = vm::updateAddFundsAmount,
+                    onStartTopUp = { host.scope.launch { vm.startTopUp(strings, tStrings) } },
+                    onCheckStatus = { scope.launch { vm.refreshTopUpStatus() } },
+                    onAddMore = vm::resetAddFunds,
+                    onDismissOutcome = vm::dismissAddFundsOutcome,
+                )
+            }
         }
 
         graph.composable("pg/topup-hosted") {
@@ -647,25 +867,29 @@ object PgModule : AgentModule {
                 if (state.accounts.isEmpty() && !state.loadingAccounts) vm.loadCreditAccounts()
             }
 
-            PgCreditRequestScreen(
-                state = state,
-                agentCode = agentCode,
-                onBack = host.navigator::back,
-                onSelectAccount = vm::selectCreditAccount,
-                onSelectMode = vm::selectCreditMode,
-                onAmountChange = vm::updateCreditAmount,
-                onDepositDateChange = vm::updateCreditDepositDate,
-                onUtrChange = vm::updateCreditUtr,
-                onBranchNameChange = vm::updateCreditBranchName,
-                onBranchCodeChange = vm::updateCreditBranchCode,
-                onRemarksChange = vm::updateCreditRemarks,
-                onSlipPicked = { bytes, contentType, name -> vm.onSlipPicked(bytes, contentType, name, tStrings) },
-                onClearSlip = vm::clearSlip,
-                onSubmit = { host.scope.launch { vm.submitCreditRequest(strings, tStrings) } },
-                onRefreshStatus = { scope.launch { vm.refreshCreditRequestStatus() } },
-                onNewRequest = vm::clearActiveCreditRequest,
-                onDismissOutcome = vm::dismissCreditOutcome,
-            )
+            AgentLeaveGuard(host.navigator, pgBusyPolicy(state.submitting || resuming(host), false, false, strings))
+
+            PgResumeFrame(host, setOf(PgPendingKind.CREDIT), refreshKey = state.submitting to state.activeRequest?.state) {
+                PgCreditRequestScreen(
+                    state = state,
+                    agentCode = agentCode,
+                    onBack = host.navigator::back,
+                    onSelectAccount = vm::selectCreditAccount,
+                    onSelectMode = vm::selectCreditMode,
+                    onAmountChange = vm::updateCreditAmount,
+                    onDepositDateChange = vm::updateCreditDepositDate,
+                    onUtrChange = vm::updateCreditUtr,
+                    onBranchNameChange = vm::updateCreditBranchName,
+                    onBranchCodeChange = vm::updateCreditBranchCode,
+                    onRemarksChange = vm::updateCreditRemarks,
+                    onSlipPicked = { bytes, contentType, name -> vm.onSlipPicked(bytes, contentType, name, tStrings) },
+                    onClearSlip = vm::clearSlip,
+                    onSubmit = { host.scope.launch { vm.submitCreditRequest(strings, tStrings) } },
+                    onRefreshStatus = { scope.launch { vm.refreshCreditRequestStatus() } },
+                    onNewRequest = vm::clearActiveCreditRequest,
+                    onDismissOutcome = vm::dismissCreditOutcome,
+                )
+            }
         }
     }
 
@@ -682,3 +906,28 @@ object PgModule : AgentModule {
         }.getOrDefault(false)
     }
 }
+
+internal fun pgBusyPolicy(
+    sending: Boolean,
+    loading: Boolean,
+    otpWait: Boolean,
+    strings: PgMessageSet,
+): AgentLeavePolicy? = when {
+    sending -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    loading -> AgentLeavePolicy.Block(strings.leaveFetching)
+    otpWait -> AgentLeavePolicy.Confirm(strings.leaveOtp)
+    else -> null
+}
+
+internal fun pgLeavePolicy(
+    state: PgUiState,
+    strings: PgMessageSet,
+    otpWait: Boolean,
+    resuming: Boolean = false,
+): AgentLeavePolicy? = pgBusyPolicy(
+    sending = resuming || state.submitting || state.settlingWallet || state.addingAccount || state.verifyingPennyDrop ||
+        state.verifyingOtp || state.verifyingPaymentOtp,
+    loading = state.quoting || state.quotingSettlement || state.sendingPaymentOtp,
+    otpWait = otpWait,
+    strings = strings,
+)

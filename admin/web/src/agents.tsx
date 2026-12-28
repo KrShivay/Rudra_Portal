@@ -19,6 +19,8 @@ import {
   StatusFilters,
   Typography,
   monoSx,
+  Alert,
+  usePackMessages,
 } from "@rd/ui";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { skipToken } from "@reduxjs/toolkit/query";
@@ -64,7 +66,8 @@ const normalizeSearch = (raw: string) => {
   return /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(trimmed) ? trimmed.toUpperCase() : trimmed;
 };
 
-function agentStatus(status: string) {
+function agentStatus(status: string, blockedLabel: string) {
+  if (status === "suspended") return <StatusBadge status="failed" label={blockedLabel} />;
   return (
     <StatusBadge
       status={status === "active" ? "success" : status === "approved" ? "info" : "neutral"}
@@ -75,6 +78,7 @@ function agentStatus(status: string) {
 
 export function Agents({ profile }: { profile: AgentProfile }) {
   const [params, setParams] = useSearchParams();
+  const pack = usePackMessages("admin.messages", m);
   const mobile = params.get("mobile") ?? "";
   const [input, setInput] = useState(mobile);
   const [syncedMobile, setSyncedMobile] = useState(mobile);
@@ -96,7 +100,12 @@ export function Agents({ profile }: { profile: AgentProfile }) {
   const statusOptions = [...new Set(query.currentData?.map(({ status }) => status))].map(
     (status) => ({
       value: status,
-      label: status === "approved" ? "Approved" : statusLabel(status),
+      label:
+        status === "approved"
+          ? "Approved"
+          : status === "suspended"
+            ? pack.blockedStatus
+            : statusLabel(status),
     }),
   );
 
@@ -266,7 +275,7 @@ export function Agents({ profile }: { profile: AgentProfile }) {
             <TableCell>
               <CopyableId value={agent.id} label="agent ID" />
             </TableCell>
-            <TableCell>{agentStatus(agent.status)}</TableCell>
+            <TableCell>{agentStatus(agent.status, pack.blockedStatus)}</TableCell>
           </TableRow>
         ))}
       </DataTable>
@@ -350,6 +359,8 @@ const actionLabels = {
 };
 
 export function AgentDetail({ profile }: { profile: AgentProfile }) {
+  const pack = usePackMessages("admin.messages", m);
+  const labels = { ...actionLabels, block: pack.blockAgent, restore: pack.restoreAgent };
   const { id } = useParams();
   const [params] = useSearchParams();
   const query = useGetAdminAgentsV1ByIdQuery(id ? { id } : skipToken);
@@ -363,7 +374,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
   );
   const submissions = submissionsQuery.currentData ?? [];
   const dispatch = useAdminDispatch();
-  const [action, setAction] = useState<keyof typeof actionLabels>();
+  const [action, setAction] = useState<keyof typeof labels>();
   const [delivery, setDelivery] = useState<TemporaryPasswordDeliveryResult>();
   const [retrying, setRetrying] = useState(false);
   const [showKyc, setShowKyc] = useState(false);
@@ -375,6 +386,19 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
     const id = agent.id;
     const options = { track: false };
     switch (action) {
+      case "block":
+      case "restore": {
+        const body = { reason: field(data, "reason").trim() };
+        const endpoint =
+          action === "block" ? api.endpoints.suspendAdminAgent : api.endpoints.restoreAdminAgent;
+        await dispatch(endpoint.initiate({ id, body }, options)).unwrap();
+        showOutcome({
+          severity: "success",
+          title: action === "block" ? pack.agentBlocked : pack.agentRestored,
+          message: action === "block" ? pack.agentBlockedDone : pack.agentRestoredDone,
+        });
+        break;
+      }
       case "pin":
         await dispatch(
           api.endpoints.postAdminAgentsV1ByIdFactorsPinReset.initiate({ id }, options),
@@ -521,6 +545,12 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
     ...(canEditProofs(profile) ? (["proofs"] as const) : []),
     ...(canManageAgents(profile) ? (["entitlements"] as const) : []),
     ...(canManageAgents(profile) && agent?.status === "approved" ? (["activate"] as const) : []),
+    ...(can(profile, "admin.agents.status.manage") && agent?.status === "active"
+      ? (["block"] as const)
+      : []),
+    ...(can(profile, "admin.agents.status.manage") && agent?.status === "suspended"
+      ? (["restore"] as const)
+      : []),
   ];
   const hasRail = visible.length > 0 || canReset(profile) || canManageIntegrityExemption(profile);
 
@@ -528,7 +558,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
     <Stack spacing={2} data-testid="admin-agent-detail-screen">
       <PageHeader
         title={agent?.name ?? m.agentDetails}
-        status={agent && agentStatus(agent.status)}
+        status={agent && agentStatus(agent.status, pack.blockedStatus)}
         subtitle={agent ? `${agent.agentCode} · ${agent.mobile}` : undefined}
         breadcrumbs={
           <Button
@@ -568,6 +598,11 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
           }}
         >
           <Stack spacing={2} sx={{ minWidth: 0 }} data-testid="admin-agent-detail-content">
+            {agent.status === "suspended" && (
+              <Alert severity="error" data-testid="admin-agent-blocked">
+                {pack.agentBlockedNotice}
+              </Alert>
+            )}
             <Paper variant="outlined" sx={{ p: 2 }}>
               <KeyValueList
                 layout="grid"
@@ -584,7 +619,7 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
                   },
                   { label: m.agentCode, value: agent.agentCode },
                   { label: m.mobile, value: agent.mobile },
-                  { label: m.status, value: agentStatus(agent.status) },
+                  { label: m.status, value: agentStatus(agent.status, pack.blockedStatus) },
                   {
                     label: "Play Integrity",
                     value: agent.integrityExemption ? (
@@ -790,10 +825,11 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
                         key={key}
                         testId={`admin-agent-action-${key}`}
                         variant={key === "activate" ? "contained" : "outlined"}
+                        color={key === "block" ? "error" : "primary"}
                         fullWidth
                         onClick={() => setAction(key)}
                       >
-                        {actionLabels[key]}
+                        {labels[key]}
                       </Button>
                     ))}
                   </Stack>
@@ -872,14 +908,35 @@ export function AgentDetail({ profile }: { profile: AgentProfile }) {
         <ActionDialog
           twoColumns={action === "proofs"}
           testId={`admin-agent-dialog-${action}`}
-          destructive={action === "pin" || action === "tpin" || action === "password"}
-          title={m.confirmQuestion(actionLabels[action])}
+          destructive={["pin", "tpin", "password", "block"].includes(action)}
+          title={m.confirmQuestion(labels[action])}
           close={() => setAction(undefined)}
           submit={save}
           label={action === "proofs" || action === "entitlements" ? m.save : m.confirm}
         >
           {(fields, help) =>
-            action === "proofs" ? (
+            action === "block" || action === "restore" ? (
+              <>
+                <Typography data-testid={`admin-agent-${action}-explain`}>
+                  {action === "block" ? pack.blockAgentBody : pack.restoreAgentBody}
+                </Typography>
+                <TextField
+                  data-testid={`admin-agent-${action}-reason-field`}
+                  name="reason"
+                  label={pack.reason}
+                  required
+                  autoFocus
+                  multiline
+                  autoComplete="off"
+                  inputProps={{
+                    minLength: 3,
+                    maxLength: 500,
+                    "data-testid": `admin-agent-${action}-reason`,
+                  }}
+                  {...help("reason")}
+                />
+              </>
+            ) : action === "proofs" ? (
               <>
                 <Typography sx={{ gridColumn: "1 / -1" }}>{m.proofHint}</Typography>
                 <TextField

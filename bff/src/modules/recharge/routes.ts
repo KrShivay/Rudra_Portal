@@ -1,4 +1,3 @@
-import { and, eq } from "drizzle-orm";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import type { Redis } from "ioredis";
@@ -10,7 +9,7 @@ import {
 } from "../../core/contract/client.js";
 import { coreOperations } from "../../core/contract/paths.js";
 import type { Database } from "../../platform/db.js";
-import { entitlements } from "../../platform/db-schema.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import type { createKeyring } from "../../platform/keyring.js";
@@ -53,23 +52,19 @@ export async function registerRechargeRoutes(
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     keyring?: Keyring;
     suggestions?: SuggestionsReader;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
   const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   api.addHook("preValidation", async (request, reply) => {
     const { session } = await currentFor(request, true);
-    const [row] = await deps.database.db
-      .select({ enabled: entitlements.enabled })
-      .from(entitlements)
-      .where(
-        and(eq(entitlements.agentId, session.agentId), eq(entitlements.serviceCode, "recharge")),
-      )
-      .limit(1);
-    if (!row?.enabled)
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "RECHARGE_SERVICE_DISABLED",
-      });
+    await assertServiceEnabled("RECHARGE_SERVICE_DISABLED", {
+      serviceCode: "recharge",
+      agentId: session.agentId,
+      catalogue: deps.serviceCatalogue,
+      db: deps.database.db,
+    });
     const lookup =
       request.routeOptions.url?.endsWith("/lookup") ||
       request.routeOptions.url?.endsWith("/dth/customer-info");

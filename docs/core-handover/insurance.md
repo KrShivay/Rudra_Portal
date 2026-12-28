@@ -57,7 +57,9 @@ Media type `application/json` using schema `InsuranceRenewals`.
       "product": "Shop insurance",
       "dueDate": "2026-11-18",
       "amount": 260000,
-      "status": "overdue"
+      "status": "overdue",
+      "partner": "insurancedekho",
+      "vehicleNumber": null
     }
   ],
   "nextCursor": null,
@@ -68,6 +70,178 @@ Media type `application/json` using schema `InsuranceRenewals`.
 #### HTTP 422 `VALIDATION_ERROR`
 
 Simulator — Use an unknown status or an invalid cursor.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/insurance/renewals/partners`
+
+List insurance renewal partners and countdown config
+
+### Request schema
+
+| In     | Field          | Required | Schema | Applies when |
+| ------ | -------------- | -------- | ------ | ------------ |
+| header | `X-Request-ID` | Yes      | string | —            |
+| header | `traceparent`  | No       | string | —            |
+
+### Request example
+
+```http
+GET /v1/insurance/renewals/partners
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the renewal partners and the countdown before redirect.
+
+Media type `application/json` using schema `InsurancePartners`.
+
+```json
+{
+  "items": [
+    {
+      "code": "zopper",
+      "name": "Zopper",
+      "countdownSeconds": 5
+    },
+    {
+      "code": "insurancedekho",
+      "name": "InsuranceDekho",
+      "countdownSeconds": 5
+    },
+    {
+      "code": "gibl",
+      "name": "GIBL",
+      "countdownSeconds": 5
+    }
+  ]
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/insurance/renewals/{id}/redirect`
+
+Resolve partner renewal redirect URL for a policy
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `id`           | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/insurance/renewals/0e5b9d3f-6a2c-4d81-9b7e-4f1a8c6d2e93/redirect
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use a renewal ID returned by `listInsuranceRenewals` for this agent.
+
+Media type `application/json` using schema `InsuranceRenewalRedirect`.
+
+```json
+{
+  "id": "0e5b9d3f-6a2c-4d81-9b7e-4f1a8c6d2e93",
+  "partner": "zopper",
+  "partnerName": "Zopper",
+  "vehicleNumber": "DL01AB1234",
+  "redirectUrl": "https://sandbox.zopper.example.com/renew?policy=10000000001&vehicle=DL01AB1234"
+}
+```
+
+#### HTTP 404 `RENEWAL_NOT_FOUND`
+
+Simulator — Use a renewal ID that is not in this agent's list.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insurance renewal not found",
+  "status": 404,
+  "code": "RENEWAL_NOT_FOUND",
+  "detail": "Insurance renewal not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID renewal ID.
 
 Media type `application/problem+json` using schema `Problem`.
 
@@ -612,7 +786,6 @@ List LIC payments in an inclusive IST date range
 | query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
 | query  | `cursor`       | No       | string, uuid                                      | —            |
 | query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
-| query  | `status`       | No       | `"pending"`, `"success"`, `"failed"`              | —            |
 | header | `X-Request-ID` | Yes      | string                                            | —            |
 | header | `traceparent`  | No       | string                                            | —            |
 
@@ -762,6 +935,109 @@ Media type `application/problem+json` using schema `Problem`.
 #### HTTP 422 `VALIDATION_ERROR`
 
 Simulator — Use a non-UUID ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/insurance/lic/payments/by-client-ref/{clientRef}`
+
+LIC payment by the BFF clientRef (resolves timeouts)
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `clientRef`    | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/insurance/lic/payments/by-client-ref/48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Look up an LIC payment by the clientRef sent on submit.
+
+Media type `application/json` using schema `LicPayment`.
+
+```json
+{
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "policyNumber": "123456780",
+  "amount": 125000,
+  "fee": 500,
+  "total": 125500,
+  "status": "success",
+  "reason": null,
+  "providerRef": "LIC-ecab0cce-94ad-4294-a365-ed650504a574",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:03.000Z"
+}
+```
+
+#### HTTP 404 `LIC_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown clientRef or another agent's.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Payment not found",
+  "status": 404,
+  "code": "LIC_PAYMENT_NOT_FOUND",
+  "detail": "Payment not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID clientRef.
 
 Media type `application/problem+json` using schema `Problem`.
 

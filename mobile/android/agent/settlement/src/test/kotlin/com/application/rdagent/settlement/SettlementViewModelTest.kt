@@ -12,6 +12,7 @@ import com.application.rdagent.common.money.PendingMoneyStore
 import com.application.rdagent.common.money.TpinPrompter
 import com.application.rdagent.common.net.AppTransport
 import dev.rd.kit.core.http.RawHttpResponse
+import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -623,5 +624,226 @@ class SettlementViewModelTest {
         assertEquals("HDFC0000240", vm.state.value.ifscInput)
         assertEquals("HDFC Bank", vm.state.value.bankNameInput)
         assertEquals("Connaught Place", vm.state.value.ifscBank?.branch)
+    }
+
+    @Test
+    fun todayRequestsTheIstDayJustAfterIstMidnight() = runTest {
+        val paths = mutableListOf<String>()
+        val host = FakeSettlementHost(
+            getHandler = { path ->
+                paths.add(path)
+                ok("""{"items":[],"nextCursor":null}""")
+            },
+        )
+        // 18:45 UTC on 28 Dec is 00:15 on 29 Dec in India.
+        val vm = SettlementViewModel(host, clock = { Instant.parse("2026-12-28T18:45:00Z").toEpochMilli() })
+        vm.loadTodayTransactions()
+
+        assertEquals(
+            listOf("/app/transactions/v1/transactions?from=2026-12-29&to=2026-12-29&service=settlement"),
+            paths,
+        )
+    }
+
+    @Test
+    fun resumeAsksFreshTpinAndReusesKeyAndBodyAndCancelKeepsRecord() = runTest {
+        var nextTpin: String? = "111111"
+        var prompts = 0
+        val bodies = mutableListOf<String>()
+        val keys = mutableListOf<String?>()
+        val host = FakeSettlementHost(
+            tpinHandler = {
+                prompts++
+                nextTpin
+            },
+            getHandler = { ok(accountsJson) },
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/settlement/v1/quote" -> ok(
+                        """{"quoteRef":"sq-1","amount":20000,"fee":500,"gst":90,"total":20590,"expiresAt":"2099-01-01T00:00:00Z"}""",
+                    )
+                    else -> {
+                        bodies.add(body)
+                        keys.add(key)
+                        err(500, "OUTCOME_UNKNOWN", "Outcome unknown")
+                    }
+                }
+            },
+        )
+        val records = { host.money.pendingRecords("settlement") }
+        val firstVm = SettlementViewModel(host, pendingRecordsProvider = records)
+        firstVm.loadAccounts()
+        firstVm.updateAmount("200")
+        assertTrue(firstVm.requestPayoutQuote())
+        firstVm.submitPayout()
+
+        val resumedVm = SettlementViewModel(host, pendingRecordsProvider = records)
+        resumedVm.checkStoredPendingRecords()
+        nextTpin = null
+        resumedVm.resumePending()
+        assertFalse(resumedVm.state.value.submitting)
+        assertNotNull(resumedVm.state.value.availablePendingRecord)
+        assertEquals(1, records().size)
+        assertEquals(1, bodies.size)
+
+        nextTpin = "222222"
+        resumedVm.resumePending()
+        assertEquals(3, prompts)
+        assertEquals(2, bodies.size)
+        assertEquals(bodies[0].replace("111111", "222222"), bodies[1])
+        assertEquals(keys[0], keys[1])
+
+        // The same view model, with the payment still pending, asks again.
+        nextTpin = "333333"
+        resumedVm.resumePending()
+        assertEquals(4, prompts)
+        assertEquals(bodies[0].replace("111111", "333333"), bodies[2])
+        assertEquals(keys[0], keys[2])
+    }
+
+    private val quoteJson =
+        """{"quoteRef":"sq-1","amount":20000,"fee":500,"gst":90,"total":20590,"expiresAt":"2099-01-01T00:00:00Z"}"""
+
+    private fun txnJson(state: String, extra: String = "") =
+        """{"id":"txn-p","service":"settlement","amount":20590,"state":"$state","reason":null,"partnerRef":"UTR-P","createdAt":"2026-12-12T10:00:00Z","updatedAt":"2026-12-12T10:00:01Z","completedAt":null,"reversedAt":null,"message":"m"$extra}"""
+
+    private fun pendingHost(
+        writes: MutableList<Pair<String, String?>>,
+        status: () -> String = { "pending" },
+        reply: () -> RawHttpResponse = { err(500, "OUTCOME_UNKNOWN", "Outcome unknown") },
+    ) = FakeSettlementHost(
+        getHandler = { path ->
+            when (path) {
+                "/app/settlement/v1/accounts" -> ok(accountsJson)
+                "/app/settlement/v1/ifsc/SBIN0001234" -> ok("""{"ifsc":"SBIN0001234","bank":"B","branch":"CP"}""")
+                else -> ok(txnJson(status()))
+            }
+        },
+        postHandler = { path, body, key ->
+            when (path) {
+                "/app/settlement/v1/quote" -> ok(quoteJson)
+                "/app/transactions/v1/transactions" -> {
+                    writes.add(body to key)
+                    reply()
+                }
+                else -> ok("{}")
+            }
+        },
+    )
+
+    @Test
+    fun payoutPendingThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val vm = SettlementViewModel(pendingHost(writes))
+        vm.loadAccounts()
+        vm.updateAmount("200")
+        assertTrue(vm.requestPayoutQuote())
+        vm.submitPayout()
+        vm.submitPayout()
+
+        assertEquals(1, writes.size)
+        assertEquals("", vm.state.value.amountInput)
+        assertNull(vm.state.value.payoutQuote)
+    }
+
+    @Test
+    fun verifyPendingThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = pendingHost(writes)
+        val vm = SettlementViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("settlement") })
+        vm.proceedToVerify()
+        vm.submitVerifyAccount()
+        vm.submitVerifyAccount()
+
+        assertEquals(1, writes.size)
+        assertNull(vm.state.value.verifyQuote)
+        assertEquals("", vm.state.value.accountNumberInput)
+        assertEquals(writes[0].second, vm.state.value.pending?.record?.idempotencyKey)
+    }
+
+    private suspend fun SettlementViewModel.proceedToVerify() {
+        updateIfsc("SBIN0001234")
+        lookupIfsc()
+        updateAccountNumber("123456789012")
+        updateConfirmAccountNumber("123456789012")
+        proceedToVerifyQuote()
+    }
+
+    @Test
+    fun twoPendingPayoutsResumeWithTheirOwnBodyAndKey() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = pendingHost(writes)
+        val records = { host.money.pendingRecords("settlement") }
+        val vm = SettlementViewModel(host, pendingRecordsProvider = records)
+        vm.loadAccounts()
+        for (amount in listOf("200", "300")) {
+            vm.updateAmount(amount)
+            assertTrue(vm.requestPayoutQuote())
+            vm.submitPayout()
+        }
+        // The pending screen holds the record just saved, not the banner's first one.
+        assertEquals(writes[1].second, vm.state.value.pending?.record?.idempotencyKey)
+
+        val saved = records()
+        val resumed = SettlementViewModel(host, pendingRecordsProvider = records)
+        resumed.resumePending(saved[1])
+        resumed.resumePending(saved[0])
+
+        assertEquals(writes[1], writes[2])
+        assertEquals(writes[0], writes[3])
+    }
+
+    @Test
+    fun pendingRecordIsClearedOnlyByAFinalStatusCheck() = runTest {
+        var status = "pending"
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = pendingHost(writes, status = { status }, reply = { ok(txnJson("pending")) })
+        val records = { host.money.pendingRecords("settlement") }
+        val vm = SettlementViewModel(host, pendingRecordsProvider = records)
+        vm.loadAccounts()
+        vm.updateAmount("200")
+        assertTrue(vm.requestPayoutQuote())
+        vm.submitPayout()
+
+        assertFalse(vm.checkPendingStatusById("txn-p"))
+        assertEquals(1, records().size)
+
+        status = "failed"
+        assertTrue(vm.checkPendingStatusById("txn-p"))
+        assertEquals(0, records().size)
+        assertNull(vm.state.value.availablePendingRecord)
+    }
+
+    @Test
+    fun resumedVerificationOpensTheNameStepWithTheSavedAccount() = runTest {
+        var resolved = false
+        val writes = mutableListOf<Pair<String, String?>>()
+        val receipt = ""","settlementReceipt":{"amount":300,"fee":300,"gst":0,"total":300,"kind":"verify","accountNumber":"123456789012","ifsc":"SBIN0001234","bankName":"B","holderName":"A","bankRef":"br-1","verifiedName":"RAVI","verificationRef":"vref-1","completedAt":"2026-12-12T10:00:01Z"}"""
+        val host = FakeSettlementHost(
+            getHandler = { path -> if ("/ifsc/" in path) ok("""{"ifsc":"SBIN0001234","bank":"B","branch":"CP"}""") else ok(txnJson("success", receipt)) },
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/settlement/v1/quote" -> ok(quoteJson)
+                    else -> {
+                        writes.add(body to key)
+                        if (resolved) ok(txnJson("success")) else err(500, "OUTCOME_UNKNOWN", "Outcome unknown")
+                    }
+                }
+            },
+        )
+        val records = { host.money.pendingRecords("settlement") }
+        val first = SettlementViewModel(host, pendingRecordsProvider = records)
+        first.proceedToVerify()
+        first.submitVerifyAccount()
+
+        resolved = true
+        val resumed = SettlementViewModel(host, pendingRecordsProvider = records)
+        resumed.checkStoredPendingRecords()
+        resumed.resumePending()
+
+        assertEquals(SettlementNavEvent.OpenVerified, resumed.lastNavEvent.value)
+        assertEquals(2, resumed.state.value.addStep)
+        assertEquals("123456789012", resumed.state.value.accountNumberInput)
+        assertEquals("SBIN0001234", resumed.state.value.ifscInput)
     }
 }

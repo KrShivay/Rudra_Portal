@@ -183,6 +183,43 @@ data class PgMessageSet(
     val reportSettleHistory: String = "Settle History",
     val reportPaymentHistory: String = "Payment History",
     val searchOptionPaymentId: String = "Payment ID",
+    val leaveSubmitting: String,
+    val leaveFetching: String,
+    val leaveOtp: String,
+    val pendingTitle: String,
+    val pendingMessage: String,
+    val resumeAction: String,
+    val pendingViewAll: String,
+    val cannotResumeTitle: String,
+    val cannotResumeMessage: String,
+    val accountVerifiedTitle: String,
+    val accountUpdatedTitle: String,
+    val saveBeneficiaryAction: String,
+    val pendingSessionLabel: String,
+    val pendingSettlementLabel: String,
+    val pendingPennyDropLabel: String,
+    val pendingImpsLabel: String,
+    val pendingIntraLabel: String,
+    val pendingInterLabel: String,
+    val pendingTopUpLabel: String,
+    val pendingCreditLabel: String,
+    val pendingAddAccountLabel: String,
+    val pendingCustomerAccountLabel: String,
+    val pendingAccountStatusLabel: String,
+    val pendingOtherLabel: String,
+    val referenceLabel: String,
+    val requestIdLabel: String,
+    val noReceiptTitle: String,
+    val noReceiptDescription: String,
+    val quoteMissingDescription: String,
+    val todayTitle: String,
+    val todayEmpty: String,
+    val todayErrorTitle: String,
+    val todayReceipt: String,
+    val pgWalletDestination: String,
+    val accountEndingIn: (String) -> String,
+    val stepHint: (String) -> String,
+    val dateTimeLabel: String,
 ) {
     fun reportLabel(id: String, fallback: String): String = when (id) {
         "settle-now" -> reportSettleNow
@@ -349,6 +386,43 @@ object PgStrings {
         blockedUrlInsecureRedirect = "Blocked insecure redirect.",
         csvShareChooser = "Share PG report CSV",
         csvExportFailed = "Could not export report CSV.",
+        leaveSubmitting = "Your request is still being sent. Wait for the result.",
+        leaveFetching = "Details are loading. Please wait.",
+        leaveOtp = "An OTP was sent. If you leave, you have to start again.",
+        pendingTitle = "Unfinished payment",
+        pendingMessage = "A previous payment may still be processing. Check it before starting a new one.",
+        resumeAction = "Resume",
+        pendingViewAll = "View all",
+        cannotResumeTitle = "Cannot resume",
+        cannotResumeMessage = "The saved payment could not be read. Check its status in your transaction history before paying again.",
+        accountVerifiedTitle = "Account verified",
+        accountUpdatedTitle = "Account updated",
+        saveBeneficiaryAction = "Save beneficiary",
+        pendingSessionLabel = "Card / net banking payment",
+        pendingSettlementLabel = "Wallet settlement",
+        pendingPennyDropLabel = "Beneficiary verification",
+        pendingImpsLabel = "IMPS transfer",
+        pendingIntraLabel = "Intra-bank fund transfer",
+        pendingInterLabel = "Inter-agent fund transfer",
+        pendingTopUpLabel = "Add funds",
+        pendingCreditLabel = "Credit request",
+        pendingAddAccountLabel = "Add bank account",
+        pendingCustomerAccountLabel = "Add customer account",
+        pendingAccountStatusLabel = "Account status change",
+        pendingOtherLabel = "Payment",
+        referenceLabel = "Reference",
+        requestIdLabel = "Request ID",
+        noReceiptTitle = "No receipt",
+        noReceiptDescription = "Complete a payment or settlement to view its receipt.",
+        quoteMissingDescription = "Go back and review the amount.",
+        todayTitle = "Today's card payments",
+        todayEmpty = "No successful payments today.",
+        todayErrorTitle = "Payments unavailable",
+        todayReceipt = "Receipt",
+        pgWalletDestination = "PG wallet",
+        accountEndingIn = { last4 -> "Bank account ending in $last4" },
+        stepHint = { step -> "step $step" },
+        dateTimeLabel = "Date and time",
     )
 
     val hi = PgMessageSet(
@@ -506,6 +580,43 @@ object PgStrings {
         reportSettleHistory = "सेटलमेंट इतिहास",
         reportPaymentHistory = "भुगतान इतिहास",
         searchOptionPaymentId = "भुगतान ID",
+        leaveSubmitting = "आपका अनुरोध अभी भेजा जा रहा है। परिणाम की प्रतीक्षा करें।",
+        leaveFetching = "विवरण लोड हो रहा है। कृपया प्रतीक्षा करें।",
+        leaveOtp = "OTP भेजा गया है। छोड़ने पर आपको फिर से शुरू करना होगा।",
+        pendingTitle = "अधूरा भुगतान",
+        pendingMessage = "पिछला भुगतान अभी प्रक्रिया में हो सकता है। नया भुगतान शुरू करने से पहले उसे जाँचें।",
+        resumeAction = "फिर शुरू करें",
+        pendingViewAll = "सभी देखें",
+        cannotResumeTitle = "फिर शुरू नहीं किया जा सकता",
+        cannotResumeMessage = "सहेजा गया भुगतान पढ़ा नहीं जा सका। दोबारा भुगतान करने से पहले लेनदेन इतिहास में उसकी स्थिति जाँचें।",
+        accountVerifiedTitle = "खाता सत्यापित",
+        accountUpdatedTitle = "खाता अपडेट हुआ",
+        saveBeneficiaryAction = "लाभार्थी सहेजें",
+        pendingSessionLabel = "कार्ड / नेट बैंकिंग भुगतान",
+        pendingSettlementLabel = "वॉलेट सेटलमेंट",
+        pendingPennyDropLabel = "लाभार्थी सत्यापन",
+        pendingImpsLabel = "IMPS ट्रांसफर",
+        pendingIntraLabel = "इंट्रा फंड ट्रांसफर",
+        pendingInterLabel = "एजेंट-से-एजेंट फंड ट्रांसफर",
+        pendingTopUpLabel = "राशि जोड़ें",
+        pendingCreditLabel = "क्रेडिट अनुरोध",
+        pendingAddAccountLabel = "बैंक खाता जोड़ें",
+        pendingCustomerAccountLabel = "ग्राहक का खाता जोड़ें",
+        pendingAccountStatusLabel = "खाते की स्थिति में बदलाव",
+        pendingOtherLabel = "भुगतान",
+        referenceLabel = "संदर्भ",
+        requestIdLabel = "अनुरोध आईडी",
+        noReceiptTitle = "कोई रसीद नहीं",
+        noReceiptDescription = "रसीद देखने के लिए कोई भुगतान या सेटलमेंट पूरा करें।",
+        quoteMissingDescription = "वापस जाएँ और राशि की समीक्षा करें।",
+        todayTitle = "आज के कार्ड भुगतान",
+        todayEmpty = "आज कोई सफल भुगतान नहीं।",
+        todayErrorTitle = "भुगतान उपलब्ध नहीं हैं",
+        todayReceipt = "रसीद",
+        pgWalletDestination = "PG वॉलेट",
+        accountEndingIn = { last4 -> "$last4 पर समाप्त होने वाला बैंक खाता" },
+        stepHint = { step -> "$step के गुणक में" },
+        dateTimeLabel = "तारीख और समय",
     )
 
     fun forLang(lang: String): PgMessageSet =
@@ -534,4 +645,18 @@ fun PgMessageSet.categoryLabel(category: AppGetPgStatsResponseTotalsItemCategory
     AppGetPgStatsResponseTotalsItemCategory.UTILITY -> categoryUtility
     AppGetPgStatsResponseTotalsItemCategory.FASTAG -> categoryFastag
     AppGetPgStatsResponseTotalsItemCategory.EDUCATION -> categoryEducation
+}
+
+internal fun PgMessageSet.kindLabel(kind: PgPendingKind): String = when (kind) {
+    PgPendingKind.SESSION -> pendingSessionLabel
+    PgPendingKind.SETTLEMENT -> pendingSettlementLabel
+    PgPendingKind.PENNY_DROP -> pendingPennyDropLabel
+    PgPendingKind.IMPS_TRANSFER -> pendingImpsLabel
+    PgPendingKind.INTRA -> pendingIntraLabel
+    PgPendingKind.INTER -> pendingInterLabel
+    PgPendingKind.TOP_UP -> pendingTopUpLabel
+    PgPendingKind.CREDIT -> pendingCreditLabel
+    PgPendingKind.ADD_ACCOUNT -> pendingAddAccountLabel
+    PgPendingKind.ADD_CUSTOMER_ACCOUNT -> pendingCustomerAccountLabel
+    PgPendingKind.ACCOUNT_STATUS -> pendingAccountStatusLabel
 }

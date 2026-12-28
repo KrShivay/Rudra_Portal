@@ -12,6 +12,7 @@ import com.application.rdagent.common.money.TpinPrompter
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.ui.ReceiptStatus
 import dev.rd.kit.core.http.RawHttpResponse
+import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
@@ -408,5 +409,169 @@ class CmsViewModelTest {
         vm.loadReports()
         assertEquals(1, vm.state.value.reports.size)
         assertEquals("Cash pickup", vm.state.value.reports.first().title)
+    }
+
+    @Test
+    fun reportsSendTheIstRangeAndKeepItOnLoadMore() = runTest {
+        val paths = mutableListOf<String>()
+        val host = FakeCmsHost(
+            getHandler = { path ->
+                paths.add(path)
+                ok("""{"items":[],"nextCursor":"next-1"}""")
+            },
+        )
+        // 18:45 UTC on 28 Dec is 00:15 on 29 Dec in India.
+        var now = Instant.parse("2026-12-28T18:45:00Z").toEpochMilli()
+        val vm = CmsViewModel(host, clock = { now })
+        val base = "/app/cms/v1/payments"
+
+        vm.loadReports()
+        assertEquals("$base?from=2026-12-29&to=2026-12-29&limit=20", paths.last())
+
+        // Load more stays on the first page's dates after the day changes.
+        now = Instant.parse("2026-12-29T18:45:00Z").toEpochMilli()
+        vm.loadReports(loadMore = true)
+        assertEquals("$base?from=2026-12-29&to=2026-12-29&cursor=next-1&limit=20", paths.last())
+
+        now = Instant.parse("2026-12-28T18:45:00Z").toEpochMilli()
+        vm.loadReports(CmsReportRange.YESTERDAY)
+        assertEquals("$base?from=2026-12-28&to=2026-12-28&limit=20", paths.last())
+        vm.loadReports(CmsReportRange.LAST_7_DAYS)
+        assertEquals("$base?from=2026-12-23&to=2026-12-29&limit=20", paths.last())
+        vm.loadReports(CmsReportRange.THIS_MONTH)
+        assertEquals("$base?from=2026-12-01&to=2026-12-29&limit=20", paths.last())
+        vm.loadReports(loadMore = true)
+        assertEquals("$base?from=2026-12-01&to=2026-12-29&cursor=next-1&limit=20", paths.last())
+        assertEquals(CmsReportRange.THIS_MONTH, vm.state.value.reportRange)
+    }
+
+    private suspend fun CmsViewModel.enterCollection(amount: String) {
+        loadBillers()
+        selectBiller(state.value.billers[1])
+        updateField("ref", "ABC1234")
+        fetchReference()
+        updateAmountInput(amount)
+        requestQuote()
+    }
+
+    private fun unknownPaymentHost(
+        writes: MutableList<Pair<String, String?>>,
+        status: () -> String = { "pending" },
+    ) = FakeCmsHost(
+        getHandler = { path ->
+            if (path.startsWith("/app/cms/v1/payments/")) ok(paymentJson(status())) else ok(billersJson)
+        },
+        postHandler = { path, body, key ->
+            when (path) {
+                "/app/cms/v1/fetch" -> ok(fetchRangeJson)
+                "/app/cms/v1/quote" -> ok(quoteJson)
+                else -> {
+                    writes.add(body to key)
+                    err(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+                }
+            }
+        },
+    )
+
+    @Test
+    fun pendingThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val vm = CmsViewModel(unknownPaymentHost(writes))
+        vm.enterCollection("250")
+        vm.submitPayment()
+        vm.submitPayment()
+
+        assertEquals(1, writes.size)
+        assertNull(vm.state.value.quote)
+        assertNull(vm.state.value.selectedBiller)
+        assertEquals(writes[0].second, vm.state.value.pending?.record?.idempotencyKey)
+    }
+
+    @Test
+    fun twoPendingPaymentsResumeWithTheirOwnBodyAndKey() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = unknownPaymentHost(writes)
+        val vm = CmsViewModel(host)
+        for (amount in listOf("250", "260")) {
+            vm.enterCollection(amount)
+            vm.submitPayment()
+        }
+        assertEquals(writes[1].second, vm.state.value.pending?.record?.idempotencyKey)
+
+        val saved = host.money.pendingRecords("cms")
+        val resumed = CmsViewModel(host)
+        resumed.resumePending(saved[1])
+        resumed.resumePending(saved[0])
+
+        assertEquals(writes[1], writes[2])
+        assertEquals(writes[0], writes[3])
+    }
+
+    @Test
+    fun savedPaymentIsClearedOnlyByAFinalStatusCheck() = runTest {
+        var status = "pending"
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = FakeCmsHost(
+            getHandler = { path ->
+                if (path.startsWith("/app/cms/v1/payments/")) ok(paymentJson(status)) else ok(billersJson)
+            },
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/cms/v1/fetch" -> ok(fetchRangeJson)
+                    "/app/cms/v1/quote" -> ok(quoteJson)
+                    else -> {
+                        writes.add(body to key)
+                        ok(paymentJson("pending"))
+                    }
+                }
+            },
+        )
+        val vm = CmsViewModel(host)
+        vm.enterCollection("250")
+        vm.submitPayment()
+
+        vm.checkPendingStatus()
+        assertEquals(1, host.money.pendingRecords("cms").size)
+
+        status = "failed"
+        vm.checkPendingStatus()
+        assertEquals(0, host.money.pendingRecords("cms").size)
+    }
+
+    @Test
+    fun unfinishedPickupBlocksANewOneAfterARestartAndResumesItsOwnKey() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = FakeCmsHost(
+            postHandler = { path, body, key ->
+                when (path) {
+                    "/app/cms/v1/depositions/quote" ->
+                        ok("""{"employeeCode":"1234567","rupees":500,"amount":50000,"fee":0,"total":50000}""")
+                    else -> {
+                        writes.add(body to key)
+                        err(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+                    }
+                }
+            },
+            getHandler = {
+                ok("""{"code":"1234567","name":"A","branch":"B","hub":"H","state":"S","maskedMobile":"x"}""")
+            },
+        )
+        val first = CmsViewModel(host)
+        first.updatePickupCode("1234567")
+        first.lookupPickupEmployee()
+        first.updatePickupAmount("500")
+        first.proceedPickupToTpin()
+        assertEquals(1, writes.size)
+
+        val restarted = CmsViewModel(host)
+        restarted.updatePickupCode("1234567")
+        restarted.lookupPickupEmployee()
+        restarted.updatePickupAmount("500")
+        restarted.proceedPickupToTpin()
+        assertEquals(1, writes.size)
+        assertEquals(writes[0].second, restarted.state.value.pickupPendingKey)
+
+        restarted.retryPickupDeposition()
+        assertEquals(writes[0], writes[1])
     }
 }

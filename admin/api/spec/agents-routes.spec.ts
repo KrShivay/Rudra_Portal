@@ -45,6 +45,7 @@ it("serializes the absent device as JSON null and distinguishes a no-op revoke",
     ),
     {
       requireStaff: vi.fn(),
+      requireAnyPermission: () => async () => {},
       requirePermission: () => async (request) => {
         request.staff = {
           user: actor,
@@ -111,6 +112,7 @@ it("accepts an eight-digit agent code and performs an exact local lookup", async
   registerAgentRoutes(app, service, {
     requireStaff: vi.fn(),
     requirePermission: () => async () => {},
+    requireAnyPermission: () => async () => {},
     login: vi.fn(),
     logout: vi.fn(),
     changePassword: vi.fn(),

@@ -6,7 +6,7 @@ This is a source review. Test references point to existing coverage. Deployed co
 
 | Met | Partial | Not met | N/A | Total |
 | --- | ------- | ------- | --- | ----- |
-| 69  | 140     | 12      | 32  | 253   |
+| 70  | 136     | 15      | 32  | 253   |
 
 **Met** means the applicable requirement has direct source evidence within scope. **Partial** means coverage is incomplete or needs runtime evidence. **Not met** means the review identified a missing control. **N/A** means the requirement's feature or technology is absent.
 
@@ -30,7 +30,7 @@ The owner accepted these gaps for now. The rows below keep their status; this li
 - **6-digit OTP** (about 19.93 bits): 2.7.6.
 - **No support-assisted reset proofing yet** (no support reset flow): 2.5.7.
 - **No separate hashing secret (pepper)**: 2.4.5.
-- **Password policy AUTH-2** (8–20, letter + digit, paste blocked): 2.1.1, 2.1.2, 2.1.9, 2.1.11.
+- **Password policy AUTH-2** (8–20, letter + digit, paste blocked): 2.1.1, 2.1.2, 2.1.9, 2.1.11 (these four rows are Not met).
 - **Image captcha AUTH-3** has no audio alternative.
 
 Decided the other way: temporary passwords go to the owner by email and SMS, not to staff screens (AUTH-5, closes 2.5.1); single-session binding becomes an admin setting, off by default (AUTH-4); per-device sign-out is a to-do (AUTH-6, 3.3.4).
@@ -82,18 +82,18 @@ Decided the other way: temporary passwords go to the owner by email and SMS, not
 
 | ID     | Status  | Evidence                                         | Assessment and gap                                                                                                                        |
 | ------ | ------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 2.1.1  | Partial | [Password routes and tests](#evidence-passwords) | New passwords require 12 characters. Test the minimum after whitespace normalization.                                                     |
-| 2.1.2  | Partial | [Password routes and tests](#evidence-passwords) | Setters allow 12–128 JS string units. Test Unicode code-point boundaries. Login inputs allow up to 1024 units.                            |
+| 2.1.1  | Not met | [Password routes and tests](#evidence-passwords) | Owner-accepted (23 Dec 2026): new passwords need only 8 code points (AUTH-2).                                                             |
+| 2.1.2  | Not met | [Password routes and tests](#evidence-passwords) | Owner-accepted (23 Dec 2026): setters cap new passwords at 20 code points. Login and current-password inputs allow up to 1024 units.      |
 | 2.1.3  | Met     | [Password routes and tests](#evidence-passwords) | Password strings pass directly to Argon2id.                                                                                               |
-| 2.1.4  | Met     | [Password routes and tests](#evidence-passwords) | Server password setters do not restrict the character classes.                                                                            |
+| 2.1.4  | Met     | [Password routes and tests](#evidence-passwords) | Server setters accept any printable character, counted as code points; control characters are rejected.                                   |
 | 2.1.5  | Met     | [Password routes and tests](#evidence-passwords) | Both APIs expose password change and have flow tests.                                                                                     |
 | 2.1.6  | Met     | [Password routes and tests](#evidence-passwords) | Normal change validates the current password and accepts the replacement.                                                                 |
 | 2.1.7  | Partial | [Password routes and tests](#evidence-passwords) | New passwords are screened against an offline blocklist. Checking existing passwords at login remains open.                               |
-| 2.1.8  | Not met | [Password screens](#evidence-authui)             | Password forms need strength feedback on enrollment, reset and change.                                                                    |
-| 2.1.9  | Met     | [Password routes and tests](#evidence-passwords) | Password setters impose length without character class rules.                                                                             |
+| 2.1.8  | Partial | [Password screens](#evidence-authui)             | Web password forms give a text hint on rule and length, not a scored meter. Server blocklist decides.                                     |
+| 2.1.9  | Not met | [Password routes and tests](#evidence-passwords) | Owner-accepted (23 Dec 2026): new passwords need at least one ASCII letter and one digit.                                                 |
 | 2.1.10 | Met     | [Password routes and tests](#evidence-passwords) | Forced initial/reset change is implemented. The ordinary change paths impose no history or periodic rotation.                             |
-| 2.1.11 | Partial | [Password screens](#evidence-authui)             | Plain inputs accept native paste. Update autocomplete policy with the owner to support password managers.                                 |
-| 2.1.12 | Partial | [Password screens](#evidence-authui)             | Agent login offers visibility. Verify and add equivalent controls across staff and reset screens.                                         |
+| 2.1.11 | Not met | [Password screens](#evidence-authui)             | Owner-accepted (23 Dec 2026): web password fields refuse paste and drop. Typing and password-manager autofill still work.                 |
+| 2.1.12 | Met     | [Password screens](#evidence-authui)             | Every web password field (sign-in, setup, change, recovery, admin, KYC) has a show/hide toggle, with specs.                               |
 | 2.2.1  | Partial | [Auth services and tests](#evidence-auth)        | Login limits and lockouts have tests. Verify configured limits and resistance to account lockout abuse in deployment.                     |
 | 2.2.2  | Partial | [OTP store and tests](#evidence-otp)             | SMS is secondary and rate-limited. Add a stronger independent factor and production delivery evidence.                                    |
 | 2.2.3  | Partial | [Notifications](#evidence-alerts)                | Agent push covers some credential events and devices. Cover all users, resets and staff security events.                                  |
@@ -351,7 +351,7 @@ Decided the other way: temporary passwords go to the owner by email and SMS, not
 | 14.4.3 | Partial | [nginx templates](#evidence-edge)                 | CSP and frame controls are configured. Review inline style needs and verify deployed policy across release assets.          |
 | 14.4.4 | Partial | [nginx templates](#evidence-edge)                 | Templates and Helmet set nosniff. Check nginx-generated responses and location header inheritance.                          |
 | 14.4.5 | Partial | [TLS and HSTS](#evidence-tls)                     | HSTS max age is set. Establish a production includeSubDomains policy and validate coverage.                                 |
-| 14.4.6 | Partial | [nginx templates](#evidence-edge)                 | Portal and remote header snippets set Referrer-Policy. Add and verify an explicit policy for admin web.                     |
+| 14.4.6 | Met     | [nginx templates](#evidence-edge)                 | Portal, remotes, admin, KYC and both APIs set it. Verify on deployed hosts.                                                 |
 | 14.4.7 | Met     | [nginx templates](#evidence-edge)                 | Portal, remote direct pages and staff HTML use frame-ancestors none.                                                        |
 | 14.5.1 | Partial | [API setup and HTTP tests](#evidence-http)        | Fastify registers allowed methods. Verify logging and alerting for unexpected methods at both edges.                        |
 | 14.5.2 | Met     | [Server security and tests](#evidence-sec)        | Origin checks enforce browser request policy. Identity and authorization are validated separately.                          |
@@ -440,7 +440,7 @@ Decided the other way: temporary passwords go to the owner by email and SMS, not
 
 <a id="evidence-authui"></a>
 
-- **Password screens** [apps/shell/src/auth/screens.tsx](../apps/shell/src/auth/screens.tsx), [apps/shell/src/auth/recovery/RecoveryPage.tsx](../apps/shell/src/auth/recovery/RecoveryPage.tsx), [admin/web/src/auth.tsx](../admin/web/src/auth.tsx)
+- **Password screens** [apps/shell/src/auth/screens.tsx](../apps/shell/src/auth/screens.tsx), [apps/shell/src/auth/recovery/RecoveryPage.tsx](../apps/shell/src/auth/recovery/RecoveryPage.tsx), [admin/web/src/auth.tsx](../admin/web/src/auth.tsx), [kyc/web/src/auth.tsx](../kyc/web/src/auth.tsx), [apps/dashboard/src/ChangePasswordPage.tsx](../apps/dashboard/src/ChangePasswordPage.tsx), [shared masked input](../packages/ui/src/SensitiveInput.tsx), [strength hint](../packages/ui/src/PasswordStrengthHint.tsx)
 
 <a id="evidence-otp"></a>
 

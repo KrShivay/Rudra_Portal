@@ -70,6 +70,32 @@ class ReasonCatalogueTest {
     }
 
     @Test
+    fun `server label replaces built-in text and keeps the remark apart`() {
+        val labelled = ReasonCatalogue.resolve("FUTURE_CODE", " Corner is cut off ", "Photo is cropped")
+        assertEquals("Photo is cropped", labelled.customMessage)
+        assertEquals("Corner is cut off", labelled.note)
+        assertFalse(labelled.isUnknown)
+
+        assertNull(ReasonCatalogue.resolve("OTHER", null, "Other").note)
+        assertEquals("Blurred", ReasonCatalogue.resolve("DOCUMENT_UNREADABLE", "Blurred").note)
+        assertNull(ReasonCatalogue.resolve("OTHER", "Sign clearly").note)
+        assertEquals(R.string.rd_reason_document, ReasonCatalogue.resolve("DOCUMENT_UNREADABLE", "", "").messageRes)
+    }
+
+    @Test
+    fun `labels every field the KYC web can send back`() {
+        listOf(
+            "personal.name", "personal.dob", "personal.email", "personal.gender", "personal.education",
+            "personal.maritalStatus", "personal.religion", "personal.referralCode", "personal.employeeCode",
+            "address.line1", "address.line2", "address.city", "address.pincode", "address.state",
+            "address.district", "address.tehsil", "declarations.politicallyExposed", "declarations.selfDeclared",
+            "business.name", "business.category", "business.areaType", "business.gstin",
+            "pan.pan", "pan.name", "aadhaar.aadhaar", "aadhaar.name", "aadhaar.dob", "aadhaar.nameOnCard",
+            "bank.accountNumber", "bank.account", "bank.accountType", "bank.ifsc", "bank.holderName", "bank.bankName",
+        ).forEach { assertTrue(it, ReasonCatalogue.fieldLabelRes(it) != null) }
+    }
+
+    @Test
     fun `maps document acceptance status pills`() {
         assertEquals(R.string.rd_status_required, documentStatusPill(uploaded = false, info = null).first)
         assertEquals(R.string.rd_status_uploaded, documentStatusPill(uploaded = true, info = null).first)

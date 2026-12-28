@@ -78,10 +78,25 @@ suspend fun <Res> AgentHost.upload(
     transport.postBytes(route.path, bytes, contentType, null, route.requiresAuth, headers, route.requiresIntegrity)
 }
 
+/** Authenticated file download: the raw response body (e.g. a CSV export); errors as [call]. */
+suspend fun AgentHost.download(route: AppRoute, pathOverride: String? = null): ByteArray =
+    respond { headers -> transport.get(pathOverride ?: route.path, route.requiresAuth, headers) }.body
+
 private suspend fun <Res> AgentHost.execute(
     responseSerializer: KSerializer<Res>,
     send: suspend (Map<String, String>) -> dev.rd.kit.core.http.RawHttpResponse,
 ): Res {
+    val response = respond(send)
+    return try {
+        AppJson.decodeFromString(responseSerializer, response.bodyText)
+    } catch (error: SerializationException) {
+        throw AgentCallException("UNEXPECTED_RESPONSE", "Unexpected response", response.requestId, response.status)
+    }
+}
+
+private suspend fun AgentHost.respond(
+    send: suspend (Map<String, String>) -> dev.rd.kit.core.http.RawHttpResponse,
+): dev.rd.kit.core.http.RawHttpResponse {
     val headers = session.authHeaders()
         ?: throw AgentCallException("SESSION_EXPIRED", "Session expired", null, 401)
     val response = try {
@@ -119,11 +134,7 @@ private suspend fun <Res> AgentHost.execute(
             attemptsLeft = problem.attemptsLeft,
         )
     }
-    return try {
-        AppJson.decodeFromString(responseSerializer, response.bodyText)
-    } catch (error: SerializationException) {
-        throw AgentCallException("UNEXPECTED_RESPONSE", "Unexpected response", response.requestId, response.status)
-    }
+    return response
 }
 
 internal fun decodeProblemIssues(body: String): JsonObject? = try {

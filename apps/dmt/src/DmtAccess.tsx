@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from "react";
-import { useSession } from "@rd/platform";
-import { Alert, PageHeader } from "@rd/ui";
+import { ServiceRegister, useSession } from "@rd/platform";
+import { PageHeader } from "@rd/ui";
 
 export function DmtAccess({ children }: PropsWithChildren) {
   const session = useSession();
@@ -20,9 +20,7 @@ export function DmtAccess({ children }: PropsWithChildren) {
           title="Money transfer"
           description="Send money to a bank account for your customers."
         />
-        <Alert severity="info" data-testid="dmt-access-unavailable">
-          Money transfer is unavailable for this account.
-        </Alert>
+        <ServiceRegister testId="dmt-access-unavailable" />
       </>
     );
   return <>{children}</>;

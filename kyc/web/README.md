@@ -14,6 +14,6 @@ The staff API is the [admin-api contract](../../contracts/admin-api/openapi.json
 - Cases use opaque IDs and lowercase statuses. Case and file versions are integers. A stale write returns `409`. Decisions and their document outcomes commit together. An assigned officer may decide only their assigned case. A manager may reassign either open status to an active officer. Completed cases are read-only.
 - Reports filter by submission date in Asia/Kolkata, with at most seven inclusive dates and no future dates. Queue, report, CRM, and profile search fields accept either a 10-digit mobile number or a 10-character PAN (normalized uppercase) and send identifier filters in the request body for POST endpoints.
 - Document grants travel in request bodies. The viewer checks the content type and shares the admin PDF signature check before creating a temporary object URL.
-- CRM, profile editing and standalone document verification have grant-gated routes reserved for their integration.
+- Agent CRM, agent profile edit, quick upload and standalone document verification are grant-gated pages.
 
 Run the package checks with `pnpm kyc:web:typecheck`, `pnpm kyc:web:lint`, `pnpm kyc:web:test`, and `pnpm kyc:web:build`. The build checks the same initial and async gzip limits as admin web.

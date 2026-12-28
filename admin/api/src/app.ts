@@ -30,6 +30,7 @@ import { createContentService } from "./modules/content/service.js";
 import { createCreditRepository } from "./modules/credit/repository.js";
 import { registerAuthSettingsRoutes } from "./modules/auth/settings.js";
 import { registerSecuritySettingsRoutes } from "./modules/auth/security-settings.js";
+import { registerDefaultServicesRoutes } from "./modules/auth/default-services.js";
 import { registerCreditRoutes } from "./modules/credit/routes.js";
 import { createDownloadRepository } from "./modules/downloads/repository.js";
 import { registerDownloadRoutes } from "./modules/downloads/routes.js";
@@ -43,6 +44,7 @@ import { registerIncidentRoutes } from "./modules/incidents/routes.js";
 import { createIncidentService } from "./modules/incidents/service.js";
 import { createOnboardingConfigRepository } from "./modules/onboarding-config/repository.js";
 import { registerOnboardingConfigRoutes } from "./modules/onboarding-config/routes.js";
+import { registerServiceRoutes } from "./modules/services/routes.js";
 import { createRolesRepository } from "./modules/roles/repository.js";
 import { registerRolesRoutes } from "./modules/roles/routes.js";
 import { createSdkConfigRepository } from "./modules/sdk-config/repository.js";
@@ -54,6 +56,10 @@ import { registerSupportRoutes } from "./modules/support/routes.js";
 import { createUserRepository } from "./modules/users/repository.js";
 import { registerUserRoutes } from "./modules/users/routes.js";
 import { createUserService } from "./modules/users/service.js";
+import { createEmployeesRepository } from "./modules/employees/repository.js";
+import { registerEmployeeRoutes } from "./modules/employees/routes.js";
+import { createHierarchyRepository } from "./modules/hierarchy/repository.js";
+import { registerHierarchyRoutes } from "./modules/hierarchy/routes.js";
 import { createCoreReviews, type CoreReviews } from "./modules/kyc/core.js";
 import { registerKycRoutes } from "./modules/kyc/routes.js";
 import { createCoreTransport } from "./platform/core.js";
@@ -274,13 +280,23 @@ export async function buildApp(
   await mountWithValidation("/admin/settings/v1", (api) => {
     registerAuthSettingsRoutes(api, db, auth);
     registerSecuritySettingsRoutes(api, db, auth, redis, config.DEPLOY_ENV);
+    registerDefaultServicesRoutes(api, db, auth);
   });
+  await mountWithValidation("/admin/services/v1", (api) =>
+    registerServiceRoutes(api, db, auth, redis, config.DEPLOY_ENV),
+  );
   await mountWithValidation("/admin/users/v1", (api) =>
     registerUserRoutes(
       api,
       createUserService(createUserRepository(db), config, sealer, dispatchOutbox),
       auth,
     ),
+  );
+  await mountWithValidation("/admin/employees/v1", (api) =>
+    registerEmployeeRoutes(api, createEmployeesRepository(db), auth),
+  );
+  await mountWithValidation("/admin/hierarchy/v1", (api) =>
+    registerHierarchyRoutes(api, createHierarchyRepository(db), auth),
   );
   const transport = createCoreTransport(config);
   app.addHook("onClose", transport.close);

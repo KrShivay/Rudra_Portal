@@ -137,8 +137,11 @@ object InAppDeepLinkRouter {
 
         val module = modules.firstOrNull { path == it.id || path == it.startRoute || path.startsWith("${it.id}/") }
             ?: return null
-        if (module.id !in services.enabledServices) return null
         val resolvedRoute = if (path == module.id) module.startRoute else path
+        // A service waiting for registration opens its Register screen; nothing deeper.
+        if (module.id !in services.enabledServices &&
+            (module.id !in services.registerServices || resolvedRoute != module.startRoute)
+        ) return null
         val allowed = knownServiceRoutes[module.id].orEmpty() + module.startRoute
         return if (resolvedRoute in allowed) {
             InAppTarget.Service(module.id, resolvedRoute)

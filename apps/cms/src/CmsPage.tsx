@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from "react";
-import { Link, Navigate, useSearchParams } from "react-router-dom";
-import { useLanguage, useSession } from "@rd/platform";
+import { Link, Navigate, useSearchParams, useLocation } from "react-router-dom";
+import { isEarlierPaymentsView, useServiceOff, useLanguage, useSession } from "@rd/platform";
 import {
   Alert,
   Box,
@@ -25,6 +25,9 @@ const tabs = [
 
 function CmsAccess({ children }: { children: ReactNode }) {
   const session = useSession();
+  const off = useServiceOff();
+  const { pathname } = useLocation();
+  const [params] = useSearchParams();
   if (session.status === "loading")
     return (
       <Typography data-testid="cms-loading" role="status">
@@ -32,6 +35,7 @@ function CmsAccess({ children }: { children: ReactNode }) {
       </Typography>
     );
   if (
+    !off &&
     session.status === "active" &&
     session.agent.entitlements.some(({ enabled, serviceCode }) => enabled && serviceCode === "cms")
   )
@@ -45,9 +49,13 @@ function CmsAccess({ children }: { children: ReactNode }) {
         title="Cash collection"
         description="Collect cash from customers on behalf of lenders."
       />
-      <Alert data-testid="cms-unavailable" severity="info">
-        Cash collection is unavailable for this account.
-      </Alert>
+      {isEarlierPaymentsView(pathname, params) ? (
+        <CmsReports />
+      ) : (
+        <Alert data-testid="cms-unavailable" severity="info">
+          Cash collection is unavailable for this account.
+        </Alert>
+      )}
     </Stack>
   );
 }

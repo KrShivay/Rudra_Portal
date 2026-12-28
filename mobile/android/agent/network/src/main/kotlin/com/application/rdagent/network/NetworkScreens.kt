@@ -122,7 +122,7 @@ fun NetworkHomeScreen(
                         label = if (state.kind == NetworkKind.REVERSAL) strings.reviewReversalButton else strings.reviewTransferButton,
                         onClick = onReviewAndQuote,
                         loading = state.quoting,
-                        busyLabel = "Getting quote…",
+                        busyLabel = strings.quotingLabel,
                         enabled = !state.submitting,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
@@ -146,8 +146,8 @@ fun NetworkHomeScreen(
                     KitAlertBanner(
                         severity = KitAlertSeverity.Warning,
                         title = strings.pendingTransferFoundTitle,
-                        message = "A previous network transfer may still be processing. Check status before starting a new transfer.",
-                        actionLabel = "Check status",
+                        message = strings.pendingBannerMessage,
+                        actionLabel = strings.checkStatusButton,
                         onAction = onResumePending,
                     )
                 }
@@ -181,7 +181,7 @@ fun NetworkHomeScreen(
                 item {
                     KitAlertBanner(
                         severity = KitAlertSeverity.Info,
-                        message = "See wallet credits received from your network.",
+                        message = strings.receivedOnlyInfo,
                     )
                 }
             } else if (state.kind == NetworkKind.REVERSAL) {
@@ -225,7 +225,7 @@ fun NetworkHomeScreen(
                         text = when {
                             state.kind == NetworkKind.REVERSAL -> strings.reversalHistoryTitle
                             state.canSend -> strings.transferHistoryTitle
-                            else -> "Received credits"
+                            else -> strings.receivedCreditsTitle
                         },
                         style = KitTheme.type.sectionTitle,
                         color = colors.textPrimary,
@@ -284,7 +284,7 @@ fun NetworkHomeScreen(
                     KitErrorState(
                         title = strings.transferHistoryUnavailable,
                         message = state.historyError,
-                        retryLabel = "Retry",
+                        retryLabel = strings.retryLabel,
                         onRetry = onRefreshHistory,
                     )
                 }
@@ -293,6 +293,18 @@ fun NetworkHomeScreen(
                     KitEmptyState(
                         title = if (state.kind == NetworkKind.REVERSAL) strings.noReversalsTitle else strings.noTransfersTitle,
                         description = if (state.kind == NetworkKind.REVERSAL) strings.noReversalsDescription else strings.noTransfersDescription,
+                        actionLabel = if (state.directionFilter == NetworkDirectionFilter.ALL) {
+                            strings.refreshButton
+                        } else {
+                            strings.showAllTransfers
+                        },
+                        onAction = {
+                            if (state.directionFilter == NetworkDirectionFilter.ALL) {
+                                onRefreshHistory()
+                            } else {
+                                onSelectDirectionFilter(NetworkDirectionFilter.ALL)
+                            }
+                        },
                         modifier = Modifier.testTag("network-history-empty"),
                     )
                 }
@@ -313,13 +325,30 @@ fun NetworkHomeScreen(
                         title = "$cpName$cpMobile",
                         subtitle = "$istTime · $sign${formatRupees(transfer.total)}",
                         trailing = {
-                            KitStatusPill(
-                                status = status,
-                                label = transfer.status.name.lowercase().replaceFirstChar { it.uppercase() },
-                            )
+                            Column(horizontalAlignment = Alignment.End) {
+                                KitStatusPill(
+                                    status = status,
+                                    label = when (transfer.status) {
+                                        AppListNetworkTransfersResponseItemsItemStatus.SUCCESS -> strings.statusSuccess
+                                        AppListNetworkTransfersResponseItemsItemStatus.PENDING -> strings.pendingBadge
+                                        AppListNetworkTransfersResponseItemsItemStatus.FAILED -> strings.statusFailed
+                                    },
+                                )
+                                KitButton(
+                                    label = if (transfer.status == AppListNetworkTransfersResponseItemsItemStatus.SUCCESS) {
+                                        strings.historyInvoice
+                                    } else {
+                                        strings.historyDetails
+                                    },
+                                    onClick = { onOpenTransfer(transfer.id) },
+                                    variant = KitButtonVariant.Text,
+                                    size = KitButtonSize.Sm,
+                                    modifier = Modifier.testTag("network-history-details-${transfer.id}"),
+                                )
+                            }
                         },
                         onClick = { onOpenTransfer(transfer.id) },
-                        modifier = Modifier.testTag("network-history-row"),
+                        modifier = Modifier.testTag("network-history-row-${transfer.id}"),
                     )
                 }
 
@@ -394,7 +423,7 @@ private fun SendTransferFormCard(
                 KitErrorState(
                     title = strings.couldNotLoadAgents,
                     message = state.membersError,
-                    retryLabel = "Retry",
+                    retryLabel = strings.retryLabel,
                     onRetry = onRetryMembers,
                     modifier = Modifier.testTag("network-members-error"),
                 )
@@ -406,7 +435,7 @@ private fun SendTransferFormCard(
                     onSelect = onSelectMember,
                     optionLabel = { member -> member.name },
                     optionSubtitle = { member ->
-                        "${member.mobile} · ${NetworkValidation.memberStatusLabel(member.status, member.consented)}"
+                        "${member.mobile} · ${NetworkValidation.memberStatusLabel(member.status, member.consented, strings)}"
                     },
                     placeholder = if (state.loadingMembers) strings.loadingAgentsPlaceholder else strings.networkAgentPlaceholder,
                     searchPlaceholder = strings.searchAgentPlaceholder,
@@ -515,7 +544,7 @@ private fun ReversalSectionCard(
                     KitErrorState(
                         title = strings.couldNotLoadAgents,
                         message = state.membersError,
-                        retryLabel = "Retry",
+                        retryLabel = strings.retryLabel,
                         onRetry = onRetryMembers,
                         modifier = Modifier.testTag("network-members-error"),
                     )
@@ -524,6 +553,8 @@ private fun ReversalSectionCard(
                     KitEmptyState(
                         title = strings.noMatchingAgents,
                         description = strings.searchAgentPlaceholder,
+                        actionLabel = if (state.memberSearch.isBlank()) strings.retryLabel else strings.clearSearch,
+                        onAction = { if (state.memberSearch.isBlank()) onRetryMembers() else onMemberSearchChange("") },
                         modifier = Modifier.testTag("network-members-empty"),
                     )
                 }
@@ -672,7 +703,7 @@ fun NetworkConfirmScreen(
                         label = if (isReversal) strings.confirmReversalButton else strings.continueToTpinButton,
                         onClick = onAuthorizeTransfer,
                         loading = state.submitting,
-                        busyLabel = "Submitting…",
+                        busyLabel = strings.submittingLabel,
                         leadingIcon = Icons.Filled.Send,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
@@ -694,7 +725,7 @@ fun NetworkConfirmScreen(
                 KitEmptyState(
                     title = strings.quoteUnavailableTitle,
                     description = strings.quoteUnavailableDesc,
-                    actionLabel = "Back",
+                    actionLabel = strings.backLabel,
                     onAction = onBack,
                 )
             } else {
@@ -714,14 +745,14 @@ fun NetworkConfirmScreen(
 
                 KitCard {
                     val rows = buildList {
-                        add(KitKeyValueRow("Transfer type", strings.kindLabel(state.kind)))
-                        add(KitKeyValueRow(if (isReversal) "Member" else "Recipient", quote.recipient.name))
-                        add(KitKeyValueRow("Mobile number", quote.recipient.mobile))
-                        add(KitKeyValueRow("Amount", formatRupees(quote.amount)))
-                        add(KitKeyValueRow("Service fee", formatRupees(quote.fee)))
+                        add(KitKeyValueRow(strings.transferTypeLabel, strings.kindLabel(state.kind)))
+                        add(KitKeyValueRow(if (isReversal) strings.memberRowLabel else strings.receiptRecipient, quote.recipient.name))
+                        add(KitKeyValueRow(strings.receiptMobileNumber, quote.recipient.mobile))
+                        add(KitKeyValueRow(strings.receiptAmount, formatRupees(quote.amount)))
+                        add(KitKeyValueRow(strings.receiptServiceFee, formatRupees(quote.fee)))
                         add(
                             KitKeyValueRow(
-                                if (isReversal) strings.walletCreditLabel else "Total wallet debit",
+                                if (isReversal) strings.walletCreditLabel else strings.totalDebitLabel,
                                 formatRupees(quote.total),
                             ),
                         )
@@ -730,19 +761,19 @@ fun NetworkConfirmScreen(
                         }
                         add(
                             KitKeyValueRow(
-                                "Transfer limits",
+                                strings.limitsLabel,
                                 "${formatRupees(quote.minAmount)}–${formatRupees(quote.maxAmount)}",
                             ),
                         )
                         if (state.remarksInput.isNotBlank()) {
-                            add(KitKeyValueRow("Remarks", state.remarksInput.trim()))
+                            add(KitKeyValueRow(strings.receiptRemarks, state.remarksInput.trim()))
                         }
                     }
                     KitKeyValueList(rows = rows)
                 }
 
                 Text(
-                    text = if (isReversal) strings.reversalTpinHint else "You will be asked to enter your 6-digit TPIN to authorize this transfer.",
+                    text = if (isReversal) strings.reversalTpinHint else strings.transferTpinHint,
                     style = KitTheme.type.caption,
                     color = colors.textSecondary,
                 )
@@ -793,7 +824,7 @@ fun NetworkPendingScreen(
                         label = strings.checkStatusButton,
                         onClick = onCheckStatus,
                         loading = pending?.checking == true,
-                        busyLabel = "Checking…",
+                        busyLabel = strings.checkingLabel,
                         leadingIcon = Icons.Filled.Refresh,
                         size = KitButtonSize.Lg,
                         modifier = Modifier
@@ -827,17 +858,17 @@ fun NetworkPendingScreen(
                 KitStatusPill(status = KitStatus.Pending, label = strings.pendingBadge)
                 Spacer(modifier = Modifier.height(KitTheme.spacing.xs))
                 Text(
-                    text = pending?.message ?: "The transfer is processing. Check status before trying again.",
+                    text = pending?.message ?: strings.pendingFallback,
                     style = KitTheme.type.body,
                     color = colors.textPrimary,
                 )
                 pending?.transferId?.let { id ->
-                    KitKeyValueList(rows = listOf(KitKeyValueRow("Transfer ID", id)))
+                    KitKeyValueList(rows = listOf(KitKeyValueRow(strings.transferIdLabel, id)))
                 }
             }
             KitAlertBanner(
                 severity = KitAlertSeverity.Warning,
-                message = "Do not retry this transfer until you check the final status.",
+                message = strings.doNotRetryWarning,
             )
         }
     }
@@ -898,7 +929,7 @@ fun NetworkReceiptScreen(
                         KitErrorState(
                             title = strings.transferDetailsUnavailable,
                             message = state.receiptError,
-                            retryLabel = "Retry",
+                            retryLabel = strings.retryLabel,
                             onRetry = onRetry,
                         )
                     }

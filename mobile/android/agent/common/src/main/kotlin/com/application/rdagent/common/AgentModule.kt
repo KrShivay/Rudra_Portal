@@ -38,6 +38,8 @@ interface AgentHost {
     val services: StateFlow<ServiceConfig>
     val language: StateFlow<String> get() = DEFAULT_AGENT_LANGUAGE
     val navigator: AgentNavigator
+    /** Ids of the modules in this build; null when unknown (nothing is hidden). */
+    val moduleIds: Set<String>? get() = null
     val biometric: AgentBiometric? get() = null
     val biometricClient: BiometricClient? get() = null
     val rdCaptureProvider: RdCaptureProvider? get() = null
@@ -81,7 +83,13 @@ sealed interface SessionState {
     data class Active(val agentCode: String) : SessionState
 }
 data class WalletBalance(val availablePaise: Long, val asOfEpochMs: Long)
-data class ServiceConfig(val enabledServices: Set<String> = emptySet())
+data class ServiceConfig(
+    val enabledServices: Set<String> = emptySet(),
+    /** Not yet active for this agent but shown with a Register button. */
+    val registerServices: Set<String> = emptySet(),
+    /** The agent has them, but they are switched off for everyone. Earlier payments stay open. */
+    val switchedOffServices: Set<String> = emptySet(),
+)
 interface AgentNavigator {
     /** Opens a destination normally, including historical receipts. */
     fun openService(serviceId: String, route: String? = null)

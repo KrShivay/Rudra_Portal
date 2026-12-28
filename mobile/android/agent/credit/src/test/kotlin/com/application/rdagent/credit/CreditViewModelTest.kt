@@ -202,8 +202,10 @@ class CreditViewModelTest {
         val vm = CreditViewModel(host, clock = fixedClock)
         vm.loadAccounts()
 
+        // The only account is preselected; its four modes stay an explicit choice.
+        assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", vm.state.value.selectedAccountId)
         assertFalse(vm.validateForConfirm())
-        assertNotNull(vm.state.value.fieldErrors.accountId)
+        assertNull(vm.state.value.fieldErrors.accountId)
         assertNotNull(vm.state.value.fieldErrors.mode)
         assertNotNull(vm.state.value.fieldErrors.amount)
         assertNotNull(vm.state.value.fieldErrors.depositDate)
@@ -542,13 +544,60 @@ class CreditViewModelTest {
         assertTrue(vm.state.value.depositBanksLoaded)
         assertEquals(1, vm.state.value.whitelistedAccounts.size)
         assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", vm.state.value.whitelistedAccounts.first().id)
-        // Previously selected non-whitelisted account is cleared.
-        assertEquals("", vm.state.value.selectedAccountId)
+        // The non-whitelisted choice is dropped and the one account left is preselected.
+        assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", vm.state.value.selectedAccountId)
 
         // Cannot select a non-whitelisted bank.
         vm.selectAccount("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa2")
-        assertEquals("", vm.state.value.selectedAccountId)
-        assertFalse(vm.validateForConfirm())
-        assertNotNull(vm.state.value.fieldErrors.accountId)
+        assertEquals("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1", vm.state.value.selectedAccountId)
     }
+
+    @Test
+    fun pendingThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = unknownOutcomeHost(writes)
+        val vm = CreditViewModel(host, clock = fixedClock)
+        vm.loadAccounts()
+        vm.fillValidNonCash()
+        vm.submitCreditRequest()
+        vm.submitCreditRequest()
+
+        assertEquals(1, writes.size)
+        assertNull(vm.state.value.prepared)
+        assertEquals(writes[0].second, vm.state.value.pending?.record?.idempotencyKey)
+    }
+
+    @Test
+    fun twoPendingRequestsResumeWithTheirOwnBodyAndKey() = runTest {
+        val writes = mutableListOf<Pair<String, String?>>()
+        val host = unknownOutcomeHost(writes)
+        val vm = CreditViewModel(host, clock = fixedClock)
+        vm.loadAccounts()
+        for (utr in listOf("UTR111111", "UTR222222")) {
+            vm.fillValidNonCash()
+            vm.updateUtr(utr)
+            vm.submitCreditRequest()
+        }
+        assertEquals(writes[1].second, vm.state.value.pending?.record?.idempotencyKey)
+
+        val saved = host.money.pendingRecords("credit")
+        val resumed = CreditViewModel(host, clock = fixedClock)
+        resumed.resumePending(saved[1])
+        resumed.resumePending(saved[0])
+
+        assertEquals(writes[1], writes[2])
+        assertEquals(writes[0], writes[3])
+    }
+
+    private fun unknownOutcomeHost(writes: MutableList<Pair<String, String?>>) = FakeCreditHost(
+        getHandler = { ok(accountsJson()) },
+        postHandler = { path, body, key ->
+            if (path == "/app/credit/v1/requests") {
+                writes.add(body to key)
+                err(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+            } else {
+                ok("""{"slipId":"cccccccc-cccc-4ccc-8ccc-ccccccccccc1"}""", 201)
+            }
+        },
+    )
 }

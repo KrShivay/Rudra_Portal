@@ -575,7 +575,10 @@ class PgImpsViewModel(
                     it.copy(
                         verifyingPennyDrop = false,
                         pennyDropResult = res,
-                        pennyDropIdempotencyKey = if (res != null) null else idempKey,
+                        pennyDropIdempotencyKey = null,
+                        // A sent verification leaves the entry, so it cannot be sent again under a new key.
+                        pennyDropQuote = if (res != null) it.pennyDropQuote else null,
+                        beneAccountNumber = if (res != null) it.beneAccountNumber else "",
                         outcomeDialog = if (res == null) {
                             PgOutcomeDialogState(
                                 ReceiptStatus.PENDING,
@@ -939,6 +942,12 @@ class PgImpsViewModel(
                     _state.update {
                         it.copy(
                             submittingTransfer = false,
+                            transferIdempotencyKey = null,
+                            transferQuote = null,
+                            selectedBeneficiary = null,
+                            transferOtpRef = null,
+                            transferOtpInput = "",
+                            transferOtpVerifiedRef = null,
                             outcomeDialog = PgOutcomeDialogState(
                                 ReceiptStatus.PENDING,
                                 strings.paymentPendingTitle,
@@ -1004,7 +1013,7 @@ class PgImpsViewModel(
                 responseSerializer = AppGetPgImpsTransferResponse.serializer(),
             )
             _state.update { it.copy(receipt = res.toReceiptModel(host.language.value)) }
-            _navEvent.value = PgTransferNavEvent.OpenImpsReceipt
+            _navEvent.value = PgTransferNavEvent.OpenImpsHistoryReceipt
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update {

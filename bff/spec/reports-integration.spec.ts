@@ -584,14 +584,14 @@ describe.skipIf(!available)("service reports with PostgreSQL and Redis", () => {
     expect(other.page.items[0]).toMatchObject({ mode: "cash", utr: null, decidedAt: null });
   });
 
-  it("rejects services the agent is not entitled to", async () => {
+  it("returns an empty report for a service the agent never had enabled", async () => {
     const response = await app.inject({
       url: "/portal/reports/v1/reports",
       query: { service: "aeps", from: "2026-11-19", to: "2026-11-19" },
       headers: { cookie: otherCookie },
     });
-    expect(response.statusCode).toBe(403);
-    expect(response.json()).toMatchObject({ code: "SERVICE_NOT_ENABLED" });
+    expect(response.statusCode).toBe(200);
+    expect(response.json().items).toEqual([]);
   });
 
   it("applies service-specific filters for recharge, aeps, bbps and credit", async () => {

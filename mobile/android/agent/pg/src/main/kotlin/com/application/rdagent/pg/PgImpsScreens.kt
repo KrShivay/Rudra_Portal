@@ -138,9 +138,9 @@ fun PgImpsScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = {
+        topBar = { PgPendingTopBar {
             KitTopAppBar(title = title, onBack = onBack)
-        },
+        } },
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -762,7 +762,7 @@ fun PgTransferReceiptScreen(
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
             if (receipt == null) {
-                KitEmptyState(title = title, description = strings.noReportRows)
+                KitEmptyState(title = title, description = strings.noReportRows, actionLabel = strings.back, onAction = onDone)
             } else {
                 ReceiptScreen(
                     receipt = receipt,

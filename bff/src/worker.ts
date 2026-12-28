@@ -157,18 +157,23 @@ async function main() {
         concurrency: 5,
       },
     );
+    // ioredis does not add its key prefix to pub/sub channels, and the admin API uses it.
+    const outboxChannel = `${redisPrefix(config)}outbox`;
     const outboxSub = redis.duplicate();
     outboxSub.on("error", () => {});
     outboxSub.on("message", (channel, outboxId) => {
-      if (channel !== "outbox:notify") return;
+      if (channel !== `${outboxChannel}:notify`) return;
       void processTempPasswordOutbox(outboxId)
-        .then((result) => redis.publish(`outbox:result:${outboxId}`, JSON.stringify(result)))
+        .then((result) =>
+          redis.publish(`${outboxChannel}:result:${outboxId}`, JSON.stringify(result)),
+        )
         .catch((error: unknown) => {
           logger.error("Outbox notification delivery failed");
           reportSentryError(error, { code: "WORKER_ERROR", reason: "OUTBOX_DELIVERY_ERROR" });
         });
     });
-    await outboxSub.subscribe("outbox:notify");
+    await outboxSub.connect();
+    await outboxSub.subscribe(`${outboxChannel}:notify`);
     metrics.observe(worker);
     worker.on("error", (error) => {
       logger.error("Outbox worker failed");
@@ -310,6 +315,8 @@ async function main() {
         config,
         keyring,
         sms: smsSender(config.TEMP_CREDENTIAL_TTL_HOURS * 3600),
+        email: messageEmailSender,
+        logger,
       }),
       (worker) => {
         metrics.observe(worker);
@@ -330,24 +337,21 @@ async function main() {
       logger,
       metrics.observe,
     );
-    installShutdown(
-      () => {
-        outboxSub.disconnect();
-        return closeWorker({
-          metrics,
-          workers: [retention, provisioning, maintenance, status, email, sms, push, worker],
-          events,
-          core,
-          database,
-          redis,
-          connection,
-          tracing,
-          sentry,
-          logger,
-        });
-      },
-      config.SHUTDOWN_TIMEOUT_MS,
-    );
+    installShutdown(() => {
+      outboxSub.disconnect();
+      return closeWorker({
+        metrics,
+        workers: [retention, provisioning, maintenance, status, email, sms, push, worker],
+        events,
+        core,
+        database,
+        redis,
+        connection,
+        tracing,
+        sentry,
+        logger,
+      });
+    }, config.SHUTDOWN_TIMEOUT_MS);
     await Promise.all([
       worker.waitUntilReady(),
       push.waitUntilReady(),

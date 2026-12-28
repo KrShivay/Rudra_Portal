@@ -39,6 +39,7 @@ import { SlipPreview } from "./credit-slip";
 import { ActionDialog, field, formatIstDateTime, QueryError } from "./forms";
 import { describeError, messages as m } from "./messages";
 import { showOutcome } from "./outcome";
+import { savedLocationRows } from "./saved-location";
 import { useAdminDispatch } from "./store";
 
 type Filters = Omit<GetAdminCreditV1RequestsApiArg, "cursor">;
@@ -815,6 +816,7 @@ function RequestFields({ row }: { row: CreditRequest }) {
           { label: m.submittedAt, value: dateTime(row.createdAt) },
           { label: m.updatedAt, value: dateTime(row.updatedAt) },
           { label: m.decidedAt, value: row.decidedAt ? dateTime(row.decidedAt) : m.none },
+          ...savedLocationRows(row.geo, m),
         ]}
       />
     </Stack>

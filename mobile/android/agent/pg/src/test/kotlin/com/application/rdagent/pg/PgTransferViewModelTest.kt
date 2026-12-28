@@ -538,4 +538,165 @@ class PgTransferViewModelTest {
         assertEquals(0, postCalls)
         assertEquals(1, host.tpinCalls.size)
     }
+
+    private fun unknownTransferHost(writes: MutableList<String>) = FakeTransferHost(
+        getHandler = { path ->
+            when {
+                path.startsWith("/app/pg/v1/transfer-config") -> okJson(TRANSFER_CONFIG_JSON)
+                path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":2500000,"currency":"INR"}""")
+                path.startsWith("/app/pg/v1/inter-ft/agents") -> okJson("""{"items":[{"id":"cp-1","name":"Sub Agent","mobile":"9822222222","zone":"DL","balance":500000,"relationship":"sub_agent"}]}""")
+                else -> okJson("{}")
+            }
+        },
+        postHandler = { path, _, _ ->
+            when (path) {
+                "/app/pg/v1/intra-ft/recipient" -> okJson("""{"id":"rec-1","name":"Anil Verma","mobile":"9811111111","zone":"DL"}""")
+                "/app/pg/v1/intra-ft/quote" -> okJson("""{"recipientId":"rec-1","amount":100000,"customBasisPoints":0,"fixedBasisPoints":20,"fixedCharge":200,"customCharge":0,"finalAmount":99800,"balance":2500000}""")
+                else -> {
+                    writes += path
+                    errJson(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+                }
+            }
+        },
+    )
+
+    @Test
+    fun pendingIntraTransferThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgFundTransferViewModel(unknownTransferHost(writes))
+        vm.loadIntraInitial()
+        vm.updateIntraMobile("9811111111")
+        vm.lookupIntraRecipient()
+        vm.updateIntraAmount("1000")
+        vm.quoteIntraTransfer()
+        vm.submitIntraTransfer()
+        vm.submitIntraTransfer()
+
+        assertEquals(1, writes.size)
+        assertNull(vm.intraState.value.quote)
+    }
+
+    @Test
+    fun pendingInterTransferThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgFundTransferViewModel(unknownTransferHost(writes))
+        vm.loadInterInitial(
+            PgInterPullPrefill(
+                originalTransferId = "orig-push-1",
+                counterpartyId = "cp-1",
+                counterpartyName = "Sub Agent",
+                remainingPaise = 30_000L,
+            ),
+        )
+        vm.updateInterAmount("200")
+        vm.submitInterTransfer()
+        vm.submitInterTransfer()
+
+        assertEquals(1, writes.size)
+        assertEquals("", vm.interState.value.amountInput)
+    }
+
+    @Test
+    fun pendingTopUpThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgTopUpCreditViewModel(unknownTransferHost(writes))
+        vm.loadAddFundsInitial()
+        vm.updateAddFundsAmount("500")
+        vm.startTopUp()
+        vm.startTopUp()
+
+        assertEquals(1, writes.size)
+        assertEquals("", vm.addFundsState.value.amountInput)
+    }
+
+    private fun unknownImpsHost(writes: MutableList<String>) = FakeTransferHost(
+        getHandler = { path ->
+            when {
+                path.startsWith("/app/pg/v1/transfer-config") -> okJson(TRANSFER_CONFIG_JSON)
+                path.startsWith("/app/pg/v1/wallet") -> okJson("""{"balance":2500000,"currency":"INR"}""")
+                path.startsWith("/app/pg/v1/imps/banks") -> okJson("""{"items":[{"bankName":"HDFC Bank","ifsc":"HDFC0001234"}]}""")
+                path.startsWith("/app/pg/v1/imps/transfers") -> okJson("""{"items":[]}""")
+                path == "/app/pg/v1/credit/accounts" ->
+                    okJson("""{"accounts":[{"bankName":"HDFC Bank","accountLast4":"4321","id":"acct-1","ifsc":"HDFC0001234","modes":["neft"]}],"limits":{"minAmount":10000,"maxAmount":50000000,"depositDateWindowDays":30}}""")
+                else -> okJson("{}")
+            }
+        },
+        postHandler = { path, _, _ ->
+            when (path) {
+                "/app/pg/v1/imps/senders/lookup" -> okJson(
+                    SENDER_FOUND_JSON.replace(
+                        "\"beneficiaries\": []",
+                        """"beneficiaries": [{"bankName":"HDFC Bank","accountNumber":"1234567801","ifsc":"HDFC0001234","nickname":"Home","id":"bene-1","holderName":"Ramesh Kumar","status":"active"}]""",
+                    ),
+                )
+                "/app/pg/v1/imps/penny-drop/quote" -> okJson("""{"fee":500,"gst":90,"totalCharges":590}""")
+                "/app/pg/v1/imps/quote" ->
+                    okJson("""{"fee":1000,"gst":180,"totalCharges":1180,"amount":100000,"debitAmount":100000,"remainingDailyLimit":2500000}""")
+                "/app/pg/v1/imps/otp" ->
+                    okJson("""{"otpRef":"otp-ref-1","expiresAt":"2026-12-15T12:00:00Z","resendAvailableAt":"2026-12-15T11:55:00Z","message":"Sent"}""")
+                "/app/pg/v1/imps/otp/verify" -> okJson("""{"otpRef":"otp-ref-1","purpose":"transfer","message":"Verified"}""")
+                else -> {
+                    writes += path
+                    errJson(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+                }
+            }
+        },
+        multipartHandler = { _, _, _ -> okJson("""{"slipId":"slip-1"}""") },
+    )
+
+    @Test
+    fun pendingPennyDropThenVerifyAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgImpsViewModel(unknownImpsHost(writes))
+        vm.loadInitial(PgImpsService.SENDER_TRANSFER)
+        vm.updateSenderMobile("9876543210")
+        vm.lookupSender()
+        vm.toggleAddBeneficiary(true)
+        vm.selectBank(vm.state.value.banks.first())
+        vm.updateBeneAccountNumber("1234567801")
+        vm.updateBeneNickname("Home")
+        vm.quotePennyDrop()
+        vm.verifyPennyDrop()
+        vm.verifyPennyDrop()
+
+        assertEquals(listOf("/app/pg/v1/imps/penny-drop"), writes)
+        assertNull(vm.state.value.pennyDropQuote)
+    }
+
+    @Test
+    fun pendingImpsTransferThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgImpsViewModel(unknownImpsHost(writes))
+        vm.loadInitial(PgImpsService.SENDER_TRANSFER)
+        vm.updateSenderMobile("9876543210")
+        vm.lookupSender()
+        vm.selectBeneficiaryForTransfer((vm.state.value.lookupState as PgImpsLookupState.Found).beneficiaries.first())
+        vm.updateTransferAmount("1000")
+        vm.quoteTransfer()
+        vm.sendTransferOtp()
+        vm.updateTransferOtp("654321")
+        vm.verifyTransferOtp()
+        vm.submitTransfer()
+        vm.submitTransfer()
+
+        assertEquals(listOf("/app/pg/v1/imps/transfers"), writes)
+        assertNull(vm.state.value.transferQuote)
+    }
+
+    @Test
+    fun pendingCreditRequestThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgTopUpCreditViewModel(unknownImpsHost(writes))
+        vm.loadCreditAccounts()
+        vm.updateCreditAmount("500")
+        vm.updateCreditUtr("UTR1234567890")
+        vm.updateCreditBranchName("CP Branch")
+        vm.updateCreditBranchCode("CP01")
+        vm.onSlipPicked(byteArrayOf(1, 2, 3), "image/png", "slip.png")
+        vm.submitCreditRequest()
+        vm.submitCreditRequest()
+
+        assertEquals(listOf("/app/pg/v1/credit/requests"), writes)
+        assertEquals("", vm.creditState.value.amountInput)
+    }
 }

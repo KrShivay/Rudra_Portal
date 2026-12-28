@@ -121,6 +121,11 @@ import type {
   KycReviewSummary,
   KycReviewsQuery,
   kycReviewReasonsSchema,
+  kycReviewReasonItemSchema,
+  KycReviewReasonsQuery,
+  CreateKycReviewReason,
+  UpdateKycReviewReason,
+  KycReviewReasonStateWrite,
   kycReviewsPageSchema,
   kycReviewChangesPageSchema,
   KycSession,
@@ -455,7 +460,29 @@ export interface CoreClient {
     body: CorrectKycProfile,
     context: CoreCallContext,
   ): Promise<z.infer<typeof kycCorrectionResultSchema>>;
-  listKycReviewReasons(context: CoreCallContext): Promise<z.infer<typeof kycReviewReasonsSchema>>;
+  listKycReviewReasons(
+    context: CoreCallContext,
+    query?: KycReviewReasonsQuery,
+  ): Promise<z.infer<typeof kycReviewReasonsSchema>>;
+  createKycReviewReason(
+    body: CreateKycReviewReason,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof kycReviewReasonItemSchema>>;
+  updateKycReviewReason(
+    code: string,
+    body: UpdateKycReviewReason,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof kycReviewReasonItemSchema>>;
+  retireKycReviewReason(
+    code: string,
+    body: KycReviewReasonStateWrite,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof kycReviewReasonItemSchema>>;
+  restoreKycReviewReason(
+    code: string,
+    body: KycReviewReasonStateWrite,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof kycReviewReasonItemSchema>>;
 
   getAgentKyc(agentId: string, context: CoreCallContext): Promise<AgentKyc>;
   lookupAgent(body: AgentLookupRequest, context: CoreCallContext): Promise<AgentLookup>;

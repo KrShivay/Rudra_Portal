@@ -518,6 +518,22 @@ class SignInViewModelTest {
     }
 
     @Test
+    fun recoveryNewPasswordNeedsEightToTwentyWithALetterAndADigit() = runTest {
+        val vm = createVm()
+        fun errorFor(password: String): String? {
+            // The 1-digit secret fails too, so nothing is sent.
+            vm.submitRecoveryReset(RecoverySecretType.TPIN, "1", RecoveryProofType.PAN, "ABCDE1234F", password)
+            return vm.state.value.recoveryPasswordError
+        }
+        listOf("abcde12", "a".repeat(20) + "1", "abcdefgh", "12345678").forEach {
+            assertEquals(it, AppStrings.recoveryPasswordErrorLength, errorFor(it))
+        }
+        listOf("abcdefg1", "a".repeat(19) + "1", "Ab#1 !@-", "  abc123  ").forEach {
+            assertNull(it, errorFor(it))
+        }
+    }
+
+    @Test
     fun forgotPasswordResendViaCaptchaUpdatesResendTimer() = runTest {
         val vm = createVm()
         vm.startForgotPassword()

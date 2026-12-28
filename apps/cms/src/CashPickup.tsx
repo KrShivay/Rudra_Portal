@@ -181,7 +181,7 @@ export function CashPickup({ active }: { active: boolean }) {
           setTrackingKey(idempotencyKey);
           setFeedback({ message: msg.checking, requestId: failure.requestId, pending: true });
         } else {
-          key.current = undefined;
+          if (problem !== "SERVICE_NOT_ENABLED") key.current = undefined;
           const errors = extractFieldErrors<"rupees">(error);
           if (errors) fields.showErrors(errors);
           else setFeedback(failure);

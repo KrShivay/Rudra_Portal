@@ -134,6 +134,18 @@ const ROUTE_CASES: readonly RouteCase[] = [
     permission: "admin.security-settings.edit",
     oldAllowed: oneOf("admin"),
   },
+  {
+    method: "GET",
+    url: "/admin/settings/v1/default-services",
+    permission: "admin.default-services.read",
+    oldAllowed: oneOf("admin"),
+  },
+  {
+    method: "PUT",
+    url: "/admin/settings/v1/default-services/agent",
+    permission: "admin.default-services.edit",
+    oldAllowed: oneOf("admin"),
+  },
 
   // users
   {

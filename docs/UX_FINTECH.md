@@ -1,11 +1,11 @@
 # Fintech UI refresh (UX2)
 
-Owner request (20 November 2026): make the portal look and feel like a modern fintech dashboard; inspiration given by the owner: the shadcn UI kit default dashboard (shadcnuikit.com/dashboard/default) and the "Liner" React admin dashboard template. This brief is our own description of that style for our product — we do not copy either template's code, assets or exact layout. It extends the approved [UX brief](UX_REVAMP.md); the standing product rules in the project rules still apply (no prefilled inputs, `SearchSelect`, full numbers on reports, TPIN per money submit, toasts, stepper forms, result dialog).
+The one UI brief for web, admin, KYC and (where it applies) the agent app. It covers the UX revamp (owner, 19 November 2026), the fintech refresh (owner, 20 November 2026; inspired by the shadcn default dashboard and the "Liner" admin template, with no code or assets copied) and the UI review rules (11–14 December 2026). The project rules still apply.
 
 ## Constraints
 
 - Stay on MUI 5 + Emotion with `@rd/ui`; no Tailwind, Radix or shadcn code. `@mui/icons-material` stays the only glyph library.
-- New visual values live in a **v2-only token layer** (new `packages/tokens/fintech.json` → `@rd/tokens` + `portal.css` variables + the MUI theme). Do not change `packages/tokens/tokens.json` or `brand.json` (they also generate frozen legacy outputs).
+- Visual values live in token files (`packages/tokens/fintech.json` and friends → `@rd/tokens`, `portal.css` variables and the MUI theme).
 - Charts are small in-house SVG components in `@rd/ui` (sparkline, area, bar, donut); no chart library unless a later task proves the need. Respect bundle budgets.
 - Light and dark mode parity; WCAG AA contrast; keyboard and screen-reader support for every new control; reduced-motion respected.
 
@@ -19,7 +19,7 @@ Owner request (20 November 2026): make the portal look and feel like a modern fi
 
 ## Foundations (22 Nov)
 
-The v2 token layer tracks the owner’s light and dark palettes. Existing fintech keys keep their names where they already express the same role.
+Token names for the owner’s light and dark palettes:
 
 | Design name                                    | CSS custom property                                                                            |
 | ---------------------------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -49,15 +49,18 @@ The source of truth is the owner's design handoff `rudra-design/` (HANDOFF.md, t
 
 ## Home (dashboard)
 
-- The dark hero band greets the agent in IST and links to today’s statement and the Services menu. It shows wallet balance and held funds, today’s volume against the seven-day average, today’s transaction count against yesterday, and the success rate with pending and failed counts.
-- Service tiles use the Home catalogue and share the shell’s Services menu. On Home, keys 1–9 select the matching available tile and N opens Services.
-- Recent transactions can be filtered by status and show IST time, masked customer or account identifiers, copyable IDs, amounts, status and invoices. Notices sit beside the table on desktop, with critical notices repeated above the hero.
-- The bottom row shows seven-day volume with today highlighted and service mix by volume. Below 600 px, the hero shows a wallet top-up button and three compact metrics, services use a four-column icon grid, and recent rows stack their details.
+- KPI tiles: wallet balance (masked, with reveal, refresh and held funds), today’s volume and transactions today. Home shows **no** success-rate, pending or failed stats (project rules).
+- Service tiles share the shell’s Services menu and can be starred as favourites. Keys 1–9 open a tile and N opens Services. Below 600 px they become a compact grid.
+- Critical notices show at the top. Recent transactions (masked customer or account identifiers, status pill) sit beside Notices, with “Open in Reports”.
+- Two charts: volume for the last 7 days and service mix.
 
 ## Service pages (credit, recharge, BBPS, DMT, settlement, AePS)
 
 - **Two-pane desktop layout:** the stepper form card on the left (≈ 7/12) and a **context panel** on the right (≈ 5/12): available balance, the service's limits/rules (e.g. settlement limits and daily remaining, DMT sender limits), today's totals for this service and the last 5 transactions with status badges. AePS shows 3 recent transactions to keep the desktop form and footer in view. Mobile: single column, context panel collapses under the form.
-- Tabs (form / Today / service-specific) become a segmented control in the page header.
+- Tabs (form / Today / service-specific) are a segmented control in the page header. Each service page keeps a **Today** tab for the current IST day; date ranges are on the one Reports page.
+- Multi-step flows use `StepperForm` (horizontal on desktop, “Step 2 of 3” on mobile, per-step validation). Only the current step shows. Independent areas use tabs; lists use tables or compact rows with pagination.
+- Every money flow shows success, failure or pending in the shared result dialog (icon, title, amount, reference, short message, actions). Pending updates live inside it. No result banners on the page.
+- Names are the same everywhere (tile, menu, title, breadcrumb): “Recharge”, “Bill payments”, “Money transfer”, “AePS”, “Load wallet”, “Settlement”.
 - Result dialog and invoice: receipt-like card (brand header, big amount, status badge, key/value rows with tabular numbers, copyable IDs, Print / Share / Invoice actions).
 
 - **Recharge** uses Number → Amount → Confirm, with masked summaries, prepaid plan browsing, wallet and operator context, and TPIN receipts that update while pending.
@@ -71,7 +74,10 @@ The source of truth is the owner's design handoff `rudra-design/` (HANDOFF.md, t
 
 ## Data tables (Reports, Today, Statement, admin lists)
 
-- Shared table with a **toolbar**: search, status filter chips, service filter, date range (kept per the standing rule), column visibility, density toggle, CSV export; sticky header; zebra-free rows with hover; right-aligned amounts; copy-to-clipboard on IDs (full ID visible in a tooltip); pagination "1–20 of 134" with page size; empty and error states.
+- Shared table with search, service filter, date range, column visibility, density toggle and CSV export; sticky header; zebra-free rows with hover; right-aligned amounts; copy on IDs; “1–20 of 134” pagination with page size; empty and error states.
+- Reports list successful rows only, with no status filter. Status filters are for staff lists.
+- Every report row has an **Invoice** button that opens the shared receipt dialog (Print and Share on WhatsApp).
+- Report columns, where they apply: date and time (IST), counterparty (sender, beneficiary, account, operator or biller), amount, status, mode, fee, then transaction ID and RRN/bank or operator reference. AePS adds bank and customer mobile; credit adds company account, mode and UTR. Numbers are shown in full (owner, 19 November 2026). Aadhaar is never stored or shown.
 
 ## Admin web
 
@@ -82,7 +88,7 @@ The source of truth is the owner's design handoff `rudra-design/` (HANDOFF.md, t
 
 ## Review
 
-Visual specs at 1440 px and mobile, light and dark, for every changed screen; the owner approves the screenshots before the refresh is done. Approved screens become the new bar for later screens.
+Visual specs at 1440 px and mobile, light and dark, for every changed screen. The owner approves the screenshots; approved screens become the bar for later ones.
 
 ## Implementation notes
 
@@ -108,3 +114,22 @@ Every screen on web, admin, KYC and the agent app follows these (from the UI aud
 10. Tables: date & time first, then decision fields (counterparty, amount, status); technical IDs last (owner, 11 Dec).
 11. Page identity: every page has a clear title; profile-like pages lead with the subject.
 12. Field errors (owner, 14 Dec): on submit, every missing or invalid field turns red with its own message below it, and the page scrolls to and focuses the first one. No generic "check the information" message when a field is at fault.
+13. Dates: one format, `11 Dec 2026, 11:04 am IST` (dates `11 Dec 2026`). Never raw `toLocaleString()` or ISO text.
+14. Mobile tables never hide amount, status or the row action; stacked cards under 600 px.
+15. One shared pagination bar (rows per page, range, Previous/Next).
+16. Fields are sized to their content (width tokens per type: mobile, PIN code, IFSC, amount, search).
+17. One contained primary button per view; row actions as text or icon; destructive actions in the error colour and set apart.
+18. Different destinations get different labels; no duplicate links to the same page.
+19. Validate on blur or submit, clear errors as the user fixes them, show format hints and errors next to the field.
+20. Show loading on the tapped control with a verb (“Checking…”); a refresh keeps rows and shows progress.
+21. Expiry labels and actions follow the same state (hide a QR at zero).
+22. Tabs keep whole words and show a scroll cue at 390 px; check Hindi.
+23. Check dark-mode contrast for links, disabled controls and chart marks.
+24. Breadcrumbs name the current page; navigation highlights the active section.
+25. Enlarged input text goes on the inner `input`, never the outlined root (keeps the label notch right).
+26. Pre-select when there is only one option; offer last-used or popular values where data exists.
+27. Guard live states (QR, OTP wait, in-flight payment, half-filled stepper) against route, tab and window leave.
+28. Modals and transient details do not push history; final results `replace` history.
+29. Menus group items with dividers; utility actions (copy, reveal) are icon buttons with a tooltip and `aria-label`.
+30. A row action opens what its label says; empty states offer the create action in place.
+31. Gating steps (daily authentication, TPIN) are modals over the visible workspace, not page replacements.

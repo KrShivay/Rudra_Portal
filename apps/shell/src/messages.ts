@@ -52,9 +52,6 @@ const chromeHindi: Readonly<Record<string, string>> = {
   "Refresh balance": "बैलेंस रीफ़्रेश करें",
   Held: "होल्ड पर",
   "Sign out": "साइन आउट करें",
-  "Not enabled for your account": "आपके खाते के लिए चालू नहीं है",
-  "Ask your distributor or support to enable it.":
-    "इसे चालू कराने के लिए अपने डिस्ट्रीब्यूटर या सपोर्ट से कहें।",
   "Help & support": "सहायता और सपोर्ट",
 };
 
@@ -76,7 +73,7 @@ export const shellMessages = {
     passwordRequired: "Enter your password.",
     captchaRequired: "Enter the digits shown above.",
     currentPasswordRequired: "Enter your current password.",
-    newPasswordRequired: "Enter a new password with at least 12 characters.",
+    newPasswordRequired: "Use 8–20 characters, at least one letter and one digit.",
     pinRequired: "Enter a 6-digit PIN.",
     tpinRequired: "Enter a 6-digit TPIN.",
     codeMismatch: "Enter the same code in both fields.",
@@ -99,7 +96,7 @@ export const shellMessages = {
     passwordRequired: "अपना पासवर्ड दर्ज करें।",
     captchaRequired: "ऊपर दिखाए गए अंक दर्ज करें।",
     currentPasswordRequired: "अपना वर्तमान पासवर्ड दर्ज करें।",
-    newPasswordRequired: "कम से कम 12 अक्षरों का नया पासवर्ड दर्ज करें।",
+    newPasswordRequired: "8–20 अक्षर रखें, जिनमें कम से कम एक अंग्रेज़ी अक्षर और एक अंक हो।",
     pinRequired: "6 अंकों का PIN दर्ज करें।",
     tpinRequired: "6 अंकों का TPIN दर्ज करें।",
     codeMismatch: "दोनों फ़ील्ड में एक ही कोड दर्ज करें।",

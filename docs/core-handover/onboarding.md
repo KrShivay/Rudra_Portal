@@ -524,12 +524,14 @@ Replace one application section
 | Body   | `data.state`              | Yes      | string, min length `1`, max length `80`                         | —            |
 | Body   | `data.district`           | Yes      | string, min length `1`, max length `80`                         | —            |
 | Body   | `data.tehsil`             | Yes      | string, min length `1`, max length `80`                         | —            |
+| Body   | `data.city`               | No       | string, min length `1`, max length `80`                         | —            |
 | Body   | `data.entryMode`          | No       | `"lookup"`, `"manual"`                                          | —            |
 | Body   | `section`                 | Yes      | `"declarations"`                                                | —            |
 | Body   | `data.politicallyExposed` | Yes      | boolean                                                         | —            |
 | Body   | `data.selfDeclared`       | Yes      | `true`                                                          | —            |
 | Body   | `section`                 | Yes      | `"business"`                                                    | —            |
 | Body   | `data.category`           | Yes      | string, min length `1`, max length `80`                         | —            |
+| Body   | `data.areaType`           | No       | `"urban"`, `"rural"`                                            | —            |
 | Body   | `data.gstin`              | No       | string, pattern `^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][0-9]Z[A-Z0-9]$` | —            |
 
 ### Request example
@@ -679,19 +681,20 @@ Register verified document bytes
 
 ### Request schema
 
-| In     | Field             | Required | Schema                                                                                                                       | Applies when |
-| ------ | ----------------- | -------- | ---------------------------------------------------------------------------------------------------------------------------- | ------------ |
-| path   | `applicationId`   | Yes      | string, uuid                                                                                                                 | —            |
-| header | `X-Request-ID`    | Yes      | string                                                                                                                       | —            |
-| header | `traceparent`     | No       | string                                                                                                                       | —            |
-| header | `Idempotency-Key` | Yes      | string, uuid                                                                                                                 | —            |
-| Body   | `clientRef`       | Yes      | string, uuid                                                                                                                 | —            |
-| Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0`                                                                            | —            |
-| Body   | `contentType`     | Yes      | `"application/pdf"`, `"image/jpeg"`, `"image/png"`, `"image/webp"`                                                           | —            |
-| Body   | `sizeBytes`       | Yes      | integer, min `1`, max `5242880`                                                                                              | —            |
-| Body   | `contentBase64`   | Yes      | string, min length `1`, max length `6990511`                                                                                 | —            |
-| Body   | `type`            | Yes      | `"pan_card"`, `"aadhaar_front"`, `"aadhaar_back"`, `"business_proof"`, `"shop_photo"`, `"selfie_with_store"`, `"bank_proof"` | —            |
-| Body   | `sha256`          | Yes      | string, pattern `^[0-9a-f]{64}$`                                                                                             | —            |
+| In     | Field             | Required | Schema                                                                                                                                                                                                   | Applies when |
+| ------ | ----------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------ |
+| path   | `applicationId`   | Yes      | string, uuid                                                                                                                                                                                             | —            |
+| header | `X-Request-ID`    | Yes      | string                                                                                                                                                                                                   | —            |
+| header | `traceparent`     | No       | string                                                                                                                                                                                                   | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                                                                                                                                                                             | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                                                                                                                                                                             | —            |
+| Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0`                                                                                                                                                        | —            |
+| Body   | `contentType`     | Yes      | `"application/pdf"`, `"image/jpeg"`, `"image/png"`, `"image/webp"`                                                                                                                                       | —            |
+| Body   | `sizeBytes`       | Yes      | integer, min `1`, max `5242880`                                                                                                                                                                          | —            |
+| Body   | `contentBase64`   | Yes      | string, min length `1`, max length `6990511`                                                                                                                                                             | —            |
+| Body   | `type`            | Yes      | `"pan_card"`, `"aadhaar_front"`, `"aadhaar_back"`, `"aadhaar_photo"`, `"business_proof"`, `"business_goods_photo"`, `"shop_photo"`, `"selfie_with_store"`, `"employee_photo_with_owner"`, `"bank_proof"` | —            |
+| Body   | `subtype`         | No       | string, min length `1`, max length `80`                                                                                                                                                                  | —            |
+| Body   | `sha256`          | Yes      | string, pattern `^[0-9a-f]{64}$`                                                                                                                                                                         | —            |
 
 ### Request example
 
@@ -2342,6 +2345,7 @@ Confirm bank fields and start penny drop
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `accountType`     | No       | `"savings"`, `"current"`                          | —            |
 | Body   | `accountNumber`   | Yes      | string, pattern `^[0-9]{5,18}$`                   | —            |
 | Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`          | —            |
 | Body   | `holderName`      | Yes      | string, min length `1`, max length `35`           | —            |

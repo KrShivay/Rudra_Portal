@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { backofficeUsers } from "../../platform/db-schema.js";
@@ -49,6 +49,7 @@ async function loadEffectivePermissions(
         and(
           eq(backofficeUserRoles.roleId, backofficeRoles.id),
           eq(backofficeRoles.status, "active"),
+          ne(backofficeRoles.portal, "sales"),
         ),
       )
       .innerJoin(
@@ -66,9 +67,7 @@ async function loadEffectivePermissions(
         backofficeResponsibilityPermissions,
         eq(backofficeResponsibilities.id, backofficeResponsibilityPermissions.responsibilityId),
       )
-      .where(
-        and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.status, "active")),
-      );
+      .where(and(eq(backofficeUserRoles.userId, userId), eq(backofficeUserRoles.status, "active")));
 
     return mergePermissionGrants([
       ...rows.map((r) => ({ permission: r.permission, scopes: r.scope ?? null })),

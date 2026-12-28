@@ -38,6 +38,7 @@ import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.common.net.upload
 import com.application.rdagent.common.ui.ReceiptStatus
+import java.net.URLDecoder
 import java.net.URLEncoder
 import java.time.Clock
 import java.util.UUID
@@ -46,6 +47,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 data class CreditOutcomeDialogState(
     val status: ReceiptStatus,
@@ -186,7 +189,7 @@ sealed interface CreditNavEvent {
 
 class CreditViewModel(
     private val host: AgentHost,
-    private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { emptyList() },
+    private val pendingRecordsProvider: () -> List<PendingMoneyRecord> = { host.money.pendingRecords("credit") },
     private val clock: Clock = Clock.system(CreditValidation.IST_ZONE),
 ) {
     private fun strings(): CreditMessageSet = CreditStrings.forLang(host.language.value)
@@ -248,6 +251,7 @@ class CreditViewModel(
                     )
                 }
             }
+            preselectSingle()
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -256,6 +260,16 @@ class CreditViewModel(
             }
             _state.update { it.copy(loadingAccounts = false, accountsError = error.message) }
         }
+    }
+
+    /** With only one account, or one mode on it, there is nothing to choose. */
+    private fun preselectSingle() = _state.update { current ->
+        if (current.isEditing) return@update current
+        val account = current.selectedAccount ?: current.whitelistedAccounts.singleOrNull() ?: return@update current
+        current.copy(
+            selectedAccountId = account.id,
+            selectedMode = current.selectedMode ?: account.modes.singleOrNull(),
+        )
     }
 
     fun selectAccount(accountId: String) {
@@ -269,6 +283,7 @@ class CreditViewModel(
                 fieldErrors = it.fieldErrors.copy(accountId = null, mode = null, utr = null),
             )
         }
+        preselectSingle()
     }
 
     fun selectMode(mode: AppGetCreditAccountsResponseAccountsItemModesItem) {
@@ -342,7 +357,7 @@ class CreditViewModel(
     }
 
     fun setSlip(bytes: ByteArray, contentType: String, fileName: String) {
-        val err = CreditValidation.validateSlip(bytes, contentType)
+        val err = CreditValidation.validateSlip(bytes, contentType, host.language.value)
         if (err != null) {
             _state.update {
                 it.copy(
@@ -696,37 +711,97 @@ class CreditViewModel(
         }
     }
 
-    suspend fun resumePending() {
-        val record = _state.value.availablePendingRecord ?: return
-        if (_state.value.submitting) return
+    suspend fun resumePending(
+        record: PendingMoneyRecord? = _state.value.availablePendingRecord ?: _state.value.pending?.record,
+    ) {
+        if (record == null || _state.value.submitting) return
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
-        val element = runCatching { AppJson.parseToJsonElement(record.bodyWithoutTpinJson) }.getOrNull()
-        if (element == null) {
-            _state.update {
-                it.copy(
-                    submitting = false,
-                    availablePendingRecord = null,
-                    outcomeDialog = CreditOutcomeDialogState(
-                        status = ReceiptStatus.FAILED,
-                        title = strings().cannotResumeTitle,
-                        message = strings().cannotResumeMessage,
-                    ),
-                )
-            }
+        val saved = runCatching { AppJson.parseToJsonElement(record.bodyWithoutTpinJson) as JsonObject }.getOrNull()
+        if (saved != null && record.routePath != AppRoutes.appCreateCreditRequest().path) {
+            resumeEdit(record, saved)
+            return
+        }
+        if (saved == null) {
+            showCannotResume()
             return
         }
         val action = createMoneyAction(
             amountPaise = null,
-            buildBody = { tpin ->
-                if (tpin.isNullOrBlank()) element else kotlinx.serialization.json.buildJsonObject {
-                    (element as? kotlinx.serialization.json.JsonObject)?.forEach { (k, v) -> put(k, v) }
-                    put("tpin", kotlinx.serialization.json.JsonPrimitive(tpin))
-                }
-            },
+            buildBody = { tpin -> saved.withTpin(tpin) },
         )
         val outcome = host.money.resume(record, action)
-        _state.update { it.copy(availablePendingRecord = null) }
         handleMoneyOutcome(outcome, resumedRecord = record)
+        checkStoredPendingRecords()
+    }
+
+    private fun showCannotResume() {
+        _state.update {
+            it.copy(
+                submitting = false,
+                availablePendingRecord = null,
+                outcomeDialog = CreditOutcomeDialogState(
+                    status = ReceiptStatus.FAILED,
+                    title = strings().cannotResumeTitle,
+                    message = strings().cannotResumeMessage,
+                ),
+            )
+        }
+    }
+
+    /** A saved edit is sent again to the same request with its own key. */
+    private suspend fun resumeEdit(record: PendingMoneyRecord, saved: JsonObject) {
+        val editId = URLDecoder.decode(record.routePath.substringAfterLast('/'), "UTF-8")
+        val body = runCatching {
+            AppJson.decodeFromJsonElement(AppEditCreditRequestRequest.serializer(), saved.withTpin(""))
+        }.getOrNull()
+        if (body == null) {
+            showCannotResume()
+            return
+        }
+        val action = MoneyAction<AppEditCreditRequestRequest, JsonElement>(
+            serviceId = "credit",
+            route = AppRoutes.appEditCreditRequest(editId),
+            title = strings().updateTpinTitle,
+            amountPaise = null,
+            buildBody = { tpin ->
+                AppJson.decodeFromJsonElement(AppEditCreditRequestRequest.serializer(), saved.withTpin(tpin))
+            },
+            serializer = AppEditCreditRequestRequest.serializer(),
+            responseSerializer = JsonElement.serializer(),
+            stateOf = { TxnState.SUCCESS },
+            referenceOf = { editId },
+            messageOf = { strings().updateSuccessMessage },
+            tpinRequired = true,
+        )
+        val outcome = host.money.resume(record, action)
+        _state.update {
+            it.copy(
+                submitting = false,
+                outcomeDialog = when (outcome) {
+                    is MoneyOutcome.Success -> CreditOutcomeDialogState(
+                        ReceiptStatus.SUCCESS, strings().requestUpdatedTitle, strings().updateSuccessMessage,
+                    )
+                    is MoneyOutcome.Pending -> CreditOutcomeDialogState(
+                        ReceiptStatus.PENDING,
+                        strings().updatePendingTitle,
+                        outcome.message ?: strings().updatePendingMessage,
+                        outcome.requestId,
+                    )
+                    is MoneyOutcome.Failed -> CreditOutcomeDialogState(
+                        ReceiptStatus.FAILED,
+                        strings().couldNotUpdateTitle,
+                        outcome.message ?: strings().couldNotUpdateTitle,
+                        outcome.requestId,
+                    )
+                    else -> null
+                },
+            )
+        }
+        checkStoredPendingRecords()
+        if (outcome == MoneyOutcome.SessionExpired) {
+            host.navigator.sessionExpired()
+            _lastNavEvent.value = CreditNavEvent.SessionExpired
+        }
     }
 
     private fun createMoneyAction(
@@ -763,6 +838,7 @@ class CreditViewModel(
                     it.copy(
                         submitting = false,
                         pending = null,
+                        availablePendingRecord = null,
                         receipt = res.toReceiptData(outcome.message),
                         amountInput = "",
                         depositDate = "",
@@ -782,15 +858,21 @@ class CreditViewModel(
                 val msg = outcome.message
                     ?: res?.message
                     ?: strings().createSuccessFallback
+                val record = resumedRecord ?: pendingRecordsProvider().lastOrNull {
+                    it.serviceId == "credit" && it.routePath == AppRoutes.appCreateCreditRequest().path
+                }
                 _state.update {
-                    it.copy(
+                    val next = it.copy(
                         submitting = false,
                         pending = CreditPendingState(
                             creditRequestId = res?.id,
                             message = msg,
                             requestId = outcome.requestId,
-                            record = resumedRecord,
+                            record = record,
                         ),
+                    )
+                    // A sent request leaves the entry, so it cannot be sent again under a new key.
+                    if (resumedRecord != null) next else next.copy(
                         amountInput = "",
                         depositDate = "",
                         utr = "",
@@ -838,6 +920,10 @@ class CreditViewModel(
     suspend fun checkPendingStatus() {
         val pending = _state.value.pending ?: return
         val id = pending.creditRequestId
+        if (id == null && pending.record != null) {
+            resumePending(pending.record)
+            return
+        }
         if (id == null) {
             _state.update {
                 it.copy(
@@ -865,6 +951,7 @@ class CreditViewModel(
                             receipt = res.toReceiptData(),
                         )
                     }
+                    clearFinishedRecord(pending.record)
                     _lastNavEvent.value = CreditNavEvent.OpenReceipt
                 }
                 AppGetCreditRequestResponseState.FAILED -> {
@@ -875,11 +962,12 @@ class CreditViewModel(
                                 status = ReceiptStatus.FAILED,
                                 title = strings().requestRejectedTitle,
                                 message = res.message
-                                    ?: CreditValidation.reasonMessage(res.reason?.code?.name)
+                                    ?: CreditValidation.reasonMessage(res.reason?.code?.name, host.language.value)
                                     ?: strings().requestFailedTitle,
                             ),
                         )
                     }
+                    clearFinishedRecord(pending.record)
                 }
                 AppGetCreditRequestResponseState.PENDING -> {
                     _state.update {
@@ -912,7 +1000,12 @@ class CreditViewModel(
         }
     }
 
-    suspend fun loadRequests(stateFilter: AppListCreditRequestsResponseItemsItemState? = _state.value.requestStateFilter) {
+    suspend fun loadRequests(
+        stateFilter: AppListCreditRequestsResponseItemsItemState? = _state.value.requestStateFilter,
+        loadMore: Boolean = false,
+    ) {
+        val cursor = if (loadMore) _state.value.nextCursor else null
+        if (loadMore && (cursor == null || _state.value.loadingRequests)) return
         _state.update {
             it.copy(
                 loadingRequests = true,
@@ -922,9 +1015,8 @@ class CreditViewModel(
         }
         try {
             val today = CreditValidation.istToday(0, clock)
-            val from = CreditValidation.istToday(30, clock)
             val queryParams = buildList {
-                add("from=${urlEncode(from)}")
+                add("from=${urlEncode(today)}")
                 add("to=${urlEncode(today)}")
                 if (stateFilter != null) {
                     val stateStr = when (stateFilter) {
@@ -934,6 +1026,7 @@ class CreditViewModel(
                     }
                     add("state=${urlEncode(stateStr)}")
                 }
+                if (cursor != null) add("cursor=${urlEncode(cursor)}")
             }.joinToString("&")
             val route = AppRoutes.appListCreditRequests()
             val response = host.call(
@@ -943,7 +1036,7 @@ class CreditViewModel(
             )
             _state.update {
                 it.copy(
-                    requests = response.items,
+                    requests = if (loadMore) it.requests + response.items else response.items,
                     nextCursor = response.nextCursor,
                     loadingRequests = false,
                     requestsError = null,
@@ -1028,7 +1121,7 @@ class CreditViewModel(
                         cancellingId = null,
                         outcomeDialog = CreditOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = "Could not cancel request",
+                            title = strings().cancelFailedTitle,
                             message = error.message,
                             requestId = error.requestId,
                         ),
@@ -1078,6 +1171,7 @@ class CreditViewModel(
                     selectedMode = if (keepSelection) current.selectedMode else null,
                 )
             }
+            preselectSingle()
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -1177,6 +1271,12 @@ class CreditViewModel(
         _state.update { it.copy(challanBank = null) }
     }
 
+    private fun clearFinishedRecord(record: PendingMoneyRecord?) {
+        if (record == null) return
+        host.money.clearAfterFinalStatus(record)
+        checkStoredPendingRecords()
+    }
+
     fun currentAgentCode(): String? = (host.session.state.value as? SessionState.Active)?.agentCode
 
     private fun urlEncode(value: String): String = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
@@ -1245,3 +1345,6 @@ private fun AppGetCreditRequestResponse.toReceiptData() = CreditReceiptData(
     timestampIso = decidedAt ?: createdAt,
     message = message,
 )
+
+private fun JsonObject.withTpin(tpin: String?): JsonObject =
+    if (tpin == null) this else JsonObject(this + ("tpin" to JsonPrimitive(tpin)))

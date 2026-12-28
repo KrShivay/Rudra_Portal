@@ -266,10 +266,7 @@ describe("app factor change routes", () => {
     apps.push(f.app);
 
     for (const [url, payload] of [
-      [
-        "/app/auth/v1/password/change",
-        { currentPassword: "x", newPassword: "Valid#LongPassword2026" },
-      ],
+      ["/app/auth/v1/password/change", { currentPassword: "x", newPassword: "Valid#LongPass2026" }],
       ["/app/auth/v1/tpin/change/otp", {}],
       ["/app/auth/v1/tpin/change", { id: randomUUID(), code: "123456", newTpin: "192837" }],
       ["/app/auth/v1/tpin/setup", { tpin: "192837" }],
@@ -494,5 +491,59 @@ describe("app factor change routes", () => {
     expect(ok.json().status).toBe("ok");
     expect(ok.json().accessToken).toMatch(/^app_/);
     expect(f.getTpin()).toBe("847261");
+  });
+});
+
+describe("new password rule on every agent setter", () => {
+  const surfaces = [
+    ["web", "/portal/auth/v1/password/change", "/portal/auth/v1/recovery/password/reset"],
+    ["app", "/app/auth/v1/password/change", "/app/auth/v1/recover/password/reset"],
+  ] as const;
+  const origin = { origin: "http://localhost:3000", "x-requested-with": "portal" };
+  const invalid = [
+    ["abcde12", "FIELD_PASSWORD_LENGTH"],
+    ["abcdefghij12345678901", "FIELD_PASSWORD_LENGTH"],
+    ["abcdefgh", "FIELD_PASSWORD_COMPOSITION"],
+    ["12345678", "FIELD_PASSWORD_COMPOSITION"],
+  ] as const;
+  const valid = ["kv7!mq2z", "kv7!mq2zrt9?wx4&ph6L"];
+
+  it.each(surfaces)("%s change and recovery reset", async (surface, change, reset) => {
+    const f = await createAppFactorFixture();
+    apps.push(f.app);
+    const post = (url: string, payload: object) =>
+      f.app.inject({
+        method: "POST",
+        url,
+        headers: surface === "app" ? authHeader(f.token) : origin,
+        payload,
+      });
+    const changeBody = (newPassword: string) => ({ currentPassword: "Wrong#1", newPassword });
+    const resetBody = (newPassword: string) => ({
+      resetToken: "a".repeat(43),
+      secret: { type: "pin", value: "246810" },
+      proof: { type: "pan", value: "ABCDE1234F" },
+      newPassword,
+    });
+
+    for (const [newPassword, fieldCode] of invalid) {
+      for (const [url, body] of [
+        [change, changeBody(newPassword)],
+        [reset, resetBody(newPassword)],
+      ] as const) {
+        const response = await post(url, body);
+        expect(response.statusCode, `${url} ${newPassword}`).toBe(422);
+        expect(response.json()).toMatchObject({
+          code: "VALIDATION_ERROR",
+          fieldErrors: { newPassword: fieldCode },
+        });
+      }
+    }
+    for (const newPassword of valid) {
+      expect((await post(change, changeBody(newPassword))).json().code).not.toBe(
+        "VALIDATION_ERROR",
+      );
+      expect((await post(reset, resetBody(newPassword))).json().code).not.toBe("VALIDATION_ERROR");
+    }
   });
 });

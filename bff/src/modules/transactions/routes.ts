@@ -13,7 +13,8 @@ import {
 } from "../../core/contract/client.js";
 import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
-import { entitlements, transactions } from "../../platform/db-schema.js";
+import { transactions } from "../../platform/db-schema.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import { createIdempotencyStore, normalizeIdempotencyKey } from "../../platform/idempotency.js";
 import { hasAepsAuthRejection, type createAepsReceiptReader } from "../aeps/receipts.js";
 import type { BbpsCatalogue } from "../bbps/catalogue.js";
@@ -78,6 +79,7 @@ export async function registerTransactionRoutes(
     readSettlementReceipt: ReturnType<typeof createSettlementReceiptReader>;
     hub: ReturnType<typeof createSseHub>;
     core?: Pick<CoreClient, "getRefund">;
+    serviceCatalogue?: ServiceCatalogueStore;
   },
   appSurface = false,
 ) {
@@ -169,20 +171,14 @@ export async function registerTransactionRoutes(
       if (service !== "aeps" || !["balance", "mini_statement"].includes(String(details.kind)))
         assertRealRequestLocation();
       const { session, blockedUntil } = authorized.get(r.raw)!;
-      const enabled = await deps.database.db
-        .select({ enabled: entitlements.enabled })
-        .from(entitlements)
-        .where(
-          and(
-            eq(entitlements.agentId, session.agentId),
-            eq(entitlements.serviceCode, r.body.service),
-          ),
-        )
-        .limit(1);
-      if (!enabled[0]?.enabled)
-        throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-          reason: "TRANSACTIONS_SERVICE_DISABLED",
-        });
+      const idempotencyKey = normalizeIdempotencyKey(r.headers["idempotency-key"]);
+      await assertServiceEnabled("TRANSACTIONS_SERVICE_DISABLED", {
+        serviceCode: r.body.service,
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        db: deps.database.db,
+        idempotency: { idem, key: idempotencyKey },
+      });
       if (blockedUntil && blockedUntil.getTime() > Date.now()) {
         reply.header(
           "Retry-After",
@@ -198,7 +194,6 @@ export async function registerTransactionRoutes(
       // Verified on every request, including idempotent retries; never hashed, stored or logged.
       const { tpin, ...body } = r.body;
       validateTransactionDetails(body.service, body.details);
-      const idempotencyKey = normalizeIdempotencyKey(r.headers["idempotency-key"]);
       await deps.factors.verifyTpin(session, tpin, { requestId: r.id, ip: r.ip }, idempotencyKey);
       const context = {
         requestId: r.id,

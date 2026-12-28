@@ -161,6 +161,7 @@ const correction = z.discriminatedUnion("kind", [
     key: correctionSection,
     field: correctionFieldSchema.optional(),
     reasonCode,
+    reasonLabel: z.string().min(1).max(200).optional(),
     remark: z.string().trim().min(1).max(500).optional(),
   }),
   z.strictObject({
@@ -168,6 +169,7 @@ const correction = z.discriminatedUnion("kind", [
     key: onboardingDocumentTypeSchema,
     field: correctionFieldSchema.optional(),
     reasonCode,
+    reasonLabel: z.string().min(1).max(200).optional(),
     remark: z.string().trim().min(1).max(500).optional(),
   }),
 ]);

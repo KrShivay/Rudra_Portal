@@ -42,7 +42,7 @@ export function useQrSubmit(
       ) {
         setUncertain(true);
       } else {
-        key.current = undefined;
+        if (problem.data?.code !== "SERVICE_NOT_ENABLED") key.current = undefined;
         onError(failure);
       }
     } finally {

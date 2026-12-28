@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -372,5 +373,93 @@ class PgViewModelTest {
         vm.triggerReportAction(action)
         assertEquals("pay-1", vm.state.value.activePaymentId)
         assertEquals(PgNavEvent.OpenStatus, vm.lastNavEvent.value)
+    }
+
+    private fun unknownWriteHost(writes: MutableList<String>, status: () -> String = { "pending" }) = FakePgHost(
+        getHandler = { path ->
+            when {
+                path == "/app/pg/v1/config" -> ok(configJson)
+                path == "/app/pg/v1/wallet" -> ok(walletJson)
+                path == "/app/pg/v1/accounts" -> ok(accountsJson)
+                path.startsWith("/app/pg/v1/payments/") -> ok(paymentJson(status()))
+                else -> ok("{}")
+            }
+        },
+        postHandler = { path, _, _ ->
+            when (path) {
+                "/app/pg/v1/bin" -> ok("""{"type":"debit","network":"Visa"}""")
+                "/app/pg/v1/quote" -> ok("""{"method":"card","amount":150000,"fee":1875,"settlementAmount":148125,"card":{"type":"debit","network":"Visa"},"category":"TRAVEL","last4":"4242"}""")
+                "/app/pg/v1/settlement/charges" -> ok("""{"accountId":"22222222-2222-4222-8222-222222222201","amount":50000,"serviceFee":250,"gst":45,"totalCharges":295,"debitAmount":50295,"availableBalance":250000}""")
+                "/app/pg/v1/sessions" -> {
+                    writes += path
+                    if (status() == "respond") ok(paymentJson("pending")) else err(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+                }
+                else -> {
+                    writes += path
+                    err(503, "OUTCOME_UNKNOWN", "Outcome unknown")
+                }
+            }
+        },
+    )
+
+    private fun paymentJson(status: String) =
+        """{"method":"card","amount":150000,"fee":1875,"settlementAmount":148125,"card":{"type":"debit","network":"Visa"},"category":"TRAVEL","last4":"4242","id":"pay-1","status":"$status","reason":null,"accountId":null,"accountLast4":null,"providerRef":null,"createdAt":"2026-12-14T10:00:00Z","expiresAt":"2026-12-14T10:03:00Z","completedAt":null,"message":"Waiting."}"""
+
+    private suspend fun PgViewModel.enterSettleLater() {
+        loadInitial()
+        selectMode(PgMode.SETTLE_LATER)
+        updatePayerMobile("9876543210")
+        updateBin("411111")
+        updateLast4("4242")
+        updateAmountInput("1500")
+        requestQuote()
+    }
+
+    @Test
+    fun pendingSessionThenSubmitAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgViewModel(unknownWriteHost(writes))
+        vm.enterSettleLater()
+        vm.createSession()
+        vm.createSession()
+
+        assertEquals(1, writes.size)
+        assertNull(vm.state.value.quote)
+        assertEquals(PgNavEvent.ReturnHome, vm.lastNavEvent.value)
+        assertNotNull(vm.state.value.outcomeDialog)
+    }
+
+    @Test
+    fun savedSessionIsClearedOnlyByAFinalStatusCheck() = runTest {
+        var status = "respond"
+        val host = unknownWriteHost(mutableListOf()) { status }
+        val vm = PgViewModel(host)
+        vm.enterSettleLater()
+        vm.createSession()
+        assertEquals(1, host.money.pendingRecords("pg").size)
+
+        status = "pending"
+        assertFalse(vm.pollPaymentStatus(automatic = true))
+        assertEquals(1, host.money.pendingRecords("pg").size)
+
+        status = "failed"
+        assertTrue(vm.pollPaymentStatus())
+        assertEquals(0, host.money.pendingRecords("pg").size)
+    }
+
+    @Test
+    fun pendingWalletSettlementThenConfirmAgainMakesNoRequest() = runTest {
+        val writes = mutableListOf<String>()
+        val vm = PgViewModel(unknownWriteHost(writes))
+        vm.loadInitial()
+        vm.loadAccounts()
+        vm.selectSettleAccount("22222222-2222-4222-8222-222222222201")
+        vm.updateSettleAmount("500")
+        vm.quoteSettlement()
+        vm.confirmSettlement()
+        vm.confirmSettlement()
+
+        assertEquals(1, writes.size)
+        assertNull(vm.state.value.settlementQuote)
     }
 }

@@ -30,12 +30,28 @@ export const officers: GetKycCasesV1OfficersApiResponse = [
 
 export const reasons: GetKycCasesV1ReasonsApiResponse = {
   items: [
-    { code: "DOCUMENT_UNREADABLE", label: "Document is unreadable" },
-    { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },
-    { code: "DOCUMENT_EXPIRED", label: "Document has expired" },
-    { code: "INFORMATION_MISMATCH", label: "Submitted information does not match" },
-    { code: "OTHER", label: "Other (see remark)" },
-  ],
+    ["DOCUMENT_UNREADABLE", "Document is unreadable", "दस्तावेज़ पढ़ा नहीं जा सकता"],
+    [
+      "KYC_DOCUMENT_MISMATCH",
+      "Document details do not match the agent record",
+      "दस्तावेज़ का विवरण एजेंट रिकॉर्ड से मेल नहीं खाता",
+    ],
+    ["DOCUMENT_EXPIRED", "Document has expired", "दस्तावेज़ की अवधि समाप्त हो गई है"],
+    [
+      "INFORMATION_MISMATCH",
+      "Submitted information does not match",
+      "दिया गया विवरण मेल नहीं खाता",
+    ],
+    ["OTHER", "Other (see remark)", "अन्य (टिप्पणी देखें)"],
+  ].map(([code, labelEn, labelHi]) => ({
+    code: code!,
+    label: labelEn!,
+    labelEn: labelEn!,
+    labelHi: labelHi!,
+    status: "active",
+    scope: "both",
+    version: 1,
+  })),
 };
 
 export function fixtureCases(): CaseDetail[] {
@@ -59,6 +75,9 @@ export function fixtureCases(): CaseDetail[] {
         sizeBytes: mockImage().byteLength,
         status: outcome ?? "pending",
         reasonCode: outcome === "rejected" ? "DOCUMENT_UNREADABLE" : null,
+        ...(outcome === "rejected"
+          ? { reasonLabel: { en: "Document is unreadable", hi: "दस्तावेज़ पढ़ा नहीं जा सकता" } }
+          : {}),
         uploadedAt: submittedAt,
       },
       {
@@ -85,7 +104,7 @@ export function fixtureCases(): CaseDetail[] {
       officer: status === "PENDING" ? null : officers[0],
       captured: [
         {
-          key: "applicant",
+          key: "personal",
           title: "Applicant",
           fields: [
             { key: "name", label: "Name", value: "Demo Applicant", masked: false },
@@ -136,6 +155,14 @@ export function fixtureCases(): CaseDetail[] {
               version,
               decidedAt: submittedAt,
               reasonCode: outcome === "rejected" ? "INFORMATION_MISMATCH" : null,
+              ...(outcome === "rejected"
+                ? {
+                    reasonLabel: {
+                      en: "Submitted information does not match",
+                      hi: "दिया गया विवरण मेल नहीं खाता",
+                    },
+                  }
+                : {}),
               remark:
                 outcome === "approved"
                   ? "All submitted documents verified."

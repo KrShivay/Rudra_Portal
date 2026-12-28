@@ -26,10 +26,15 @@ export async function requireReportAccess(request: FastifyRequest, factors: Repo
   const services = paymentServiceCodes.filter((code) =>
     profile.entitlements.some(({ serviceCode, enabled }) => enabled && serviceCode === code),
   );
+  // Includes services switched off since: earlier records stay readable.
+  const pastServices = paymentServiceCodes.filter((code) =>
+    profile.entitlements.some(({ serviceCode }) => serviceCode === code),
+  );
   const traceparent = request.headers.traceparent;
   return {
     agentId: session.agentId,
     services,
+    pastServices,
     context: { requestId: request.id, ...(typeof traceparent === "string" ? { traceparent } : {}) },
   };
 }

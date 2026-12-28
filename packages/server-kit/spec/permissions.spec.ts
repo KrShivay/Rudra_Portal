@@ -13,7 +13,7 @@ describe("permissions catalogue", () => {
   it("uses unique <portal>.<area>.<action> codes with label keys and descriptions", () => {
     const seen = new Set<string>();
     for (const entry of PERMISSION_CATALOGUE) {
-      expect(entry.code).toMatch(/^(admin|kyc|support)\.[a-z0-9-]+(\.[a-z0-9-]+)+$/);
+      expect(entry.code).toMatch(/^(admin|kyc|support|sales)\.[a-z0-9-]+(\.[a-z0-9-]+)+$/);
       expect(entry.code.startsWith(`${entry.portal}.`)).toBe(true);
       expect(entry.labelKey).toBe(`perm.${entry.code}`);
       expect(entry.label.length).toBeGreaterThan(2);
@@ -52,7 +52,25 @@ describe("permissions catalogue", () => {
       expect(permissionsForRole(role)).toHaveLength(codes.length);
     }
     expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.roles.manage");
+    expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.employees.read");
+    expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.employees.manage");
+    expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.hierarchy.read");
+    expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.hierarchy.manage");
     expect(SYSTEM_ROLE_PERMISSIONS.manager).not.toContain("admin.roles.manage");
+    expect(SYSTEM_ROLE_PERMISSIONS.manager).not.toContain("admin.employees.read");
+    expect(SYSTEM_ROLE_PERMISSIONS.sales_executive).toEqual([
+      "sales.leads.read",
+      "sales.leads.create",
+      "sales.attendance.self",
+    ]);
+    expect(SYSTEM_ROLE_PERMISSIONS.sales_manager).toEqual([
+      "sales.team.read",
+      "sales.leads.read",
+      "sales.leads.create",
+      "sales.leads.remap",
+      "sales.attendance.self",
+      "sales.attendance.team",
+    ]);
   });
 
   it("merges scoped and unscoped grants accurately", () => {
@@ -90,9 +108,8 @@ describe("permissions catalogue", () => {
 
 describe("permissionsForGrants", () => {
   it("keeps the former requireGrant rules", async () => {
-    const { permissionsForGrants, permissionsForRole, hasPermission } = await import(
-      "../src/permissions.js"
-    );
+    const { permissionsForGrants, permissionsForRole, hasPermission } =
+      await import("../src/permissions.js");
     const codes = (grants: string[], role: string) =>
       permissionsForGrants(grants, role).map((entry) => entry.permission);
     expect(codes(["kyc_document_verification"], "kyc_officer")).toEqual(["kyc.documents.verify"]);

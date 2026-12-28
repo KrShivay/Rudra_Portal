@@ -544,7 +544,7 @@ describe.skipIf(!available)("P1.2 real Postgres and Redis", () => {
   const pan = { type: "pan", value: fixtureProofs.pan };
   const dob = { type: "dob", value: fixtureProofs.dob };
   const tpin = { type: "tpin", value: "135790" };
-  const newPassword = "Monsoon-Lantern-82-Ridge";
+  const newPassword = "Monsoon-Lantern-82";
   const newPin = "246801";
   const dig = (value: string) => createHash("sha256").update(value).digest("hex");
   const wrongCode = (code: string) => (code === "000000" ? "000001" : "000000");

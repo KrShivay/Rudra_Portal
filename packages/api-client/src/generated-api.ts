@@ -18771,12 +18771,8 @@ export type VerifyOnboardingOtpApiResponse =
                 | "bank";
               /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
               field?: string;
-              reasonCode:
-                | "DOCUMENT_UNREADABLE"
-                | "KYC_DOCUMENT_MISMATCH"
-                | "DOCUMENT_EXPIRED"
-                | "INFORMATION_MISMATCH"
-                | "OTHER";
+              reasonCode: string;
+              reasonLabel?: string;
               remark?: string;
             }
           | {
@@ -18795,12 +18791,8 @@ export type VerifyOnboardingOtpApiResponse =
                 | "signed_agreement";
               /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
               field?: string;
-              reasonCode:
-                | "DOCUMENT_UNREADABLE"
-                | "KYC_DOCUMENT_MISMATCH"
-                | "DOCUMENT_EXPIRED"
-                | "INFORMATION_MISMATCH"
-                | "OTHER";
+              reasonCode: string;
+              reasonLabel?: string;
               remark?: string;
             }
         )[];
@@ -18869,15 +18861,7 @@ export type VerifyOnboardingOtpApiResponse =
           subtype?: string;
           sha256: string;
           reviewStatus: "uploaded" | "accepted" | "rejected";
-          reasonCode?:
-            | (
-                | "DOCUMENT_UNREADABLE"
-                | "KYC_DOCUMENT_MISMATCH"
-                | "DOCUMENT_EXPIRED"
-                | "INFORMATION_MISMATCH"
-                | "OTHER"
-              )
-            | null;
+          reasonCode?: string | null;
         }[];
         panCheck: {
           status: "active" | "inactive";
@@ -19080,15 +19064,7 @@ export type VerifyOnboardingOtpApiResponse =
                     subtype?: string;
                     sha256: string;
                     reviewStatus: "uploaded" | "accepted" | "rejected";
-                    reasonCode?:
-                      | (
-                          | "DOCUMENT_UNREADABLE"
-                          | "KYC_DOCUMENT_MISMATCH"
-                          | "DOCUMENT_EXPIRED"
-                          | "INFORMATION_MISMATCH"
-                          | "OTHER"
-                        )
-                      | null;
+                    reasonCode?: string | null;
                   };
                   allowedOrigins: string[];
                   returnUrl: string;
@@ -19235,12 +19211,8 @@ export type VerifyOnboardingOtpApiResponse =
                 | "bank";
               /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
               field?: string;
-              reasonCode:
-                | "DOCUMENT_UNREADABLE"
-                | "KYC_DOCUMENT_MISMATCH"
-                | "DOCUMENT_EXPIRED"
-                | "INFORMATION_MISMATCH"
-                | "OTHER";
+              reasonCode: string;
+              reasonLabel?: string;
               remark?: string;
             }
           | {
@@ -19259,12 +19231,8 @@ export type VerifyOnboardingOtpApiResponse =
                 | "signed_agreement";
               /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
               field?: string;
-              reasonCode:
-                | "DOCUMENT_UNREADABLE"
-                | "KYC_DOCUMENT_MISMATCH"
-                | "DOCUMENT_EXPIRED"
-                | "INFORMATION_MISMATCH"
-                | "OTHER";
+              reasonCode: string;
+              reasonLabel?: string;
               remark?: string;
             }
         )[];
@@ -19333,15 +19301,7 @@ export type VerifyOnboardingOtpApiResponse =
           subtype?: string;
           sha256: string;
           reviewStatus: "uploaded" | "accepted" | "rejected";
-          reasonCode?:
-            | (
-                | "DOCUMENT_UNREADABLE"
-                | "KYC_DOCUMENT_MISMATCH"
-                | "DOCUMENT_EXPIRED"
-                | "INFORMATION_MISMATCH"
-                | "OTHER"
-              )
-            | null;
+          reasonCode?: string | null;
         }[];
         panCheck: {
           status: "active" | "inactive";
@@ -19544,15 +19504,7 @@ export type VerifyOnboardingOtpApiResponse =
                     subtype?: string;
                     sha256: string;
                     reviewStatus: "uploaded" | "accepted" | "rejected";
-                    reasonCode?:
-                      | (
-                          | "DOCUMENT_UNREADABLE"
-                          | "KYC_DOCUMENT_MISMATCH"
-                          | "DOCUMENT_EXPIRED"
-                          | "INFORMATION_MISMATCH"
-                          | "OTHER"
-                        )
-                      | null;
+                    reasonCode?: string | null;
                   };
                   allowedOrigins: string[];
                   returnUrl: string;
@@ -19841,12 +19793,8 @@ export type CreateOnboardingApplicationApiResponse =
               | "bank";
             /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
             field?: string;
-            reasonCode:
-              | "DOCUMENT_UNREADABLE"
-              | "KYC_DOCUMENT_MISMATCH"
-              | "DOCUMENT_EXPIRED"
-              | "INFORMATION_MISMATCH"
-              | "OTHER";
+            reasonCode: string;
+            reasonLabel?: string;
             remark?: string;
           }
         | {
@@ -19865,12 +19813,8 @@ export type CreateOnboardingApplicationApiResponse =
               | "signed_agreement";
             /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
             field?: string;
-            reasonCode:
-              | "DOCUMENT_UNREADABLE"
-              | "KYC_DOCUMENT_MISMATCH"
-              | "DOCUMENT_EXPIRED"
-              | "INFORMATION_MISMATCH"
-              | "OTHER";
+            reasonCode: string;
+            reasonLabel?: string;
             remark?: string;
           }
       )[];
@@ -19939,15 +19883,7 @@ export type CreateOnboardingApplicationApiResponse =
         subtype?: string;
         sha256: string;
         reviewStatus: "uploaded" | "accepted" | "rejected";
-        reasonCode?:
-          | (
-              | "DOCUMENT_UNREADABLE"
-              | "KYC_DOCUMENT_MISMATCH"
-              | "DOCUMENT_EXPIRED"
-              | "INFORMATION_MISMATCH"
-              | "OTHER"
-            )
-          | null;
+        reasonCode?: string | null;
       }[];
       panCheck: {
         status: "active" | "inactive";
@@ -20150,15 +20086,7 @@ export type CreateOnboardingApplicationApiResponse =
                   subtype?: string;
                   sha256: string;
                   reviewStatus: "uploaded" | "accepted" | "rejected";
-                  reasonCode?:
-                    | (
-                        | "DOCUMENT_UNREADABLE"
-                        | "KYC_DOCUMENT_MISMATCH"
-                        | "DOCUMENT_EXPIRED"
-                        | "INFORMATION_MISMATCH"
-                        | "OTHER"
-                      )
-                    | null;
+                  reasonCode?: string | null;
                 };
                 allowedOrigins: string[];
                 returnUrl: string;
@@ -20361,12 +20289,8 @@ export type GetOnboardingApplicationApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -20385,12 +20309,8 @@ export type GetOnboardingApplicationApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -20459,15 +20379,7 @@ export type GetOnboardingApplicationApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -20667,15 +20579,7 @@ export type GetOnboardingApplicationApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -20815,6 +20719,7 @@ export type GetOnboardingStatusApiResponse =
     signInReady: boolean;
     rejectionReasons: {
       code: string;
+      reasonLabel?: string;
       documentId?: string;
       documentType?:
         | "pan_card"
@@ -20879,12 +20784,8 @@ export type SaveOnboardingSectionApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -20903,12 +20804,8 @@ export type SaveOnboardingSectionApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -20977,15 +20874,7 @@ export type SaveOnboardingSectionApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -21185,15 +21074,7 @@ export type SaveOnboardingSectionApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -21617,12 +21498,8 @@ export type VerifyOnboardingEmailOtpApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -21641,12 +21518,8 @@ export type VerifyOnboardingEmailOtpApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -21715,15 +21588,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -21923,15 +21788,7 @@ export type VerifyOnboardingEmailOtpApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -22179,12 +22036,8 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
           | "bank";
         /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
         field?: string;
-        reasonCode:
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER";
+        reasonCode: string;
+        reasonLabel?: string;
         remark?: string;
       }
     | {
@@ -22203,12 +22056,8 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
           | "signed_agreement";
         /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
         field?: string;
-        reasonCode:
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER";
+        reasonCode: string;
+        reasonLabel?: string;
         remark?: string;
       }
   )[];
@@ -22276,15 +22125,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
     subtype?: string;
     sha256: string;
     reviewStatus: "uploaded" | "accepted" | "rejected";
-    reasonCode?:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode?: string | null;
   }[];
   panCheck: {
     status: "active" | "inactive";
@@ -22484,15 +22325,7 @@ export type CheckOnboardingPanApiResponse = /** status 200 Default Response */ {
               subtype?: string;
               sha256: string;
               reviewStatus: "uploaded" | "accepted" | "rejected";
-              reasonCode?:
-                | (
-                    | "DOCUMENT_UNREADABLE"
-                    | "KYC_DOCUMENT_MISMATCH"
-                    | "DOCUMENT_EXPIRED"
-                    | "INFORMATION_MISMATCH"
-                    | "OTHER"
-                  )
-                | null;
+              reasonCode?: string | null;
             };
             allowedOrigins: string[];
             returnUrl: string;
@@ -22691,12 +22524,8 @@ export type DeclareOnboardingPanNameApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -22715,12 +22544,8 @@ export type DeclareOnboardingPanNameApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -22789,15 +22614,7 @@ export type DeclareOnboardingPanNameApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -22997,15 +22814,7 @@ export type DeclareOnboardingPanNameApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -23205,12 +23014,8 @@ export type StartOnboardingAadhaarOtpApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -23229,12 +23034,8 @@ export type StartOnboardingAadhaarOtpApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -23303,15 +23104,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -23511,15 +23304,7 @@ export type StartOnboardingAadhaarOtpApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -23719,12 +23504,8 @@ export type ResendOnboardingAadhaarOtpApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -23743,12 +23524,8 @@ export type ResendOnboardingAadhaarOtpApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -23817,15 +23594,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -24025,15 +23794,7 @@ export type ResendOnboardingAadhaarOtpApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -24232,12 +23993,8 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -24256,12 +24013,8 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -24330,15 +24083,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -24538,15 +24283,7 @@ export type VerifyOnboardingAadhaarOtpApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -24746,12 +24483,8 @@ export type StartOnboardingWalletApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -24770,12 +24503,8 @@ export type StartOnboardingWalletApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -24844,15 +24573,7 @@ export type StartOnboardingWalletApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -25052,15 +24773,7 @@ export type StartOnboardingWalletApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -25334,12 +25047,8 @@ export type CheckOnboardingGstinApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -25358,12 +25067,8 @@ export type CheckOnboardingGstinApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -25432,15 +25137,7 @@ export type CheckOnboardingGstinApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -25640,15 +25337,7 @@ export type CheckOnboardingGstinApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -25846,12 +25535,8 @@ export type StartOnboardingBankCheckApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -25870,12 +25555,8 @@ export type StartOnboardingBankCheckApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -25944,15 +25625,7 @@ export type StartOnboardingBankCheckApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -26152,15 +25825,7 @@ export type StartOnboardingBankCheckApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -26421,12 +26086,8 @@ export type AcceptOnboardingBankMismatchApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -26445,12 +26106,8 @@ export type AcceptOnboardingBankMismatchApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -26519,15 +26176,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -26727,15 +26376,7 @@ export type AcceptOnboardingBankMismatchApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -26935,12 +26576,8 @@ export type RunOnboardingBankOcrApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -26959,12 +26596,8 @@ export type RunOnboardingBankOcrApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -27033,15 +26666,7 @@ export type RunOnboardingBankOcrApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -27241,15 +26866,7 @@ export type RunOnboardingBankOcrApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -27448,12 +27065,8 @@ export type ConsentOnboardingAgreementApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -27472,12 +27085,8 @@ export type ConsentOnboardingAgreementApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -27546,15 +27155,7 @@ export type ConsentOnboardingAgreementApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -27754,15 +27355,7 @@ export type ConsentOnboardingAgreementApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -27962,12 +27555,8 @@ export type GenerateOnboardingAgreementApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -27986,12 +27575,8 @@ export type GenerateOnboardingAgreementApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -28060,15 +27645,7 @@ export type GenerateOnboardingAgreementApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -28268,15 +27845,7 @@ export type GenerateOnboardingAgreementApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -28495,12 +28064,8 @@ export type StartOnboardingEsignApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -28519,12 +28084,8 @@ export type StartOnboardingEsignApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -28593,15 +28154,7 @@ export type StartOnboardingEsignApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -28801,15 +28354,7 @@ export type StartOnboardingEsignApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -29011,15 +28556,7 @@ export type GetOnboardingEsignApiResponse =
         subtype?: string;
         sha256: string;
         reviewStatus: "uploaded" | "accepted" | "rejected";
-        reasonCode?:
-          | (
-              | "DOCUMENT_UNREADABLE"
-              | "KYC_DOCUMENT_MISMATCH"
-              | "DOCUMENT_EXPIRED"
-              | "INFORMATION_MISMATCH"
-              | "OTHER"
-            )
-          | null;
+        reasonCode?: string | null;
       };
       allowedOrigins: string[];
       returnUrl: string;
@@ -29087,12 +28624,8 @@ export type UploadOnboardingDocumentApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -29111,12 +28644,8 @@ export type UploadOnboardingDocumentApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -29185,15 +28714,7 @@ export type UploadOnboardingDocumentApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -29393,15 +28914,7 @@ export type UploadOnboardingDocumentApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;
@@ -29592,12 +29105,8 @@ export type SubmitOnboardingApplicationApiResponse =
             | "bank";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
       | {
@@ -29616,12 +29125,8 @@ export type SubmitOnboardingApplicationApiResponse =
             | "signed_agreement";
           /** Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. */
           field?: string;
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: string;
           remark?: string;
         }
     )[];
@@ -29690,15 +29195,7 @@ export type SubmitOnboardingApplicationApiResponse =
       subtype?: string;
       sha256: string;
       reviewStatus: "uploaded" | "accepted" | "rejected";
-      reasonCode?:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode?: string | null;
     }[];
     panCheck: {
       status: "active" | "inactive";
@@ -29898,15 +29395,7 @@ export type SubmitOnboardingApplicationApiResponse =
                 subtype?: string;
                 sha256: string;
                 reviewStatus: "uploaded" | "accepted" | "rejected";
-                reasonCode?:
-                  | (
-                      | "DOCUMENT_UNREADABLE"
-                      | "KYC_DOCUMENT_MISMATCH"
-                      | "DOCUMENT_EXPIRED"
-                      | "INFORMATION_MISMATCH"
-                      | "OTHER"
-                    )
-                  | null;
+                reasonCode?: string | null;
               };
               allowedOrigins: string[];
               returnUrl: string;

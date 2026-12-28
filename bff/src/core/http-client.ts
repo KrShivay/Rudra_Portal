@@ -480,7 +480,15 @@ export function createHttpCoreClient(
       kycCall("decideKycReview", context, { reviewId }, undefined, body),
     correctKycProfile: (reviewId, body, context) =>
       kycCall("correctKycProfile", context, { reviewId }, undefined, body),
-    listKycReviewReasons: (context) => kycCall("listKycReviewReasons", context, {}),
+    listKycReviewReasons: (context, query) => kycCall("listKycReviewReasons", context, {}, query),
+    createKycReviewReason: (body, context) =>
+      kycCall("createKycReviewReason", context, {}, undefined, body),
+    updateKycReviewReason: (code, body, context) =>
+      kycCall("updateKycReviewReason", context, { code }, undefined, body),
+    retireKycReviewReason: (code, body, context) =>
+      kycCall("retireKycReviewReason", context, { code }, undefined, body),
+    restoreKycReviewReason: (code, body, context) =>
+      kycCall("restoreKycReviewReason", context, { code }, undefined, body),
     getAgentKyc: (agentId, context) => kycCall("getAgentKyc", context, { agentId }),
     lookupAgent: (body, context) => kycCall("lookupAgent", context, {}, undefined, body),
     startAgentKycOtp: (agentId, body, context) =>

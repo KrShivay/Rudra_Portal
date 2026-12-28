@@ -20,6 +20,7 @@ const helperCodes = new Map([
   ["incomplete", "ONBOARDING_INCOMPLETE"],
   ["coreUnavailable", "SERVICE_UNAVAILABLE"],
   ["reportUnavailable", "SERVICE_UNAVAILABLE"],
+  ["assertServiceEnabled", "SERVICE_NOT_ENABLED"],
 ]);
 
 const bffHelpers: Record<string, Record<string, string | null>> = {

@@ -29,7 +29,7 @@ class SupportViewModel(
     private fun strings(): SupportMessageSet = SupportStrings.forLang(host.language.value)
 
     private fun enabledLookupServices(): List<String> {
-        val enabled = host.services.value.enabledServices
+        val enabled = host.services.value.let { it.enabledServices + it.switchedOffServices }
             .mapNotNull { SupportMapping.normalizeServiceCode(it) }
             .toSet()
         return if (enabled.isEmpty()) {

@@ -1,5 +1,7 @@
 # Local deploy load tests
 
+**Known broken:** the login step (`load/auth.mjs`) still expects the old arithmetic captcha. The BFF now sends a 5-digit image captcha, so smoke, peak and soak cannot sign in. The fix is queued as LOAD-1.
+
 Use Node 22 and the local deploy with PostgreSQL, Redis, the BFF worker, the Core simulator, and nginx running. Run from the repository root with Colima's Docker context selected. The runner uses `grafana/k6:1.0.0` in the VM's host network and opens the SSE connections from Node on the Mac. Stop other suites that reset simulator scenarios or fixtures before starting a run.
 
 The runner keeps the API hostname for TLS and maps it to `192.168.5.2`, the Mac loopback address in Lima's default user-mode network. If your VM uses a different gateway, set `LOAD_K6_DIAL_ADDRESS` to the guest's IPv4 resolution of `host.lima.internal`. The local deploy must be reachable from that address with host loopback enabled. k6 and Node both trust the local deploy CA. `LOCAL_ROOT` defaults to `$HOME/.rudra-local` and `HTTPS_PORT` to `8443`. [Lima user-mode networking](https://lima-vm.io/docs/config/network/user/)
@@ -50,7 +52,7 @@ You can rerun the seed to complete partial provisioning. Existing fixture balanc
 | Peak    | 3 minutes to 5,000  | 30 seconds to 100 | 500/min        | 15 minutes     |
 | Soak    | 3 minutes to 5,000  | 30 seconds to 100 | 500/min        | 30 minutes     |
 
-The runner starts k6 after all SSE streams have delivered their first bytes. Money starts after the browse ramp. Each k6 VU and SSE holder signs in once using the password and then PIN, solving the arithmetic captcha the same way as the deployed e2e helpers. The clients reuse the rotated session cookie.
+The runner starts k6 after all SSE streams have delivered their first bytes. Money starts after the browse ramp. Each k6 VU and SSE holder signs in once using the password and then PIN, solving the captcha (see the note above). The clients reuse the rotated session cookie.
 
 Browsing loops through home, dashboard summary when deployed, wallet, statement, the first report page, and recharge, BBPS and AePS catalogues. Each loop ends with 8–12 seconds of think time. The money scenario schedules an even mix of recharge, BBPS payment after bill fetch, DMT transfer after quote, settlement payout after quote and AePS withdrawal. Every create sends a new idempotency key and the TPIN. At peak this is 100 arrivals/min per service. Money uses up to 128 VUs, with 64 preallocated.
 

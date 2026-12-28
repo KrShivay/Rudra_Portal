@@ -4,6 +4,527 @@
 
 [Handover overview](README.md)
 
+## `GET /v1/agents/{agentId}/upi/dynamic-qr/limits`
+
+Read merchant QR limits and fee
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/upi/dynamic-qr/limits
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the merchant QR limits and flat fee.
+
+Media type `application/json` using schema `GetDynamicQrLimitsResult`.
+
+```json
+{
+  "minAmount": 10000,
+  "maxAmount": 1000000,
+  "step": 100,
+  "qrValiditySeconds": 120,
+  "fee": 500
+}
+```
+
+#### HTTP 403 `UPI_SERVICE_DISABLED`
+
+Simulator — Call `POST /_sim/upi/scenario` with `{ "agentId", "scenario": "disabled" }` first.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "UPI cash withdrawal is not enabled for this agent",
+  "status": 403,
+  "code": "UPI_SERVICE_DISABLED",
+  "detail": "UPI cash withdrawal is not enabled for this agent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/upi/dynamic-qr`
+
+Create a merchant QR
+
+### Request schema
+
+| In     | Field             | Required | Schema                                            | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                      | —            |
+| header | `X-Request-ID`    | Yes      | string                                            | —            |
+| header | `traceparent`     | No       | string                                            | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
+| Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+| Body   | `payable`         | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/upi/dynamic-qr
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86
+Content-Type: application/json
+
+{
+  "clientRef": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "amount": 100000,
+  "payable": 100500
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+The customer pays the QR outside Core. Poll `getDynamicQr`; a paid QR credits the amount to the agent wallet.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same clientRef and body.
+
+Media type `application/json` using schema `CreateDynamicQrResult`.
+
+```json
+{
+  "id": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "clientRef": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "amount": 100000,
+  "fee": 500,
+  "payable": 100500,
+  "commission": 0,
+  "status": "pending",
+  "reason": null,
+  "qrPayload": "upi://pay?pa=5f2a8c1e@simbank&pn=Fictional%20Merchant&tr=5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86&am=1005.00&cu=INR&tn=Merchant%20payment",
+  "expiresAt": "2026-11-21T09:02:00.000Z",
+  "utr": null,
+  "walletCredit": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "updatedAt": "2026-11-21T09:00:00.000Z",
+  "paidAt": null,
+  "completedAt": null
+}
+```
+
+#### HTTP 201
+
+Simulator — Send `payable` equal to amount plus the ₹5 fee. The QR ID equals the clientRef.
+
+Media type `application/json` using schema `CreateDynamicQrResult`.
+
+```json
+{
+  "id": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "clientRef": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "amount": 100000,
+  "fee": 500,
+  "payable": 100500,
+  "commission": 0,
+  "status": "pending",
+  "reason": null,
+  "qrPayload": "upi://pay?pa=5f2a8c1e@simbank&pn=Fictional%20Merchant&tr=5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86&am=1005.00&cu=INR&tn=Merchant%20payment",
+  "expiresAt": "2026-11-21T09:02:00.000Z",
+  "utr": null,
+  "walletCredit": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "updatedAt": "2026-11-21T09:00:00.000Z",
+  "paidAt": null,
+  "completedAt": null
+}
+```
+
+#### HTTP 403 `UPI_SERVICE_DISABLED`
+
+Simulator — Call `POST /_sim/upi/scenario` with `{ "agentId", "scenario": "disabled" }` first.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "UPI cash withdrawal is not enabled for this agent",
+  "status": 403,
+  "code": "UPI_SERVICE_DISABLED",
+  "detail": "UPI cash withdrawal is not enabled for this agent",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Reuse the clientRef with another amount.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Idempotency conflict",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "detail": "Idempotency conflict",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `AMOUNT_OUT_OF_RANGE`
+
+Simulator — Send an amount below ₹100 or above ₹10,000.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Amount is outside the allowed limits",
+  "status": 422,
+  "code": "AMOUNT_OUT_OF_RANGE",
+  "detail": "Amount is outside the allowed limits",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Send a `payable` that is not amount plus the current fee.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "The fee changed; request a new quote",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "detail": "The fee changed; request a new quote",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/upi/dynamic-qr`
+
+List successful merchant QR payments
+
+### Request schema
+
+| In     | Field          | Required | Schema                                            | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                      | —            |
+| query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `cursor`       | No       | string, min length `1`, max length `200`          | —            |
+| query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
+| header | `X-Request-ID` | Yes      | string                                            | —            |
+| header | `traceparent`  | No       | string                                            | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/upi/dynamic-qr
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use the IST creation date. The list shows successful payments only.
+
+Media type `application/json` using schema `ListDynamicQrResult`.
+
+```json
+{
+  "items": [
+    {
+      "id": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+      "clientRef": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+      "amount": 100000,
+      "fee": 500,
+      "payable": 100500,
+      "commission": 0,
+      "status": "success",
+      "reason": null,
+      "qrPayload": "upi://pay?pa=5f2a8c1e@simbank&pn=Fictional%20Merchant&tr=5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86&am=1005.00&cu=INR&tn=Merchant%20payment",
+      "expiresAt": "2026-11-21T09:02:00.000Z",
+      "utr": "UPI000000000043",
+      "walletCredit": 100000,
+      "createdAt": "2026-11-21T09:00:00.000Z",
+      "updatedAt": "2026-11-21T09:00:03.000Z",
+      "paidAt": "2026-11-21T09:00:03.000Z",
+      "completedAt": "2026-11-21T09:00:03.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Select dates more than 31 days apart.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/upi/dynamic-qr/{id}`
+
+Read the status of an owned merchant QR
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `id`           | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/upi/dynamic-qr/5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read a QR after the simulated customer payment.
+
+Media type `application/json` using schema `CreateDynamicQrResult`.
+
+```json
+{
+  "id": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "clientRef": "5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86",
+  "amount": 100000,
+  "fee": 500,
+  "payable": 100500,
+  "commission": 0,
+  "status": "success",
+  "reason": null,
+  "qrPayload": "upi://pay?pa=5f2a8c1e@simbank&pn=Fictional%20Merchant&tr=5f2a8c1e-9d34-4b67-a0e2-7c1d9b4f3a86&am=1005.00&cu=INR&tn=Merchant%20payment",
+  "expiresAt": "2026-11-21T09:02:00.000Z",
+  "utr": "UPI000000000043",
+  "walletCredit": 100000,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "updatedAt": "2026-11-21T09:00:03.000Z",
+  "paidAt": "2026-11-21T09:00:03.000Z",
+  "completedAt": "2026-11-21T09:00:03.000Z"
+}
+```
+
+#### HTTP 403
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 404 `UPI_COLLECTION_NOT_FOUND`
+
+Simulator — Use an ID that is not one of this agent's merchant QRs.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Collection not found",
+  "status": 404,
+  "code": "UPI_COLLECTION_NOT_FOUND",
+  "detail": "Collection not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID QR ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `GET /v1/agents/{agentId}/upi/limits`
 
 Read the UPI QR cash withdrawal limits, quick amounts and today's usage
@@ -545,16 +1066,15 @@ List the agent's UPI QR collections for an IST date range, newest first
 
 ### Request schema
 
-| In     | Field          | Required | Schema                                                                                                 | Applies when |
-| ------ | -------------- | -------- | ------------------------------------------------------------------------------------------------------ | ------------ |
-| path   | `agentId`      | Yes      | string, uuid                                                                                           | —            |
-| query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST)                                                      | —            |
-| query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST)                                                      | —            |
-| query  | `status`       | No       | `"pending"`, `"success"`, `"failed"`, `"expired"`, `"cancelled"`, `"late_refunded"`, `"late_credited"` | —            |
-| query  | `cursor`       | No       | string, min length `1`, max length `200`                                                               | —            |
-| query  | `limit`        | No       | integer, min `1`, max `100`, default `25`                                                              | —            |
-| header | `X-Request-ID` | Yes      | string                                                                                                 | —            |
-| header | `traceparent`  | No       | string                                                                                                 | —            |
+| In     | Field          | Required | Schema                                            | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                      | —            |
+| query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
+| query  | `cursor`       | No       | string, min length `1`, max length `200`          | —            |
+| query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
+| header | `X-Request-ID` | Yes      | string                                            | —            |
+| header | `traceparent`  | No       | string                                            | —            |
 
 ### Request example
 

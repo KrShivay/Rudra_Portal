@@ -469,7 +469,7 @@ it.each(["failed", "expired", "cancelled", "late_refunded", "late_credited"])(
 
 it("does not fetch collections without the UPI entitlement", async () => {
   let collections = 0;
-  await open("history", [
+  await open("", [
     http.get(`${apiUrl}/portal/auth/v1/me`, () =>
       HttpResponse.json({
         id: "agent-1",
@@ -491,6 +491,26 @@ it("does not fetch collections without the UPI entitlement", async () => {
     await screen.findByText("UPI cash withdrawal is unavailable for this account."),
   ).toBeVisible();
   expect(collections).toBe(0);
+});
+
+it("keeps earlier collections reachable without the UPI entitlement", async () => {
+  await open("history", [
+    http.get(`${apiUrl}/portal/auth/v1/me`, () =>
+      HttpResponse.json({
+        id: "agent-1",
+        name: "Fictional Agent",
+        mobile: "9000000001",
+        role: "agent",
+        entitlements: [],
+        required: [],
+        agentCode: "10000001",
+        moneyBlockedUntil: null,
+      }),
+    ),
+    http.get(collectionUrl, () => HttpResponse.json({ items: [], nextCursor: null })),
+  ]);
+  expect(await screen.findByTestId("upi-history-empty")).toBeVisible();
+  expect(screen.queryByTestId("upi-navigation")).toBeNull();
 });
 
 it("shows unknown-status guidance on an unresolved QR creation and reuses the same key on retry", async () => {
@@ -541,6 +561,25 @@ it("shows unknown-status guidance on an unresolved QR creation and reuses the sa
   expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
   expect(pins).toEqual(["135790", "135790"]);
   expect(screen.queryByText(/status is unknown/i)).toBeNull();
+});
+
+it("keeps the key and shows the shared message when UPI is switched off mid-payment", async () => {
+  const keys: Array<string | null> = [];
+  await open("", [
+    http.post(collectionUrl, ({ request }) => {
+      keys.push(request.headers.get("Idempotency-Key"));
+      return HttpResponse.json(
+        { code: "SERVICE_NOT_ENABLED", detail: "server text", status: 403 },
+        { status: 403 },
+      );
+    }),
+  ]);
+  await generate();
+  expect(await screen.findByText("This service is not available. Contact support.")).toBeVisible();
+  fireEvent.click(button("Generate QR"));
+  await enterTpin();
+  await waitFor(() => expect(keys).toHaveLength(2));
+  expect(keys[1]).toBe(keys[0]);
 });
 
 it("opens the receipt dialog directly for a success history row", async () => {

@@ -13,8 +13,12 @@ import { kycCorrectionBodyLimit, type CorrectKycProfile } from "../contract/kyc.
 import type {
   AgentLookupRequest,
   ClassifyKycReviewDocument,
+  CreateKycReviewReason,
   DecideKycReview,
+  KycReviewReasonStateWrite,
+  KycReviewReasonsQuery,
   KycReviewsQuery,
+  UpdateKycReviewReason,
 } from "../contract/kyc.js";
 import * as network from "./network.js";
 import type {
@@ -418,7 +422,37 @@ export function registerSimulatorRoutes(
               request.headers["idempotency-key"],
             );
           case "listKycReviewReasons":
-            return reviews.reviewReasons;
+            return reviews.listKycReviewReasons(
+              store.sql,
+              request.query as KycReviewReasonsQuery | undefined,
+            );
+          case "createKycReviewReason":
+            return reviews.createKycReviewReason(
+              store.sql,
+              request.body as CreateKycReviewReason,
+              request.headers["idempotency-key"],
+            );
+          case "updateKycReviewReason":
+            return reviews.updateKycReviewReason(
+              store.sql,
+              params.code!,
+              request.body as UpdateKycReviewReason,
+              request.headers["idempotency-key"],
+            );
+          case "retireKycReviewReason":
+            return reviews.retireKycReviewReason(
+              store.sql,
+              params.code!,
+              request.body as KycReviewReasonStateWrite,
+              request.headers["idempotency-key"],
+            );
+          case "restoreKycReviewReason":
+            return reviews.restoreKycReviewReason(
+              store.sql,
+              params.code!,
+              request.body as KycReviewReasonStateWrite,
+              request.headers["idempotency-key"],
+            );
           case "getAgentKyc":
             return getAgentKyc(store.sql, params.agentId!);
           case "lookupAgent":

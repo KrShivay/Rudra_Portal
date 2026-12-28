@@ -218,6 +218,20 @@
       "when": 1797944460000,
       "tag": "0030_registration",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1797944520000,
+      "tag": "0031_kyc_reason_catalogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 32,
+      "version": "7",
+      "when": 1797944580000,
+      "tag": "0032_kyc_review_changes",
+      "breakpoints": true
     }
   ]
 }

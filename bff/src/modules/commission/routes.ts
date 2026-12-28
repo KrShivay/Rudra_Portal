@@ -49,20 +49,20 @@ export async function registerCommissionRoutes(
       },
     },
     async (request) => {
-      const { agentId, services, context } = await requireReportAccess(request, deps.factors);
+      const { agentId, pastServices, context } = await requireReportAccess(request, deps.factors);
       const { from, to } = request.query;
-      if (!services.length) return { from, to, earned: 0, items: [] };
+      if (!pastServices.length) return { from, to, earned: 0, items: [] };
       const result = await readCoreReport(() =>
         deps.core.getCommissionEarnings(
           agentId,
-          { from, to, services: services.join(",") },
+          { from, to, services: pastServices.join(",") },
           context,
         ),
       );
       if (
         result.from !== from ||
         result.to !== to ||
-        result.items.some(({ service }) => !services.includes(service)) ||
+        result.items.some(({ service }) => !pastServices.includes(service)) ||
         result.earned !== result.items.reduce((total, item) => total + item.earned, 0)
       )
         throw reportUnavailable("COMMISSION_EARNINGS_RESPONSE_MISMATCH");

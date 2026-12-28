@@ -21,6 +21,7 @@ import {
   bigint,
   customType,
   index,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const auditLog = pgTable(
@@ -151,6 +152,37 @@ export const entitlements = pgTable(
     enabled: boolean().notNull().default(false),
   },
   (table) => [primaryKey({ columns: [table.agentId, table.serviceCode] })],
+);
+
+export const defaultServices = pgTable(
+  "default_services",
+  {
+    agentType: text("agent_type", { enum: ["agent", "distributor"] }).notNull(),
+    serviceCode: text("service_code", {
+      enum: [
+        "recharge",
+        "bbps",
+        "bc",
+        "settlement",
+        "aeps",
+        "upi",
+        "pg",
+        "insurance",
+        "cms",
+        "network",
+      ],
+    }).notNull(),
+    enabled: boolean().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.agentType, table.serviceCode] }),
+    check("default_services_agent_type_check", sql`${table.agentType} in ('agent','distributor')`),
+    check(
+      "default_services_service_code_check",
+      sql`${table.serviceCode} in ('recharge','bbps','bc','settlement','aeps','upi','pg','insurance','cms','network')`,
+    ),
+  ],
 );
 
 const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
@@ -766,3 +798,187 @@ export const attendanceEvents = pgTable("attendance_events", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+export const salesSchema = pgSchema("sales");
+
+export const salesZones = ["North", "South", "East", "West", "Central"] as const;
+
+export const salesLevels = salesSchema.table(
+  "levels",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    label: text().notNull(),
+    rank: integer().notNull(),
+    requiresZone: boolean("requires_zone").notNull().default(true),
+    requiresState: boolean("requires_state").notNull().default(false),
+    status: text({ enum: ["active", "retired"] })
+      .notNull()
+      .default("active"),
+    version: integer().notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_levels_active_label_lower_idx")
+      .on(sql`lower(${table.label})`)
+      .where(sql`${table.status} = 'active'`),
+    uniqueIndex("sales_levels_active_rank_idx")
+      .on(table.rank)
+      .where(sql`${table.status} = 'active'`),
+    check("sales_levels_rank_check", sql`${table.rank} >= 1`),
+    check("sales_levels_status_check", sql`${table.status} in ('active', 'retired')`),
+    check("sales_levels_version_check", sql`${table.version} >= 1`),
+  ],
+);
+
+export const salesEmployees = salesSchema.table(
+  "employees",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    employeeCode: text("employee_code").notNull(),
+    fullName: text("full_name").notNull(),
+    mobile: text().notNull(),
+    email: text().notNull(),
+    levelId: uuid("level_id")
+      .notNull()
+      .references(() => salesLevels.id),
+    roleId: uuid("role_id").notNull(),
+    rolePortal: text("role_portal").notNull().default("sales"),
+    managerId: uuid("manager_id").references((): AnyPgColumn => salesEmployees.id),
+    zone: text({ enum: salesZones }),
+    state: text(),
+    dateOfJoining: date("date_of_joining").notNull(),
+    workAddress: text("work_address").notNull(),
+    workCity: text("work_city").notNull(),
+    workPincode: text("work_pincode").notNull(),
+    district: text(),
+    territory: text(),
+    alternateMobile: text("alternate_mobile"),
+    status: text({ enum: ["active", "inactive"] })
+      .notNull()
+      .default("active"),
+    lastWorkingDate: date("last_working_date"),
+    deactivationReason: text("deactivation_reason"),
+    createdBy: uuid("created_by").references(() => backofficeUsers.id),
+    updatedBy: uuid("updated_by").references(() => backofficeUsers.id),
+    lastSignInAt: timestamp("last_sign_in_at", { withTimezone: true }),
+    generation: integer().notNull().default(0),
+    version: integer().notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_employees_code_lower_idx").on(sql`lower(${table.employeeCode})`),
+    uniqueIndex("sales_employees_active_mobile_idx")
+      .on(table.mobile)
+      .where(sql`${table.status} = 'active'`),
+    uniqueIndex("sales_employees_email_lower_idx").on(sql`lower(${table.email})`),
+    uniqueIndex("sales_employees_active_top_idx")
+      .on(sql`(1)`)
+      .where(sql`${table.managerId} is null and ${table.status} = 'active'`),
+    index("sales_employees_manager_idx").on(table.managerId),
+    index("sales_employees_status_idx").on(table.status),
+    index("sales_employees_level_idx").on(table.levelId),
+    check("sales_employees_role_portal_check", sql`${table.rolePortal} = 'sales'`),
+    check(
+      "sales_employees_self_manager_check",
+      sql`${table.managerId} is null or ${table.managerId} <> ${table.id}`,
+    ),
+    check("sales_employees_mobile_check", sql`${table.mobile} ~ '^[0-9]{10}$'`),
+    check(
+      "sales_employees_alternate_mobile_check",
+      sql`${table.alternateMobile} is null or ${table.alternateMobile} ~ '^[0-9]{10}$'`,
+    ),
+    check("sales_employees_pincode_check", sql`${table.workPincode} ~ '^[0-9]{6}$'`),
+    check(
+      "sales_employees_zone_check",
+      sql`${table.zone} is null or ${table.zone} in ('North', 'South', 'East', 'West', 'Central')`,
+    ),
+    check("sales_employees_status_check", sql`${table.status} in ('active', 'inactive')`),
+    check(
+      "sales_employees_inactive_fields_check",
+      sql`${table.status} = 'active' or (${table.lastWorkingDate} is not null and ${table.deactivationReason} is not null and length(trim(${table.deactivationReason})) > 0)`,
+    ),
+    check("sales_employees_generation_check", sql`${table.generation} >= 0`),
+    check("sales_employees_version_check", sql`${table.version} >= 1`),
+  ],
+);
+
+export const salesTailMappings = salesSchema.table(
+  "tail_mappings",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    viewerEmployeeId: uuid("viewer_employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    targetEmployeeId: uuid("target_employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    status: text({ enum: ["active", "removed"] })
+      .notNull()
+      .default("active"),
+    createdBy: uuid("created_by").references(() => backofficeUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    removedBy: uuid("removed_by").references(() => backofficeUsers.id),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
+    reason: text(),
+  },
+  (table) => [
+    uniqueIndex("sales_tail_mappings_active_pair_idx")
+      .on(table.viewerEmployeeId, table.targetEmployeeId)
+      .where(sql`${table.status} = 'active'`),
+    index("sales_tail_mappings_viewer_idx").on(table.viewerEmployeeId),
+    index("sales_tail_mappings_target_idx").on(table.targetEmployeeId),
+    check(
+      "sales_tail_mappings_distinct_check",
+      sql`${table.viewerEmployeeId} <> ${table.targetEmployeeId}`,
+    ),
+    check("sales_tail_mappings_status_check", sql`${table.status} in ('active', 'removed')`),
+  ],
+);
+
+export const salesEmployeeHistory = salesSchema.table(
+  "employee_history",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    kind: text().notNull(),
+    changes: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    actorId: uuid("actor_id").references(() => backofficeUsers.id),
+    reason: text(),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sales_employee_history_emp_time_idx").on(
+      table.employeeId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+  ],
+);
+
+export const salesLevelHistory = salesSchema.table(
+  "level_history",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    levelId: uuid("level_id")
+      .notNull()
+      .references(() => salesLevels.id),
+    kind: text().notNull(),
+    changes: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    actorId: uuid("actor_id").references(() => backofficeUsers.id),
+    reason: text(),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sales_level_history_level_time_idx").on(
+      table.levelId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+  ],
+);

@@ -57,14 +57,9 @@ const EXTERNAL_PATH_ALLOWLIST = [
  */
 const PATH_ALLOWLIST = [
   {
-    file: /^docs\/(?:PG_PARITY|WEB_PARITY_BILLS|WEB_PARITY_MONEY|ONBOARDING_DATA)\.md$/,
-    path: /^\/v1\/(?:agents\/\{agentId\}\/pg\/(?:transfers|fund-transfers|ecollect)|bbps\/consent|insurance\/renewals\/:id\/redirect|dmt\/(?:aft\/(?:sender|validate)|bc-limits|bc1\/beneficiaries)|aeps\/otp|onboarding\/submit)$/,
-    reason: "Parity notes name proposed or superseded Core endpoints that are not in the contract",
-  },
-  {
-    file: /^docs\/P9_FIELD_SDKS\.md$/,
-    path: /^\/(?:admin\/i18n\/v1\/public|kyc\/i18n\/v1)\/\{locales,/,
-    reason: "Shell-style shorthand for two real routes",
+    file: /^docs\/ONBOARDING_DATA\.md$/,
+    path: /^\/v1\/onboarding\/submit$/,
+    reason: "Data notes name a proposed Core endpoint that is not in the contract",
   },
   {
     file: /^bff\/spec\/auth\.spec\.ts$/,
@@ -80,26 +75,6 @@ const PATH_ALLOWLIST = [
     file: /^admin\/api\/spec\/credit-slips\.spec\.ts$/,
     path: /^\/admin\/credit\/v1\/slips\//,
     reason: "Negative test asserting old/non-existent slip path returns 404",
-  },
-  {
-    file: /^docs\/APP_PARITY_MONEY\.md$/,
-    path: /^\/app\/dmt\/v1\/sender\/kyc\/biometric$/,
-    reason: "Planned future endpoint in WP-AD1 parity spec",
-  },
-  {
-    file: /^docs\/APP_PARITY_SERVICES\.md$/,
-    path: /^\/app\/(?:settlement\/v1\/liens|credit\/v1\/whitelist-banks)$/,
-    reason: "Planned future endpoints in Android parity spec",
-  },
-  {
-    file: /^docs\/APP_PARITY_SHELL\.md$/,
-    path: /^\/app\/(?:public\/v1\/banners|devices\/v1\/devices(?:\/:id\/revoke)?)$/,
-    reason: "Planned future endpoints in WP-APP-A1 parity spec",
-  },
-  {
-    file: /^docs\/P9_FIELD_SDKS\.md$/,
-    path: /^\/(?:sdk\/forms\/v1\/journeys\/\{id\}|kyc\/cases\/v1\/\{id\}\/decision|admin\/sdk-config\/v1\/journeys)$/,
-    reason: "Illustrative route convention examples in P9 design doc",
   },
   {
     file: /^mobile\/android\/agent\/common\/src\/test\/kotlin\/com\/application\/rdagent\/common\/money\/MoneySubmitterTest\.kt$/,

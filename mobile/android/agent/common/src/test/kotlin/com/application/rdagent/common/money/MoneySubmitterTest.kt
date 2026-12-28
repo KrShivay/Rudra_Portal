@@ -4,6 +4,7 @@ import com.application.rdagent.common.AgentSession
 import com.application.rdagent.common.SessionState
 import com.application.rdagent.common.api.generated.AppHttpMethod
 import com.application.rdagent.common.api.generated.AppRoute
+import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.FakeAppTransport
 import com.application.rdagent.common.net.response
@@ -444,6 +445,80 @@ class MoneySubmitterTest {
 
     private fun TestScope.submitter(transport: FakeAppTransport, prompt: Prompt, store: PendingMoneyStore) =
         MoneySubmitter(transport, session, prompt, store, clock = { currentTime }, newKey = { KEY })
+
+    @Test
+    fun serverAndGatewayFailuresStayPendingAndKeepTheRecord() = runTest {
+        val replies = listOf(
+            problem("INTERNAL_ERROR", 500),
+            response("<html>bad gateway</html>", status = 502),
+            response("", status = 503),
+            response("", status = 504),
+        )
+        for (reply in replies) {
+            val store = memory()
+            val outcome = submitter(FakeAppTransport { reply }, Prompt("111111"), store).submit(action())
+            assertTrue(outcome is MoneyOutcome.Pending)
+            assertEquals(KEY, store.records().single().idempotencyKey)
+        }
+    }
+
+    @Test
+    fun namedServiceUnavailableOnFirstSendIsADefiniteFailure() = runTest {
+        val store = memory()
+        val outcome = submitter(FakeAppTransport { problem("SERVICE_UNAVAILABLE", 503) }, Prompt("111111"), store).submit(action())
+        assertTrue(outcome is MoneyOutcome.Failed)
+        assertTrue(store.records().isEmpty())
+    }
+
+    @Test
+    fun earlyRefusalAfterALostReplyOrOnResumeKeepsTheRecord() = runTest {
+        for ((code, status) in listOf("RATE_LIMITED" to 429, "MONEY_COOLDOWN" to 403, "TPIN_LOCKED" to 423, "SERVICE_UNAVAILABLE" to 503)) {
+            val store = memory()
+            var sends = 0
+            val transport = FakeAppTransport { if (sends++ == 0) throw KitError.Timeout() else problem(code, status) }
+            val submitter = submitter(transport, Prompt("111111", "111111"), store)
+            assertTrue(submitter.submit(action()) is MoneyOutcome.Pending)
+            assertTrue(submitter.resume(store.records().single(), action()) is MoneyOutcome.Pending)
+            assertEquals(listOf(KEY, KEY, KEY), transport.calls.map { it.key })
+            assertEquals(KEY, store.records().single().idempotencyKey)
+        }
+    }
+
+    @Test
+    fun businessRefusalOnResumeIsFinal() = runTest {
+        val store = memory()
+        var reply = problem("OUTCOME_UNKNOWN", 500)
+        val submitter = submitter(FakeAppTransport { reply }, Prompt("111111", "111111"), store)
+        submitter.submit(action())
+        reply = problem("INSUFFICIENT_BALANCE", 422)
+        assertTrue(submitter.resume(store.records().single(), action()) is MoneyOutcome.Failed)
+        assertTrue(store.records().isEmpty())
+    }
+
+    @Test
+    fun cancellingTpinAfterALostReplyIsPendingNotCancelled() = runTest {
+        val store = memory()
+        var sends = 0
+        val transport = FakeAppTransport { if (sends++ == 0) throw KitError.Timeout() else problem("TPIN_INVALID", 422, attempts = 2) }
+        val outcome = submitter(transport, Prompt("111111", null), store).submit(action())
+        assertTrue(outcome is MoneyOutcome.Pending)
+        assertEquals(KEY, store.records().single().idempotencyKey)
+    }
+
+    @Test
+    fun aFailedModuleStatusPollDoesNotEscapeSubmit() = runTest {
+        val store = memory()
+        var polls = 0
+        val outcome = submitter(FakeAppTransport { transaction("PENDING") }, Prompt("111111"), store).submit(
+            action(poll = {
+                if (polls++ == 0) throw AgentCallException("SERVICE_UNAVAILABLE", "Down", null, 503)
+                it.copy(state = TxnState.SUCCESS)
+            }),
+        )
+        assertTrue(outcome is MoneyOutcome.Success)
+        assertEquals(2, polls)
+        assertTrue(store.records().isEmpty())
+    }
 
     private fun action(amount: Long = 500, poll: (suspend (Result) -> Result)? = null) = MoneyAction(
         serviceId = "recharge",

@@ -56,7 +56,7 @@ it("restores URL filters and writes changes back through browser history", async
   expect(rowsSelect()).toHaveTextContent("10");
 });
 
-it("shows the entitled services plus Load wallet and falls back to the first enabled service", async () => {
+it("shows switched-off services and Load wallet while excluding services without entitlement rows", async () => {
   await open(Component, {
     url: "/reports?service=recharge",
     requireActive: true,
@@ -80,14 +80,14 @@ it("shows the entitled services plus Load wallet and falls back to the first ena
       ),
     ],
   });
-  expect(await screen.findByRole("columnheader", { name: "Beneficiary" })).toBeVisible();
+  await waitFor(() => expect(select("Service")).toHaveTextContent("Recharge"));
   expect(screen.queryByRole("navigation", { name: "Service reports and history" })).toBeNull();
   fireEvent.mouseDown(select("Service"));
   expect(
     options()
       .getAllByRole("option")
       .map((option) => option.textContent),
-  ).toEqual(["Money transfer", "Cash collection", "Load wallet"]);
+  ).toEqual(["Recharge", "Money transfer", "Card payments", "Cash collection", "Load wallet"]);
 });
 
 it.each([

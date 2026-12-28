@@ -465,14 +465,15 @@ object DashboardStrings {
     const val forgotPinHelp = "Sign out and complete the full sign-in flow (password and OTP) on this device to set a new app PIN."
     const val changePasswordTitle = "Change password"
     const val changePasswordSubtitle = "Update your portal and sign-in password"
-    const val changePasswordHelp = "Use at least 12 characters. Avoid common words or your mobile number."
+    const val changePasswordHelp = "8–20 characters, at least one letter and one digit."
+    const val passwordPasteBlocked = "Paste is off for passwords. Please type it."
     const val currentPasswordLabel = "Current password"
     const val newPasswordLabel = "New password"
     const val confirmPasswordLabel = "Confirm new password"
     const val changePasswordSubmit = "Update password"
     const val changingPasswordLabel = "Updating…"
     const val currentPasswordRequired = "Enter your current password."
-    const val newPasswordTooShort = "Use at least 12 characters."
+    const val newPasswordTooShort = "8–20 characters, at least one letter and one digit."
     const val confirmPasswordMismatch = "Passwords do not match."
     const val passwordChangedTitle = "Password changed"
     const val passwordChangedMessage = "Your password has been updated. All other sessions have been signed out."
@@ -1019,6 +1020,7 @@ data class SecurityChangeMessageSet(
     val changePasswordTitle: String,
     val changePasswordSubtitle: String,
     val changePasswordHelp: String,
+    val passwordPasteBlocked: String,
     val currentPasswordLabel: String,
     val newPasswordLabel: String,
     val confirmPasswordLabel: String,
@@ -1062,6 +1064,7 @@ object SecurityChangeStrings {
         changePasswordTitle = DashboardStrings.changePasswordTitle,
         changePasswordSubtitle = DashboardStrings.changePasswordSubtitle,
         changePasswordHelp = DashboardStrings.changePasswordHelp,
+        passwordPasteBlocked = DashboardStrings.passwordPasteBlocked,
         currentPasswordLabel = DashboardStrings.currentPasswordLabel,
         newPasswordLabel = DashboardStrings.newPasswordLabel,
         confirmPasswordLabel = DashboardStrings.confirmPasswordLabel,
@@ -1103,14 +1106,15 @@ object SecurityChangeStrings {
     val hi = SecurityChangeMessageSet(
         changePasswordTitle = "पासवर्ड बदलें",
         changePasswordSubtitle = "अपना पोर्टल और साइन-इन पासवर्ड अपडेट करें",
-        changePasswordHelp = "कम से कम 12 अक्षर उपयोग करें। सामान्य शब्द या अपना मोबाइल नंबर न डालें।",
+        changePasswordHelp = "8–20 अक्षर, जिनमें कम से कम एक अंग्रेज़ी अक्षर और एक अंक हो।",
+        passwordPasteBlocked = "पासवर्ड पेस्ट नहीं किया जा सकता। कृपया टाइप करें।",
         currentPasswordLabel = "वर्तमान पासवर्ड",
         newPasswordLabel = "नया पासवर्ड",
         confirmPasswordLabel = "नया पासवर्ड दोहराएँ",
         changePasswordSubmit = "पासवर्ड अपडेट करें",
         changingPasswordLabel = "अपडेट हो रहा है…",
         currentPasswordRequired = "अपना वर्तमान पासवर्ड दर्ज करें।",
-        newPasswordTooShort = "कम से कम 12 अक्षर दर्ज करें।",
+        newPasswordTooShort = "8–20 अक्षर, जिनमें कम से कम एक अंग्रेज़ी अक्षर और एक अंक हो।",
         confirmPasswordMismatch = "दोनों पासवर्ड मेल नहीं खाते।",
         passwordChangedTitle = "पासवर्ड बदल गया",
         passwordChangedMessage = "आपका पासवर्ड अपडेट हो गया है। अन्य सभी सत्र साइन आउट कर दिए गए हैं।",

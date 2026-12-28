@@ -97,28 +97,28 @@ runtime config before migration or restart.
 
 Onboarding email delivery:
 
-| Key                        | Deployment meaning                                                                                                                 |
-| -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `SMS_TRANSPORT`            | `fake` (local/test only) or `gateway` (production)                                                                                 |
-| `PUSH_TRANSPORT`           | `fake` (local/test only) or `fcm` (production)                                                                                     |
-| `APP_SIM_BINDING_NUMBER`   | Agent-app SIM binding destination number (`+` optional, 10–15 digits); needed only when `app_auth_settings.sim_binding = required` |
-| `APP_SMS_INBOUND_SECRET`   | HMAC-SHA256 secret (min 32 chars) for `POST /partner/sms/v1/inbound`; required with SIM binding in production                      |
-| `FCM_PROJECT_ID`           | Firebase project ID, required when `PUSH_TRANSPORT=fcm`                                                                            |
-| `FCM_SERVICE_ACCOUNT_FILE` | Path to readable FCM service-account JSON key file, required when `PUSH_TRANSPORT=fcm` (kept out of git, SOPS/secret mount)        |
-| `INTEGRITY_MODE`           | Play Integrity verifier mode: `google` (required in production), `simulated` (local/test), or `off`                              |
-| `INTEGRITY_PACKAGE_NAME`   | Android application ID expected in Play Integrity verdicts (default `com.application.rdagent`)                                     |
-| `INTEGRITY_CERT_SHA256`    | Comma-separated Play app-signing (and optional internal-test upload) certificate SHA-256 digests (base64url or hex)                |
-| `INTEGRITY_GOOGLE_SA_JSON` | Google Cloud service-account JSON for `playintegrity.googleapis.com`; if unset in `google` mode, BFF treats decode as unavailable |
-| `INTEGRITY_REQUIRE_STRONG` | `true` to require `MEETS_STRONG_INTEGRITY` in addition to `MEETS_DEVICE_INTEGRITY` (default `false`)                             |
-| `INTEGRITY_MAX_AGE_SECONDS` | Maximum Play Integrity token age in seconds (default `120`, max `600`)                                                           |
-| `INTEGRITY_SIM_KEY`        | HMAC-SHA256 key for `INTEGRITY_MODE=simulated` (local/test only)                                                                 |
-| `EMAIL_TRANSPORT`          | `smtp` in production mode unless test auth is enabled                                                                              |
-| `SMTP_HOST`                | SMTP host, required with SMTP                                                                                                      |
-| `SMTP_PORT`                | SMTP port, default 587                                                                                                             |
-| `SMTP_SECURE`              | Implicit TLS when true, STARTTLS when offered otherwise                                                                            |
-| `SMTP_USER`                | Optional, set with `SMTP_PASSWORD`                                                                                                 |
-| `SMTP_PASSWORD`            | Optional, set with `SMTP_USER`                                                                                                     |
-| `EMAIL_FROM`               | Sender address, required with SMTP                                                                                                 |
+| Key                         | Deployment meaning                                                                                                                 |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `SMS_TRANSPORT`             | `fake` (local/test only) or `gateway` (production)                                                                                 |
+| `PUSH_TRANSPORT`            | `fake` (local/test only) or `fcm` (production)                                                                                     |
+| `APP_SIM_BINDING_NUMBER`    | Agent-app SIM binding destination number (`+` optional, 10–15 digits); needed only when `app_auth_settings.sim_binding = required` |
+| `APP_SMS_INBOUND_SECRET`    | HMAC-SHA256 secret (min 32 chars) for `POST /partner/sms/v1/inbound`; required with SIM binding in production                      |
+| `FCM_PROJECT_ID`            | Firebase project ID, required when `PUSH_TRANSPORT=fcm`                                                                            |
+| `FCM_SERVICE_ACCOUNT_FILE`  | Path to readable FCM service-account JSON key file, required when `PUSH_TRANSPORT=fcm` (kept out of git, SOPS/secret mount)        |
+| `INTEGRITY_MODE`            | Play Integrity verifier mode: `google` (required in production), `simulated` (local/test), or `off`                                |
+| `INTEGRITY_PACKAGE_NAME`    | Android application ID expected in Play Integrity verdicts (default `com.application.rdagent`)                                     |
+| `INTEGRITY_CERT_SHA256`     | Comma-separated Play app-signing (and optional internal-test upload) certificate SHA-256 digests (base64url or hex)                |
+| `INTEGRITY_GOOGLE_SA_JSON`  | Google Cloud service-account JSON for `playintegrity.googleapis.com`; if unset in `google` mode, BFF treats decode as unavailable  |
+| `INTEGRITY_REQUIRE_STRONG`  | `true` to require `MEETS_STRONG_INTEGRITY` in addition to `MEETS_DEVICE_INTEGRITY` (default `false`)                               |
+| `INTEGRITY_MAX_AGE_SECONDS` | Maximum Play Integrity token age in seconds (default `120`, max `600`)                                                             |
+| `INTEGRITY_SIM_KEY`         | HMAC-SHA256 key for `INTEGRITY_MODE=simulated` (local/test only)                                                                   |
+| `EMAIL_TRANSPORT`           | `smtp` in production mode unless test auth is enabled                                                                              |
+| `SMTP_HOST`                 | SMTP host, required with SMTP                                                                                                      |
+| `SMTP_PORT`                 | SMTP port, default 587                                                                                                             |
+| `SMTP_SECURE`               | Implicit TLS when true, STARTTLS when offered otherwise                                                                            |
+| `SMTP_USER`                 | Optional, set with `SMTP_PASSWORD`                                                                                                 |
+| `SMTP_PASSWORD`             | Optional, set with `SMTP_USER`                                                                                                     |
+| `EMAIL_FROM`                | Sender address, required with SMTP                                                                                                 |
 
 P1.2 runtime controls (also in `bff/.env.example`):
 
@@ -230,7 +230,8 @@ test-auth host marker. Production admin provisioning remains open.
 
 `deploy/secrets/test-fixtures.env.enc` is a third, test-server-only dotenv
 document, never part of the runtime file. It holds the shared credentials for the
-fictional fixture agents: `TEST_FIXTURE_PASSWORD` (12+ characters),
+fictional fixture agents: `TEST_FIXTURE_PASSWORD` (12–128 characters; use 16–20 with a letter and a digit
+for new installs),
 `TEST_FIXTURE_PIN` and `TEST_FIXTURE_TPIN` (6 digits each, not weak, different
 from each other). Install it decrypted as `/etc/rudra-bff/test-fixtures.env`
 (root:root 600) and give the same values to the Playwright CI secrets. Never

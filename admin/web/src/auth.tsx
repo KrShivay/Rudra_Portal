@@ -4,6 +4,8 @@
 import { useId, useState, type FormEvent, type PropsWithChildren } from "react";
 import { TextField } from "@mui/material";
 import {
+  isValidNewPassword,
+  PasswordStrengthHint,
   SensitiveInput,
   Alert,
   Box,
@@ -88,10 +90,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
           ? m.emailRequired
           : undefined,
       password: password ? undefined : m.passwordEntryRequired,
-      new:
-        mustChange && (newPassword.trim().length < 12 || newPassword.trim().length > 128)
-          ? m.newPasswordRequired
-          : undefined,
+      new: mustChange && !isValidNewPassword(newPassword) ? m.newPasswordRequired : undefined,
     }));
     if (!ok) return;
     void run(async () => {
@@ -167,6 +166,7 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
           label={mustChange ? m.currentPassword : m.password}
           name={passwordName}
           testId="admin-auth-password"
+          blockPaste
           autoComplete="new-password"
           value={password}
           onChange={(event) => {
@@ -180,22 +180,26 @@ export function AuthForm({ mustChange = false }: { mustChange?: boolean }) {
           autoFocus={mustChange}
         />
         {mustChange && (
-          <SensitiveInput
-            label={m.newPassword}
-            name="new"
-            testId="admin-auth-new-password"
-            autoComplete="new-password"
-            value={newPassword}
-            onChange={(event) => {
-              setNewPassword(event.target.value);
-              fields.clearError("new");
-            }}
-            required
-            error={weakPassword || fields.errorFor("new")}
-            helperText={weakPassword ? m.weakPassword : fields.helperFor("new")}
-            FormHelperTextProps={{ "aria-live": "polite" }}
-            inputProps={{ minLength: 12, maxLength: 128 }}
-          />
+          <Stack>
+            <SensitiveInput
+              label={m.newPassword}
+              name="new"
+              testId="admin-auth-new-password"
+              blockPaste
+              autoComplete="new-password"
+              value={newPassword}
+              onChange={(event) => {
+                setNewPassword(event.target.value);
+                fields.clearError("new");
+              }}
+              required
+              error={weakPassword || fields.errorFor("new")}
+              helperText={weakPassword ? m.weakPassword : fields.helperFor("new")}
+              FormHelperTextProps={{ "aria-live": "polite" }}
+              inputProps={{ minLength: 8, maxLength: 20 }}
+            />
+            <PasswordStrengthHint testId="admin-auth-new-password-hint" value={newPassword} />
+          </Stack>
         )}
         <Button type="submit" variant="contained" disabled={busy} testId="admin-auth-submit">
           {mustChange ? m.changePassword : m.login}

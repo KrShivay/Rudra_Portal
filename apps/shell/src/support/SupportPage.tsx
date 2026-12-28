@@ -514,7 +514,8 @@ export function SupportPage() {
   const service = params.get("service") ?? "";
   const entitlements = session.status === "active" ? session.agent.entitlements : [];
   const services = paymentServices.filter((code) =>
-    entitlements.some(({ serviceCode, enabled }) => serviceCode === code && enabled),
+    // A switched-off service stays: the agent may need help with an earlier payment.
+    entitlements.some(({ serviceCode }) => serviceCode === code),
   );
   const hasReference = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,119}$/.test(reference);
   const initialService = hasReference ? (services.find((code) => code === service) ?? null) : null;

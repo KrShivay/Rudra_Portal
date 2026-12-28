@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { commonPasswords } from "./common-passwords.js";
 
 const common = new Set(commonPasswords);
@@ -93,3 +94,23 @@ export function passwordProblem(password, ctx) {
 
   return null;
 }
+
+export const PASSWORD_MIN_LENGTH = 8;
+export const PASSWORD_MAX_LENGTH = 20;
+
+/**
+ * Rule for a password being set; sign-in and current passwords are never checked with it.
+ * Lengths are code points of the string exactly as it is hashed (no trim or normalisation).
+ */
+export const newPasswordSchema = z
+  .string()
+  .superRefine((value, ctx) => {
+    // A code point is at most two UTF-16 units, so oversized input is never expanded.
+    const length = value.length > PASSWORD_MAX_LENGTH * 2 ? value.length : [...value].length;
+    if (length < PASSWORD_MIN_LENGTH || length > PASSWORD_MAX_LENGTH)
+      ctx.addIssue({ code: "custom", message: "FIELD_PASSWORD_LENGTH" });
+    else if (!/[A-Za-z]/.test(value) || !/\d/.test(value) || /[\p{Cc}\p{Cs}]/u.test(value))
+      ctx.addIssue({ code: "custom", message: "FIELD_PASSWORD_COMPOSITION" });
+  })
+  // JSON Schema counts code points too, so the published bounds match the check above.
+  .meta({ minLength: PASSWORD_MIN_LENGTH, maxLength: PASSWORD_MAX_LENGTH });

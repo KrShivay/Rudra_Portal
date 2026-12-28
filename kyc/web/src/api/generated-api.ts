@@ -132,7 +132,52 @@ const injectedRtkApi = api.injectEndpoints({
       query: () => ({ url: `/kyc/cases/v1/queue/counts` }),
     }),
     getKycCasesV1Reasons: build.query<GetKycCasesV1ReasonsApiResponse, GetKycCasesV1ReasonsApiArg>({
-      query: () => ({ url: `/kyc/cases/v1/reasons` }),
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons`,
+        params: {
+          includeRetired: queryArg.includeRetired,
+        },
+      }),
+    }),
+    createKycReviewReason: build.mutation<
+      CreateKycReviewReasonApiResponse,
+      CreateKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    updateKycReviewReason: build.mutation<
+      UpdateKycReviewReasonApiResponse,
+      UpdateKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons/${encodeURIComponent(String(queryArg.code))}`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
+    restoreKycReviewReason: build.mutation<
+      RestoreKycReviewReasonApiResponse,
+      RestoreKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons/${encodeURIComponent(String(queryArg.code))}/restore`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    retireKycReviewReason: build.mutation<
+      RetireKycReviewReasonApiResponse,
+      RetireKycReviewReasonApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/kyc/cases/v1/reasons/${encodeURIComponent(String(queryArg.code))}/retire`,
+        method: "POST",
+        body: queryArg.body,
+      }),
     }),
     postKycCasesV1Reports: build.mutation<
       PostKycCasesV1ReportsApiResponse,
@@ -390,15 +435,12 @@ export type PostKycCasesV1ProfileLookupApiResponse = /** status 200 Default Resp
     documentId: string;
     field?: string | null;
     label: string;
-    reasonCode:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode: string | null;
+    reasonLabel?: {
+      en: string;
+      hi: string;
+    } | null;
+    remark?: string | null;
     sizeBytes: number;
     status: "pending" | "approved" | "rejected";
     type: string;
@@ -413,13 +455,13 @@ export type PostKycCasesV1ProfileLookupApiResponse = /** status 200 Default Resp
     shopName: string;
   };
   reasons: {
-    code:
-      | "DOCUMENT_UNREADABLE"
-      | "KYC_DOCUMENT_MISMATCH"
-      | "DOCUMENT_EXPIRED"
-      | "INFORMATION_MISMATCH"
-      | "OTHER";
+    code: string;
     label: string;
+    labelEn: string;
+    labelHi: string;
+    scope: "document" | "case" | "both";
+    status: "active" | "retired";
+    version: number;
   }[];
   reviewId: string;
   status: "pending" | "approved" | "rejected";
@@ -518,16 +560,91 @@ export type GetKycCasesV1QueueCountsApiResponse = /** status 200 Default Respons
 export type GetKycCasesV1QueueCountsApiArg = void;
 export type GetKycCasesV1ReasonsApiResponse = /** status 200 Default Response */ {
   items: {
-    code:
-      | "DOCUMENT_UNREADABLE"
-      | "KYC_DOCUMENT_MISMATCH"
-      | "DOCUMENT_EXPIRED"
-      | "INFORMATION_MISMATCH"
-      | "OTHER";
+    code: string;
     label: string;
+    labelEn: string;
+    labelHi: string;
+    scope: "document" | "case" | "both";
+    status: "active" | "retired";
+    version: number;
   }[];
 };
-export type GetKycCasesV1ReasonsApiArg = void;
+export type GetKycCasesV1ReasonsApiArg = {
+  includeRetired?: "true" | "false";
+};
+export type CreateKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type CreateKycReviewReasonApiArg = {
+  body: {
+    clientRef: string;
+    code: string;
+    labelEn: string;
+    labelHi: string;
+    reason: string;
+    scope?: "document" | "case" | "both";
+  };
+};
+export type UpdateKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type UpdateKycReviewReasonApiArg = {
+  code: string;
+  body: {
+    clientRef: string;
+    expectedVersion: number;
+    labelEn: string;
+    labelHi: string;
+    reason: string;
+    scope?: "document" | "case" | "both";
+  };
+};
+export type RestoreKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type RestoreKycReviewReasonApiArg = {
+  code: string;
+  body: {
+    clientRef: string;
+    expectedVersion: number;
+    reason: string;
+  };
+};
+export type RetireKycReviewReasonApiResponse = /** status 200 Default Response */ {
+  code: string;
+  label: string;
+  labelEn: string;
+  labelHi: string;
+  scope: "document" | "case" | "both";
+  status: "active" | "retired";
+  version: number;
+};
+export type RetireKycReviewReasonApiArg = {
+  code: string;
+  body: {
+    clientRef: string;
+    expectedVersion: number;
+    reason: string;
+  };
+};
 export type PostKycCasesV1ReportsApiResponse = /** status 200 Default Response */ {
   /** True when an exact reference search matched a case assigned to another officer */
   assignedElsewhere?: boolean;
@@ -631,6 +748,31 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
     key: string;
     title: string;
   }[];
+  changes?: {
+    documents: {
+      change: "added" | "replaced" | "unchanged";
+      documentId: string;
+      previousDecision?:
+        | {
+            outcome: "approved";
+          }
+        | {
+            field?: string;
+            outcome: "rejected";
+            reasonCode: string;
+            reasonLabel?: {
+              en: string;
+              hi: string;
+            };
+            remark?: string;
+          };
+      type: string;
+    }[];
+    fields: string[];
+    previousField?: string;
+    removedDocumentTypes: string[];
+    sourceReviewId: string;
+  };
   correction?: {
     actorRef: string;
     reason: string;
@@ -650,25 +792,21 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
           documentId: string;
           field?: string;
           outcome: "rejected";
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          reasonLabel?: {
+            en: string;
+            hi: string;
+          };
+          remark?: string;
         }
     )[];
     field?: string | null;
     outcome: "approved" | "rejected";
-    reasonCode:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode: string | null;
+    reasonLabel?: {
+      en: string;
+      hi: string;
+    } | null;
     remark: string;
     version: number;
   }[];
@@ -678,15 +816,12 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
     documentId: string;
     field?: string | null;
     label: string;
-    reasonCode:
-      | (
-          | "DOCUMENT_UNREADABLE"
-          | "KYC_DOCUMENT_MISMATCH"
-          | "DOCUMENT_EXPIRED"
-          | "INFORMATION_MISMATCH"
-          | "OTHER"
-        )
-      | null;
+    reasonCode: string | null;
+    reasonLabel?: {
+      en: string;
+      hi: string;
+    } | null;
+    remark?: string | null;
     sizeBytes: number;
     status: "pending" | "approved" | "rejected";
     type: string;
@@ -730,23 +865,14 @@ export type PostKycCasesV1ReviewsByReviewIdDecisionApiArg = {
           documentId: string;
           field?: string;
           outcome: "rejected";
-          reasonCode:
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER";
+          reasonCode: string;
+          remark?: string;
         }
     )[];
     expectedVersion: number;
     field?: string;
     outcome: "approved" | "rejected";
-    reasonCode?:
-      | "DOCUMENT_UNREADABLE"
-      | "KYC_DOCUMENT_MISMATCH"
-      | "DOCUMENT_EXPIRED"
-      | "INFORMATION_MISMATCH"
-      | "OTHER";
+    reasonCode?: string;
     remark: string;
   };
 };
@@ -763,15 +889,12 @@ export type PutKycCasesV1ReviewsByReviewIdDocumentsAndDocumentIdTypeApiResponse 
       documentId: string;
       field?: string | null;
       label: string;
-      reasonCode:
-        | (
-            | "DOCUMENT_UNREADABLE"
-            | "KYC_DOCUMENT_MISMATCH"
-            | "DOCUMENT_EXPIRED"
-            | "INFORMATION_MISMATCH"
-            | "OTHER"
-          )
-        | null;
+      reasonCode: string | null;
+      reasonLabel?: {
+        en: string;
+        hi: string;
+      } | null;
+      remark?: string | null;
       sizeBytes: number;
       status: "pending" | "approved" | "rejected";
       type: string;
@@ -822,4 +945,5 @@ export type AdminProblem = {
   status: number;
   title: string;
   type: string;
+  unknownIds?: string[];
 };

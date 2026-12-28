@@ -60,7 +60,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.application.rdagent.AgentGreetingBadge
@@ -87,6 +86,7 @@ import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
 import dev.rd.kit.ui.components.KitDigitInput
 import dev.rd.kit.ui.components.KitErrorState
+import dev.rd.kit.ui.components.KitMaskedTextField
 import dev.rd.kit.ui.components.KitRadioGroup
 import dev.rd.kit.ui.components.KitResendTimer
 import dev.rd.kit.ui.components.KitScrollToFirstErrorEffect
@@ -383,18 +383,21 @@ private fun SignInFormScreen(
                     modifier = Modifier.kitFormField(formFocus, "mobile").testTag("signin-mobile"),
                 )
 
-                KitTextField(
+                KitMaskedTextField(
                     value = password,
                     onValueChange = { password = it },
                     label = strings.passwordLabel,
                     error = state.passwordError,
                     enabled = !state.loading,
-                    visualTransformation = PasswordVisualTransformation(),
+                    blockPaste = true,
+                    pasteBlockedHint = strings.passwordPasteBlocked,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
                         autoCorrectEnabled = false,
                         imeAction = ImeAction.Next,
                     ),
+                    // The default "next" could stop on the reveal button.
+                    keyboardActions = KeyboardActions(onNext = { formFocus.focusRequester("captcha").requestFocus() }),
                     modifier = Modifier.kitFormField(formFocus, "password").testTag("signin-password"),
                 )
 
@@ -501,12 +504,12 @@ private fun SignInFormScreen(
                         ),
                         PosterItem(
                             id = "prelogin-bills-recharge",
-                            title = "Bills & Recharge",
+                            title = strings.posterBillsRecharge,
                             drawableRes = DashboardR.drawable.poster_bills_recharge,
                         ),
                         PosterItem(
                             id = "prelogin-money-transfer",
-                            title = "Money Transfer",
+                            title = strings.posterMoneyTransfer,
                             drawableRes = DashboardR.drawable.poster_money_transfer,
                         ),
                     ),

@@ -96,6 +96,8 @@ export function useOptionalAppConfig(): AppConfig | null {
 }
 export * from "./session";
 export * from "./errors";
+export * from "./service-access";
+export { usePlatformMessages } from "./i18n";
 export * from "./money-form";
 export * from "./transaction-events";
 export * from "./notice-read";

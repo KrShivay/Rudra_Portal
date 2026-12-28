@@ -80,14 +80,7 @@ function DrawerLink({
       component={NavLink}
       to={path}
       end={!current}
-      onClick={(event) => {
-        if (availability === "not_enabled") event.preventDefault();
-        else onClose();
-      }}
-      aria-disabled={availability === "not_enabled" || undefined}
-      title={
-        availability === "not_enabled" ? "Ask your distributor or support to enable it" : undefined
-      }
+      onClick={onClose}
       color="inherit"
       sx={{
         minWidth: 44,
@@ -105,9 +98,7 @@ function DrawerLink({
         {label}
         {availability && availability !== "available" && (
           <Typography component="span" variant="caption" color="text.secondary" display="block">
-            {availability === "not_enabled"
-              ? "Not enabled for your account"
-              : "Temporarily unavailable"}
+            Temporarily unavailable
           </Typography>
         )}
       </Box>

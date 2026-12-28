@@ -4,6 +4,7 @@ import com.application.rdagent.common.AgentSession
 import com.application.rdagent.common.api.generated.AppHttpMethod
 import com.application.rdagent.common.api.generated.AppProblem
 import com.application.rdagent.common.api.generated.AppRoute
+import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.appProblem
@@ -78,6 +79,12 @@ class MoneySubmitter(
         pending.records().filter {
             it.serviceId == serviceId && it.createdAt >= clock() - PendingMoneyStore.MAX_AGE_MS
         }
+
+    /**
+     * Forgets a saved payment. Call only after a status check for [record]'s own transaction returned a
+     * final result: never on navigation, cancel, timeout or an unknown state.
+     */
+    fun clearAfterFinalStatus(record: PendingMoneyRecord) = pending.remove(record.idempotencyKey)
 
     suspend fun <Req, Res> submit(action: MoneyAction<Req, Res>): MoneyOutcome<Res> =
         run(action, newKey(), previous = null)
@@ -175,7 +182,9 @@ class MoneySubmitter(
                         prompt.copy(errorCode = attempt.code, attemptsLeft = attempt.attemptsLeft?.toInt()),
                     )
                     if (next == null) {
-                        if (!possiblySubmitted) pending.remove(key)
+                        // An earlier send may have reached the server: this is not a clean cancel.
+                        if (previous == null && possiblySubmitted) return unknown(attempt.requestId)
+                        if (previous == null) pending.remove(key)
                         return MoneyOutcome.Cancelled
                     }
                     pin = next
@@ -187,6 +196,7 @@ class MoneySubmitter(
                     delay(CONFLICT_DELAY_MS)
                 }
                 else -> {
+                    if (attempt.leavesOutcomeOpen(possiblySubmitted)) return unknown(attempt.requestId)
                     pending.remove(key)
                     val code = attempt.code ?: "UNKNOWN_ERROR"
                     val message = AgentStrings.forLocale(localeProvider())
@@ -240,6 +250,9 @@ class MoneySubmitter(
                 } catch (error: AppAuthException) {
                     if (error.isSessionExpired) return MoneyOutcome.SessionExpired
                     continue
+                } catch (error: AgentCallException) {
+                    if (error.isSessionExpired) return MoneyOutcome.SessionExpired
+                    continue
                 }
                 state = action.stateOf(response)
             }
@@ -256,6 +269,16 @@ class MoneySubmitter(
     private fun AppProblem.sessionExpired(): Boolean =
         status == 401L || code == "SESSION_EXPIRED" || code == "SESSION_REPLACED" || code == "WAITING_FOR_SIGN_IN"
 
+    /**
+     * True when this refusal does not prove the payment was not taken: a server or gateway failure, or,
+     * once an earlier send may have arrived, a check that runs before the server looks up the key.
+     */
+    private fun AppProblem.leavesOutcomeOpen(possiblySubmitted: Boolean): Boolean {
+        val httpStatus = status ?: return possiblySubmitted
+        if (httpStatus >= 500) return possiblySubmitted || httpStatus != 503L || code == "HTTP_503"
+        return possiblySubmitted && httpStatus in PRE_LOOKUP_STATUSES
+    }
+
     private fun unknownMessage(): String =
         AgentStrings.forLocale(localeProvider()).moneyOutcomeUnknown
 
@@ -263,6 +286,8 @@ class MoneySubmitter(
         MoneyOutcome.Pending(null, unknownMessage(), requestId)
 
     private companion object {
+        /** Refusals the server can give before it looks up an idempotency key. */
+        val PRE_LOOKUP_STATUSES = setOf(403L, 408L, 413L, 423L, 428L, 429L)
         const val NETWORK_RETRIES = 2
         const val CONFLICT_RETRIES = 3
         const val CONFLICT_DELAY_MS = 2_000L

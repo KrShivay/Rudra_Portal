@@ -43,7 +43,7 @@ The BFF `app` role must have no CONNECT privilege on `coresim`.
    `/usr/bin/node`, and pnpm on the deployment workstation. Use trusted distro or
    upstream packages; no application dependency installation runs on the server.
 2. Create an unprivileged system user/group `bff` without login/home. Create
-   `/srv/rudra/bff` and `/srv/rudra/portal/{shell,dashboard,credit,recharge,bbps,dmt,aeps,settlement,upi,pg,insurance,cms,network}`. Give the SSH deploy
+   `/srv/rudra/bff` and `/srv/rudra/portal/{shell,dashboard,credit,recharge,bbps,dmt,aeps,settlement,upi,pg,insurance,cms,network,devices,registration}`. Give the SSH deploy
    account write access to these directories; nginx and bff need read/traverse
    access only to releases. Deploy access is privileged: it may execute code as
    bff and use sudo for activation. Restrict it to trusted operators. Ensure
@@ -112,7 +112,7 @@ The BFF `app` role must have no CONNECT privilege on `coresim`.
    ```sh
    bash deploy/scripts/render-nginx.sh deploy/nginx/domains.env /tmp/portal-nginx
    # On server: install rendered directory as /etc/nginx/portal,
-   # symlink portal.conf, one <remote>.conf per remote (dashboard, credit, recharge, bbps, dmt, aeps, settlement, upi, pg, insurance, cms, network), api.conf, kyc.conf, admin.conf and admin-api.conf into /etc/nginx/conf.d/,
+   # symlink portal.conf, one <remote>.conf per remote (dashboard, credit, recharge, bbps, dmt, aeps, settlement, upi, pg, insurance, cms, network, devices, registration), api.conf, kyc.conf, admin.conf and admin-api.conf into /etc/nginx/conf.d/,
    # remove distro default site, then nginx -t and systemctl reload nginx.
    ```
 
@@ -187,7 +187,7 @@ bash deploy/scripts/deploy-frontend.sh
 ```
 
 Both scripts use args for --dry-run and environment variables for host, paths and
-release. Frontend defaults to APPS="dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network shell". Override APPS to deploy one
+release. Frontend defaults to APPS="dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices registration shell". Override APPS to deploy one
 existing app independently; its remote URL is pinned to that release. Remotes
 not in APPS keep the supplied URL; preserve their pinned release URLs from the
 currently deployed config. For a remote-only deploy, publish a new shell config
@@ -195,8 +195,7 @@ release as well to direct new sessions to it. Remotes activate before the shell 
 `/srv/rudra/portal/<app>/<release>/` and activated by atomic `current` rename.
 Do not overwrite releases. The config helper pins remote manifests for deployed
 apps to `/releases/<app>/<release>/mf-manifest.json` on their own origin.
-Set `remotes.dashboard`, `remotes.credit`, `remotes.recharge`, `remotes.bbps`, `remotes.dmt`, `remotes.aeps` and `remotes.settlement` to the HTTPS manifest URLs on
-`DASHBOARD_DOMAIN`, `CREDIT_DOMAIN`, `RECHARGE_DOMAIN`, `BBPS_DOMAIN`, `DMT_DOMAIN`, `AEPS_DOMAIN` and `SETTLEMENT_DOMAIN`, respectively.
+Set each `remotes.<app>` URL to the HTTPS manifest on its `<APP>_DOMAIN` (from `domains.env`).
 `PORTAL_ORIGIN` must be the portal's HTTPS origin with
 no path (include the port when nonstandard). It supplies the link on the
 static direct-visit pages.
@@ -213,7 +212,7 @@ contracts backward-compatible.
 Frontend pruning retains KEEP_RELEASES newest plus current/previous. Choose N
 from deploy frequency and maximum supported open-tab age. Tabs older than that
 window must reload; preserving every tab indefinitely requires storage policy
-and future content-addressed builds. Confirm Still open #7 on the server.
+and future content-addressed builds. Production release retention is still an owner decision.
 
 ## Back-office service
 
@@ -274,7 +273,7 @@ restart `admin-api`. With an empty back-office user table, send one HTTPS reques
 curl --fail-with-body --request POST 'https://<admin-api-host>/admin/auth/v1/bootstrap' \
   --header 'Authorization: Bearer <bootstrap-token>' \
   --header 'Content-Type: application/json' \
-  --data '{"email":"<admin-email>","name":"<admin-name>","password":"<12–128 character password>"}'
+  --data '{"email":"<admin-email>","name":"<admin-name>","password":"<8–20 characters with a letter and a digit>"}'
 ```
 
 A 201 response contains the new admin's ID, email and role. Subsequent requests
@@ -340,7 +339,15 @@ SMS/Firebase/Core credentials need the same overlapping validity once implemente
 ## Test-server auth (test server only)
 
 Lets Playwright run every auth path against the real BFF without an SMS vendor.
-Never do any of this on production.
+Never do any of this on production. Design (approved by the owner, 17 November 2026):
+
+- Deployed servers keep `NODE_ENV=production`. `TEST_AUTH_ENABLED` defaults to false. The test sender and fixture tool need `DEPLOY_ENV=test` and `TEST_AUTH_ENABLED=true`; other combinations fail startup.
+- A host marker replaces a domain check, because production domains are not chosen yet.
+- Use a dedicated test database and Redis, not production data stores.
+- Codes are delivered only to registered fictional fixtures. They are never logged or returned by the API, and there is no public OTP or debug route. Captcha, OTP, cooldown, lockout and recovery checks stay on.
+- Fixtures are created in one transaction. A mobile owned by an unmarked agent is refused. Reset touches only registered fixtures and their sessions, inbox records and quotas. Never flush Redis globally.
+- Each SSH key is restricted to one helper command (`command=...,restrict` plus one sudoers rule).
+- Server acceptance is a normal HTTP OTP and recovery run against the production-mode BFF with the test sender on ([auth browser tests](../docs/V2_FRONTEND.md#auth-browser-tests)).
 
 1. Set `DEPLOY_ENV=test` and `TEST_AUTH_ENABLED=true` in the test runtime env.
    Startup and activation also require the host marker:
@@ -392,20 +399,17 @@ cannot serve the new Core API; retain a simulator-capable rollback release.
 
 ## Local deployment (macOS, no sudo)
 
-This is a test-only adaptation of the server steps above. Use Node 22, installed
-workspace dependencies, Homebrew nginx, sops, age, Docker via Colima and
-Playwright Chromium. Run from the repository root. `LOCAL_ROOT` defaults to
-`$HOME/.rudra-local`; generated identities and encrypted fictional secrets live
-outside the checkout under its `secrets` directory. Never print decrypted envs.
+This is a test-only adaptation of the server steps above. Setup, commands, URLs,
+accounts and OTPs are in the [handover guide](../docs/HANDOVER.md#mode-3-local-https-deployment).
+This section covers what differs from a server. Run from the repository root.
+`LOCAL_ROOT` defaults to `$HOME/.rudra-local`; generated identities and encrypted
+fictional secrets live under its `secrets` directory. Never print decrypted envs.
 
-Run `pnpm deploy:local:vm` before bootstrap to start Colima with 2 CPUs and 8 GiB
-of memory by default. Set `COLIMA_PROFILE` (default `default`), `COLIMA_CPUS`,
-`COLIMA_MEMORY_GIB`, or optional `COLIMA_DISK_GIB` to adjust the profile and size.
-Disk size can only grow. If a running VM needs a different CPU or memory size,
-the command prints the current and requested sizes and the resize command. Run
-`pnpm deploy:local:vm --yes` (or set `COLIMA_RESIZE=1`) to restart it. This stops
-all containers for about a minute; data volumes stay. Use at least 8 GiB for
-peak, soak, and ZAP active scans.
+`pnpm deploy:local:vm` starts Colima with 2 CPUs and 8 GiB by default. Set
+`COLIMA_PROFILE`, `COLIMA_CPUS`, `COLIMA_MEMORY_GIB` or `COLIMA_DISK_GIB` (disk can
+only grow). To resize a running VM use `pnpm deploy:local:vm --yes` (or
+`COLIMA_RESIZE=1`); containers stop for about a minute and volumes stay. Peak, soak
+and ZAP active scans need at least 8 GiB.
 
 | Server step      | Local equivalent                                                                                                                                                                                             |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -428,21 +432,12 @@ are reused. The admin API starts after the BFF instances and is gated on port 33
 `$LOCAL_ROOT/etc/rudra-admin/admin-api.env`. Rolling back to a pre-admin release
 stops the admin API and removes both admin nginx sites from the active config.
 
-Use `pnpm deploy:local:status` to inspect and `pnpm deploy:local:down` to stop
-the local stack. `pnpm deploy:local:credentials` prints the fictional fixture logins
-for manual browser testing, and `pnpm deploy:local:otp <mobile>` prints the newest
-unread OTP for a fixture after you request one in the portal (each code reads once). The
-scripts are bash; do not `source` them from zsh. Scripts accept `--dry-run` when invoked directly. The local
-scripts substitute launchd user agents for systemd, a mkdir lock for flock,
-Homebrew paths under `LOCAL_ROOT` for `/etc` and `/srv`, and no SSH or sudo.
-Nginx binds only `127.0.0.1:8080` and `127.0.0.1:8443`. The portal, API,
-every service remote, admin web, KYC web and admin API use `*.v2.localhost` without
-`/etc/hosts` entries. Credit defaults to `https://credit.v2.localhost:8443` and recharge to
-`https://recharge.v2.localhost:8443`. BBPS defaults to `https://bbps.v2.localhost:8443`. DMT defaults to `https://dmt.v2.localhost:8443`. AePS defaults to `https://aeps.v2.localhost:8443`. Settlement defaults to `https://settlement.v2.localhost:8443`, and UPI, PG, insurance, CMS and network follow the same `https://<name>.v2.localhost:8443` pattern.
-Re-run `pnpm deploy:local:up` when upgrading to add the KYC hostname to the local TLS certificate and admin environment. The admin origins
-default to `https://admin.v2.localhost:8443` and
-`https://admin-api.v2.localhost:8443`. nginx serves the KYC release at
-`https://kyc.v2.localhost:8443` once staged at `$SRV/kyc/web/current`. A local CA replaces Let's Encrypt; trust it in
+The local scripts use launchd user agents instead of systemd, a mkdir lock instead of flock, Homebrew paths under `LOCAL_ROOT` instead of `/etc` and `/srv`, and no SSH or sudo.
+Nginx binds only `127.0.0.1:8080` and `127.0.0.1:8443`. Every app and API uses a
+`*.v2.localhost` name (`https://<name>.v2.localhost:8443`) without `/etc/hosts` entries.
+Re-run `pnpm deploy:local:up` when upgrading to add new hostnames to the local TLS
+certificate and environment. KYC web is served once staged at `$SRV/kyc/web/current`.
+A local CA replaces Let's Encrypt; trust it in
 the login keychain only if desired. Docker hosts Postgres at 127.0.0.1:55432
 and Redis at 127.0.0.1:56379; existing 5432/6379 services are untouched.
 Local Redis uses `maxmemory 256mb` and `maxmemory-policy noeviction`, required by
@@ -459,10 +454,10 @@ override the default portal and API URLs. The admin browser tests read
 `ADMIN_ORIGIN` and `ADMIN_API_ORIGIN` when specified and reset the fictional back-office staff
 fixtures along with the agent fixtures.
 
-Both remotes' public release assets allow CORS from the portal origin without
-credentials. The renderer adds both remote origins to the portal CSP in both
+Remote public release assets allow CORS from the portal origin without
+credentials. The renderer adds the remote origins to the portal CSP in both
 `script-src` (remote scripts) and `connect-src` (manifest fetch). Retained
-release URLs protect existing tabs; production retention is still item 7.
+release URLs protect existing tabs; production retention is still an owner decision.
 Run `pnpm test:deploy:local` against the deployed stack to verify direct visits,
 404 status, the retired portal manifest route, and a portal sign-in that loads
 the dashboard. The suite writes light and dark desktop and mobile screenshots of the dashboard direct-visit page
@@ -526,8 +521,7 @@ decision, and separately test the full recovery procedure.
   routes follow the loopback BFF upstream ports in `api.conf`. Restrict network
   access with firewall rules too: the listener uses IP allow-listing only, with
   no TLS or basic authentication. Empty `METRICS_LISTEN` disables rendering;
-  remove any installed `metrics.conf` symlink when disabling it. The worker
-  exposes no metrics yet; worker monitoring remains open.
+  remove any installed `metrics.conf` symlink when disabling it. The worker serves its own metrics on loopback port 9401 (`WORKER_METRICS_PORT`); this proxy does not forward them, so scrape them on the host.
 - `systemctl status bff@3001 bff@3002 worker`. Inspect the worker's readiness
   log and Redis queue when accepting deploys. Startup and log-write diagnostics
   go to the journal (`journalctl -u bff@3001 -u worker`) or the local

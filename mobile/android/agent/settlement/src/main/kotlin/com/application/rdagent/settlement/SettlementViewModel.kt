@@ -31,12 +31,15 @@ import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
 import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.money.PendingStatusPoller
 import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.common.net.upload
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.ui.ReceiptStatus
+import com.application.rdagent.common.ui.formatMillisToIstIsoDate
 import com.application.rdagent.common.ui.formatRupees
 import kotlin.math.max
 import kotlin.math.min
@@ -46,6 +49,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 
 data class SettlementOutcomeDialogState(
@@ -160,6 +165,15 @@ sealed interface SettlementNavEvent {
     data object OpenPending : SettlementNavEvent
     data class OpenReceipt(val transactionId: String) : SettlementNavEvent
     data object CloseAddAccount : SettlementNavEvent
+    /** A penny drop that finished after Pending: reopen Add account on its name step. */
+    data object OpenVerified : SettlementNavEvent
+}
+
+internal fun settlementLeavePolicy(state: SettlementUiState, strings: SettlementMessageSet): AgentLeavePolicy? = when {
+    state.submitting || state.addingAccount -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    state.quotingVerify -> AgentLeavePolicy.Block(strings.leaveFetching)
+    state.otpPrompt?.otpSent == true -> AgentLeavePolicy.Confirm(strings.leaveOtp)
+    else -> null
 }
 
 class SettlementViewModel(
@@ -175,7 +189,11 @@ class SettlementViewModel(
     private val _lastNavEvent = MutableStateFlow<SettlementNavEvent?>(null)
     val lastNavEvent: StateFlow<SettlementNavEvent?> = _lastNavEvent.asStateFlow()
 
-    private var lastPayoutAction: MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse>? = null
+    private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+
+    /** One poller per pending ID, shared by the automatic checks and the Check status button. */
+    fun pendingPoller(transactionId: String): PendingStatusPoller =
+        pendingPollers.getOrPut(transactionId) { PendingStatusPoller() }
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -235,10 +253,11 @@ class SettlementViewModel(
         _state.update { it.copy(loadingToday = true, todayError = null) }
         try {
             val route = AppRoutes.appListTransactions()
+            val today = formatMillisToIstIsoDate(clock())
             val response = host.call(
                 route = route,
                 responseSerializer = AppListTransactionsResponse.serializer(),
-                pathOverride = "${route.path}?service=settlement",
+                pathOverride = "${route.path}?from=$today&to=$today&service=settlement",
             )
             _state.update {
                 it.copy(
@@ -288,7 +307,7 @@ class SettlementViewModel(
         val current = _state.value
         val account = current.selectedAccount
         if (account == null || SettlementValidation.isCoolingDown(account, clock())) {
-            _state.update { it.copy(payoutError = "Select an available account.") }
+            _state.update { it.copy(payoutError = strings().selectAccountError) }
             return false
         }
         val limits = current.accountsData?.limits
@@ -299,11 +318,11 @@ class SettlementViewModel(
             val daily = max(0L, limits.dailyMaxPaise - limits.dailyUsedPaise)
             val err = when {
                 paise == null || paise < limits.minPaise || paise > modeMax ->
-                    "Enter an amount from ${formatRupees(limits.minPaise)} to ${formatRupees(modeMax)}."
+                    strings().amountRangeError(formatRupees(limits.minPaise), formatRupees(modeMax))
                 paise > daily ->
-                    "Only ${formatRupees(daily)} remains in your daily payout limit."
+                    strings().dailyLimitError(formatRupees(daily))
                 balance != null && paise > balance ->
-                    "Amount exceeds your available wallet balance."
+                    strings().balanceExceededError
                 else -> null
             }
             if (err != null) {
@@ -311,7 +330,7 @@ class SettlementViewModel(
                 return false
             }
         } else if (paise == null || paise <= 0L) {
-            _state.update { it.copy(payoutError = "Enter a valid payout amount.") }
+            _state.update { it.copy(payoutError = strings().invalidAmountError) }
             return false
         }
         if (paise == null) return false
@@ -327,7 +346,7 @@ class SettlementViewModel(
                 _state.update {
                     it.copy(
                         quotingPayout = false,
-                        payoutError = "Amount plus fee and GST exceeds your available wallet balance.",
+                        payoutError = strings().totalExceedsBalanceError,
                     )
                 }
                 return false
@@ -393,7 +412,6 @@ class SettlementViewModel(
             mode = current.mode,
             quote = quote,
         )
-        lastPayoutAction = action
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.submit(action)
         handleMoneyOutcome(outcome, SettlementPendingKind.PAYOUT)
@@ -438,7 +456,7 @@ class SettlementViewModel(
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.FAILED,
                         title = strings().deleteAccountFailedTitle,
-                        message = outcome.message ?: "The account could not be deleted.",
+                        message = outcome.message ?: strings().accountNotDeletedMessage,
                         requestId = outcome.requestId,
                     ),
                 )
@@ -449,7 +467,7 @@ class SettlementViewModel(
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.PENDING,
                         title = strings().deleteAccountPendingTitle,
-                        message = outcome.message ?: "Account deletion is still pending.",
+                        message = outcome.message ?: strings().accountDeletePendingMessage,
                         requestId = outcome.requestId,
                     ),
                 )
@@ -466,19 +484,28 @@ class SettlementViewModel(
         accountId: String,
         mode: SettlementMode,
         quote: AppQuoteSettlementResponse,
+    ): MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse> = settlementAction(
+        title = strings().authorizePayoutTpinTitle,
+        amountPaise = quote.total,
+    ) { tpin ->
+        AppCreateTransactionRequest(
+            service = AppCreateTransactionRequestService.SETTLEMENT,
+            amount = quote.total,
+            details = SettlementRequests.payoutDetailsBody(accountId, mode, quote.quoteRef),
+            tpin = tpin,
+        )
+    }
+
+    private fun settlementAction(
+        title: String,
+        amountPaise: Long?,
+        buildBody: (tpin: String) -> AppCreateTransactionRequest,
     ): MoneyAction<AppCreateTransactionRequest, AppCreateTransactionResponse> = MoneyAction(
         serviceId = "settlement",
         route = AppRoutes.appCreateTransaction(),
-        title = strings().authorizePayoutTpinTitle,
-        amountPaise = quote.total,
-        buildBody = { tpin ->
-            AppCreateTransactionRequest(
-                service = AppCreateTransactionRequestService.SETTLEMENT,
-                amount = quote.total,
-                details = SettlementRequests.payoutDetailsBody(accountId, mode, quote.quoteRef),
-                tpin = tpin,
-            )
-        },
+        title = title,
+        amountPaise = amountPaise,
+        buildBody = buildBody,
         serializer = AppCreateTransactionRequest.serializer(),
         responseSerializer = AppCreateTransactionResponse.serializer(),
         stateOf = { resp ->
@@ -612,7 +639,7 @@ class SettlementViewModel(
     }
 
     fun setManualSlip(bytes: ByteArray, contentType: String, fileName: String) {
-        val err = SettlementValidation.validateSlip(bytes, contentType)
+        val err = SettlementValidation.validateSlip(bytes, contentType, host.language.value)
         if (err != null) {
             _state.update {
                 it.copy(
@@ -819,7 +846,7 @@ class SettlementViewModel(
                 else it.copy(
                     lookingUpIfsc = false,
                     ifscBank = null,
-                    ifscLookupError = if (error.code == "NOT_FOUND") "This IFSC was not found." else error.message,
+                    ifscLookupError = if (error.code == "NOT_FOUND") strings().ifscNotFound else error.message,
                 )
             }
         }
@@ -929,50 +956,17 @@ class SettlementViewModel(
             }
         }
 
-        val action = MoneyAction(
-            serviceId = "settlement",
-            route = AppRoutes.appCreateTransaction(),
+        val action = settlementAction(
             title = strings().authorizeVerificationTpinTitle,
             amountPaise = quote.total,
-            buildBody = { tpin ->
-                AppCreateTransactionRequest(
-                    service = AppCreateTransactionRequestService.SETTLEMENT,
-                    amount = quote.total,
-                    details = SettlementRequests.verifyDetailsBody(current.accountNumberInput, current.ifscInput),
-                    tpin = tpin,
-                )
-            },
-            serializer = AppCreateTransactionRequest.serializer(),
-            responseSerializer = AppCreateTransactionResponse.serializer(),
-            stateOf = { resp ->
-                when (resp.state) {
-                    AppCreateTransactionResponseState.SUCCESS -> TxnState.SUCCESS
-                    AppCreateTransactionResponseState.PENDING -> TxnState.PENDING
-                    AppCreateTransactionResponseState.FAILED,
-                    AppCreateTransactionResponseState.REVERSED,
-                    -> TxnState.FAILED
-                }
-            },
-            referenceOf = { it.partnerRef ?: it.id },
-            messageOf = { it.message },
-            poll = { prev ->
-                val latest = host.call(AppRoutes.appGetTransaction(prev.id), AppGetTransactionResponse.serializer())
-                prev.copy(
-                    state = when (latest.state) {
-                        AppGetTransactionResponseState.SUCCESS -> AppCreateTransactionResponseState.SUCCESS
-                        AppGetTransactionResponseState.PENDING -> AppCreateTransactionResponseState.PENDING
-                        AppGetTransactionResponseState.FAILED -> AppCreateTransactionResponseState.FAILED
-                        AppGetTransactionResponseState.REVERSED -> AppCreateTransactionResponseState.REVERSED
-                    },
-                    partnerRef = latest.partnerRef,
-                    updatedAt = latest.updatedAt,
-                    completedAt = latest.completedAt,
-                    reversedAt = latest.reversedAt,
-                    message = latest.message,
-                )
-            },
-            tpinRequired = true,
-        )
+        ) { tpin ->
+            AppCreateTransactionRequest(
+                service = AppCreateTransactionRequestService.SETTLEMENT,
+                amount = quote.total,
+                details = SettlementRequests.verifyDetailsBody(current.accountNumberInput, current.ifscInput),
+                tpin = tpin,
+            )
+        }
         _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.submit(action)
         handleMoneyOutcome(outcome, SettlementPendingKind.VERIFY)
@@ -1072,7 +1066,7 @@ class SettlementViewModel(
             if (error.code == "VERIFICATION_INVALID") {
                 _state.update { it.copy(addingAccount = false, verificationInvalid = true) }
             } else {
-                val mapped = SettlementValidation.mapServerFieldErrors(error.fieldErrors, error.code, error.message)
+                val mapped = SettlementValidation.mapServerFieldErrors(error.fieldErrors, error.code, error.message, host.language.value)
                 val isOtpProblem = error.code == "OTP_INVALID" || error.code == "FIELD_SMS_OTP" || mapped?.otpCode != null
                 _state.update { state ->
                     state.copy(
@@ -1148,7 +1142,7 @@ class SettlementViewModel(
         val slipErr = if (current.manualSlip == null) {
             strings().slipRequiredError
         } else {
-            SettlementValidation.validateSlip(current.manualSlip.bytes, current.manualSlip.contentType)
+            SettlementValidation.validateSlip(current.manualSlip.bytes, current.manualSlip.contentType, host.language.value)
         }
 
         val errors = AddAccountFieldErrors(
@@ -1181,7 +1175,7 @@ class SettlementViewModel(
                     host.navigator.sessionExpired()
                     return false
                 }
-                val mapped = SettlementValidation.mapServerFieldErrors(error.fieldErrors, error.code, error.message)
+                val mapped = SettlementValidation.mapServerFieldErrors(error.fieldErrors, error.code, error.message, host.language.value)
                 _state.update {
                     it.copy(
                         addingAccount = false,
@@ -1248,7 +1242,7 @@ class SettlementViewModel(
                 true
             }
             is MoneyOutcome.Failed -> {
-                val mapped = SettlementValidation.mapServerFieldErrors(outcome.fieldErrors, outcome.code, outcome.message)
+                val mapped = SettlementValidation.mapServerFieldErrors(outcome.fieldErrors, outcome.code, outcome.message, host.language.value)
                 _state.update { state ->
                     state.copy(
                         addingAccount = false,
@@ -1259,7 +1253,7 @@ class SettlementViewModel(
                             SettlementOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
                                 title = strings().addAccountFailedTitle,
-                                message = outcome.message ?: "The account could not be submitted.",
+                                message = outcome.message ?: strings().accountNotSubmittedMessage,
                                 requestId = outcome.requestId,
                             )
                         } else {
@@ -1277,7 +1271,7 @@ class SettlementViewModel(
                         outcomeDialog = SettlementOutcomeDialogState(
                             status = ReceiptStatus.PENDING,
                             title = strings().submissionPendingTitle,
-                            message = outcome.message ?: "Your bank account request is being processed.",
+                            message = outcome.message ?: strings().accountRequestProcessing,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -1303,49 +1297,76 @@ class SettlementViewModel(
 
     // ---- Pending & Receipt ----
 
-    suspend fun resumePending() {
-        val record = _state.value.availablePendingRecord ?: _state.value.pending?.record ?: return
-        if (_state.value.submitting) return
-        _state.update { it.copy(submitting = true) }
-        val action = lastPayoutAction ?: MoneyAction(
-            serviceId = "settlement",
-            route = AppRoutes.appCreateTransaction(),
-            title = strings().resumeSettlementTitle,
-            amountPaise = null,
-            buildBody = {
-                AppJson.decodeFromString(AppCreateTransactionRequest.serializer(), record.bodyWithoutTpinJson)
-            },
-            serializer = AppCreateTransactionRequest.serializer(),
-            responseSerializer = AppCreateTransactionResponse.serializer(),
-            stateOf = { resp ->
-                when (resp.state) {
-                    AppCreateTransactionResponseState.SUCCESS -> TxnState.SUCCESS
-                    AppCreateTransactionResponseState.PENDING -> TxnState.PENDING
-                    AppCreateTransactionResponseState.FAILED,
-                    AppCreateTransactionResponseState.REVERSED,
-                    -> TxnState.FAILED
-                }
-            },
-            referenceOf = { it.partnerRef ?: it.id },
-            messageOf = { it.message },
-            tpinRequired = false,
-        )
+    /** Always rebuilt from the saved record: fresh TPIN, same idempotency key and fields. */
+    suspend fun resumePending(
+        record: PendingMoneyRecord? = _state.value.availablePendingRecord ?: _state.value.pending?.record,
+    ) {
+        if (record == null || _state.value.submitting) return
+        val saved = decodeSaved(record)
+        if (saved == null) {
+            // The record stays: the payment may have reached the server.
+            _state.update {
+                it.copy(
+                    outcomeDialog = SettlementOutcomeDialogState(
+                        status = ReceiptStatus.FAILED,
+                        title = strings().cannotResumeTitle,
+                        message = strings().cannotResumeMessage,
+                    ),
+                )
+            }
+            return
+        }
+        val kind = if (savedVerifyAccount(saved) != null) SettlementPendingKind.VERIFY else SettlementPendingKind.PAYOUT
+        val action = settlementAction(strings().resumeSettlementTitle, saved.amount) { tpin -> saved.copy(tpin = tpin) }
+        _state.update { it.copy(submitting = true, outcomeDialog = null) }
         val outcome = host.money.resume(record, action)
-        handleMoneyOutcome(outcome, SettlementPendingKind.PAYOUT)
+        handleMoneyOutcome(outcome, kind, record)
     }
 
-    suspend fun checkPendingStatusById(transactionId: String) {
-        val pendingState = _state.value.pending ?: return
-        _state.update { it.copy(pending = pendingState.copy(checking = true)) }
+    private fun decodeSaved(record: PendingMoneyRecord): AppCreateTransactionRequest? = try {
+        AppJson.decodeFromString(AppCreateTransactionRequest.serializer(), record.bodyWithoutTpinJson)
+    } catch (_: Exception) {
+        null
+    }
+
+    /** Account number and IFSC of a saved penny drop, or null when the saved body is a payout. */
+    private fun savedVerifyAccount(body: AppCreateTransactionRequest): Pair<String, String>? {
+        val details = body.details as? JsonObject ?: return null
+        val account = details["account"] as? JsonObject ?: return null
+        val number = (account["accountNumber"] as? JsonPrimitive)?.content ?: return null
+        val ifsc = (account["ifsc"] as? JsonPrimitive)?.content ?: return null
+        return number to ifsc
+    }
+
+    /** The name step needs the verified account: take it from the saved payment, not from the form. */
+    private fun restoreVerifiedEntry(record: PendingMoneyRecord?) {
+        val (number, ifsc) = record?.let(::decodeSaved)?.let(::savedVerifyAccount) ?: return
+        resetAddAccount()
+        _state.update { it.copy(accountNumberInput = number, confirmAccountNumberInput = number, ifscInput = ifsc) }
+    }
+
+    /** Returns true once there is nothing left to check. [automatic] checks stay quiet on errors. */
+    suspend fun checkPendingStatusById(transactionId: String, automatic: Boolean = false): Boolean {
+        val pendingState = _state.value.pending ?: return true
+        if (!automatic) _state.update { it.copy(pending = pendingState.copy(checking = true)) }
         try {
             val latest = host.call(
                 route = AppRoutes.appGetTransaction(transactionId),
                 responseSerializer = AppGetTransactionResponse.serializer(),
             )
+            // A second check (timer and button) may already have finished this one.
+            if (_state.value.pending?.transactionId != pendingState.transactionId) return true
+            val isFinal = latest.state != AppGetTransactionResponseState.PENDING
+            val record = pendingState.record?.takeIf { pendingState.transactionId == transactionId }
+            if (isFinal && record != null) {
+                host.money.clearAfterFinalStatus(record)
+                checkStoredPendingRecords()
+            }
             when (latest.state) {
                 AppGetTransactionResponseState.SUCCESS -> {
                     _state.update { it.copy(pending = null, submitting = false) }
                     if (pendingState.kind == SettlementPendingKind.VERIFY) {
+                        restoreVerifiedEntry(pendingState.record)
                         applyVerifiedReceipt(latest)
                     } else {
                         _state.update { it.copy(receiptTxn = latest, amountInput = "", payoutQuote = null) }
@@ -1371,18 +1392,20 @@ class SettlementViewModel(
                             submitting = false,
                             outcomeDialog = SettlementOutcomeDialogState(
                                 status = ReceiptStatus.FAILED,
-                                title = if (pendingState.kind == SettlementPendingKind.VERIFY) "Verification failed" else "Payout failed",
-                                message = latest.message ?: "The transaction could not be completed.",
+                                title = failedTitle(pendingState.kind),
+                                message = latest.message ?: strings().transactionIncompleteMessage,
                             ),
                         )
                     }
                 }
             }
+            return isFinal
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
-                return
+                return true
             }
+            if (automatic) return false
             _state.update {
                 it.copy(
                     pending = pendingState.copy(checking = false),
@@ -1394,8 +1417,12 @@ class SettlementViewModel(
                     ),
                 )
             }
+            return false
         }
     }
+
+    private fun failedTitle(kind: SettlementPendingKind): String =
+        if (kind == SettlementPendingKind.VERIFY) strings().verificationFailedTitle else strings().payoutFailedTitle
 
     suspend fun loadReceipt(transactionId: String) {
         if (_state.value.receiptTxn?.id == transactionId && _state.value.receiptTxn?.settlementReceipt != null) {
@@ -1420,11 +1447,13 @@ class SettlementViewModel(
     private suspend fun handleMoneyOutcome(
         outcome: MoneyOutcome<AppCreateTransactionResponse>,
         kind: SettlementPendingKind,
+        resumed: PendingMoneyRecord? = null,
     ) {
         when (outcome) {
             is MoneyOutcome.Success -> {
                 _state.update { it.copy(submitting = false, pending = null, availablePendingRecord = null) }
                 if (kind == SettlementPendingKind.VERIFY) {
+                    restoreVerifiedEntry(resumed)
                     val txn = try {
                         host.call(
                             route = AppRoutes.appGetTransaction(outcome.response.id),
@@ -1458,7 +1487,16 @@ class SettlementViewModel(
             }
             is MoneyOutcome.Pending -> {
                 val msg = outcome.message
-                    ?: "This transaction is still pending. Check status before trying again."
+                    ?: strings().transactionPendingMessage
+                val sent = resumed ?: pendingRecordsProvider().lastOrNull { r -> r.serviceId == "settlement" }
+                // A sent entry is spent: another payment needs a new review and quote.
+                if (resumed == null) {
+                    if (kind == SettlementPendingKind.VERIFY) {
+                        resetAddAccount()
+                    } else {
+                        _state.update { it.copy(amountInput = "", payoutQuote = null) }
+                    }
+                }
                 _state.update {
                     it.copy(
                         submitting = false,
@@ -1468,20 +1506,23 @@ class SettlementViewModel(
                             transactionId = outcome.response?.id,
                             message = msg,
                             requestId = outcome.requestId,
-                            record = pendingRecordsProvider().firstOrNull { r -> r.serviceId == "settlement" },
+                            record = sent,
                         ),
                     )
                 }
                 _lastNavEvent.value = SettlementNavEvent.OpenPending
             }
             is MoneyOutcome.Failed -> {
+                // A resume that ends here may have removed the record: refresh the banner and drop the spinner.
+                if (resumed != null) checkStoredPendingRecords()
                 _state.update {
                     it.copy(
                         submitting = false,
+                        pending = if (resumed != null) it.pending?.copy(checking = false) else it.pending,
                         outcomeDialog = SettlementOutcomeDialogState(
                             status = ReceiptStatus.FAILED,
-                            title = if (kind == SettlementPendingKind.VERIFY) "Verification failed" else "Payout failed",
-                            message = outcome.message ?: "The transaction could not be completed.",
+                            title = failedTitle(kind),
+                            message = outcome.message ?: strings().transactionIncompleteMessage,
                             requestId = outcome.requestId,
                         ),
                     )
@@ -1511,13 +1552,14 @@ class SettlementViewModel(
                     verificationInvalid = false,
                 )
             }
+            _lastNavEvent.value = SettlementNavEvent.OpenVerified
         } else {
             _state.update {
                 it.copy(
                     outcomeDialog = SettlementOutcomeDialogState(
                         status = ReceiptStatus.PENDING,
                         title = strings().verificationPendingTitle,
-                        message = txn.message ?: "Waiting for bank name verification details.",
+                        message = txn.message ?: strings().waitingNameMessage,
                     ),
                 )
             }

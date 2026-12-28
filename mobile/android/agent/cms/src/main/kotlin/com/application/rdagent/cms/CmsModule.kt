@@ -12,6 +12,9 @@ import androidx.navigation.compose.composable
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.AgentModule
 import com.application.rdagent.common.SessionState
+import com.application.rdagent.common.api.generated.AppGetCmsDepositionResponseStatus
+import com.application.rdagent.common.ui.AgentLeaveGuard
+import com.application.rdagent.common.ui.AgentLeavePolicy
 import com.application.rdagent.common.ui.rememberLocationSubmitGate
 import java.util.WeakHashMap
 import kotlinx.coroutines.launch
@@ -30,6 +33,11 @@ object CmsModule : AgentModule {
         viewModels.getOrPut(host) { CmsViewModel(host) }
     }
 
+    /** Takes Amount and Confirm off the stack, so Back cannot reach a live Confirm. */
+    private fun openPending(host: AgentHost) {
+        host.navigator.openServicePopUpTo(id, CmsRoutes.PENDING, CmsRoutes.HOME, inclusive = false)
+    }
+
     override fun onSessionEnded() {
         synchronized(viewModels) { viewModels.clear() }
     }
@@ -43,6 +51,13 @@ object CmsModule : AgentModule {
             val navEvent by vm.lastNavEvent.collectAsState()
             val scope = rememberCoroutineScope()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
+
+            val strings = rememberCmsStrings()
+            AgentLeaveGuard(host.navigator, cmsLeavePolicy(state, strings))
+
+            LaunchedEffect(state.activeTab) {
+                if (state.activeTab == CmsTab.TODAY) vm.loadToday()
+            }
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
@@ -70,9 +85,13 @@ object CmsModule : AgentModule {
                     }
                     CmsNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CmsRoutes.PENDING)
+                        openPending(host)
                     }
                     CmsNavEvent.OpenReceipt -> {
+                        vm.consumeNavEvent()
+                        host.navigator.completeAndOpen(id, CmsRoutes.RECEIPT)
+                    }
+                    CmsNavEvent.OpenHistoryReceipt -> {
                         vm.consumeNavEvent()
                         host.navigator.openService(id, CmsRoutes.RECEIPT)
                     }
@@ -111,6 +130,9 @@ object CmsModule : AgentModule {
                 onPickupVerifyOtp = { scope.launch { vm.verifyPickupOtp() } },
                 onPickupResendOtp = { scope.launch { vm.resendPickupOtp() } },
                 onPickupRestart = vm::resetPickup,
+                onRefreshToday = { scope.launch { vm.loadToday() } },
+                onLoadMoreToday = { scope.launch { vm.loadToday(loadMore = true) } },
+                onOpenTodayPayment = { paymentId -> scope.launch { vm.openReportPayment(paymentId) } },
             )
         }
 
@@ -131,6 +153,8 @@ object CmsModule : AgentModule {
                     vm.consumeNavEvent()
                 }
             }
+
+            AgentLeaveGuard(host.navigator, cmsLeavePolicy(state, rememberCmsStrings()))
 
             CmsAmountScreen(
                 state = state,
@@ -154,11 +178,11 @@ object CmsModule : AgentModule {
                 when (navEvent) {
                     CmsNavEvent.OpenReceipt -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CmsRoutes.RECEIPT)
+                        host.navigator.completeAndOpen(id, CmsRoutes.RECEIPT)
                     }
                     CmsNavEvent.OpenPending -> {
                         vm.consumeNavEvent()
-                        host.navigator.openService(id, CmsRoutes.PENDING)
+                        openPending(host)
                     }
                     else -> vm.consumeNavEvent()
                 }
@@ -167,6 +191,8 @@ object CmsModule : AgentModule {
             val gatedPay = rememberLocationSubmitGate {
                 host.scope.launch { vm.submitPayment() }
             }
+
+            AgentLeaveGuard(host.navigator, cmsLeavePolicy(state, rememberCmsStrings()))
 
             CmsConfirmScreen(
                 state = state,
@@ -188,7 +214,7 @@ object CmsModule : AgentModule {
             LaunchedEffect(navEvent) {
                 if (navEvent == CmsNavEvent.OpenReceipt) {
                     vm.consumeNavEvent()
-                    host.navigator.openService(id, CmsRoutes.RECEIPT)
+                    host.navigator.completeAndOpen(id, CmsRoutes.RECEIPT)
                 } else if (navEvent != null) {
                     vm.consumeNavEvent()
                 }
@@ -220,14 +246,13 @@ object CmsModule : AgentModule {
             val navEvent by vm.lastNavEvent.collectAsState()
             val scope = rememberCoroutineScope()
 
+            // Every opening reloads, so an earlier day's rows do not stay.
             LaunchedEffect(vm) {
-                if (state.reports.isEmpty() && !state.reportsLoading) {
-                    vm.loadReports()
-                }
+                vm.loadReports()
             }
 
             LaunchedEffect(navEvent) {
-                if (navEvent == CmsNavEvent.OpenReceipt) {
+                if (navEvent == CmsNavEvent.OpenHistoryReceipt) {
                     vm.consumeNavEvent()
                     host.navigator.openService(id, CmsRoutes.RECEIPT)
                 } else if (navEvent != null) {
@@ -238,11 +263,20 @@ object CmsModule : AgentModule {
             CmsReportsScreen(
                 state = state,
                 onBack = host.navigator::back,
-                onFilterChange = { filter -> scope.launch { vm.loadReports(statusFilter = filter) } },
+                onRangeChange = { range -> scope.launch { vm.loadReports(range) } },
                 onRetry = { scope.launch { vm.loadReports() } },
                 onLoadMore = { scope.launch { vm.loadReports(loadMore = true) } },
                 onSelectPayment = { paymentId -> scope.launch { vm.openReportPayment(paymentId) } },
             )
         }
     }
+}
+
+internal fun cmsLeavePolicy(state: CmsUiState, strings: CmsMessageSet): AgentLeavePolicy? = when {
+    state.submitting || state.pickupVerifying || state.pickupResending -> AgentLeavePolicy.Block(strings.leaveSubmitting)
+    state.fetchingReference || state.quoting || state.pickupQuoting -> AgentLeavePolicy.Block(strings.leaveFetching)
+    state.pickupDeposition?.challenge != null &&
+        state.pickupDeposition.status == AppGetCmsDepositionResponseStatus.PENDING ->
+        AgentLeavePolicy.Confirm(strings.leaveOtp)
+    else -> null
 }

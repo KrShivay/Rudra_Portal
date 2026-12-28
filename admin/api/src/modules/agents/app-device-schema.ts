@@ -15,6 +15,7 @@ export const appDevices = pgTable("app_devices", {
 });
 
 export const appRefreshTokens = pgTable("app_refresh_tokens", {
+  agentId: uuid("agent_id").notNull(),
   deviceId: uuid("device_id").notNull(),
   status: text().notNull(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),

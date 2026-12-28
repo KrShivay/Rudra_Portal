@@ -264,7 +264,7 @@ it("signs in with credentials and forces a password change before showing the wo
         return HttpResponse.json({ code: "WEAK_PASSWORD" }, { status: 422 });
       expect(body).toEqual({
         currentPassword: password,
-        newPassword: "Monsoon-Lantern-82-Ridge",
+        newPassword: "Monsoon-Lantern-82",
       });
       return HttpResponse.json(me("admin"));
     }),
@@ -298,7 +298,13 @@ it("signs in with credentials and forces a password change before showing the wo
     const input = screen.getByLabelText(new RegExp(`^${label}`));
     expect(input).toHaveValue("");
     expect(input).toHaveAttribute("autocomplete", "new-password");
+    expect(fireEvent.paste(input), label).toBe(false);
+    expect(fireEvent.drop(input), label).toBe(false);
   }
+  expect(screen.getByTestId("admin-auth-password-visibility")).toBeInTheDocument();
+  expect(screen.getByTestId("admin-auth-new-password-visibility")).toBeInTheDocument();
+  expect(screen.getByTestId("admin-auth-new-password")).toHaveAttribute("maxlength", "20");
+  expect(screen.getByTestId("admin-auth-password")).toHaveAttribute("maxlength", "1024");
   expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
   fill("Current password", password);
   fill("New password", "distributor2026!");
@@ -309,7 +315,7 @@ it("signs in with credentials and forces a password change before showing the wo
     ),
   );
   expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-  fill("New password", "Monsoon-Lantern-82-Ridge");
+  fill("New password", "Monsoon-Lantern-82");
   fireEvent.click(button("Change password"));
   expect(await screen.findByRole("heading", { name: "Users" })).toBeVisible();
 });
@@ -320,11 +326,16 @@ const roleCases = [
     [
       "Agents",
       "Attendance",
+      "Employees",
+      "Hierarchy",
       "Users",
       "Bank accounts",
       "Downloads",
       "Security settings",
       "Integrity & location",
+      "Default services",
+      "Service switches",
+      "KYC rejection reasons",
       "Roles & Responsibilities",
       "Onboarding config",
       "Languages",
@@ -340,6 +351,7 @@ const roleCases = [
       "Attendance",
       "Complaints",
       "IIBF certificates",
+      "Request lookup",
       "Banners",
       "Notices",
       "Service incidents",
@@ -361,12 +373,12 @@ const roleCases = [
   ],
   [
     "officer",
-    ["Credit requests", "Agents", "Complaints", "IIBF certificates"],
+    ["Credit requests", "Agents", "Complaints", "IIBF certificates", "Request lookup"],
     ["KYC record", "Edit proofs"],
   ],
   [
     "support",
-    ["Credit requests", "Agents", "Complaints", "Service incidents"],
+    ["Credit requests", "Agents", "Complaints", "Request lookup", "Service incidents"],
     ["Clear money cooldown", "Reset PIN", "Reset TPIN", "Reset password"],
   ],
 ] as const;
@@ -845,6 +857,29 @@ async function openCredit(role: GetAdminAuthV1MeApiResponse["role"], getDetail =
   await within(detail).findByText(credit.utr!);
   return detail;
 }
+
+it("shows the saved location of a credit request", async () => {
+  const detail = await openCredit("manager", () => ({
+    ...credit,
+    geo: {
+      latitude: 12.9716,
+      longitude: 77.5946,
+      accuracyM: 12,
+      fixAt: "2026-11-18T00:00:00.000Z",
+      precision: "precise",
+      mock: false,
+    },
+  }));
+  expect(within(detail).getByText("12.971600, 77.594600 (±12 m)")).toBeVisible();
+  expect(within(detail).getByText("Precise")).toBeVisible();
+  expect(within(detail).getByText("Mock location")).toBeVisible();
+});
+
+it.each([undefined, null])("says an old request has no saved location (%s)", async (geo) => {
+  const detail = await openCredit("manager", () => ({ ...credit, geo }));
+  expect(within(detail).getByText("Not recorded")).toBeVisible();
+  expect(within(detail).queryByText("Mock location")).not.toBeInTheDocument();
+});
 
 it("posts the slip grant in JSON and draws the attachment on the preview canvas", async () => {
   const grant = "a".repeat(43);

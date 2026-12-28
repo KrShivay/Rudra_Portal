@@ -12,7 +12,33 @@ portal's behalf. The simulator implements the Core interface for local testing.
 See the [OpenAPI document](../../contracts/core-api/openapi.json), the
 [Core contract](../CORE_CONTRACT.md) and the [BFF HTTP client](../../bff/src/core/http-client.ts).
 
-## Recent changes (\`1.0.0-draft.30\`)
+## Recent changes (drafts 31 to 39)
+
+- \`1.0.0-draft.39\`: DMT split transfers with chunk reads, sender configuration and
+  bank master; AePS limits, Cash Deposit and customer intents with OTP and agent eKYC
+  proofs; merchant Dynamic QR. See [Money parity](money-parity.md).
+- \`1.0.0-draft.38\`: onboarding parity fields and document types. See
+  [Onboarding parity](onboarding-parity.md).
+- \`1.0.0-draft.37\`: PG wallet transfers (sender and vendor IMPS, Intra FT, Inter FT)
+  and hosted wallet top-ups. See [PG transfers](pg-transfers.md).
+- \`1.0.0-draft.36\`: PG Settle Now customers (OTP, DigiLocker, email), penny-drop
+  accounts, category limits and scheme fees, Settle Later PG wallet and payouts,
+  stats and server-driven reports. See [PG parity](pg-parity.md).
+- \`1.0.0-draft.35\`: OTT plans, DTH subscriber lookup, BBPS consent and complaints,
+  insurance renewal partners and redirect.
+- \`1.0.0-draft.34\`: payment histories list successful transactions only; the
+  \`status\` filters are gone.
+- \`1.0.0-draft.33\`: manual settlement accounts, quick-add name checks, the settlement
+  bank directory and idempotent edits to pending credit requests. See
+  [Settlement and credit](settlement-credit-draft-33.md).
+- \`1.0.0-draft.32\`: \`by-client-ref\` lookups for CMS, LIC, PG and network transfers,
+  so the BFF can resolve an unknown outcome without resubmitting.
+- \`1.0.0-draft.31\`: the OpenAPI security scheme is \`mutualTLS\`.
+
+Some operations share one error set in OpenAPI. Where the simulator never returns a
+declared status for an operation, its page says so instead of showing a wire example.
+
+### Previous (\`1.0.0-draft.30\`)
 
 - \`POST /v1/bbps/payments/quote\` fixes the convenience fee, total wallet debit
   and whether payer details are required. New BBPS payments carry the quote reference.
@@ -319,12 +345,13 @@ that cannot be inferred from JSON Schema, including case-specific fixture setup.
 ## Questions for the Java team
 
 - Which certificate authorities, service identities and rotation process will Core
-  use, and when will the OpenAPI security scheme describe mTLS?
+  use for mTLS?
 - Which operation-specific error codes and statuses should OpenAPI declare?
   The shared problem schema lists codes globally. HTTP 500 \`INTERNAL_ERROR\`
   appears in the contract guide but lacks per-operation OpenAPI entries. Some
   malformed path parameters produce simulator 422s on operations where OpenAPI
-  omits 422.
+  omits 422. The draft.37 and draft.39 operations declare one shared set of
+  403/404/409/422/429 statuses; the pages mark those the simulator never returns.
 - Which calls can return 503 and should they always include \`Retry-After\`?
   A simulator control covers create only.
 - What constitutes an identical replay? The simulator excludes the deadline

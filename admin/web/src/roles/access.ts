@@ -29,6 +29,7 @@ const ORDERED_PERMITTED_ROUTES: ReadonlyArray<{ path: string; permission: string
   { path: "/agents", permission: "admin.agents.read" },
   { path: "/attendance", permission: "admin.attendance.read" },
   { path: "/support", permission: "support.tickets.read" },
+  { path: "/request-lookup", permission: "support.tickets.read" },
   { path: "/iibf", permission: "admin.iibf.read" },
   { path: "/credit/accounts", permission: "admin.credit-accounts.manage" },
   { path: "/banners", permission: "admin.content.manage" },
@@ -37,9 +38,14 @@ const ORDERED_PERMITTED_ROUTES: ReadonlyArray<{ path: string; permission: string
   { path: "/downloads", permission: "admin.downloads.manage" },
   { path: "/settings/auth", permission: "admin.auth-settings.read" },
   { path: "/settings/security", permission: "admin.security-settings.read" },
+  { path: "/settings/default-services", permission: "admin.default-services.read" },
+  { path: "/settings/services", permission: "admin.services.read" },
+  { path: "/settings/kyc-reasons", permission: "kyc.reasons.manage" },
   { path: "/onboarding-config", permission: "admin.onboarding-config.read" },
   { path: "/languages", permission: "admin.i18n.read" },
   { path: "/sdk-config", permission: "admin.sdk-config.read" },
+  { path: "/employees", permission: "admin.employees.read" },
+  { path: "/hierarchy", permission: "admin.hierarchy.read" },
   { path: rolesPath, permission: "admin.roles.manage" },
 ];
 

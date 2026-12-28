@@ -5,25 +5,37 @@ import { ApplicationError } from "../../platform/errors.js";
 import {
   agentKycRecordSchema,
   agentLookupSchema,
+  correctionFieldSchema,
   kycCorrectionResultSchema,
   kycDocumentFileSchema,
+  kycReviewChangesSchema,
   kycReviewDetailSchema,
   kycReviewDocumentSchema,
   kycReviewParamsSchema,
+  kycReviewReasonItemSchema,
+  kycReviewReasonsSchema,
   kycReviewSummarySchema,
   panSchema,
   type AgentKycRecord,
   type AgentLookup,
   type AgentLookupRequest,
   type ClassifyKycReviewDocument,
+  type CreateKycReviewReason,
   type DecideKycReview,
   type CorrectKycProfile,
   type KycDocumentFile,
+  type KycReasonLabel,
+  type KycReviewChanges,
   type KycReviewClassification,
   type KycReviewDecision,
   type KycReviewDecided,
   type KycReviewDocument,
+  type KycReviewDocumentChange,
+  type KycReviewReasonItem,
+  type KycReviewReasonStateWrite,
+  type KycReviewReasonsQuery,
   type KycReviewsQuery,
+  type UpdateKycReviewReason,
 } from "../contract/kyc.js";
 import type { CaptureContext } from "../contract/capture-context.js";
 import type { ChangesQuery } from "../contract/schemas.js";
@@ -38,15 +50,207 @@ type WriteInput = ClassifyKycReviewDocument | DecideKycReview;
 
 const cursorSchema = z.tuple([z.iso.datetime(), kycReviewParamsSchema.shape.reviewId]);
 const dayMs = 86_400_000;
-export const reviewReasons = {
-  items: [
-    { code: "DOCUMENT_UNREADABLE", label: "Document is unreadable" },
-    { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },
-    { code: "DOCUMENT_EXPIRED", label: "Document has expired" },
-    { code: "INFORMATION_MISMATCH", label: "Submitted information does not match" },
-    { code: "OTHER", label: "Other (see remark)" },
-  ],
+
+interface ReasonRow {
+  code: string;
+  label_en: string;
+  label_hi: string;
+  status: "active" | "retired";
+  scope: "document" | "case" | "both";
+  version: number;
+}
+
+const formatReasonItem = (row: ReasonRow): KycReviewReasonItem =>
+  kycReviewReasonItemSchema.parse({
+    code: row.code,
+    label: row.label_en,
+    labelEn: row.label_en,
+    labelHi: row.label_hi,
+    status: row.status,
+    scope: row.scope,
+    version: row.version,
+  });
+
+const reasonLabelOf = (row: Pick<ReasonRow, "label_en" | "label_hi">): KycReasonLabel => ({
+  en: row.label_en,
+  hi: row.label_hi,
+});
+
+export async function listKycReviewReasons(sql: Sql, query?: KycReviewReasonsQuery) {
+  const includeRetired = query?.includeRetired === "true";
+  const rows = await sql<ReasonRow[]>`
+    select code, label_en, label_hi, status, scope, version
+    from kyc_review_reasons
+    ${includeRetired ? sql`` : sql`where status = 'active'`}
+    order by created_at asc, code asc`;
+  return kycReviewReasonsSchema.parse({ items: rows.map(formatReasonItem) });
+}
+
+export async function reasonExists(tx: Sql | Tx, code: string) {
+  const [row] = await tx`select 1 from kyc_review_reasons where code=${code}`;
+  return Boolean(row);
+}
+
+async function requireActiveReason(
+  tx: Sql | Tx,
+  code: string,
+  targetScope: "document" | "case" | "both",
+) {
+  const [row] = await tx<ReasonRow[]>`
+    select code, label_en, label_hi, status, scope, version
+    from kyc_review_reasons where code=${code}`;
+  if (!row)
+    throw new ApplicationError(422, "KYC_REASON_UNKNOWN", "Unknown KYC review reason code", {
+      reason: "SIM_KYC_REVIEW_DECISION_REASON_UNKNOWN",
+    });
+  if (row.status !== "active")
+    throw new ApplicationError(422, "KYC_REASON_RETIRED", "Retired KYC review reason code", {
+      reason: "SIM_KYC_REVIEW_DECISION_REASON_RETIRED",
+    });
+  if (targetScope !== "both" && row.scope !== "both" && row.scope !== targetScope)
+    throw new ApplicationError(
+      422,
+      "KYC_REASON_SCOPE_INVALID",
+      "KYC review reason code is not valid for this target",
+      { reason: "SIM_KYC_REVIEW_DECISION_REASON_SCOPE_INVALID" },
+    );
+  return row;
+}
+
+async function writeReasonCatalogue(
+  sql: Sql,
+  code: string,
+  action: string,
+  body: { clientRef: string; actorRef: string },
+  idempotencyKey: unknown,
+  write: (tx: Tx) => Promise<KycReviewReasonItem>,
+): Promise<KycReviewReasonItem> {
+  const clientRef = body.clientRef.toLowerCase();
+  if (idempotencyKey !== body.clientRef)
+    throw invalid(
+      "SIM_KYC_REASON_WRITE_IDEMPOTENCY_KEY_MISMATCH",
+      "Idempotency key must match clientRef",
+    );
+  const hash = sha(JSON.stringify([action, body]));
+  return sql.begin(async (tx) => {
+    const [saved] = await tx<{ request_hash: string; response: KycReviewReasonItem }[]>`
+      select request_hash, response from kyc_review_reason_writes
+      where code=${code} and client_ref=${clientRef}`;
+    if (saved) {
+      if (saved.request_hash !== hash)
+        throw new ApplicationError(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was reused", {
+          reason: "SIM_KYC_REASON_WRITE_REPLAY_MISMATCH",
+        });
+      return saved.response;
+    }
+    const result = await write(tx);
+    await tx`insert into kyc_review_reason_writes (code, client_ref, actor_ref, action, request_hash, response)
+      values (${code}, ${clientRef}, ${body.actorRef}, ${action}, ${hash}, ${tx.json(result)})`;
+    return result;
+  });
+}
+
+export function createKycReviewReason(
+  sql: Sql,
+  body: CreateKycReviewReason,
+  idempotencyKey: unknown,
+) {
+  const scope = body.scope ?? "both";
+  return writeReasonCatalogue(sql, body.code, "create", body, idempotencyKey, async (tx) => {
+    const [existing] = await tx`select 1 from kyc_review_reasons where code=${body.code}`;
+    if (existing)
+      throw new ApplicationError(409, "KYC_REASON_CODE_EXISTS", "Reason code already exists", {
+        reason: "SIM_KYC_REASON_CREATE_CODE_EXISTS",
+      });
+    const [row] = await tx<ReasonRow[]>`
+      insert into kyc_review_reasons (code, label_en, label_hi, status, scope, version)
+      values (${body.code}, ${body.labelEn}, ${body.labelHi}, 'active', ${scope}, 1)
+      returning code, label_en, label_hi, status, scope, version`;
+    return formatReasonItem(row!);
+  });
+}
+
+export function updateKycReviewReason(
+  sql: Sql,
+  code: string,
+  body: UpdateKycReviewReason,
+  idempotencyKey: unknown,
+) {
+  return writeReasonCatalogue(sql, code, `update:${code}`, body, idempotencyKey, async (tx) => {
+    const [row] = await tx<ReasonRow[]>`
+      select code, label_en, label_hi, status, scope, version
+      from kyc_review_reasons where code=${code} for update`;
+    if (!row)
+      throw new ApplicationError(404, "KYC_REASON_NOT_FOUND", "Reason code not found", {
+        reason: "SIM_KYC_REASON_UPDATE_TARGET_UNKNOWN",
+      });
+    if (row.version !== body.expectedVersion)
+      throw new ApplicationError(409, "KYC_REASON_VERSION_MISMATCH", "Reason version has changed", {
+        reason: "SIM_KYC_REASON_UPDATE_VERSION_CHANGED",
+      });
+    const nextScope = body.scope ?? row.scope;
+    const [updated] = await tx<ReasonRow[]>`
+      update kyc_review_reasons
+      set label_en=${body.labelEn}, label_hi=${body.labelHi}, scope=${nextScope},
+          version=${row.version + 1}, updated_at=now()
+      where code=${code}
+      returning code, label_en, label_hi, status, scope, version`;
+    return formatReasonItem(updated!);
+  });
+}
+
+function setKycReviewReasonStatus(
+  sql: Sql,
+  code: string,
+  status: "active" | "retired",
+  body: KycReviewReasonStateWrite,
+  idempotencyKey: unknown,
+) {
+  const action = status === "retired" ? `retire:${code}` : `restore:${code}`;
+  return writeReasonCatalogue(sql, code, action, body, idempotencyKey, async (tx) => {
+    const [row] = await tx<ReasonRow[]>`
+      select code, label_en, label_hi, status, scope, version
+      from kyc_review_reasons where code=${code} for update`;
+    if (!row)
+      throw new ApplicationError(404, "KYC_REASON_NOT_FOUND", "Reason code not found", {
+        reason: "SIM_KYC_REASON_STATUS_TARGET_UNKNOWN",
+      });
+    if (row.version !== body.expectedVersion)
+      throw new ApplicationError(409, "KYC_REASON_VERSION_MISMATCH", "Reason version has changed", {
+        reason: "SIM_KYC_REASON_STATUS_VERSION_CHANGED",
+      });
+    const [updated] = await tx<ReasonRow[]>`
+      update kyc_review_reasons
+      set status=${status}, version=${row.version + 1}, updated_at=now()
+      where code=${code}
+      returning code, label_en, label_hi, status, scope, version`;
+    return formatReasonItem(updated!);
+  });
+}
+
+export const retireKycReviewReason = (
+  sql: Sql,
+  code: string,
+  body: KycReviewReasonStateWrite,
+  idempotencyKey: unknown,
+) => {
+  if (code === "OTHER") {
+    throw new ApplicationError(
+      422,
+      "KYC_REASON_PROTECTED",
+      "The OTHER reason cannot be retired because quick upload depends on it",
+      { reason: "SIM_KYC_REASON_RETIRE_OTHER_PROTECTED" },
+    );
+  }
+  return setKycReviewReasonStatus(sql, code, "retired", body, idempotencyKey);
 };
+
+export const restoreKycReviewReason = (
+  sql: Sql,
+  code: string,
+  body: KycReviewReasonStateWrite,
+  idempotencyKey: unknown,
+) => setKycReviewReasonStatus(sql, code, "active", body, idempotencyKey);
 const reviewNotFound = (reason: string) =>
   new ApplicationError(404, "KYC_REVIEW_NOT_FOUND", "Review not found", { reason });
 const invalid = (reason: string, message: string) =>
@@ -75,7 +279,121 @@ interface ReviewDetailRow extends OpenReviewRow {
   captured: AgentKycRecord["captured"];
   decision: KycReviewDecision | null;
   correction: NonNullable<ReturnType<typeof kycReviewDetailSchema.parse>["correction"]> | null;
+  changes?: KycReviewChanges | null;
   files: Record<string, KycDocumentFile>;
+}
+
+const documentContentHash = (file?: KycDocumentFile) =>
+  file
+    ? createHash("sha256").update(Buffer.from(file.contentBase64, "base64")).digest("hex")
+    : null;
+
+const capturedFieldMap = (captured: AgentKycRecord["captured"]) => {
+  const fields = new Map<string, { value: string; masked: boolean }>();
+  for (const section of maskCapturedGstins(captured)) {
+    for (const field of section.fields) {
+      const path = `${section.key}.${field.key}`;
+      if (correctionFieldSchema.safeParse(path).success) {
+        fields.set(path, { value: field.value, masked: field.masked });
+      }
+    }
+  }
+  return fields;
+};
+
+export function computeKycReviewChanges(
+  sourceReviewId: string,
+  source: {
+    captured: AgentKycRecord["captured"];
+    documents: KycReviewDocument[];
+    files: Record<string, KycDocumentFile>;
+    decision?: KycReviewDecision | null;
+  },
+  next: {
+    captured: AgentKycRecord["captured"];
+    documents: KycReviewDocument[];
+    files: Record<string, KycDocumentFile>;
+  },
+  reenteredSections: readonly string[] = [],
+): KycReviewChanges {
+  const sourceByType = new Map<
+    string,
+    { documentId: string; hash: string | null; doc: KycReviewDocument }[]
+  >();
+  for (const doc of source.documents) {
+    const list = sourceByType.get(doc.type) ?? [];
+    list.push({
+      documentId: doc.documentId,
+      hash: documentContentHash(source.files[doc.documentId]),
+      doc,
+    });
+    sourceByType.set(doc.type, list);
+  }
+
+  // Pair the documents that did not change first, so a replaced one cannot take their source.
+  const unchangedSource = new Map<string, KycReviewDocument>();
+  for (const doc of next.documents) {
+    const pool = sourceByType.get(doc.type) ?? [];
+    const nextHash = documentContentHash(next.files[doc.documentId]);
+    let matchIndex = pool.findIndex(
+      (entry) =>
+        entry.documentId === doc.documentId && (entry.hash === null || entry.hash === nextHash),
+    );
+    if (matchIndex === -1 && nextHash !== null)
+      matchIndex = pool.findIndex((entry) => entry.hash === nextHash);
+    if (matchIndex === -1) continue;
+    const [matched] = pool.splice(matchIndex, 1);
+    unchangedSource.set(doc.documentId, matched!.doc);
+  }
+  const documents = next.documents.map(({ documentId, type }): KycReviewDocumentChange => {
+    const prevDoc = unchangedSource.get(documentId);
+    if (prevDoc) {
+      const previousDecision =
+        prevDoc.status === "approved"
+          ? ({ outcome: "approved" } as const)
+          : prevDoc.status === "rejected" && prevDoc.reasonCode
+            ? ({
+                outcome: "rejected",
+                reasonCode: prevDoc.reasonCode,
+                ...(prevDoc.reasonLabel ? { reasonLabel: prevDoc.reasonLabel } : {}),
+                ...(prevDoc.remark ? { remark: prevDoc.remark } : {}),
+                ...(prevDoc.field ? { field: prevDoc.field } : {}),
+              } as const)
+            : undefined;
+      return {
+        documentId,
+        type,
+        change: "unchanged",
+        ...(previousDecision ? { previousDecision } : {}),
+      };
+    }
+    return { documentId, type, change: sourceByType.get(type)?.shift() ? "replaced" : "added" };
+  });
+  const removedDocumentTypes = [...sourceByType].flatMap(([type, left]) =>
+    left.length ? [type] : [],
+  );
+
+  const sourceFields = capturedFieldMap(source.captured);
+  const nextFields = capturedFieldMap(next.captured);
+  const fields: string[] = [];
+  for (const [path, { value, masked }] of nextFields) {
+    // Equal masks do not prove equal values, so a masked value entered again counts as changed.
+    const uncertain = masked && reenteredSections.includes(path.split(".")[0]!);
+    if (uncertain || sourceFields.get(path)?.value !== value) fields.push(path);
+  }
+  for (const path of sourceFields.keys()) {
+    if (!nextFields.has(path)) fields.push(path);
+  }
+
+  return kycReviewChangesSchema.parse({
+    sourceReviewId,
+    documents,
+    removedDocumentTypes,
+    ...(source.decision?.outcome === "rejected" && source.decision.field
+      ? { previousField: source.decision.field }
+      : {}),
+    fields,
+  });
 }
 
 const maskPan = (pan: string | null) => (pan ? "X".repeat(pan.length - 4) + pan.slice(-4) : null);
@@ -201,9 +519,46 @@ export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
 export async function getKycReview(sql: Sql, reviewId: string) {
   const [row] = await sql<ReviewDetailRow[]>`
     select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
-           captured, documents, decision, correction, capture_context, jsonb_array_length(documents) as document_count
+           captured, documents, decision, correction, changes, capture_context, jsonb_array_length(documents) as document_count
     from kyc_reviews where review_id=${reviewId}`;
   if (!row) throw reviewNotFound("SIM_KYC_REVIEW_DETAIL_ROW_MISSING");
+  const missingLabelCodes = new Set<string>();
+  for (const doc of row.documents) {
+    if (doc.reasonCode && !doc.reasonLabel) missingLabelCodes.add(doc.reasonCode);
+  }
+  if (row.decision?.reasonCode && !row.decision.reasonLabel) {
+    missingLabelCodes.add(row.decision.reasonCode);
+  }
+  for (const doc of row.decision?.documents ?? []) {
+    if (doc.outcome === "rejected" && !doc.reasonLabel) missingLabelCodes.add(doc.reasonCode);
+  }
+  const labelMap = new Map<string, KycReasonLabel>();
+  if (missingLabelCodes.size) {
+    const codes = [...missingLabelCodes];
+    const reasons = await sql<Pick<ReasonRow, "code" | "label_en" | "label_hi">[]>`
+      select code, label_en, label_hi from kyc_review_reasons where code = any(${codes})`;
+    for (const r of reasons) labelMap.set(r.code, reasonLabelOf(r));
+  }
+  const documents = row.documents.map((doc) =>
+    doc.reasonCode && !doc.reasonLabel && labelMap.has(doc.reasonCode)
+      ? { ...doc, reasonLabel: labelMap.get(doc.reasonCode) }
+      : doc,
+  );
+  const decision = row.decision
+    ? {
+        ...row.decision,
+        ...(row.decision.reasonCode &&
+        !row.decision.reasonLabel &&
+        labelMap.has(row.decision.reasonCode)
+          ? { reasonLabel: labelMap.get(row.decision.reasonCode) }
+          : {}),
+        documents: row.decision.documents.map((doc) =>
+          doc.outcome === "rejected" && !doc.reasonLabel && labelMap.has(doc.reasonCode)
+            ? { ...doc, reasonLabel: labelMap.get(doc.reasonCode) }
+            : doc,
+        ),
+      }
+    : null;
   const captured = maskCapturedGstins(row.captured);
   const rawEntryMode = captured
     .find((item) => item.key === "address")
@@ -215,9 +570,10 @@ export async function getKycReview(sql: Sql, reviewId: string) {
     captured,
     captureContext: row.capture_context ?? undefined,
     ...(addressEntryMode ? { addressEntryMode } : {}),
-    documents: row.documents,
-    decisionHistory: row.decision ? [row.decision] : [],
+    documents,
+    decisionHistory: decision ? [decision] : [],
     correction: row.correction ?? undefined,
+    ...(row.changes ? { changes: row.changes } : {}),
   });
 }
 
@@ -312,13 +668,6 @@ export function classifyKycReviewDocument(
   );
 }
 
-function reason(code: string) {
-  const found = reviewReasons.items.find((item) => item.code === code);
-  if (!found)
-    throw invalid("SIM_KYC_REVIEW_DECISION_REASON_UNKNOWN", "Unknown KYC review reason code");
-  return found;
-}
-
 export async function listKycReviewChanges(sql: Sql, { after = "0", limit }: ChangesQuery) {
   if (!/^\d{1,18}$/.test(after))
     throw invalid("SIM_KYC_REVIEW_CHANGE_CURSOR_MALFORMED", "Invalid cursor");
@@ -384,18 +733,30 @@ export function decideKycReview(
       );
 
     const approvedTypes = new Set<string>();
-    let primaryReason = body.reasonCode ? reason(body.reasonCode) : null;
-    const documents = row.documents.map((doc): KycReviewDocument => {
+    let primaryReason = body.reasonCode
+      ? await requireActiveReason(tx, body.reasonCode, "case")
+      : null;
+    const resolvedDocDecisions: KycReviewDecision["documents"] = [];
+    const documents: KycReviewDocument[] = [];
+    for (const doc of row.documents) {
       const decision = decisions.get(doc.documentId)!;
       if (decision.outcome === "rejected") {
-        const documentReason = reason(decision.reasonCode);
+        const documentReason = await requireActiveReason(tx, decision.reasonCode, "document");
+        const reasonLabel = reasonLabelOf(documentReason);
         primaryReason ??= documentReason;
-        return {
+        documents.push({
           ...doc,
           status: "rejected",
           reasonCode: decision.reasonCode,
+          reasonLabel,
+          remark: decision.remark ?? null,
           field: decision.field ?? null,
-        };
+        });
+        resolvedDocDecisions.push({
+          ...decision,
+          reasonLabel,
+        });
+        continue;
       }
       if (approvedTypes.has(doc.type))
         throw invalid(
@@ -403,8 +764,16 @@ export function decideKycReview(
           "Approved documents must have unique types",
         );
       approvedTypes.add(doc.type);
-      return { ...doc, status: "approved", reasonCode: null, field: null };
-    });
+      documents.push({
+        ...doc,
+        status: "approved",
+        reasonCode: null,
+        reasonLabel: null,
+        remark: null,
+        field: null,
+      });
+      resolvedDocDecisions.push(decision);
+    }
 
     const now = new Date();
     const due = new Date(now);
@@ -414,12 +783,13 @@ export function decideKycReview(
     const decision: KycReviewDecision = {
       outcome: body.outcome,
       reasonCode: body.reasonCode ?? null,
+      reasonLabel: body.reasonCode && primaryReason ? reasonLabelOf(primaryReason) : null,
       field: body.field ?? null,
       remark: body.remark,
       actorRef: body.actorRef,
       decidedAt: now.toISOString(),
       version,
-      documents: body.documents,
+      documents: resolvedDocDecisions,
     };
     await tx`update kyc_reviews set status=${body.outcome}, decided_at=${now}, version=${version},
       documents=${tx.json(documents)}, decision=${tx.json(decision)} where review_id=${reviewId}`;
@@ -427,7 +797,7 @@ export function decideKycReview(
     await tx`delete from agent_kyc_sessions where agent_id=${row.agent_id}`;
     await tx`insert into agent_kyc (agent_id,status,verified_at,rekyc_due_at,reason_code,reason_message,updated_at)
       values (${row.agent_id},${approved ? "verified" : "rejected"},${approved ? now : null},
-              ${approved ? due : null},${primaryReason?.code ?? null},${primaryReason?.label ?? null},${now})
+              ${approved ? due : null},${primaryReason?.code ?? null},${primaryReason?.label_en ?? null},${now})
       on conflict (agent_id) do update set status=excluded.status, verified_at=excluded.verified_at,
       rekyc_due_at=excluded.rekyc_due_at, reason_code=excluded.reason_code,
       reason_message=excluded.reason_message, updated_at=excluded.updated_at`;
@@ -437,9 +807,10 @@ export function decideKycReview(
 }
 
 function captureCorrection(
-  captured: AgentKycRecord["captured"],
+  sourceCaptured: AgentKycRecord["captured"],
   fields: CorrectKycProfile["fields"],
 ) {
+  const captured = structuredClone(sourceCaptured);
   function set(sectionKey: string, title: string, key: string, label: string, value?: string) {
     if (value === undefined) return;
     let section = captured.find((entry) => entry.key === sectionKey);
@@ -483,7 +854,7 @@ export function correctKycProfile(
   return sql.begin(async (tx) => {
     const [source] = await tx<ReviewDetailRow[]>`
       select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at,
-             version, captured, documents, files
+             version, captured, documents, files, decision
       from kyc_reviews where review_id=${reviewId} for update`;
     if (!source) throw reviewNotFound("SIM_KYC_REVIEW_CORRECTION_SOURCE_UNKNOWN");
     const [saved] = await tx<
@@ -519,7 +890,7 @@ export function correctKycProfile(
         { reason: "SIM_KYC_REVIEW_CORRECTION_SOURCE_STALE" },
       );
 
-    reason(body.reasonCode);
+    await requireActiveReason(tx, body.reasonCode, "both");
     const now = new Date();
     const submittedAt = new Date(Math.max(now.getTime(), source.submitted_at.getTime() + 1));
     const adultYear = String(now.getUTCFullYear() - 18).padStart(4, "0");
@@ -573,10 +944,16 @@ export function correctKycProfile(
       reasonCode: body.reasonCode,
       reason: body.reason,
     };
+    const nextCaptured = captureCorrection(source.captured, body.fields);
+    const changes = computeKycReviewChanges(reviewId, source, {
+      captured: nextCaptured,
+      documents,
+      files,
+    });
     const rows = await tx<ReviewSummaryRow[]>`insert into kyc_reviews
-      (review_id,agent_id,agent_mobile,agent_pan,agent_name,submitted_at,captured,documents,files,correction)
+      (review_id,agent_id,agent_mobile,agent_pan,agent_name,submitted_at,captured,documents,files,correction,changes)
       values (${newId},${source.agent_id},${source.agent_mobile},${source.agent_pan?.toUpperCase() ?? null},${agentName},${submittedAt},
-        ${tx.json(captureCorrection(source.captured, body.fields))},${tx.json(documents)},${tx.json(files)},${tx.json(correction)})
+        ${tx.json(nextCaptured)},${tx.json(documents)},${tx.json(files)},${tx.json(correction)},${tx.json(changes)})
       on conflict do nothing
       returning review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at,
                 version, jsonb_array_length(documents) as document_count`;

@@ -390,3 +390,463 @@ Media type `application/problem+json` using schema `Problem`.
   "requestId": "java-handover-001"
 }
 ```
+
+## `GET /v1/agents/{agentId}/bbps/consent`
+
+Read BBPS agent consent status
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/bbps/consent
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the consent of an agent that has not accepted it.
+
+Media type `application/json` using schema `BbpsConsentStatus`.
+
+```json
+{
+  "status": "pending",
+  "message": "I confirm that I am authorized to collect and submit Bharat Bill Payment System (BBPS) bill payments on behalf of customers and agree to BBPS operating guidelines.",
+  "acceptedAt": null
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/bbps/consent`
+
+Accept BBPS agent consent
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+| Body   | `accepted`     | Yes      | `true`       | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/bbps/consent
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "accepted": true
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Accept the consent. Accepting again refreshes the timestamp.
+
+Media type `application/json` using schema `BbpsConsentStatus`.
+
+```json
+{
+  "status": "accepted",
+  "message": "I confirm that I am authorized to collect and submit Bharat Bill Payment System (BBPS) bill payments on behalf of customers and agree to BBPS operating guidelines.",
+  "acceptedAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send `accepted: false`.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/bbps/complaints/reasons`
+
+List BBPS complaint disposition reasons
+
+### Request schema
+
+| In     | Field          | Required | Schema | Applies when |
+| ------ | -------------- | -------- | ------ | ------------ |
+| header | `X-Request-ID` | Yes      | string | —            |
+| header | `traceparent`  | No       | string | —            |
+
+### Request example
+
+```http
+GET /v1/bbps/complaints/reasons
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the complaint dispositions.
+
+Media type `application/json` using schema `BbpsComplaintReasons`.
+
+```json
+{
+  "items": [
+    {
+      "code": "TXN_NOT_CREDITED",
+      "label": "Amount debited but biller has not updated payment"
+    },
+    {
+      "code": "DUPLICATE_DEBIT",
+      "label": "Customer charged twice for the same bill"
+    },
+    {
+      "code": "WRONG_ACCOUNT",
+      "label": "Payment posted to an incorrect consumer account"
+    },
+    {
+      "code": "DELAYED_CONFIRMATION",
+      "label": "Confirmation pending beyond expected SLA"
+    }
+  ]
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/bbps/complaints`
+
+Raise a BBPS complaint for a transaction
+
+### Request schema
+
+| In     | Field           | Required | Schema                                   | Applies when |
+| ------ | --------------- | -------- | ---------------------------------------- | ------------ |
+| path   | `agentId`       | Yes      | string, uuid                             | —            |
+| header | `X-Request-ID`  | Yes      | string                                   | —            |
+| header | `traceparent`   | No       | string                                   | —            |
+| Body   | `transactionId` | Yes      | string, uuid                             | —            |
+| Body   | `disposition`   | Yes      | string, min length `1`, max length `64`  | —            |
+| Body   | `description`   | Yes      | string, min length `5`, max length `500` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/bbps/complaints
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "transactionId": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "disposition": "TXN_NOT_CREDITED",
+  "description": "Customer paid but the biller still shows the bill as due."
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 201
+
+Simulator — Raise a complaint for a successful BBPS payment of this agent.
+
+Media type `application/json` using schema `BbpsComplaint`.
+
+```json
+{
+  "id": "d4b7e1a9-2c58-4f63-9e0a-6b3c8d2f7e15",
+  "complaintRef": "CMP-D4B7E1A9",
+  "transactionId": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "disposition": "TXN_NOT_CREDITED",
+  "dispositionLabel": "Amount debited but biller has not updated payment",
+  "description": "Customer paid but the biller still shows the bill as due.",
+  "status": "open",
+  "resolution": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "updatedAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 404 `TRANSACTION_NOT_FOUND`
+
+Simulator — Use an ID that is not one of this agent's BBPS payments.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "BBPS transaction not found",
+  "status": 404,
+  "code": "TRANSACTION_NOT_FOUND",
+  "detail": "BBPS transaction not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `COMPLAINT_NOT_ALLOWED`
+
+Simulator — Use a pending or failed BBPS payment.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Complaints can only be raised for successful BBPS transactions",
+  "status": 409,
+  "code": "COMPLAINT_NOT_ALLOWED",
+  "detail": "Complaints can only be raised for successful BBPS transactions",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `COMPLAINT_ALREADY_EXISTS`
+
+Simulator — Raise a second complaint for the same payment.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "A complaint has already been raised for this transaction",
+  "status": 409,
+  "code": "COMPLAINT_ALREADY_EXISTS",
+  "detail": "A complaint has already been raised for this transaction",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a disposition code that is not in the reason list.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Invalid complaint disposition",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "Invalid complaint disposition",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/bbps/complaints`
+
+List BBPS complaints and statuses for an agent
+
+### Request schema
+
+| In     | Field          | Required | Schema                                                | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                          | —            |
+| query  | `status`       | No       | `"open"`, `"in_progress"`, `"resolved"`, `"rejected"` | —            |
+| query  | `search`       | No       | string, min length `1`, max length `100`              | —            |
+| query  | `cursor`       | No       | string, uuid                                          | —            |
+| query  | `limit`        | No       | integer, min `1`, max `100`, default `25`             | —            |
+| header | `X-Request-ID` | Yes      | string                                                | —            |
+| header | `traceparent`  | No       | string                                                | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/bbps/complaints
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — List this agent's complaints, newest first.
+
+Media type `application/json` using schema `BbpsComplaints`.
+
+```json
+{
+  "items": [
+    {
+      "id": "d4b7e1a9-2c58-4f63-9e0a-6b3c8d2f7e15",
+      "complaintRef": "CMP-D4B7E1A9",
+      "transactionId": "ecab0cce-94ad-4294-a365-ed650504a574",
+      "disposition": "TXN_NOT_CREDITED",
+      "dispositionLabel": "Amount debited but biller has not updated payment",
+      "description": "Customer paid but the biller still shows the bill as due.",
+      "status": "open",
+      "resolution": null,
+      "createdAt": "2026-11-21T09:00:00.000Z",
+      "updatedAt": "2026-11-21T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a cursor that is not one of this agent's complaint IDs.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Invalid complaint cursor",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "Invalid complaint cursor",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```

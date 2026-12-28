@@ -89,7 +89,7 @@ fun PgAddFundsScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = tStrings.addFundsTitle, onBack = onBack) },
+        topBar = { PgPendingTopBar { KitTopAppBar(title = tStrings.addFundsTitle, onBack = onBack) } },
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -132,7 +132,7 @@ fun PgAddFundsScreen(
                             Text(text = tStrings.addFundsStepHint, style = KitTheme.type.small, color = colors.textMuted)
                             if (cfg != null) {
                                 Text(
-                                    text = "${formatRupees(cfg.minAmount)} – ${formatRupees(cfg.maxAmount)} (step ${formatRupees(cfg.step)})",
+                                    text = "${formatRupees(cfg.minAmount)} – ${formatRupees(cfg.maxAmount)} (${strings.stepHint(formatRupees(cfg.step))})",
                                     style = KitTheme.type.small,
                                     color = colors.textMuted,
                                 )
@@ -320,7 +320,7 @@ fun PgCreditRequestScreen(
 
     Scaffold(
         containerColor = colors.background,
-        topBar = { KitTopAppBar(title = tStrings.pgCreditTitle, onBack = onBack) },
+        topBar = { PgPendingTopBar { KitTopAppBar(title = tStrings.pgCreditTitle, onBack = onBack) } },
     ) { padding ->
         LazyColumn(
             state = listState,
@@ -356,7 +356,7 @@ fun PgCreditRequestScreen(
                             }
                             KitKeyValueList(
                                 rows = listOfNotNull(
-                                    KitKeyValueRow("Request ID", active.id),
+                                    KitKeyValueRow(strings.requestIdLabel, active.id),
                                     KitKeyValueRow(strings.bankNameLabel, "${active.account.bankName} (•••• ${active.account.accountLast4})"),
                                     KitKeyValueRow(tStrings.paymentModeLabel, active.mode.name),
                                     KitKeyValueRow(strings.summaryAmount, formatRupees(active.amount)),

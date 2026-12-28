@@ -13,11 +13,17 @@ const app = await buildApp(config, { database: { ping: async () => {} }, redis }
 try {
   await app.ready();
   const directory = new URL("../../contracts/bff-api/", import.meta.url);
-  await mkdir(directory, { recursive: true });
-  await writeFile(
-    new URL("openapi.json", directory),
-    `${JSON.stringify(app.swagger(), null, 2)}\n`,
-  );
+  const file = new URL("openapi.json", directory);
+  const content = `${JSON.stringify(app.swagger(), null, 2)}\n`;
+  if (process.argv.includes("--check")) {
+    if ((await readFile(file, "utf8")) !== content) {
+      console.error("contracts/bff-api/openapi.json is stale. Run: pnpm --filter @rd/bff openapi");
+      process.exitCode = 1;
+    }
+  } else {
+    await mkdir(directory, { recursive: true });
+    await writeFile(file, content);
+  }
 } finally {
   await app.close();
   redis.disconnect();

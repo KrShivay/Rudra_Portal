@@ -148,9 +148,9 @@ object SettlementValidation {
         return allowedAt > nowMillis
     }
 
-    fun availableFromLabel(iso: String?): String {
-        val ms = parseIsoMillis(iso) ?: return "Cooling down"
-        return "Available from ${formatIstDateTime(ms)}"
+    fun availableFromLabel(iso: String?, strings: SettlementMessageSet = SettlementStrings.en): String {
+        val ms = parseIsoMillis(iso) ?: return strings.coolingDownLabel
+        return "${strings.availableFromPrefix} ${formatIstDateTime(ms)}"
     }
 
     fun parseIsoMillis(iso: String?): Long? {

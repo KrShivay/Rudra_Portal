@@ -1,5 +1,5 @@
 {
-  "count": 139,
+  "count": 171,
   "operations": {
     "DELETE deleteBanner": {
       "operationId": "deleteBanner",
@@ -89,6 +89,17 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
     },
+    "GET downloadAdminEmployeeImportTemplate": {
+      "operationId": "downloadAdminEmployeeImportTemplate",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
     "GET exportAdminI18nLocaleSideBySide": {
       "operationId": "exportAdminI18nLocaleSideBySide",
       "method": "GET",
@@ -113,6 +124,17 @@
     },
     "GET getAdminAttendanceGeofenceSettings": {
       "operationId": "getAdminAttendanceGeofenceSettings",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "GET getAdminEmployee": {
+      "operationId": "getAdminEmployee",
       "method": "GET",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -309,6 +331,28 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
     },
+    "GET getHierarchyPath": {
+      "operationId": "getHierarchyPath",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "GET getHierarchyTree": {
+      "operationId": "getHierarchyTree",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
     "GET getIibfCertificate": {
       "operationId": "getIibfCertificate",
       "method": "GET",
@@ -441,6 +485,17 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
     },
+    "GET getV1SettingsDefaultServices": {
+      "operationId": "getV1SettingsDefaultServices",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
     "GET getV1SettingsSecurity": {
       "operationId": "getV1SettingsSecurity",
       "method": "GET",
@@ -485,6 +540,28 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
     },
+    "GET listAdminEmployeeHistory": {
+      "operationId": "listAdminEmployeeHistory",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "GET listAdminEmployees": {
+      "operationId": "listAdminEmployees",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
     "GET listAdminI18nLocales": {
       "operationId": "listAdminI18nLocales",
       "method": "GET",
@@ -520,6 +597,17 @@
     },
     "GET listAdminSdkConfigs": {
       "operationId": "listAdminSdkConfigs",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "GET listAdminServices": {
+      "operationId": "listAdminServices",
       "method": "GET",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -586,6 +674,28 @@
     },
     "GET listDownloads": {
       "operationId": "listDownloads",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "GET listHierarchyLevels": {
+      "operationId": "listHierarchyLevels",
+      "method": "GET",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": null,
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":[],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "GET listHierarchyTailMappings": {
+      "operationId": "listHierarchyTailMappings",
       "method": "GET",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -782,6 +892,17 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "PATCH updateAdminEmployee": {
+      "operationId": "updateAdminEmployee",
+      "method": "PATCH",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "PATCH updateAdminI18nLocale": {
       "operationId": "updateAdminI18nLocale",
       "method": "PATCH",
@@ -848,6 +969,17 @@
       "bodyLimit": 1048576,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "PATCH updateHierarchyLevel": {
+      "operationId": "updateHierarchyLevel",
+      "method": "PATCH",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "PATCH updateKycProfile": {
       "operationId": "updateKycProfile",
       "method": "PATCH",
@@ -894,6 +1026,17 @@
     },
     "POST activateAgent": {
       "operationId": "activateAgent",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST addHierarchyTailMapping": {
+      "operationId": "addHierarchyTailMapping",
       "method": "POST",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -969,6 +1112,17 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "POST commitAdminEmployeeImport": {
+      "operationId": "commitAdminEmployeeImport",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 4194304,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "POST convertOnboardingConfig": {
       "operationId": "convertOnboardingConfig",
       "method": "POST",
@@ -993,6 +1147,17 @@
     },
     "POST createAdminAttendanceGeofencePoint": {
       "operationId": "createAdminAttendanceGeofencePoint",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST createAdminEmployee": {
+      "operationId": "createAdminEmployee",
       "method": "POST",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -1079,6 +1244,28 @@
       "bodyLimit": 1048576,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "POST createHierarchyLevel": {
+      "operationId": "createHierarchyLevel",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST createKycReviewReason": {
+      "operationId": "createKycReviewReason",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":true,"status":403,"code":"FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "POST createNotice": {
       "operationId": "createNotice",
       "method": "POST",
@@ -1103,6 +1290,17 @@
     },
     "POST createUser": {
       "operationId": "createUser",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST deactivateAdminEmployee": {
+      "operationId": "deactivateAdminEmployee",
       "method": "POST",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -1200,6 +1398,17 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "POST moveAdminEmployee": {
+      "operationId": "moveAdminEmployee",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "POST postAdminRolesV1Responsibilities": {
       "operationId": "postAdminRolesV1Responsibilities",
       "method": "POST",
@@ -1242,6 +1451,17 @@
       "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
       "rateLimit": null,
       "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST previewAdminEmployeeImport": {
+      "operationId": "previewAdminEmployeeImport",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 4194304,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
     "POST publishAdminI18nPack": {
@@ -1299,11 +1519,44 @@
       "bodyLimit": 5242880,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "POST reactivateAdminEmployee": {
+      "operationId": "reactivateAdminEmployee",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "POST reassignKycReview": {
       "operationId": "reassignKycReview",
       "method": "POST",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":true,"status":403,"code":"FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST removeHierarchyTailMapping": {
+      "operationId": "removeHierarchyTailMapping",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST reorderHierarchyLevels": {
+      "operationId": "reorderHierarchyLevels",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
       "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
       "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
       "rateLimit": null,
@@ -1354,11 +1607,55 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "POST restoreAdminAgent": {
+      "operationId": "restoreAdminAgent",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST restoreKycReviewReason": {
+      "operationId": "restoreKycReviewReason",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":true,"status":403,"code":"FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "POST retireAdminI18nPack": {
       "operationId": "retireAdminI18nPack",
       "method": "POST",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST retireHierarchyLevel": {
+      "operationId": "retireHierarchyLevel",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST retireKycReviewReason": {
+      "operationId": "retireKycReviewReason",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":true,"status":403,"code":"FORBIDDEN"},
       "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
       "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
       "rateLimit": null,
@@ -1400,6 +1697,28 @@
     },
     "POST rollbackOnboardingConfig": {
       "operationId": "rollbackOnboardingConfig",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST suspendAdminAgent": {
+      "operationId": "suspendAdminAgent",
+      "method": "POST",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "POST switchAdminServiceForAgents": {
+      "operationId": "switchAdminServiceForAgents",
       "method": "POST",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -1453,8 +1772,30 @@
       "bodyLimit": 16384,
       "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
     },
+    "PUT putV1SettingsDefaultServices": {
+      "operationId": "putV1SettingsDefaultServices",
+      "method": "PUT",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
     "PUT putV1SettingsSecurity": {
       "operationId": "putV1SettingsSecurity",
+      "method": "PUT",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "PUT setAdminServiceEnabled": {
+      "operationId": "setAdminServiceEnabled",
       "method": "PUT",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":false,"status":403,"code":"ORIGIN_FORBIDDEN"},
@@ -1510,6 +1851,17 @@
     },
     "PUT updateKycDocumentType": {
       "operationId": "updateKycDocumentType",
+      "method": "PUT",
+      "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
+      "kycOrigin": {"allowed":true,"status":403,"code":"FORBIDDEN"},
+      "csrf": {"missingOriginAndHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"},"wrongOrigin":{"rejected":true,"status":403,"code":"ORIGIN_FORBIDDEN"},"missingHeader":{"rejected":true,"status":403,"code":"CSRF_INVALID"}},
+      "headers": {"cacheControl":"no-store","xContentTypeOptions":"nosniff","referrerPolicy":"no-referrer","crossOriginResourcePolicy":"same-site"},
+      "rateLimit": null,
+      "bodyLimit": 16384,
+      "openapi": {"security":[["staffSession"]],"requiredHeaders":["X-Requested-With"],"responses":{"401":true,"403":true,"428":false}}
+    },
+    "PUT updateKycReviewReason": {
+      "operationId": "updateKycReviewReason",
       "method": "PUT",
       "noCredentials": {"rejected":true,"status":401,"code":"UNAUTHENTICATED"},
       "kycOrigin": {"allowed":true,"status":403,"code":"FORBIDDEN"},

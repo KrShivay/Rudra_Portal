@@ -570,7 +570,13 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     },
     async (request, reply) => {
       const result = await callCore(reply, () =>
-        auth.verify(request.params.id, request.body.otp, request.ip, coreContext(request)),
+        auth.verify(
+          request.params.id,
+          request.body.otp,
+          request.ip,
+          coreContext(request),
+          selectMessageLanguage(request.headers["accept-language"]),
+        ),
       );
       const { state } = result;
       const current = "application" in result ? result.application : undefined;
@@ -718,7 +724,13 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
             "KYC review did not match the application",
             { reason: "ONBOARDING_KYC_REVIEW_IDENTITY_MISMATCH" },
           );
-        return applicationStatus(current, false, review.decisionHistory[0], support);
+        return applicationStatus(
+          current,
+          false,
+          review.decisionHistory[0],
+          support,
+          selectMessageLanguage(request.headers["accept-language"]),
+        );
       }
       return applicationStatus(current, false, undefined, support);
     },

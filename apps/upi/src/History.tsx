@@ -7,7 +7,8 @@ import { Button, EmptyState, formatDate, formatDateTime, Panel, Stack, Typograph
 import { amountLabel, type Collection } from "./upi";
 import { UpiReceipt } from "./UpiReceipt";
 
-export function History({ onOpen }: { onOpen: (collection: Collection) => void }) {
+// Without `onOpen` (service switched off) a row that is not successful has nothing to resume.
+export function History({ onOpen }: { onOpen?: (collection: Collection) => void }) {
   const today = istToday();
   const [cursors, setCursors] = useState<string[]>([]);
   const [receipt, setReceipt] = useState<Collection>();
@@ -75,17 +76,21 @@ export function History({ onOpen }: { onOpen: (collection: Collection) => void }
                     <TableCell align="right">{amountLabel(row.amount)}</TableCell>
                     <TableCell>{row.utr ?? "-"}</TableCell>
                     <TableCell align="right">
-                      <Button
-                        size="small"
-                        testId={`upi-history-${row.status === "success" ? "receipt" : "open"}-${row.id}`}
-                        onClick={() => (row.status === "success" ? setReceipt(row) : onOpen(row))}
-                      >
-                        {row.status === "pending"
-                          ? "Open QR"
-                          : row.status === "success"
-                            ? "Receipt"
-                            : "Details"}
-                      </Button>
+                      {(row.status === "success" || onOpen) && (
+                        <Button
+                          size="small"
+                          testId={`upi-history-${row.status === "success" ? "receipt" : "open"}-${row.id}`}
+                          onClick={() =>
+                            row.status === "success" ? setReceipt(row) : onOpen?.(row)
+                          }
+                        >
+                          {row.status === "pending"
+                            ? "Open QR"
+                            : row.status === "success"
+                              ? "Receipt"
+                              : "Details"}
+                        </Button>
+                      )}
                     </TableCell>
                   </TableRow>
                 ))}

@@ -44,6 +44,7 @@ import {
   userMessage,
 } from "../../platform/messages/index.js";
 import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-create.js";
+import { assertServiceEnabled, type ServiceCatalogueStore } from "../../platform/service-access.js";
 import type { Session } from "../../platform/session.js";
 import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import { createOtpStore, type SmsSender } from "../auth/otp.js";
@@ -154,6 +155,7 @@ export async function registerNetworkRoutes(
     factors: Pick<ReturnType<typeof createFactorService>, "current" | "verifyTpin"> &
       Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     events?: { scheduleStandaloneCheck?(id: string, attempt: number): Promise<void> };
+    serviceCatalogue?: ServiceCatalogueStore;
   },
 ) {
   const { core, database, redis, config, factors } = deps;
@@ -211,13 +213,30 @@ export async function registerNetworkRoutes(
     });
   }
 
+  const historyOperations = new Set([
+    "listNetworkTransfers",
+    "getNetworkTransfer",
+    "getNetworkReversal",
+    "findNetworkReversal",
+  ]);
+  const idempotentOperations = new Set(["createNetworkTransfer", "createNetworkReversal"]);
   api.addHook("preValidation", async (r, reply) => {
     const { session, profile, identity } = await currentFor(r, true);
     if (identity?.mobile) mobiles.set(r, identity.mobile);
-    if (!profile.entitlements.some((item) => item.enabled && item.serviceCode === "network"))
-      throw new ApplicationError(403, "SERVICE_NOT_ENABLED", "Service not enabled", {
-        reason: "NETWORK_SERVICE_DISABLED",
+    const operation = r.routeOptions.schema?.operationId;
+    if (!operation || !historyOperations.has(operation)) {
+      const rawKey = r.headers["idempotency-key"];
+      await assertServiceEnabled("NETWORK_SERVICE_DISABLED", {
+        serviceCode: "network",
+        agentId: session.agentId,
+        catalogue: deps.serviceCatalogue,
+        entitlements: profile.entitlements,
+        idempotency:
+          operation && idempotentOperations.has(operation) && typeof rawKey === "string"
+            ? { idem, key: rawKey }
+            : undefined,
       });
+    }
     const { networkBucket = "read", networkSender } = r.routeOptions.config as {
       networkBucket?: "lookup" | "quote" | "create" | "consent";
       networkSender?: boolean;

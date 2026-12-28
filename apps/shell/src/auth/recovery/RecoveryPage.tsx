@@ -6,6 +6,8 @@ import {
   Button,
   formColumnSx,
   FlowStepper,
+  isValidNewPassword,
+  PasswordStrengthHint,
   OtpInput,
   PinInput,
   ResendTimer,
@@ -225,7 +227,7 @@ function RecoveryPage({ kind }: { kind: Kind }) {
             ? pinPattern.test(secret)
               ? undefined
               : msg.pinRequired
-            : secret.length >= 12 && secret.length <= 128
+            : isValidNewPassword(secret)
               ? undefined
               : msg.newPasswordRequired,
       }))
@@ -596,22 +598,26 @@ function RecoveryPage({ kind }: { kind: Kind }) {
                 readOnly={busy}
               />
             ) : (
-              <SensitiveInput
-                testId="recovery-new-password-input"
-                label="New password"
-                value={secret}
-                error={Boolean(secretError)}
-                helperText={secretError}
-                FormHelperTextProps={{ "aria-live": "polite" }}
-                onChange={(event) => {
-                  setSecret(event.target.value);
-                  fields.clearError("secret");
-                  if (weakPassword) setError(undefined);
-                }}
-                required
-                autoComplete="new-password"
-                inputProps={{ minLength: 12, maxLength: 128 }}
-              />
+              <Stack>
+                <SensitiveInput
+                  testId="recovery-new-password-input"
+                  blockPaste
+                  label="New password"
+                  value={secret}
+                  error={Boolean(secretError)}
+                  helperText={secretError}
+                  FormHelperTextProps={{ "aria-live": "polite" }}
+                  onChange={(event) => {
+                    setSecret(event.target.value);
+                    fields.clearError("secret");
+                    if (weakPassword) setError(undefined);
+                  }}
+                  required
+                  autoComplete="new-password"
+                  inputProps={{ minLength: 8, maxLength: 20 }}
+                />
+                <PasswordStrengthHint testId="recovery-new-password-hint" value={secret} />
+              </Stack>
             )}
             <Button
               data-testid="recovery-reset-submit"

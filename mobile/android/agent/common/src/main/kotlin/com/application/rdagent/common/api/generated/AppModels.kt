@@ -508,7 +508,7 @@ enum class AppChallengeResponseStatus {
 data class AppChangePasswordRequest(
     /** length 1..1024 */
     val currentPassword: String,
-    /** length 12..128 */
+    /** length 8..20 */
     val newPassword: String,
 )
 
@@ -7747,7 +7747,7 @@ data class AppResetPasswordRequest(
     val secret: AppResetPasswordRequestSecret,
     // fallback: oneOf
     val proof: kotlinx.serialization.json.JsonElement,
-    /** length 12..128 */
+    /** length 8..20 */
     val newPassword: String,
 )
 

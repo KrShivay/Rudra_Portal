@@ -40,6 +40,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.AppStrings
 import com.application.rdagent.AuthTrustFooter
 import com.application.rdagent.PreAuthHeroHeader
+import com.application.rdagent.common.auth.NewPasswordRule
 import com.application.rdagent.rememberAppStrings
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -433,8 +434,10 @@ internal fun RecoveryResetScreen(
                     label = strings.recoveryNewPasswordLabel,
                     helperText = strings.recoveryPasswordHint,
                     error = state.recoveryPasswordError,
-                    maxLength = 128,
+                    maxLength = NewPasswordRule.MAX_LENGTH,
                     enabled = !state.loading,
+                    blockPaste = true,
+                    pasteBlockedHint = strings.passwordPasteBlocked,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Password,
                         autoCorrectEnabled = false,

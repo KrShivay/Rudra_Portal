@@ -27,15 +27,17 @@ import {
   StatusBadge,
   Toolbar,
   Typography,
-  EmptyState,
-  ServiceIcon,
-  ServicePaymentHeader,
   formatInr,
   useThemeMode,
   type ThemeMode,
 } from "@rd/ui";
 import {
   LeaveGuardDialog,
+  ServiceOffProvider,
+  ServiceUnavailable,
+  earlierPaymentsPath,
+  isEarlierPaymentsView,
+  serviceAccess,
   getActiveLeaveGuards,
   orderServices,
   releaseLeaveGuards,
@@ -253,7 +255,7 @@ function AccountMenu({
 }
 
 export function Layout({ remotes, children }: PropsWithChildren<{ remotes: LoadedRemote[] }>) {
-  const { pathname } = useLocation();
+  const { pathname, search: locationSearch } = useLocation();
   const devTools = useOptionalAppConfig()?.devTools === true;
   const { language } = useLanguage();
   const text = useChromeText(language);
@@ -287,25 +289,41 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
   const serviceMix = useSettledServiceMix(agent ? summary : {}, `${pathname}:${agent?.id ?? ""}`);
   const registeredServices = shellServices(remotes, home.currentData?.tiles);
   const localizedServices: Readonly<Record<string, string>> = serviceLabelsFor(language);
-  const services = registeredServices.map((service) => ({
-    ...service,
-    name:
-      language === "hi" ? (localizedServices[service.code] ?? text(service.name)) : service.name,
-    availability:
-      service.entitlement &&
-      !agent?.entitlements.some(
-        ({ serviceCode, enabled }) => enabled && serviceCode === service.entitlement,
-      )
-        ? ("not_enabled" as const)
-        : service.availability,
-  }));
+  const allServices = registeredServices.map((service) => {
+    const access = serviceAccess(service, agent?.entitlements ?? [], home.currentData?.tiles);
+    return {
+      ...service,
+      name:
+        language === "hi" ? (localizedServices[service.code] ?? text(service.name)) : service.name,
+      // DMT and AePS stay open to an unregistered agent: the page explains and offers Register.
+      availability:
+        access === "off"
+          ? ("not_enabled" as const)
+          : access === "register" && service.availability === "not_enabled"
+            ? ("available" as const)
+            : service.availability,
+    };
+  });
+  // A switched-off service leaves navigation and search; a direct link is explained below.
+  const services = allServices.filter(({ availability }) => availability !== "not_enabled");
   const orderedServices = orderServices(services, (service) => service.code, {
     favourites,
     serviceMix,
   }).ordered;
-  const currentService = services
+  const currentService = allServices
     .filter(({ path }) => matchPath({ path, end: false }, pathname))
     .sort((left, right) => right.path.length - left.path.length)[0];
+  // A page already open stays mounted if its service is switched off meanwhile, so a payment form
+  // keeps its idempotency key. The server refuses anything new.
+  const [admittedPath, setAdmittedPath] = useState<string>();
+  const serviceOff = currentService?.availability === "not_enabled";
+  const openPath =
+    currentService && !serviceOff && !home.isLoading ? currentService.path : undefined;
+  if (openPath && openPath !== admittedPath) setAdmittedPath(openPath);
+  if (!currentService && admittedPath) setAdmittedPath(undefined);
+  const stillOpen = serviceOff && currentService.path === admittedPath;
+  const earlierPayments =
+    serviceOff && isEarlierPaymentsView(pathname, new URLSearchParams(locationSearch));
   const isHome = Boolean(matchPath("/dashboard", pathname) || matchPath("/", pathname));
   const detailPages = [subagentDetailPage, kycPartnerPage, creditDepositBanksPage];
   const pageName =
@@ -708,28 +726,24 @@ export function Layout({ remotes, children }: PropsWithChildren<{ remotes: Loade
           {!mobile && !isHome && breadcrumbs}
           {currentService && home.isLoading ? (
             <Typography role="status">Loading service…</Typography>
-          ) : currentService?.availability === "not_enabled" ? (
-            <Stack spacing={2} data-testid="service-not-enabled">
-              <ServicePaymentHeader
-                testId="service-not-enabled-header"
-                icon={<ServiceIcon name={currentService.icon} />}
-                title={currentService.name}
-                description={text("Not enabled for your account")}
-                navigation={null}
-              />
-              <EmptyState
-                testId="service-not-enabled-empty"
-                title={text("Not enabled for your account")}
-                description={text("Ask your distributor or support to enable it.")}
-                action={
-                  <Link component={RouterLink} to={supportPage.path}>
-                    {text(supportPage.label)}
-                  </Link>
-                }
-              />
-            </Stack>
+          ) : currentService && serviceOff && !stillOpen && !earlierPayments ? (
+            <ServiceUnavailable
+              name={currentService.name}
+              icon={currentService.icon}
+              historyPath={earlierPaymentsPath(currentService.path)}
+              reportsPath={
+                agent?.entitlements.some(
+                  ({ serviceCode, enabled }) =>
+                    enabled && serviceCode === currentService.entitlement,
+                )
+                  ? "/reports"
+                  : undefined
+              }
+            />
           ) : (
-            children
+            <ServiceOffProvider value={earlierPayments && !stillOpen}>
+              {children}
+            </ServiceOffProvider>
           )}
           <SupportFooter signedIn sx={{ mt: "auto" }} />
         </Stack>

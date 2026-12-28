@@ -172,16 +172,14 @@ describe("UPI routes", () => {
     expect(badQuote.statusCode).toBe(422);
   });
 
-  it("refuses every route without the upi entitlement before Core", async () => {
+  it("refuses new-business routes without the upi entitlement before Core, while keeping history readable", async () => {
     const { core } = await setup({ entitlements: [{ serviceCode: "upi", enabled: false }] });
-    for (const response of [
-      await app.inject("/portal/upi/v1/limits"),
-      await app.inject(`/portal/upi/v1/collections/${id}`),
-      await post(),
-    ])
+    for (const response of [await app.inject("/portal/upi/v1/limits"), await post()])
       expect([response.statusCode, response.json().code]).toEqual([403, "SERVICE_NOT_ENABLED"]);
     expect(core.getUpiLimits).not.toHaveBeenCalled();
     expect(core.createUpiCollection).not.toHaveBeenCalled();
+    const status = await app.inject(`/portal/upi/v1/collections/${id}`);
+    expect(status.statusCode).toBe(200);
   });
 
   it("verifies TPIN, creates, stores the key and audits without the mobile number", async () => {

@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import com.application.rdagent.common.AgentHost
+import com.application.rdagent.common.api.generated.AppListPgPaymentsResponse
+import com.application.rdagent.common.api.generated.AppListPgPaymentsResponseItemsItemStatus
 import com.application.rdagent.common.api.generated.AppAddPgAccountRequest
 import com.application.rdagent.common.api.generated.AppAddPgAccountResponse
 import com.application.rdagent.common.api.generated.AppAddPgCustomerAccountRequest
@@ -50,6 +52,7 @@ import com.application.rdagent.common.api.generated.AppVerifyPgBankAccountRespon
 import com.application.rdagent.common.api.generated.AppVerifyPgCustomerBankAccountResponse
 import com.application.rdagent.common.api.generated.AppVerifyPgCustomerOtpResponse
 import com.application.rdagent.common.api.generated.AppVerifyPgCustomerOtpResponseCustomerStatus
+import com.application.rdagent.common.money.PendingStatusPoller
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
 import com.application.rdagent.common.money.PendingMoneyRecord
@@ -62,7 +65,6 @@ import com.application.rdagent.common.ui.formatRupees
 import java.io.File
 import java.net.URLEncoder
 import java.util.UUID
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -81,6 +83,22 @@ class PgViewModel(
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
+    }
+
+    /** Idempotency keys of sent payments that were still pending, by payment ID. */
+    private val pendingKeys = mutableMapOf<String, String>()
+    private val pollers = mutableMapOf<String, PendingStatusPoller>()
+
+    /** One poller per payment: it keeps checking until the status is final. */
+    fun pendingPoller(paymentId: String): PendingStatusPoller = pollers.getOrPut(paymentId) {
+        PendingStatusPoller(maxDelayMillis = 30_000L, maxAutomaticChecks = Int.MAX_VALUE)
+    }
+
+    private fun clearFinishedRecord(paymentId: String) {
+        val key = pendingKeys.remove(paymentId) ?: return
+        val record = pendingRecordsProvider().firstOrNull { it.idempotencyKey == key } ?: return
+        host.money.clearAfterFinalStatus(record)
+        checkStoredPendingRecords()
     }
 
     fun checkStoredPendingRecords() {
@@ -862,6 +880,7 @@ class PgViewModel(
                         hostedKind = PgHostedKind.PAYMENT,
                         hostedUrl = url,
                         hostedRequestId = outcome.requestId,
+                        statusFromHistory = false,
                         paymentStatus = null,
                         statusError = null,
                         binInput = "",
@@ -877,17 +896,43 @@ class PgViewModel(
             }
             is MoneyOutcome.Pending -> {
                 val res = outcome.response
+                if (res != null) pendingKeys[res.id] = idempotencyKey
+                // A sent payment leaves the entry, so Confirm cannot send it again under a new key.
                 _state.update {
                     it.copy(
                         submitting = false,
+                        activeSessionIdempotencyKey = null,
                         activePaymentId = res?.id,
                         hostedKind = PgHostedKind.PAYMENT,
                         hostedUrl = res?.redirectUrl,
                         hostedRequestId = outcome.requestId,
+                        statusFromHistory = false,
+                        paymentStatus = null,
                         statusError = null,
+                        binInput = "",
+                        last4Input = "",
+                        amountInput = "",
+                        quote = null,
+                        paymentOtpRef = null,
+                        paymentOtpInput = "",
+                        paymentOtpVerifiedRef = null,
+                        outcomeDialog = if (res == null) {
+                            PgOutcomeDialogState(
+                                ReceiptStatus.PENDING,
+                                strings.paymentPendingTitle,
+                                outcome.message ?: strings.paymentPendingTitle,
+                                outcome.requestId,
+                            )
+                        } else {
+                            null
+                        },
                     )
                 }
-                _lastNavEvent.value = if (res?.redirectUrl != null) PgNavEvent.OpenHosted else PgNavEvent.OpenStatus
+                _lastNavEvent.value = when {
+                    res == null -> PgNavEvent.ReturnHome
+                    res.redirectUrl != null -> PgNavEvent.OpenHosted
+                    else -> PgNavEvent.OpenStatus
+                }
             }
             is MoneyOutcome.Failed -> {
                 _state.update {
@@ -913,6 +958,22 @@ class PgViewModel(
         }
     }
 
+    /** Shows a resumed card or net-banking payment as the current one. */
+    fun adoptResumedSession(paymentId: String, redirectUrl: String?, requestId: String?, idempotencyKey: String) {
+        pendingKeys[paymentId] = idempotencyKey
+        _state.update {
+            it.copy(
+                activePaymentId = paymentId,
+                hostedKind = PgHostedKind.PAYMENT,
+                hostedUrl = redirectUrl,
+                hostedRequestId = requestId,
+                statusFromHistory = false,
+                paymentStatus = null,
+                statusError = null,
+            )
+        }
+    }
+
     fun onHostedReturn(paymentIdFromUrl: String? = null, customerIdFromUrl: String? = null) {
         val current = _state.value
         if (current.hostedKind == PgHostedKind.DIGILOCKER) {
@@ -922,7 +983,7 @@ class PgViewModel(
             return
         }
         val id = paymentIdFromUrl ?: current.activePaymentId
-        _state.update { it.copy(hostedUrl = null, activePaymentId = id) }
+        _state.update { it.copy(hostedUrl = null, activePaymentId = id, statusFromHistory = false) }
         _lastNavEvent.value = PgNavEvent.OpenStatus
     }
 
@@ -940,37 +1001,87 @@ class PgViewModel(
         }
     }
 
-    suspend fun pollPaymentStatus(maxAutoPolls: Int = 3) {
-        val id = _state.value.activePaymentId ?: return
-        _state.update { it.copy(pollingStatus = true, statusError = null) }
-        var attempts = 0
-        while (true) {
-            try {
-                val res = host.call(
-                    route = AppRoutes.appGetPgPayment(id),
-                    responseSerializer = AppGetPgPaymentResponse.serializer(),
+    /** One status check. Returns true when nothing is left to poll. */
+    suspend fun pollPaymentStatus(automatic: Boolean = false): Boolean {
+        val id = _state.value.activePaymentId ?: return true
+        if (!automatic || _state.value.paymentStatus == null) {
+            _state.update { it.copy(pollingStatus = true, statusError = null) }
+        }
+        return try {
+            val res = host.call(
+                route = AppRoutes.appGetPgPayment(id),
+                responseSerializer = AppGetPgPaymentResponse.serializer(),
+            )
+            _state.update {
+                it.copy(
+                    paymentStatus = res,
+                    pollingStatus = false,
+                    statusError = null,
+                    receipt = if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) res.toReceiptModel(host.language.value) else it.receipt,
                 )
-                _state.update {
-                    it.copy(
-                        paymentStatus = res,
-                        pollingStatus = res.status == AppGetPgPaymentResponseStatus.PENDING && attempts < maxAutoPolls,
-                        statusError = null,
-                        receipt = if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) res.toReceiptModel(host.language.value) else it.receipt,
-                    )
-                }
-                if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) {
-                    refreshWallet()
-                    selectStatsPeriod(_state.value.statsPeriod)
-                }
-                if (res.status != AppGetPgPaymentResponseStatus.PENDING || attempts >= maxAutoPolls) {
-                    break
-                }
-                attempts += 1
-                delay(2_000L)
-            } catch (error: AgentCallException) {
-                if (handleSessionExpired(error)) return
-                _state.update { it.copy(pollingStatus = false, statusError = error.message) }
-                break
+            }
+            val final = res.status != AppGetPgPaymentResponseStatus.PENDING
+            if (final) clearFinishedRecord(id)
+            if (res.status == AppGetPgPaymentResponseStatus.SUCCESS) {
+                refreshWallet()
+                selectStatsPeriod(_state.value.statsPeriod)
+            }
+            final
+        } catch (error: AgentCallException) {
+            if (handleSessionExpired(error)) return true
+            _state.update { it.copy(pollingStatus = false, statusError = error.message) }
+            false
+        }
+    }
+
+    suspend fun loadToday(loadMore: Boolean = false) {
+        val current = _state.value
+        val cursor = if (loadMore) current.todayNextCursor else null
+        if (current.todayLoading || (loadMore && cursor == null)) return
+        _state.update { it.copy(todayLoading = true, todayError = null) }
+        val today = currentIstDateString()
+        val query = buildList {
+            add("from=$today")
+            add("to=$today")
+            if (cursor != null) add("cursor=${URLEncoder.encode(cursor, "UTF-8")}")
+            add("limit=10")
+        }.joinToString("&")
+        try {
+            val res = host.call(
+                route = AppRoutes.appListPgPayments(),
+                responseSerializer = AppListPgPaymentsResponse.serializer(),
+                pathOverride = "${AppRoutes.appListPgPayments().path}?$query",
+            )
+            // Standing rule: success-only lists.
+            val rows = res.items.filter { it.status == AppListPgPaymentsResponseItemsItemStatus.SUCCESS }
+            _state.update {
+                it.copy(
+                    todayItems = if (loadMore) it.todayItems + rows else rows,
+                    todayNextCursor = res.nextCursor,
+                    todayLoading = false,
+                )
+            }
+        } catch (error: AgentCallException) {
+            if (handleSessionExpired(error)) return
+            _state.update { it.copy(todayLoading = false, todayError = error.message) }
+        }
+    }
+
+    /** Receipt of an earlier payment: Back returns to the list. */
+    suspend fun openPaymentReceipt(paymentId: String, strings: PgMessageSet = PgStrings.en) {
+        try {
+            val res = host.call(
+                route = AppRoutes.appGetPgPayment(paymentId),
+                responseSerializer = AppGetPgPaymentResponse.serializer(),
+            )
+            _state.update { it.copy(receipt = res.toReceiptModel(host.language.value)) }
+            _lastNavEvent.value = PgNavEvent.OpenHistoryReceipt
+        } catch (error: AgentCallException) {
+            if (handleSessionExpired(error)) return
+            _state.update {
+                it.copy(
+                    outcomeDialog = PgOutcomeDialogState(ReceiptStatus.FAILED, strings.reportFailedTitle, error.message, error.requestId),
+                )
             }
         }
     }
@@ -979,7 +1090,8 @@ class PgViewModel(
         val payment = _state.value.paymentStatus ?: return
         if (payment.status == AppGetPgPaymentResponseStatus.SUCCESS) {
             _state.update { it.copy(receipt = payment.toReceiptModel(host.language.value)) }
-            _lastNavEvent.value = PgNavEvent.OpenReceipt
+            _lastNavEvent.value =
+                if (_state.value.statusFromHistory) PgNavEvent.OpenHistoryReceipt else PgNavEvent.OpenReceipt
         }
     }
 
@@ -1464,7 +1576,20 @@ class PgViewModel(
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = PgNavEvent.SessionExpired
             }
-            is MoneyOutcome.Pending -> _state.update { it.copy(settlingWallet = false) }
+            is MoneyOutcome.Pending -> _state.update {
+                it.copy(
+                    settlingWallet = false,
+                    activeSettlementIdempotencyKey = null,
+                    settleAmountInput = "",
+                    settlementQuote = null,
+                    outcomeDialog = PgOutcomeDialogState(
+                        ReceiptStatus.PENDING,
+                        strings.paymentPendingTitle,
+                        outcome.message ?: strings.paymentPendingTitle,
+                        outcome.requestId,
+                    ),
+                )
+            }
         }
     }
 
@@ -1641,7 +1766,14 @@ class PgViewModel(
                 if (s.selectedReportId == "credit-request") {
                     _lastNavEvent.value = PgNavEvent.OpenCreditDetails(action.reference)
                 } else {
-                    _state.update { it.copy(activePaymentId = action.reference, paymentStatus = null, statusError = null) }
+                    _state.update {
+                        it.copy(
+                            activePaymentId = action.reference,
+                            statusFromHistory = true,
+                            paymentStatus = null,
+                            statusError = null,
+                        )
+                    }
                     _lastNavEvent.value = PgNavEvent.OpenStatus
                 }
             }

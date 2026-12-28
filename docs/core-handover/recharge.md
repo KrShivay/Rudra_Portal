@@ -12,11 +12,11 @@ List recharge operators for a kind
 
 ### Request schema
 
-| In     | Field          | Required | Schema                             | Applies when |
-| ------ | -------------- | -------- | ---------------------------------- | ------------ |
-| query  | `kind`         | Yes      | `"prepaid"`, `"postpaid"`, `"dth"` | —            |
-| header | `X-Request-ID` | Yes      | string                             | —            |
-| header | `traceparent`  | No       | string                             | —            |
+| In     | Field          | Required | Schema                                      | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------- | ------------ |
+| query  | `kind`         | Yes      | `"prepaid"`, `"postpaid"`, `"dth"`, `"ott"` | —            |
+| header | `X-Request-ID` | Yes      | string                                      | —            |
+| header | `traceparent`  | No       | string                                      | —            |
 
 ### Request example
 
@@ -393,6 +393,204 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/recharge/ott/plans`
+
+List OTT subscription plans for an operator
+
+### Request schema
+
+| In     | Field          | Required | Schema                              | Applies when |
+| ------ | -------------- | -------- | ----------------------------------- | ------------ |
+| query  | `operatorCode` | Yes      | string, pattern `^[A-Z0-9_]{2,16}$` | —            |
+| header | `X-Request-ID` | Yes      | string                              | —            |
+| header | `traceparent`  | No       | string                              | —            |
+
+### Request example
+
+```http
+GET /v1/recharge/ott/plans
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use an OTT operator code. An unknown operator returns an empty list.
+
+Media type `application/json` using schema `RechargePlans`.
+
+```json
+{
+  "items": [
+    {
+      "id": "STREAM_PLUS_OTT_1",
+      "category": "monthly",
+      "amount": 14900,
+      "validity": "30 days",
+      "description": "Ad-free HD streaming on 1 screen"
+    },
+    {
+      "id": "STREAM_PLUS_OTT_2",
+      "category": "quarterly",
+      "amount": 39900,
+      "validity": "90 days",
+      "description": "Full HD streaming on 2 screens"
+    }
+  ],
+  "version": "sim-1"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send a lowercase operator code.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/recharge/dth/customer-info`
+
+Fetch DTH subscriber info for a VC/subscriber number
+
+### Request schema
+
+| In     | Field          | Required | Schema                                | Applies when |
+| ------ | -------------- | -------- | ------------------------------------- | ------------ |
+| header | `X-Request-ID` | Yes      | string                                | —            |
+| header | `traceparent`  | No       | string                                | —            |
+| Body   | `operatorCode` | Yes      | string, pattern `^[A-Z0-9_]{2,16}$`   | —            |
+| Body   | `number`       | Yes      | string, pattern `^[A-Za-z0-9]{6,16}$` | —            |
+
+### Request example
+
+```http
+POST /v1/recharge/dth/customer-info
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "operatorCode": "DEMO_DTH",
+  "number": "3012345678"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use a DTH operator code and a subscriber number that does not end 0000.
+
+Media type `application/json` using schema `DthCustomerInfo`.
+
+```json
+{
+  "operatorCode": "DEMO_DTH",
+  "number": "3012345678",
+  "customerName": "Asha Rao",
+  "balance": 24500,
+  "nextDueDate": "2026-12-01",
+  "planName": "Family HD Pack",
+  "status": "active"
+}
+```
+
+#### HTTP 404 `CUSTOMER_NOT_FOUND`
+
+Simulator — Use a subscriber number ending 0000.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Subscriber details not found",
+  "status": 404,
+  "code": "CUSTOMER_NOT_FOUND",
+  "detail": "Subscriber details not found",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-DTH operator code.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unknown DTH operator",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "detail": "Unknown DTH operator",
   "requestId": "java-handover-001"
 }
 ```
