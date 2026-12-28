@@ -3,6 +3,9 @@ package dev.rd.kit.core.store
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+import java.io.OutputStream
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.security.SecureRandom
@@ -123,10 +126,16 @@ class TamperDetectedException(message: String, cause: Throwable? = null) :
  * `sensitive` values are never persisted: passing `sensitive = true` or including a key in
  * `sensitiveKeys` skips persistence and deletes any prior stored entry for that key.
  */
-class SecureStore(
+class SecureStore internal constructor(
     private val directory: File,
-    private val cipherEngine: StoreCipherEngine = AndroidKeyStoreCipherEngine(),
+    private val cipherEngine: StoreCipherEngine,
+    private val write: (OutputStream, ByteArray) -> Unit,
 ) {
+    constructor(
+        directory: File,
+        cipherEngine: StoreCipherEngine = AndroidKeyStoreCipherEngine(),
+    ) : this(directory, cipherEngine, { out, bytes -> out.write(bytes) })
+
     fun putString(key: String, value: String, sensitive: Boolean = false) {
         if (sensitive) {
             remove(key)
@@ -135,7 +144,18 @@ class SecureStore(
         directory.mkdirs()
         val file = fileFor(key)
         val encrypted = cipherEngine.encrypt(key.toByteArray(Charsets.UTF_8), value.toByteArray(Charsets.UTF_8))
-        file.writeBytes(encrypted)
+        // Write beside the old file and rename over it, so an interrupted write keeps the old value.
+        // Only `.enc` files are ever read, so a temp file left by a killed process is ignored.
+        val temp = File.createTempFile("${file.name}.", ".tmp", directory)
+        try {
+            FileOutputStream(temp).use {
+                write(it, encrypted)
+                it.fd.sync()
+            }
+            if (!temp.renameTo(file)) throw IOException("Could not replace a stored entry")
+        } finally {
+            temp.delete()
+        }
     }
 
     fun getString(key: String): String? {
@@ -158,6 +178,24 @@ class SecureStore(
         if (file.exists()) file.delete()
     }
 
+    /** Renames a damaged entry: kept for support, never read as data again. */
+    fun setAside(key: String) {
+        val file = fileFor(key)
+        if (file.isFile) file.renameTo(File(directory, "${file.name}$SET_ASIDE${System.currentTimeMillis()}"))
+    }
+
+    /** True while an entry set aside has not been reported through [markSetAsideSeen]. */
+    fun hasSetAside(key: String): Boolean = setAsideFiles(key).isNotEmpty()
+
+    fun markSetAsideSeen(key: String) {
+        setAsideFiles(key).forEach { it.renameTo(File(directory, it.name.replace(SET_ASIDE, SEEN))) }
+    }
+
+    private fun setAsideFiles(key: String): List<File> {
+        val prefix = fileFor(key).name + SET_ASIDE
+        return directory.listFiles()?.filter { it.name.startsWith(prefix) }.orEmpty()
+    }
+
     fun clear() {
         directory.listFiles()?.forEach { it.delete() }
     }
@@ -165,5 +203,10 @@ class SecureStore(
     private fun fileFor(key: String): File {
         val safeName = key.replace(Regex("[^a-zA-Z0-9._-]"), "_")
         return File(directory, "$safeName.enc")
+    }
+
+    private companion object {
+        const val SET_ASIDE = ".damaged-"
+        const val SEEN = ".seen-"
     }
 }

@@ -38,6 +38,7 @@ async function serviceFixture(
     checkFactor: vi.fn().mockResolvedValue({ valid: true, wrong: false }),
     setFactor: vi.fn().mockResolvedValue({ status: "ok", generation: 1 }),
     reset: vi.fn().mockResolvedValue({ status: "ok", destinations: [] }),
+    hasTermsOrExistingIdempotency: vi.fn().mockResolvedValue(true),
   };
   const auth = {
     completeLogin: vi.fn().mockResolvedValue(true),

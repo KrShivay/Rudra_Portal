@@ -16,13 +16,16 @@ import com.application.rdagent.common.api.generated.AppUnlockRequest
 import dev.rd.kit.core.log.Diagnostics
 import dev.rd.kit.core.log.LogLevel
 import dev.rd.kit.core.log.SessionEndInfo
+import dev.rd.session.DeviceBinding
+import dev.rd.session.NonceChallenge
+import dev.rd.session.RefreshedSessionTokens
+import dev.rd.session.SessionAuthException
+import dev.rd.session.SignedNonceRefresher
+import dev.rd.session.SignedNonceSigner
 import java.security.Signature
-import java.util.Base64
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 class AgentSessionManager(
@@ -32,16 +35,10 @@ class AgentSessionManager(
     private val unlockIdleSeconds: Long = 300,
     private val clock: () -> Long = System::currentTimeMillis,
 ) : AgentSession {
-    private class Access(val token: String, val expiresAt: Long)
-    private data class Binding(val deviceId: String, val generation: Long)
-
-    private val operations = Mutex()
-    // Lifecycle locks are synchronous. A response started before a lock cannot reopen the session.
-    private val localState = Any()
-    private var generation = 0L
-    private var access: Access? = null
+    private val refresher = SignedNonceRefresher(tokens, keys, clock)
+    private val operations get() = refresher.operations
+    private val localState get() = refresher.localState
     private var backgroundedAt: Long? = null
-    private var lastSessionReplaced = false
     private val mutableState = MutableStateFlow(lockedState())
     override val state = mutableState.asStateFlow()
 
@@ -52,62 +49,47 @@ class AgentSessionManager(
     override suspend fun authHeaders(): Map<String, String>? =
         operations.withLock { activeHeaders() }
 
-    private suspend fun activeHeaders(): Map<String, String>? {
-        val (binding, refreshToken) = synchronized(localState) {
-            if (mutableState.value !is SessionState.Active) return null
-            val current = access
-            if (current != null && current.expiresAt - clock() > REFRESH_SKEW_MS) {
-                return bearer(current.token)
-            }
-            val bound = binding()
-            val refresh = tokens.refreshToken
-            if (bound == null || refresh == null) {
-                lockLocal(if (bound == null) "no_device_binding" else "no_refresh_token")
-                return null
-            }
-            bound to refresh
-        }
-
-        val nonce = try {
-            deviceNonce(binding, REFRESH)
-        } catch (error: AppAuthException) {
-            if (error.isSessionExpired) return null
-            throw error
-        }
-        val proof = encodeProof(keys.signWithDeviceKey(nonce.message(binding, REFRESH)))
-        if (!synchronized(localState) { isCurrent(binding) }) return null
-        val response = try {
-            api.refresh(AppRefreshRequest(nonce.nonceId, proof, refreshToken))
-        } catch (error: AppAuthException) {
-            // A lost refresh response may have rotated the token. Reusing it revokes the family.
-            synchronized(localState) {
-                if (isCurrent(binding) && (
-                        error.isSessionExpired || error.status == null ||
-                            error.status >= 500 || error.code == "INVALID_RESPONSE"
-                    )
-                ) {
-                    lockLocal("refresh_failed:${error.code}:${error.status ?: "none"}", error.requestId)
-                    if (error.isSessionReplaced) lastSessionReplaced = true
-                    if (error.isSessionExpired) Diagnostics.shared.sessionEnded(error.toSessionEnd("refresh_401"))
+    private suspend fun activeHeaders(): Map<String, String>? = try {
+        refresher.activeHeaders(
+            isActive = { mutableState.value is SessionState.Active },
+            onMissingCredentials = { missingBinding ->
+                lockLocal(if (missingBinding) "no_device_binding" else "no_refresh_token")
+            },
+            requestNonce = { binding ->
+                try {
+                    val n = deviceNonce(binding, REFRESH)
+                    NonceChallenge(n.nonceId, n.nonce)
+                } catch (error: AppAuthException) {
+                    throw error.toSessionAuthException()
                 }
-            }
-            if (error.isSessionExpired) return null
-            throw error
-        } catch (error: CancellationException) {
-            synchronized(localState) { if (isCurrent(binding)) lockLocal("refresh_cancelled") }
-            throw error
-        }
-        return synchronized(localState) {
-            if (!isCurrent(binding)) return null
-            activate(response.accessToken, response.refreshToken, response.expiresIn, response.agentCode)
-            bearer(response.accessToken)
-        }
+            },
+            performRefresh = { nonceId, proof, refreshToken ->
+                try {
+                    val res = api.refresh(AppRefreshRequest(nonceId, proof, refreshToken))
+                    RefreshedSessionTokens(res.accessToken, res.refreshToken, res.expiresIn, res.agentCode)
+                } catch (error: AppAuthException) {
+                    throw error.toSessionAuthException()
+                }
+            },
+            onRefreshFailed = { cause, error ->
+                lockLocal(cause, error.requestId)
+                if (error.isSessionExpired) {
+                    Diagnostics.shared.sessionEnded(error.toSessionEnd("refresh_401"))
+                }
+            },
+            onRefreshCancelled = { lockLocal("refresh_cancelled") },
+            onRefreshed = { refreshed ->
+                mutableState.value = SessionState.Active(refreshed.subjectCode)
+            },
+        )
+    } catch (error: SessionAuthException) {
+        throw error.toAppAuthException()
     }
 
     suspend fun unlockWithPin(pin: String) = operations.withLock {
         val bound = requireBinding()
         val nonce = deviceNonce(bound, UNLOCK)
-        val proof = encodeProof(keys.signWithDeviceKey(nonce.message(bound, UNLOCK)))
+        val proof = SignedNonceSigner.signWithDeviceKey(keys, nonce.nonce, bound.deviceId, UNLOCK.name)
         val response = forDevice(bound) {
             api.unlock(AppUnlockRequest(nonce.nonceId, proof, bound.deviceId, pin))
         }
@@ -121,7 +103,7 @@ class AgentSessionManager(
         val bound = requireBinding()
         val nonce = deviceNonce(bound, UNLOCK)
         signature.update(nonce.message(bound, UNLOCK))
-        val proof = encodeProof(signature.sign())
+        val proof = SignedNonceSigner.encodeProof(signature.sign())
         val response = forDevice(bound) {
             api.unlockBiometric(AppBiometricUnlockRequest(nonce.nonceId, proof, bound.deviceId))
         }
@@ -148,21 +130,17 @@ class AgentSessionManager(
 
     override fun markSessionReplaced() {
         synchronized(localState) {
-            lastSessionReplaced = true
+            refresher.lastSessionReplaced = true
         }
     }
 
-    override fun consumeSessionReplaced(): Boolean = synchronized(localState) {
-        val replaced = lastSessionReplaced
-        lastSessionReplaced = false
-        replaced
-    }
+    override fun consumeSessionReplaced(): Boolean = refresher.consumeSessionReplaced()
 
     suspend fun registerBiometric() = operations.withLock {
         val headers = activeHeaders() ?: throw expired()
         val bound = requireBinding()
         val nonce = deviceNonce(bound, BIOMETRIC)
-        val proof = encodeProof(keys.signWithDeviceKey(nonce.message(bound, BIOMETRIC)))
+        val proof = SignedNonceSigner.signWithDeviceKey(keys, nonce.nonce, bound.deviceId, BIOMETRIC.name)
         val publicKey = keys.biometricPublicKeySpki()
         synchronized(localState) { ensureCurrent(bound) }
         api.registerBiometric(AppRegisterBiometricRequest(nonce.nonceId, proof, publicKey), headers)
@@ -209,18 +187,18 @@ class AgentSessionManager(
         }
     }
 
-    private suspend fun deviceNonce(binding: Binding, purpose: AppNonceRequestPurpose): AppNonceResponse =
+    private suspend fun deviceNonce(binding: DeviceBinding, purpose: AppNonceRequestPurpose): AppNonceResponse =
         forDevice(binding) { api.nonce(AppNonceRequest(binding.deviceId, purpose)) }
 
-    private suspend inline fun <T> forDevice(binding: Binding, request: () -> T): T {
+    private suspend inline fun <T> forDevice(binding: DeviceBinding, request: () -> T): T {
         synchronized(localState) { ensureCurrent(binding) }
         try {
             return request()
         } catch (error: AppAuthException) {
             if (error.isSessionExpired) {
                 synchronized(localState) {
-                    if (isCurrent(binding)) {
-                        if (error.isSessionReplaced) lastSessionReplaced = true
+                    if (refresher.isCurrent(binding)) {
+                        if (error.isSessionReplaced) refresher.lastSessionReplaced = true
                         clearBinding("session_lost:${error.code}:${error.status ?: "none"}", error.requestId)
                         Diagnostics.shared.sessionEnded(error.toSessionEnd("session_lost_401"))
                     }
@@ -230,17 +208,14 @@ class AgentSessionManager(
         }
     }
 
-    private fun requireBinding(): Binding = synchronized(localState) { binding() ?: throw expired() }
-    private fun binding(): Binding? = tokens.deviceId?.let { Binding(it, generation) }
-    private fun isCurrent(binding: Binding): Boolean = binding == binding()
-    private fun ensureCurrent(binding: Binding) {
-        if (!isCurrent(binding)) throw expired()
+    private fun requireBinding(): DeviceBinding = synchronized(localState) { binding() ?: throw expired() }
+    private fun binding(): DeviceBinding? = refresher.currentBinding()
+    private fun ensureCurrent(binding: DeviceBinding) {
+        if (!refresher.isCurrent(binding)) throw expired()
     }
 
     private fun activate(accessToken: String, refreshToken: String, expiresIn: Long, agentCode: String) {
-        lastSessionReplaced = false
-        tokens.refreshToken = refreshToken
-        access = Access(accessToken, clock() + expiresIn * 1_000)
+        refresher.setAccess(accessToken, refreshToken, expiresIn)
         mutableState.value = SessionState.Active(agentCode)
     }
 
@@ -254,10 +229,8 @@ class AgentSessionManager(
             LogLevel.INFO,
             buildMap { requestId?.let { put("requestId", it) } },
         )
-        generation += 1
-        access = null
+        refresher.clearAccessAndBumpGeneration()
         mutableState.value = lockedState()
-        tokens.refreshToken = null
     }
 
     private fun clearBinding(cause: String, requestId: String? = null) {
@@ -267,20 +240,47 @@ class AgentSessionManager(
         keys.deleteBiometricKey()
     }
 
-    private fun AppNonceResponse.message(binding: Binding, purpose: AppNonceRequestPurpose): ByteArray =
-        "$nonce.${binding.deviceId}.${purpose.name.lowercase(Locale.ROOT)}".toByteArray(Charsets.UTF_8)
+    private fun AppNonceResponse.message(binding: DeviceBinding, purpose: AppNonceRequestPurpose): ByteArray =
+        SignedNonceSigner.nonceMessage(nonce, binding.deviceId, purpose.name.lowercase(Locale.ROOT))
 
     private fun expired() = AppAuthException("SESSION_EXPIRED", "Session expired", status = 401)
-    private fun bearer(token: String) = mapOf("Authorization" to "Bearer $token")
-    private fun encodeProof(signature: ByteArray) = Base64.getEncoder().encodeToString(signature)
-
-    private companion object {
-        const val REFRESH_SKEW_MS = 30_000L
-    }
 }
 
+private fun AppAuthException.toSessionAuthException() = SessionAuthException(
+    code = code,
+    message = message,
+    attemptsLeft = attemptsLeft,
+    requestId = requestId,
+    status = status,
+    method = method,
+    route = route,
+    reason = reason,
+    updateRequired = updateRequired,
+)
+
+private fun SessionAuthException.toAppAuthException() = AppAuthException(
+    code = code,
+    message = message,
+    attemptsLeft = attemptsLeft,
+    requestId = requestId,
+    status = status,
+    method = method,
+    route = route,
+    reason = reason,
+    updateRequired = updateRequired,
+)
 
 private fun AppAuthException.toSessionEnd(source: String) = SessionEndInfo(
+    source = source,
+    method = method,
+    route = route,
+    status = status,
+    requestId = requestId,
+    code = code,
+    reason = reason,
+)
+
+private fun SessionAuthException.toSessionEnd(source: String) = SessionEndInfo(
     source = source,
     method = method,
     route = route,

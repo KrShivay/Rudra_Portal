@@ -15,12 +15,18 @@ export function registerResponseSecurityHeaders(app: FastifyInstance) {
     const surface = classifyRouteSurface(request.routeOptions.url ?? request.url);
     if (
       request.method !== "OPTIONS" &&
-      (surface === "portal" || surface === "onboarding" || surface === "unknown") &&
+      (surface === "portal" ||
+        surface === "sales" ||
+        surface === "onboarding" ||
+        surface === "unknown") &&
       !reply.hasHeader("cache-control")
     ) {
       reply.header("Cache-Control", "no-store");
     }
-    if (classifyRouteSurface(request.url) === "app") {
+    if (
+      classifyRouteSurface(request.url) === "app" ||
+      classifyRouteSurface(request.url) === "field"
+    ) {
       reply.header("Cache-Control", "no-store");
     }
     if (!reply.hasHeader("x-content-type-options")) {
@@ -46,16 +52,18 @@ export async function registerSecurity(
     referrerPolicy: { policy: "no-referrer" },
   });
   await app.register(cookie);
-  const strictCors = {
+  const salesOrigin =
+    config.SALES_ORIGIN ?? (config.DEPLOY_ENV === "production" ? undefined : config.PORTAL_ORIGIN);
+  const makeCors = (allowedOrigin: string | undefined) => ({
     origin: (origin: string | undefined, done: (err: Error | null, allow: boolean) => void) => {
-      if (origin && origin !== config.PORTAL_ORIGIN) {
+      if (origin && origin !== allowedOrigin) {
         done(
           new ApplicationError(403, "ORIGIN_FORBIDDEN", "Origin forbidden", {
             reason: "PLATFORM_CORS_ORIGIN_MISMATCH",
           }),
           false,
         );
-      } else done(null, origin === config.PORTAL_ORIGIN);
+      } else done(null, !!allowedOrigin && origin === allowedOrigin);
     },
     credentials: true,
     exposedHeaders: ["Retry-After", "X-Request-ID", "ETag"],
@@ -65,12 +73,15 @@ export async function registerSecurity(
       "X-Request-ID",
       "X-Client",
       "X-Geo",
+      "X-App-Version-Code",
       "Idempotency-Key",
       "If-None-Match",
       "traceparent",
     ],
     methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
-  };
+  });
+  const portalCors = makeCors(config.PORTAL_ORIGIN);
+  const salesCors = makeCors(salesOrigin);
   const hostedSimOrigins = new Set([
     ...config.HOSTED_PROVIDERS.aadhaarWallet.allowedOrigins,
     ...config.HOSTED_PROVIDERS.esign.allowedOrigins,
@@ -89,20 +100,27 @@ export async function registerSecurity(
         callback(null, { origin: false });
         return;
       }
-      callback(null, strictCors);
+      const surface = classifyRouteSurface(req.url);
+      callback(null, surface === "sales" ? salesCors : portalCors);
     },
   });
   app.addHook("preValidation", async (request) => {
     const surface = classifyRouteSurface(request.routeOptions.url);
     if (
-      (surface === "portal" || surface === "unknown") &&
-      !["GET", "HEAD", "OPTIONS"].includes(request.method) &&
-      (request.headers.origin !== config.PORTAL_ORIGIN ||
-        request.headers["x-requested-with"] !== "portal")
+      (surface === "portal" || surface === "sales" || surface === "unknown") &&
+      !["GET", "HEAD", "OPTIONS"].includes(request.method)
     ) {
-      throw new ApplicationError(403, "CSRF_INVALID", "Request verification failed", {
-        reason: "PLATFORM_CSRF_TOKEN_MISMATCH",
-      });
+      const expectedOrigin = surface === "sales" ? salesOrigin : config.PORTAL_ORIGIN;
+      const expectedXrw = surface === "sales" ? "sales" : "portal";
+      if (
+        !expectedOrigin ||
+        request.headers.origin !== expectedOrigin ||
+        request.headers["x-requested-with"] !== expectedXrw
+      ) {
+        throw new ApplicationError(403, "CSRF_INVALID", "Request verification failed", {
+          reason: "PLATFORM_CSRF_TOKEN_MISMATCH",
+        });
+      }
     }
   });
   await app.register(rateLimit, {

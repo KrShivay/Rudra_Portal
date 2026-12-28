@@ -558,7 +558,11 @@ it("shows a pending dialog after the shared hook exhausts processing retries", a
   }
   const result = await resultDialog("Bill payment pending");
   expect(request).toHaveBeenCalledTimes(4);
-  expect(result.getByText("The payment status is still unknown.")).toBeVisible();
+  expect(
+    result.getByText("The payment may have gone through. Check Today before trying again."),
+  ).toBeVisible();
+  expect(result.queryByText("Collected from customer")).toBeNull();
+  expect(result.queryByText("Collect from customer")).toBeNull();
   expect(result.queryByRole("button", { name: "View receipt" })).toBeNull();
 }, 8000);
 
@@ -651,12 +655,16 @@ it("surfaces a polling failure notice in BBPS pending and recovers via Check sta
 
   const dialog = await screen.findByRole("dialog", { name: "Bill payment pending" });
   expect(
-    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+    await within(dialog).findByText(
+      "Couldn't get the latest status. The payment may have gone through — check Today before trying again.",
+    ),
   ).toBeVisible();
   fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
   await waitFor(() =>
     expect(
-      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+      within(dialog).queryByText(
+        "Couldn't get the latest status. The payment may have gone through — check Today before trying again.",
+      ),
     ).toBeNull(),
   );
   fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
@@ -813,4 +821,95 @@ it("raises a complaint from Today and lists it in the Complaints tab", async () 
   );
   expect(await main().findByText("Bill not credited after payment")).toBeVisible();
   expect(main().getByText("Open")).toBeVisible();
+});
+
+it("keeps BBPS pending context across close/reopen, blocks N reset, and restores actions on final result", async () => {
+  let statusCalls = 0;
+  const postPayment = vi.fn();
+  await open({
+    handlers: [
+      http.post(transactionsUrl, () => {
+        postPayment();
+        return HttpResponse.json(pending, { status: 201 });
+      }),
+      http.get(`${transactionsUrl}/${pending.id}`, () => {
+        statusCalls++;
+        if (statusCalls === 1) return HttpResponse.json(pending);
+        return HttpResponse.json({
+          ...pending,
+          state: "success",
+          partnerRef: "BBPS-FINAL",
+          completedAt: "2026-11-19T08:01:00Z",
+        });
+      }),
+    ],
+  });
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Amount (₹)", "125.11");
+  await submit();
+
+  const dialog = await screen.findByRole("dialog", { name: "Bill payment pending" });
+  expect(dialog).toHaveTextContent("₹125.11");
+  expect(within(dialog).queryByText("Collected from customer")).toBeNull();
+  expect(within(dialog).queryByText("Collect from customer")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "New transaction" })).toBeNull();
+  expect(within(dialog).getByRole("button", { name: "Check status" }).className).toContain(
+    "MuiButton-contained",
+  );
+  expect(within(dialog).getByRole("button", { name: "Print" })).toBeVisible();
+
+  fireEvent.keyDown(dialog, { key: "n" });
+  expect(screen.getByRole("dialog", { name: "Bill payment pending" })).toBeVisible();
+  expect(postPayment).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Bill payment pending" })).toBeNull(),
+  );
+  expect(main().queryByRole("button", { name: "New payment" })).toBeNull();
+
+  fireEvent.click(main().getByRole("button", { name: "View result" }));
+  const reopened = await screen.findByRole("dialog", { name: "Bill payment pending" });
+  expect(within(reopened).getByText(pending.id)).toBeVisible();
+
+  fireEvent.click(within(reopened).getByRole("button", { name: "Check status" }));
+  const finalDialog = await screen.findByRole("dialog", { name: "Bill payment successful" });
+  expect(within(finalDialog).getByText("Collected from customer")).toBeVisible();
+  expect(within(finalDialog).getByRole("button", { name: "New transaction" })).toBeVisible();
+  expect(postPayment).toHaveBeenCalledTimes(1);
+
+  fireEvent.keyDown(finalDialog, { key: "n" });
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Bill payment successful" })).toBeNull(),
+  );
+  expect(await main().findByRole("heading", { name: "Category" })).toBeVisible();
+});
+
+it("hides collection row on failed BBPS receipt while keeping amount and message", async () => {
+  await open({
+    handlers: [
+      http.post(transactionsUrl, () =>
+        HttpResponse.json(
+          {
+            ...pending,
+            state: "failed",
+            reason: "BILLER_DECLINED",
+            message: "Biller rejected this payment.",
+            completedAt: "2026-11-19T08:01:00Z",
+          },
+          { status: 201 },
+        ),
+      ),
+    ],
+  });
+  await choose("Broadband", /^Spruce Fibre/);
+  fill("Amount (₹)", "125.11");
+  await submit();
+
+  const dialog = await screen.findByRole("dialog", { name: "Bill payment failed" });
+  expect(dialog).toHaveTextContent("₹125.11");
+  expect(within(dialog).getByText("Biller rejected this payment.")).toBeVisible();
+  expect(within(dialog).queryByText("Collected from customer")).toBeNull();
+  expect(within(dialog).queryByText("Collect from customer")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Print" })).toBeNull();
 });

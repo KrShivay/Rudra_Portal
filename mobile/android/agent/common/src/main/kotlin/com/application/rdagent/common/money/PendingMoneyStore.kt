@@ -1,8 +1,12 @@
 package com.application.rdagent.common.money
 
 import com.application.rdagent.common.net.AppJson
+import dev.rd.kit.core.log.Diagnostics
+import dev.rd.kit.core.log.LogLevel
 import dev.rd.kit.core.store.SecureStore
+import dev.rd.kit.core.store.TamperDetectedException
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -27,6 +31,16 @@ class PendingMoneyStore private constructor(
 
     private var inMemory: List<PendingMoneyRecord> = emptyList()
 
+    /** True until the agent is told that a saved payment could not be kept (see [acknowledgeCheck]). */
+    fun needsCheck(): Boolean = synchronized(lock) { store?.hasSetAside(STORE_KEY) == true }
+
+    fun acknowledgeCheck() = synchronized(lock) { store?.markSetAsideSeen(STORE_KEY) }
+
+    /** Keeps saved payments that can no longer be resumed (the device binding was lost) and flags them. */
+    fun setAsideSaved() = synchronized(lock) {
+        if (readCurrent().isNotEmpty()) store?.setAside(STORE_KEY)
+    }
+
     fun records(): List<PendingMoneyRecord> = synchronized(lock) { readCurrent() }
 
     internal fun save(record: PendingMoneyRecord) = synchronized(lock) {
@@ -41,13 +55,27 @@ class PendingMoneyStore private constructor(
     }
 
     private fun readCurrent(): List<PendingMoneyRecord> {
-        val records = if (store == null) inMemory else {
-            store.getString(STORE_KEY)?.let { AppJson.decodeFromString(serializer, it) }.orEmpty()
-        }
+        val records = if (store == null) inMemory else load(store)
         val oldest = clock() - MAX_AGE_MS
         val current = records.filter { it.createdAt >= oldest }
         if (current.size != records.size) write(current)
         return current
+    }
+
+    /** A damaged entry is set aside and flagged: never a crash, never silently dropped. */
+    private fun load(store: SecureStore): List<PendingMoneyRecord> = try {
+        store.getString(STORE_KEY)?.let { AppJson.decodeFromString(serializer, it) }.orEmpty()
+    } catch (_: TamperDetectedException) {
+        discard(store)
+    } catch (_: SerializationException) {
+        discard(store)
+    }
+
+    private fun discard(store: SecureStore): List<PendingMoneyRecord> {
+        store.setAside(STORE_KEY)
+        Diagnostics.shared.log(LogLevel.WARN, "PendingMoneyStore", "damaged pending payment entry set aside")
+        Diagnostics.shared.breadcrumb("money", "damaged pending payment entry set aside", LogLevel.WARN)
+        return emptyList()
     }
 
     private fun write(records: List<PendingMoneyRecord>) {

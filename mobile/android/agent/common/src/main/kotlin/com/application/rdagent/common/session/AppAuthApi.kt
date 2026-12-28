@@ -19,6 +19,8 @@ class AppAuthException(
     val method: String? = null,
     val route: String? = null,
     val reason: String? = null,
+    /** This build is below the server's minimum: only set by login, unlock and biometric unlock. */
+    val updateRequired: Boolean = false,
 ) : Exception(message) {
     // A 401 with a specific code (e.g. INVALID_CREDENTIALS on login) is not a lost session.
     val isSessionExpired: Boolean
@@ -31,7 +33,7 @@ class AppAuthApi(private val transport: AppTransport) {
     suspend fun captcha(): AppCaptchaResponse = get(AppRoutes.appCaptcha())
 
     suspend fun login(request: AppLoginRequest): AppLoginResponse =
-        post(AppRoutes.appLogin(), AppJson.encodeToString(request))
+        versionGated { post(AppRoutes.appLogin(), AppJson.encodeToString(request)) }
 
     suspend fun resendOtp(challengeId: String): AppOtpResendResponse =
         post(AppRoutes.appOtpResend(challengeId))
@@ -64,10 +66,10 @@ class AppAuthApi(private val transport: AppTransport) {
         post(AppRoutes.appNonce(), AppJson.encodeToString(request))
 
     suspend fun unlock(request: AppUnlockRequest): AppUnlockResponse =
-        post(AppRoutes.appUnlock(), AppJson.encodeToString(request))
+        versionGated { post(AppRoutes.appUnlock(), AppJson.encodeToString(request)) }
 
     suspend fun unlockBiometric(request: AppBiometricUnlockRequest): AppBiometricUnlockResponse =
-        post(AppRoutes.appBiometricUnlock(), AppJson.encodeToString(request))
+        versionGated { post(AppRoutes.appBiometricUnlock(), AppJson.encodeToString(request)) }
 
     suspend fun refresh(request: AppRefreshRequest): AppRefreshResponse =
         post(AppRoutes.appRefresh(), AppJson.encodeToString(request))
@@ -86,6 +88,15 @@ class AppAuthApi(private val transport: AppTransport) {
 
     suspend fun session(headers: Map<String, String> = emptyMap()): AppSessionResponse =
         get(AppRoutes.appSession(), headers)
+
+    private inline fun <Res> versionGated(call: () -> Res): Res = try {
+        call()
+    } catch (error: AppAuthException) {
+        if (error.status != 426 || error.code != "APP_UPDATE_REQUIRED") throw error
+        throw AppAuthException(
+            error.code, error.message, requestId = error.requestId, status = error.status, updateRequired = true,
+        )
+    }
 
     private suspend inline fun <reified Res> get(
         route: AppRoute,

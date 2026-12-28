@@ -1,6 +1,6 @@
 # Sandbox Kit (Java Core Integration)
 
-Run the full portal stack (BFF, worker, admin API, portal shell + 12 remotes, admin web, KYC web, Postgres 16, Redis 7) in Docker Compose (`rd-sandbox`) against either a Java Core sandbox URL or the built-in Core simulator.
+Run the full portal stack (BFF, worker, admin API, portal shell + 12 remotes, admin web, KYC web, Sales web, Postgres 16, Redis 7) in Docker Compose (`rd-sandbox`) against either a Java Core sandbox URL or the built-in Core simulator.
 
 The sandbox disables Secure session cookies because Safari rejects them over plain `http://localhost`.
 
@@ -51,6 +51,8 @@ Without `--profile simulator`, neither `core-sim` nor the simulator fixture seed
 | Admin API                              | `http://localhost:13301`                                                                                                                              |
 | KYC Web                                | `http://localhost:13302`                                                                                                                              |
 | Remotes                                | `http://localhost:13010`–`13021` (`dashboard`, `credit`, `recharge`, `bbps`, `dmt`, `aeps`, `settlement`, `upi`, `pg`, `insurance`, `cms`, `network`) |
+
+Sales web runs at <http://sales.localhost:13303>. Use that hostname to keep the Sales cookie separate from localhost. `SANDBOX_SALES_PORT` sets both the listener and the BFF's allowed Sales origin.
 
 ## Fixture logins (simulator profile)
 

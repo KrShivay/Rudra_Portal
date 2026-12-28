@@ -1,7 +1,13 @@
 import { and, eq, isNull, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import type { Config } from "../../platform/config.js";
-import { agents, agentCredentials, entitlements } from "../../platform/db-schema.js";
+import {
+  agents,
+  agentCredentials,
+  entitlements,
+  termsAcceptances,
+} from "../../platform/db-schema.js";
+import { termsVersions } from "../profile/schemas.js";
 import { dummyPasswordHash, verifyPassword } from "@rd/server-kit/password";
 
 type SetupItem = "password_change" | "pin_setup" | "tpin_setup";
@@ -19,6 +25,7 @@ type AgentProfile = Profile & {
   tpinChangedAt: Date | null;
   required: SetupItem[];
   moneyBlockedUntil: Date | null;
+  termsAccepted?: boolean;
   generation?: number;
 };
 type LoginResult =
@@ -133,10 +140,19 @@ export function createAuthRepository(database: Database, config: Config): AuthRe
           tpinChangedAt: agentCredentials.tpinChangedAt,
           serviceCode: entitlements.serviceCode,
           enabled: entitlements.enabled,
+          termsAccepted: sql<boolean>`${termsAcceptances.agentId} is not null`,
         })
         .from(agents)
         .leftJoin(agentCredentials, eq(agentCredentials.agentId, agents.id))
         .leftJoin(entitlements, eq(entitlements.agentId, agents.id))
+        .leftJoin(
+          termsAcceptances,
+          and(
+            eq(termsAcceptances.agentId, agents.id),
+            eq(termsAcceptances.document, "terms"),
+            eq(termsAcceptances.version, termsVersions.terms),
+          ),
+        )
         .where(eq(agents.id, agentId));
       const [first] = rows;
       if (!first || first.agent.status !== "active") return null;
@@ -161,6 +177,7 @@ export function createAuthRepository(database: Database, config: Config): AuthRe
           ...(first.hasTpin ? [] : (["tpin_setup"] as const)),
         ],
         moneyBlockedUntil: first.moneyBlockedUntil,
+        termsAccepted: Boolean(first.termsAccepted),
       };
     },
   };

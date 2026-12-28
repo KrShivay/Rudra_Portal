@@ -54,6 +54,14 @@ import com.application.rdagent.registration.RegistrationRedirects
 import com.application.rdagent.signin.BiometricHelper
 import com.application.rdagent.signin.SignInFlowScreen
 import com.application.rdagent.signin.SignInViewModel
+import com.application.rdagent.signin.TermsGate
+import com.application.rdagent.signin.TermsViewModel
+import com.application.rdagent.common.api.generated.AppAcceptProfileTermsResponse
+import com.application.rdagent.common.api.generated.AppGetProfileTermsResponse
+import com.application.rdagent.common.api.generated.AppRoutes
+import com.application.rdagent.common.net.AppJson
+import com.application.rdagent.common.net.call
+import kotlinx.serialization.encodeToString
 import dev.rd.kit.core.log.Diagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -101,10 +109,26 @@ fun AgentRoot(activity: FragmentActivity? = null) {
         factory = vmFactory,
     )
     val signInState by signInVm.state.collectAsState()
+    val termsVm: TermsViewModel = viewModel(key = "terms-$sessionGeneration") {
+        TermsViewModel(
+            load = { AppGraph.agentHost.call(AppRoutes.appGetProfileTerms(), AppGetProfileTermsResponse.serializer()) },
+            accept = {
+                AppGraph.agentHost.call(
+                    AppRoutes.appAcceptProfileTerms(),
+                    AppAcceptProfileTermsResponse.serializer(),
+                    jsonBody = AppJson.encodeToString(it),
+                )
+            },
+            onSessionExpired = { AppGraph.agentHost.navigator.sessionExpired() },
+        )
+    }
+    LaunchedEffect(signInState.authenticated, termsVm) {
+        if (!signInState.authenticated) termsVm.reset()
+    }
     val sessionState by AppGraph.session.state.collectAsState()
     val darkTheme = isSystemInDarkTheme()
     // Sign-in screens have a dark header; module screens a light top bar unless the theme is dark.
-    val lightStatusIcons = darkTheme || !signInState.authenticated
+    val lightStatusIcons = darkTheme || (!signInState.authenticated && !signInState.updateRequired)
     SideEffect {
         activity?.window?.let { window ->
             WindowCompat.getInsetsController(window, window.decorView)
@@ -214,6 +238,7 @@ fun AgentRoot(activity: FragmentActivity? = null) {
                     onBackToRecoveryOtp = signInVm::backToRecoveryOtp,
                     onSubmitRecoveryReset = signInVm::submitRecoveryReset,
                     logoUrl = brandConfig.logoUrl,
+                    onCloseApp = { activity?.finish() },
                 )
             }
         } else {
@@ -239,74 +264,85 @@ fun AgentRoot(activity: FragmentActivity? = null) {
             var selectedTab by remember { mutableStateOf(AppTab.HOME) }
             var noticeDismissed by remember { mutableStateOf(false) }
 
-            LaunchedEffect(pendingDeepLink, services) {
-                val link = pendingDeepLink ?: return@LaunchedEffect
-                val target = InAppDeepLinkRouter.resolve(link, services, allAgentModules)
-                AppGraph.consumePendingDeepLink()
-                when (target) {
-                    is InAppTarget.Tab -> {
-                        selectedTab = target.tab
-                        navController.popBackStack("frame", inclusive = false)
-                    }
-                    is InAppTarget.SubRoute -> {
-                        host.navigator.openService("dashboard", target.route)
-                    }
-                    is InAppTarget.Service -> {
-                        host.navigator.openService(target.serviceId, target.route)
-                    }
-                    is InAppTarget.Registration -> {
-                        RegistrationRedirects.markOpened(target.link)
-                        host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
-                        target.link.option?.let {
-                            host.navigator.openService(RegistrationModule.id, RegistrationLinks.optionRoute(it))
+            // Terms of use come before any redirect or location prompt.
+            TermsGate(
+                viewModel = termsVm,
+                onSignOut = { scope.launch { host.navigator.signOut() } },
+            ) {
+                LaunchedEffect(pendingDeepLink, services) {
+                    val link = pendingDeepLink ?: return@LaunchedEffect
+                    val target = InAppDeepLinkRouter.resolve(link, services, allAgentModules)
+                    AppGraph.consumePendingDeepLink()
+                    when (target) {
+                        is InAppTarget.Tab -> {
+                            selectedTab = target.tab
+                            navController.popBackStack("frame", inclusive = false)
                         }
+                        is InAppTarget.SubRoute -> {
+                            host.navigator.openService("dashboard", target.route)
+                        }
+                        is InAppTarget.Service -> {
+                            host.navigator.openService(target.serviceId, target.route)
+                        }
+                        is InAppTarget.Registration -> {
+                            RegistrationRedirects.markOpened(target.link)
+                            host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
+                            target.link.option?.let {
+                                host.navigator.openService(RegistrationModule.id, RegistrationLinks.optionRoute(it))
+                            }
+                        }
+                        null -> Unit // Ignore unknown or disabled routes per CORE-6f.
                     }
-                    null -> Unit // Ignore unknown or disabled routes per CORE-6f.
                 }
-            }
 
-            AppLocationGate {
-                NavHost(navController = navController, startDestination = "frame") {
-                    composable("frame") {
-                        AppFrameScreen(
-                            host = host,
-                            selectedTab = selectedTab,
-                            services = services,
-                            tpinSetupNoticeVisible = (tpinSetupRequired || signInState.tpinSetupRequired) && !noticeDismissed,
-                            onSelectTab = { selectedTab = it },
-                            onOpenModule = { module -> host.navigator.openService(module.id) },
-                            onLockNow = {
-                                scope.launch { AppGraph.session.logout() }
-                            },
-                            onDismissTpinNotice = { noticeDismissed = true },
-                            logoUrl = brandConfig.logoUrl,
-                            appearance = appearance,
-                            onSelectAppearance = AppGraph::setAppearance,
-                            language = language,
-                            onSelectLanguage = AppGraph::setLanguage,
-                            appVersionLabel = "v${AppGraph.appVersion}",
-                            onSignOut = {
-                                scope.launch { host.navigator.signOut() }
-                            },
-                        )
-                    }
-                    allAgentModules.forEach { it.register(this, host) }
-                    composable(ServiceOffRoutes.PATTERN) { entry ->
-                        val serviceId = entry.arguments?.getString(ServiceOffRoutes.ARG).orEmpty()
-                        val module = allAgentModules.firstOrNull { it.id == serviceId }
-                        ServiceOffScreen(
-                            serviceId = serviceId,
-                            title = module?.localizedTitle(language).orEmpty(),
-                            register = serviceId in services.registerServices,
-                            onBack = host.navigator::back,
-                            onRegister = {
-                                host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
-                            },
-                            onContactSupport = { host.navigator.openSupport(service = serviceId) },
-                            onViewReports = {
-                                host.navigator.openService(DashboardModule.id, DashboardRoutes.REPORTS)
-                            },
-                        )
+                UnreadablePaymentNotice(
+                    isNeeded = AppGraph::hasUnreadablePayment,
+                    onAcknowledge = AppGraph::acknowledgeUnreadablePayment,
+                )
+
+                AppLocationGate {
+                    NavHost(navController = navController, startDestination = "frame") {
+                        composable("frame") {
+                            AppFrameScreen(
+                                host = host,
+                                selectedTab = selectedTab,
+                                services = services,
+                                tpinSetupNoticeVisible = (tpinSetupRequired || signInState.tpinSetupRequired) && !noticeDismissed,
+                                onSelectTab = { selectedTab = it },
+                                onOpenModule = { module -> host.navigator.openService(module.id) },
+                                onLockNow = {
+                                    scope.launch { AppGraph.session.logout() }
+                                },
+                                onDismissTpinNotice = { noticeDismissed = true },
+                                logoUrl = brandConfig.logoUrl,
+                                appearance = appearance,
+                                onSelectAppearance = AppGraph::setAppearance,
+                                language = language,
+                                onSelectLanguage = AppGraph::setLanguage,
+                                appVersionLabel = "v${AppGraph.appVersion}",
+                                onSignOut = {
+                                    scope.launch { host.navigator.signOut() }
+                                },
+                            )
+                        }
+                        allAgentModules.forEach { it.register(this, host) }
+                        composable(ServiceOffRoutes.PATTERN) { entry ->
+                            val serviceId = entry.arguments?.getString(ServiceOffRoutes.ARG).orEmpty()
+                            val module = allAgentModules.firstOrNull { it.id == serviceId }
+                            ServiceOffScreen(
+                                serviceId = serviceId,
+                                title = module?.localizedTitle(language).orEmpty(),
+                                register = serviceId in services.registerServices,
+                                onBack = host.navigator::back,
+                                onRegister = {
+                                    host.navigator.openService(RegistrationModule.id, RegistrationLinks.LIST_ROUTE)
+                                },
+                                onContactSupport = { host.navigator.openSupport(service = serviceId) },
+                                onViewReports = {
+                                    host.navigator.openService(DashboardModule.id, DashboardRoutes.REPORTS)
+                                },
+                            )
+                        }
                     }
                 }
             }

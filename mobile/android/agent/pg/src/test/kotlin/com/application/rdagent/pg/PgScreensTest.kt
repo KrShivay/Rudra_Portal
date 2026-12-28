@@ -267,6 +267,9 @@ class PgScreensTest {
         rule.onNodeWithText("₹ ••••").assertIsDisplayed()
         rule.onNodeWithTag("pg-settle-list").performScrollToIndex(2)
         rule.onNodeWithText("Service fee").assertExists()
+        // The agent's own balance is hidden in the quote too (UX-1.3).
+        rule.onNodeWithTag("pg-settle-quote-balance").assertExists()
+        rule.onNodeWithText("₹2,500.00", substring = true).assertDoesNotExist()
         rule.onNodeWithTag("pg-settle-confirm").assertIsDisplayed().performClick()
         assertTrue(settleClicked)
     }

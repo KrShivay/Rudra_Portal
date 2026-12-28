@@ -49,6 +49,20 @@ class ServiceConfigMappingTest {
     }
 
     @Test
+    fun aServiceSwitchedOffForThisAgentKeepsItsFiltersOnly() {
+        val config = serviceConfigOf(
+            listOf(
+                AppSessionResponseEntitlementsItem("bbps", false),
+                AppSessionResponseEntitlementsItem("bc", false),
+                AppSessionResponseEntitlementsItem("pg", true),
+            ),
+        )
+        assertEquals(setOf("pg", "credit"), config.enabledServices)
+        assertEquals(setOf("bbps", "dmt"), config.switchedOffServices)
+        assertEquals(setOf("dmt", "aeps"), config.registerServices)
+    }
+
+    @Test
     fun unknownTilesSwitchNothingOff() {
         val entitlements = listOf(AppSessionResponseEntitlementsItem("pg", true))
         assertEquals(setOf("pg", "credit"), serviceConfigOf(entitlements, emptySet()).enabledServices)

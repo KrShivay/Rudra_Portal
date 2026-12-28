@@ -144,3 +144,61 @@ it("builds a short plain-text summary with an IST time", () => {
     expect.stringMatching(/^Completed: 19 Nov 2026.*12:15\s*am IST$/i),
   ]);
 });
+
+it("shows customer collection only on success and guards New transaction and N while pending", () => {
+  const onNew = vi.fn();
+  const base = {
+    open: true,
+    onClose: vi.fn(),
+    onNew,
+    amount: 20900,
+    id: "txn-pending",
+    message: "Operator is processing the request.",
+    statusCheck: { checking: false, onCheck: vi.fn() },
+  } as const;
+  const { rerender } = render(
+    <ThemeProvider>
+      <ServicePaymentReceipt {...base} status="pending" title="Recharge pending" />
+    </ThemeProvider>,
+  );
+  const dialog = screen.getByRole("dialog", { name: "Recharge pending" });
+  expect(dialog).toHaveTextContent("₹209.00");
+  expect(screen.getByText("Operator is processing the request.")).toBeVisible();
+  expect(screen.queryByText("Collected from customer")).toBeNull();
+  expect(screen.queryByText("Collect from customer")).toBeNull();
+  expect(screen.getByRole("button", { name: "Print" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "Check status" })).toBeVisible();
+  expect(screen.queryByRole("button", { name: "New transaction" })).toBeNull();
+  fireEvent.keyDown(dialog, { key: "n" });
+  expect(onNew).not.toHaveBeenCalled();
+
+  rerender(
+    <ThemeProvider>
+      <ServicePaymentReceipt
+        {...base}
+        status="failed"
+        title="Recharge failed"
+        statusCheck={undefined}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.queryByText("Collected from customer")).toBeNull();
+  expect(screen.queryByText("Collect from customer")).toBeNull();
+  expect(screen.getByRole("button", { name: "New transaction" })).toBeVisible();
+  fireEvent.keyDown(screen.getByRole("dialog", { name: "Recharge failed" }), { key: "n" });
+  expect(onNew).toHaveBeenCalledTimes(1);
+
+  rerender(
+    <ThemeProvider>
+      <ServicePaymentReceipt
+        {...base}
+        status="success"
+        title="Recharge successful"
+        timestamp={completedAt}
+        statusCheck={undefined}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByText("Collected from customer")).toBeVisible();
+  expect(screen.getByRole("button", { name: "New transaction" })).toBeVisible();
+});

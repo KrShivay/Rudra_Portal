@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { aadhaarValid } from "./bc.js";
 
-export const coreContractVersion = "1.0.0-draft.50";
+export const coreContractVersion = "1.0.0-draft.51";
 
 // Payment service codes match the BFF entitlements and catalogue. Credit is Core-only.
 export const paymentServiceCodes = ["recharge", "bbps", "bc", "settlement", "aeps"] as const;
@@ -153,6 +153,9 @@ export const coreErrorCodes = [
   "PG_CUSTOM_CHARGE_INVALID",
   "PG_ORIGINAL_TRANSFER_INVALID",
   "PG_BIN_UNSUPPORTED",
+  "PG_BILLER_NOT_FOUND",
+  "PG_BILL_FETCH_INVALID",
+  "PG_BILL_FETCH_EXPIRED",
   "PG_PAYMENT_NOT_FOUND",
   "PG_ACCOUNT_NOT_FOUND",
   "PG_ACCOUNT_NOT_ACTIVE",

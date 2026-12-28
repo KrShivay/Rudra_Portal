@@ -129,6 +129,9 @@ export function isInlineApiError(error: unknown, context?: { endpointName?: stri
   }
   // Optional hints; the page ignores their failures.
   if (context?.endpointName === "getRechargeSuggestions") return true;
+  // The sign-in step and the profile page show these themselves.
+  if (context?.endpointName === "getProfileTerms" || context?.endpointName === "acceptProfileTerms")
+    return true;
   if (!error || typeof error !== "object") return false;
   const { status, data } = error as {
     status?: unknown;

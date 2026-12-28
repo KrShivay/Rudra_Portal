@@ -9,7 +9,7 @@ for port in "$PG_PORT" "$REDIS_PORT"; do
     [[ $port =~ ^[0-9]+$ ]] && (( port > 0 && port <= 65535 )) && [[ $port != 5432 && $port != 6379 ]] || { echo 'Invalid or reserved service port' >&2; exit 2; }
 done
 [[ $PG_PORT != "$REDIS_PORT" ]] || { echo 'Service ports must differ' >&2; exit 2; }
-domains=("$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN")
+domains=("$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$SALES_DOMAIN")
 for domain in "${domains[@]}"; do
     [[ $domain =~ ^[a-zA-Z0-9-]+\.v2\.localhost$ ]] || { echo 'Domains must be direct subdomains of v2.localhost' >&2; exit 2; }
 done
@@ -22,7 +22,7 @@ if ! $DRY_RUN; then
     docker info >/dev/null || { echo 'Docker daemon unavailable' >&2; exit 1; }
 fi
 umask 077
-run mkdir -p "$SRV/bff" "$SRV/portal" "$SRV/admin-api" "$SRV/admin/web" "$SRV/kyc/web" "$ETC/rudra-bff" "$ETC/rudra-admin" "$NGINX_DIR" "$CA_DIR" "$SECRETS_DIR" "$LOG_DIR"
+run mkdir -p "$SRV/bff" "$SRV/portal" "$SRV/admin-api" "$SRV/admin/web" "$SRV/kyc/web" "$SRV/sales/web" "$ETC/rudra-bff" "$ETC/rudra-admin" "$NGINX_DIR" "$CA_DIR" "$SECRETS_DIR" "$LOG_DIR"
 run chmod 700 "$ETC" "$ETC/rudra-bff" "$ETC/rudra-admin" "$CA_DIR" "$SECRETS_DIR"
 if $DRY_RUN; then
     run age-keygen -o "$SECRETS_DIR/age.key"
@@ -134,7 +134,7 @@ if [[ -z ${ADMIN_SESSION_PEPPER:-} || -z ${ADMIN_FIXTURE_PASSWORD:-} ]]; then
     mv "$tmp/bootstrap.enc" "$SECRETS_DIR/bootstrap.env.enc"
 fi
 if [[ ! -f $SECRETS_DIR/local.env.enc ]]; then
-    sed -e 's/^NODE_ENV=.*/NODE_ENV=production/' -e 's/^DEPLOY_ENV=.*/DEPLOY_ENV=test/' -e 's/^TEST_AUTH_ENABLED=.*/TEST_AUTH_ENABLED=true/' -e 's/^TRUST_PROXY=.*/TRUST_PROXY=1/' -e "s|^PORTAL_ORIGIN=.*|PORTAL_ORIGIN=$PORTAL_ORIGIN|" -e "s|^DATABASE_URL=.*|DATABASE_URL=postgres://app:$PG_APP@127.0.0.1:$PG_PORT/bff|" -e "s|^REDIS_URL=.*|REDIS_URL=redis://:$REDIS_PASSWORD@127.0.0.1:$REDIS_PORT|" -e "s|^SESSION_PEPPER=.*|SESSION_PEPPER=$PEPPER|" -e "s|^IDENTITY_PEPPER_V1=.*|IDENTITY_PEPPER_V1=$IDENTITY_PEPPER_V1|" -e "s|^DATA_KEY_V1=.*|DATA_KEY_V1=$DATA_KEY|" "$ROOT/bff/.env.example" > "$tmp/local"
+    sed -e 's/^NODE_ENV=.*/NODE_ENV=production/' -e 's/^DEPLOY_ENV=.*/DEPLOY_ENV=test/' -e 's/^TEST_AUTH_ENABLED=.*/TEST_AUTH_ENABLED=true/' -e 's/^TRUST_PROXY=.*/TRUST_PROXY=1/' -e "s|^PORTAL_ORIGIN=.*|PORTAL_ORIGIN=$PORTAL_ORIGIN|" -e "s|^SALES_ORIGIN=.*|SALES_ORIGIN=$SALES_ORIGIN|" -e "s|^DATABASE_URL=.*|DATABASE_URL=postgres://app:$PG_APP@127.0.0.1:$PG_PORT/bff|" -e "s|^REDIS_URL=.*|REDIS_URL=redis://:$REDIS_PASSWORD@127.0.0.1:$REDIS_PORT|" -e "s|^SESSION_PEPPER=.*|SESSION_PEPPER=$PEPPER|" -e "s|^IDENTITY_PEPPER_V1=.*|IDENTITY_PEPPER_V1=$IDENTITY_PEPPER_V1|" -e "s|^DATA_KEY_V1=.*|DATA_KEY_V1=$DATA_KEY|" "$ROOT/bff/.env.example" > "$tmp/local"
     printf '\nTEST_AUTH_HOST_MARKER=%s\n' "$TEST_AUTH_HOST_MARKER" >> "$tmp/local"
     sops_local --encrypt --age "$recipient" --input-type dotenv --output-type dotenv "$tmp/local" > "$tmp/local.enc"
     mv "$tmp/local.enc" "$SECRETS_DIR/local.env.enc"

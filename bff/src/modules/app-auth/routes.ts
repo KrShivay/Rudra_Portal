@@ -60,16 +60,41 @@ function auditErrors(app: FastifyInstance, service: Service) {
   });
 }
 
+function enforceMinAppVersion(minVersionCode: number): preHandlerHookHandler {
+  return (request, _reply, done) => {
+    if (minVersionCode <= 0) return done();
+    const raw = request.headers["x-app-version-code"];
+    if (typeof raw !== "string" || !/^[1-9]\d*$/.test(raw)) {
+      return done(
+        new ApplicationError(426, "APP_UPDATE_REQUIRED", "Update the app to continue.", {
+          reason: "APP_VERSION_MISSING_OR_INVALID",
+        }),
+      );
+    }
+    const version = Number(raw);
+    if (!Number.isSafeInteger(version) || version < minVersionCode) {
+      return done(
+        new ApplicationError(426, "APP_UPDATE_REQUIRED", "Update the app to continue.", {
+          reason: "APP_VERSION_TOO_OLD",
+        }),
+      );
+    }
+    done();
+  };
+}
+
 export function registerAppAuthRoutes(
   app: FastifyInstance,
   service: Service,
   guard: preHandlerHookHandler,
   factors: ReturnType<typeof createFactorService>,
   registrationBootstrap?: ReturnType<typeof createRegistrationBootstrap>,
+  minVersionCode = 0,
 ) {
   auditErrors(app, service);
   registerPasswordRecoveryRoutes(app, factors, true);
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const minVersionGuard = enforceMinAppVersion(minVersionCode);
   api.get(
     "/captcha",
     {
@@ -90,6 +115,7 @@ export function registerAppAuthRoutes(
   api.post(
     "/login",
     {
+      preValidation: minVersionGuard,
       schema: {
         operationId: "appLogin",
         body: z.strictObject({
@@ -98,15 +124,18 @@ export function registerAppAuthRoutes(
           captcha: z.strictObject({ id: uuid, answer: z.string().min(1).max(64) }),
           installId: text(200),
         }),
-        response: response(
-          z.object({
-            challengeId: uuid,
-            method: z.enum(["sms_otp", "sim_binding"]),
-            expiresIn: ttl,
-            maskedMobile: z.string(),
-            simBinding: z.object({ destination: phone, payload: z.string() }).optional(),
-          }),
-        ),
+        response: {
+          ...response(
+            z.object({
+              challengeId: uuid,
+              method: z.enum(["sms_otp", "sim_binding"]),
+              expiresIn: ttl,
+              maskedMobile: z.string(),
+              simBinding: z.object({ destination: phone, payload: z.string() }).optional(),
+            }),
+          ),
+          426: problemSchema,
+        },
       },
     },
     (request) => service.login(request.body, context(request)),
@@ -209,10 +238,11 @@ export function registerAppAuthRoutes(
   api.post(
     "/unlock",
     {
+      preValidation: minVersionGuard,
       schema: {
         operationId: "appUnlock",
         body: z.strictObject({ ...deviceProof, pin }),
-        response: response(pair),
+        response: { ...response(pair), 426: problemSchema },
       },
     },
     (request) => service.unlock(request.body, context(request)),
@@ -220,10 +250,11 @@ export function registerAppAuthRoutes(
   api.post(
     "/unlock/biometric",
     {
+      preValidation: minVersionGuard,
       schema: {
         operationId: "appBiometricUnlock",
         body: z.strictObject(deviceProof),
-        response: response(pair),
+        response: { ...response(pair), 426: problemSchema },
       },
     },
     (request) => service.unlock(request.body, context(request)),
@@ -285,6 +316,7 @@ export function registerAppAuthRoutes(
             biometricEnabled: z.boolean(),
             entitlements: z.array(z.object({ serviceCode: z.string(), enabled: z.boolean() })),
             moneyBlockedUntil: z.iso.datetime().nullable(),
+            termsAccepted: z.boolean(),
             redirect: redirectSchema.optional(),
           }),
         ),

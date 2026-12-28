@@ -9,6 +9,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
@@ -32,8 +33,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.application.rdagent.common.AgentHost
 import com.application.rdagent.common.SessionState
@@ -88,7 +91,7 @@ fun rememberBalanceRevealState(
 @Composable
 fun MaskedBalance(
     amountPaise: Long?,
-    onRefresh: () -> Unit,
+    onRefresh: (() -> Unit)?,
     refreshing: Boolean = false,
     loading: Boolean = false,
     sessionLocked: Boolean = false,
@@ -164,21 +167,23 @@ fun MaskedBalance(
                     modifier = Modifier.size(18.dp),
                 )
             }
-            IconButton(
-                onClick = onRefresh,
-                enabled = !refreshing,
-                modifier = Modifier
-                    .size(32.dp)
-                    .testTag("masked-balance-refresh"),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = strings.refreshBalance,
-                    tint = colors.textSecondary,
+            if (onRefresh != null) {
+                IconButton(
+                    onClick = onRefresh,
+                    enabled = !refreshing,
                     modifier = Modifier
-                        .size(18.dp)
-                        .rotate(spinAngle),
-                )
+                        .size(32.dp)
+                        .testTag("masked-balance-refresh"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = strings.refreshBalance,
+                        tint = colors.textSecondary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .rotate(spinAngle),
+                    )
+                }
             }
         }
         if (revealed && heldPaise != null && heldPaise > 0L) {
@@ -188,6 +193,42 @@ fun MaskedBalance(
                 color = colors.textSecondary,
                 modifier = Modifier.testTag("masked-balance-held"),
             )
+        }
+    }
+}
+
+/**
+ * The agent's own wallet balance as one line of a quote or receipt: hidden like [MaskedBalance],
+ * without refresh, and stacked like the other key/value rows for large text.
+ */
+@Composable
+fun WalletBalanceRow(label: String, amountPaise: Long?, modifier: Modifier = Modifier) {
+    val stacked = LocalDensity.current.fontScale >= 1.5f
+    val labelText: @Composable (Modifier) -> Unit = { textModifier ->
+        Text(
+            text = label,
+            style = KitTheme.type.body.copy(fontWeight = FontWeight.SemiBold),
+            color = KitTheme.colors.textSecondary,
+            modifier = textModifier,
+        )
+    }
+    val value: @Composable (Modifier) -> Unit = { valueModifier ->
+        MaskedBalance(
+            amountPaise = amountPaise,
+            onRefresh = null,
+            textStyle = KitTheme.type.body,
+            modifier = valueModifier,
+        )
+    }
+    if (stacked) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            labelText(Modifier)
+            value(Modifier)
+        }
+    } else {
+        Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            labelText(Modifier.weight(0.45f))
+            value(Modifier.weight(0.55f))
         }
     }
 }

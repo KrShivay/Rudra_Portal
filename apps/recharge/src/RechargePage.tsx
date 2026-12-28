@@ -2,13 +2,13 @@ import { useEffect, useRef, useState } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { useStore } from "react-redux";
 import { useSearchParams } from "react-router-dom";
+import ArrowForwardOutlined from "@mui/icons-material/ArrowForwardOutlined";
 import { Box, TextField } from "@mui/material";
 import {
   createTransaction,
   useGetDthCustomerInfoMutation,
   useGetRechargeSuggestionsQuery,
   useGetTransactionQuery,
-  useGetWalletQuery,
   useListRechargeCirclesQuery,
   useListRechargeOperatorsQuery,
   useListRechargePlansQuery,
@@ -38,7 +38,6 @@ import {
   monoSx,
   PaymentAmountField,
   PaymentBreakdown,
-  PaymentOverview,
   Paper,
   SegmentedTabs,
   ServiceIcon,
@@ -97,7 +96,6 @@ function RechargeForm({
   const store = useStore() as ReturnType<typeof createApiStore>;
   const { language } = useLanguage();
   const { notify } = useToast();
-  const wallet = useGetWalletQuery(undefined, { skip: !active });
   const [step, setStep] = useState(0);
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
@@ -376,7 +374,7 @@ function RechargeForm({
       ? {
           status: "pending" as const,
           title: "Recharge pending",
-          message: "The payment status is still unknown.",
+          message: "The payment may have gone through. Check Today before trying again.",
         }
       : error && rejection.current === "business"
         ? { status: "failed" as const, title: "Recharge failed", message: error }
@@ -399,7 +397,10 @@ function RechargeForm({
     if (!sent) money.reset();
   }
 
+  const unresolved = outcome?.status === "pending" || unknownSubmission;
+
   function startNew() {
+    if (unresolved) return;
     money.reset();
     rejection.current = undefined;
     preselectedKey.current = undefined;
@@ -432,17 +433,6 @@ function RechargeForm({
   return (
     <ServicePaymentLayout
       testId="recharge-layout"
-      context={
-        active && (
-          <PaymentOverview
-            testId="recharge-overview"
-            amount={sent ? undefined : payment?.amount}
-            balance={wallet.currentData}
-            reportHref="/reports?service=recharge"
-            loading={wallet.isLoading}
-          />
-        )
-      }
       form={
         <>
           <Paper
@@ -450,532 +440,538 @@ function RechargeForm({
             data-testid="recharge-form"
             sx={{ p: { xs: 2, sm: 3 }, minWidth: 0, borderRadius: "var(--rd-fx-radius-card)" }}
           >
-            <Box
-              sx={{
-                "& > .MuiStack-root > section[aria-labelledby] + div.MuiStack-root": actionLayout,
+            <StepperForm
+              testId="recharge-stepper"
+              activeStep={step}
+              onStepChange={(next) => {
+                if (sent || unresolved || money.pending || money.dialogProps.open) return;
+                setStep(next);
               }}
-            >
-              <StepperForm
-                testId="recharge-stepper"
-                activeStep={step}
-                onStepChange={setStep}
-                onSubmit={pay}
-                keyboardShortcuts
-                completedSteps={
-                  step > 0 && (
-                    <Box
-                      sx={{
-                        display: "grid",
-                        gridTemplateColumns: {
-                          xs: "minmax(0, 1fr)",
-                          sm: "repeat(2, minmax(0, 1fr))",
-                        },
-                        gap: 1.25,
-                      }}
-                    >
+              onSubmit={pay}
+              keyboardShortcuts
+              headingAction={
+                <Button
+                  component="a"
+                  href="/reports?service=recharge"
+                  data-testid="recharge-overview-reports"
+                  variant="text"
+                  size="small"
+                  endIcon={<ArrowForwardOutlined fontSize="small" />}
+                  sx={{ flexShrink: 0, whiteSpace: "nowrap" }}
+                >
+                  View reports
+                </Button>
+              }
+              completedSteps={
+                step > 0 && (
+                  <Box
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: {
+                        xs: "minmax(0, 1fr)",
+                        sm: "repeat(2, minmax(0, 1fr))",
+                      },
+                      gap: 1.25,
+                    }}
+                  >
+                    <SummaryCard
+                      testId="recharge-summary-recipient"
+                      title={mobile ? "Recharge number" : "DTH account"}
+                      name={kinds[kind]}
+                      avatar={<ServiceIcon name="smartphone" />}
+                      detail={
+                        <>
+                          <Box component="span" sx={monoSx}>
+                            {masked}
+                          </Box>{" "}
+                          · {recipientName}
+                          {circleName && ` · ${circleName}`}
+                        </>
+                      }
+                      onChange={() => setStep(0)}
+                      changeDisabled={sent || money.pending || money.dialogProps.open}
+                    />
+                    {step > 1 && payment && (
                       <SummaryCard
-                        testId="recharge-summary-recipient"
-                        title={mobile ? "Recharge number" : "DTH account"}
-                        name={kinds[kind]}
-                        avatar={<ServiceIcon name="smartphone" />}
-                        detail={
-                          <>
-                            <Box component="span" sx={monoSx}>
-                              {masked}
-                            </Box>{" "}
-                            · {recipientName}
-                            {circleName && ` · ${circleName}`}
-                          </>
-                        }
-                        onChange={() => setStep(0)}
+                        testId="recharge-summary-amount"
+                        title="Selected amount"
+                        name={amountLabel(payment.amount)}
+                        detail={plan?.description}
+                        avatar={<ServiceIcon name="wallet" />}
+                        onChange={() => setStep(1)}
                         changeDisabled={sent || money.pending || money.dialogProps.open}
                       />
-                      {step > 1 && payment && (
-                        <SummaryCard
-                          testId="recharge-summary-amount"
-                          title="Selected amount"
-                          name={amountLabel(payment.amount)}
-                          detail={plan?.description}
-                          avatar={<ServiceIcon name="wallet" />}
-                          onChange={() => setStep(1)}
-                          changeDisabled={sent || money.pending || money.dialogProps.open}
+                    )}
+                  </Box>
+                )
+              }
+              submitLabel={payLabel}
+              busyLabel="Checking…"
+              busy={
+                money.pending ||
+                money.dialogProps.open ||
+                (step === 0 && (catalogueMissing || operators.isLoading || circles.isLoading))
+              }
+              hideActions={step === 2 && sent}
+              steps={[
+                {
+                  label: "Number",
+                  validate: () =>
+                    validateStep(
+                      prepaid
+                        ? [...numberFields]
+                        : ott
+                          ? ["number", "operatorCode", "email"]
+                          : ["number", "operatorCode"],
+                    ),
+                  content: (
+                    <Box ref={formRef} data-testid="recharge-step-number">
+                      <SegmentedTabs
+                        testId="recharge-kind-tabs"
+                        label="Recharge type"
+                        value={kind}
+                        onChange={onKindChange}
+                        tabs={(Object.keys(kinds) as Kind[]).map((value) => ({
+                          value,
+                          label: kinds[value],
+                        }))}
+                      />
+                      {catalogueMissing ? (
+                        <EmptyState
+                          testId="recharge-catalogue-error"
+                          title="Recharge options unavailable"
+                          description="Could not load operators or circles. Try again."
+                          action={
+                            <Button
+                              variant="outlined"
+                              testId="recharge-catalogue-retry-button"
+                              onClick={() => {
+                                if (operators.isError) void operators.refetch();
+                                if (circles.isError) void circles.refetch();
+                              }}
+                            >
+                              Retry
+                            </Button>
+                          }
                         />
-                      )}
-                    </Box>
-                  )
-                }
-                submitLabel={payLabel}
-                busyLabel="Checking…"
-                busy={
-                  money.pending ||
-                  money.dialogProps.open ||
-                  (step === 0 && (catalogueMissing || operators.isLoading || circles.isLoading))
-                }
-                hideActions={step === 2 && sent}
-                steps={[
-                  {
-                    label: "Number",
-                    validate: () =>
-                      validateStep(
-                        prepaid
-                          ? [...numberFields]
-                          : ott
-                            ? ["number", "operatorCode", "email"]
-                            : ["number", "operatorCode"],
-                      ),
-                    content: (
-                      <Box ref={formRef} data-testid="recharge-step-number">
-                        <SegmentedTabs
-                          testId="recharge-kind-tabs"
-                          label="Recharge type"
-                          value={kind}
-                          onChange={onKindChange}
-                          tabs={(Object.keys(kinds) as Kind[]).map((value) => ({
-                            value,
-                            label: kinds[value],
-                          }))}
-                        />
-                        {catalogueMissing ? (
-                          <EmptyState
-                            testId="recharge-catalogue-error"
-                            title="Recharge options unavailable"
-                            description="Could not load operators or circles. Try again."
-                            action={
-                              <Button
-                                variant="outlined"
-                                testId="recharge-catalogue-retry-button"
-                                onClick={() => {
-                                  if (operators.isError) void operators.refetch();
-                                  if (circles.isError) void circles.refetch();
-                                }}
-                              >
-                                Retry
-                              </Button>
-                            }
-                          />
-                        ) : (
-                          <Box
-                            sx={{
-                              ...formColumnSx,
-                              gap: 2,
+                      ) : (
+                        <Box
+                          sx={{
+                            ...formColumnSx,
+                            gap: 2,
+                          }}
+                        >
+                          <TextField
+                            data-testid="recharge-number-field"
+                            id="recharge-number"
+                            label={numberLabel}
+                            fullWidth
+                            required
+                            autoComplete="off"
+                            inputProps={{
+                              inputMode: mobile ? "numeric" : "text",
+                              maxLength: mobile ? 10 : 16,
+                              "data-testid": "recharge-number-input",
                             }}
+                            value={draft.number}
+                            error={Boolean(errors.number)}
+                            helperText={
+                              errors.number?.message ||
+                              (lookup.isFetching ? "Detecting operator…" : undefined)
+                            }
+                            onChange={(event) => {
+                              setLookupNumber("");
+                              update("number", event.target.value);
+                            }}
+                          />
+                          <TextField
+                            data-testid="recharge-operator-field"
+                            id="recharge-operator"
+                            label="Operator"
+                            autoComplete="off"
+                            select
+                            fullWidth
+                            required
+                            disabled={operators.isLoading}
+                            value={operatorCode}
+                            error={Boolean(errors.operatorCode)}
+                            helperText={errors.operatorCode?.message}
+                            InputLabelProps={{ shrink: true }}
+                            SelectProps={{ native: true }}
+                            inputProps={{ "data-testid": "recharge-operator-select" }}
+                            onChange={(event) => update("operatorCode", event.target.value)}
                           >
+                            <option value="" disabled>
+                              Select operator
+                            </option>
+                            {operators.currentData?.items.map(({ code, name }) => (
+                              <option key={code} value={code}>
+                                {name}
+                              </option>
+                            ))}
+                          </TextField>
+                          {prepaid && (
                             <TextField
-                              data-testid="recharge-number-field"
-                              id="recharge-number"
-                              label={numberLabel}
-                              fullWidth
-                              required
-                              autoComplete="off"
-                              inputProps={{
-                                inputMode: mobile ? "numeric" : "text",
-                                maxLength: mobile ? 10 : 16,
-                                "data-testid": "recharge-number-input",
-                              }}
-                              value={draft.number}
-                              error={Boolean(errors.number)}
-                              helperText={
-                                errors.number?.message ||
-                                (lookup.isFetching ? "Detecting operator…" : undefined)
-                              }
-                              onChange={(event) => {
-                                setLookupNumber("");
-                                update("number", event.target.value);
-                              }}
-                            />
-                            <TextField
-                              data-testid="recharge-operator-field"
-                              id="recharge-operator"
-                              label="Operator"
+                              data-testid="recharge-circle-field"
+                              id="recharge-circle"
+                              label="Circle"
                               autoComplete="off"
                               select
                               fullWidth
                               required
-                              disabled={operators.isLoading}
-                              value={operatorCode}
-                              error={Boolean(errors.operatorCode)}
-                              helperText={errors.operatorCode?.message}
+                              disabled={circles.isLoading}
+                              value={circleCode}
+                              error={Boolean(errors.circleCode)}
+                              helperText={errors.circleCode?.message}
                               InputLabelProps={{ shrink: true }}
                               SelectProps={{ native: true }}
-                              inputProps={{ "data-testid": "recharge-operator-select" }}
-                              onChange={(event) => update("operatorCode", event.target.value)}
+                              inputProps={{ "data-testid": "recharge-circle-select" }}
+                              onChange={(event) => update("circleCode", event.target.value)}
                             >
                               <option value="" disabled>
-                                Select operator
+                                Select circle
                               </option>
-                              {operators.currentData?.items.map(({ code, name }) => (
+                              {circles.currentData?.items.map(({ code, name }) => (
                                 <option key={code} value={code}>
                                   {name}
                                 </option>
                               ))}
                             </TextField>
-                            {prepaid && (
-                              <TextField
-                                data-testid="recharge-circle-field"
-                                id="recharge-circle"
-                                label="Circle"
-                                autoComplete="off"
-                                select
-                                fullWidth
-                                required
-                                disabled={circles.isLoading}
-                                value={circleCode}
-                                error={Boolean(errors.circleCode)}
-                                helperText={errors.circleCode?.message}
-                                InputLabelProps={{ shrink: true }}
-                                SelectProps={{ native: true }}
-                                inputProps={{ "data-testid": "recharge-circle-select" }}
-                                onChange={(event) => update("circleCode", event.target.value)}
+                          )}
+                          {ott && (
+                            <TextField
+                              data-testid="recharge-email-field"
+                              id="recharge-email"
+                              label="Email"
+                              type="email"
+                              fullWidth
+                              required
+                              autoComplete="off"
+                              inputProps={{
+                                maxLength: 100,
+                                "data-testid": "recharge-email-input",
+                              }}
+                              value={draft.email}
+                              error={Boolean(errors.email)}
+                              helperText={errors.email?.message}
+                              onChange={(event) => update("email", event.target.value)}
+                            />
+                          )}
+                          {kind === "dth" && (
+                            <Stack spacing={1} alignItems="flex-start">
+                              <Button
+                                variant="outlined"
+                                testId="recharge-dth-info-button"
+                                disabled={
+                                  dthInfo.isLoading ||
+                                  !operatorCode ||
+                                  !/^[A-Za-z0-9]{6,16}$/.test(draft.number)
+                                }
+                                onClick={() =>
+                                  void fetchDthInfo({
+                                    body: { operatorCode, number: draft.number },
+                                  })
+                                }
                               >
-                                <option value="" disabled>
-                                  Select circle
-                                </option>
-                                {circles.currentData?.items.map(({ code, name }) => (
-                                  <option key={code} value={code}>
-                                    {name}
-                                  </option>
-                                ))}
-                              </TextField>
-                            )}
-                            {ott && (
-                              <TextField
-                                data-testid="recharge-email-field"
-                                id="recharge-email"
-                                label="Email"
-                                type="email"
-                                fullWidth
-                                required
-                                autoComplete="off"
-                                inputProps={{
-                                  maxLength: 100,
-                                  "data-testid": "recharge-email-input",
-                                }}
-                                value={draft.email}
-                                error={Boolean(errors.email)}
-                                helperText={errors.email?.message}
-                                onChange={(event) => update("email", event.target.value)}
-                              />
-                            )}
-                            {kind === "dth" && (
-                              <Stack spacing={1} alignItems="flex-start">
-                                <Button
+                                {dthInfo.isLoading ? "Checking…" : "Check subscriber info"}
+                              </Button>
+                              {dthInfo.isError && (
+                                <Alert severity="warning" data-testid="recharge-dth-info-error">
+                                  Could not fetch subscriber info for this VC number.
+                                </Alert>
+                              )}
+                              {dthInfo.data && (
+                                <Paper
                                   variant="outlined"
-                                  testId="recharge-dth-info-button"
-                                  disabled={
-                                    dthInfo.isLoading ||
-                                    !operatorCode ||
-                                    !/^[A-Za-z0-9]{6,16}$/.test(draft.number)
-                                  }
-                                  onClick={() =>
-                                    void fetchDthInfo({
-                                      body: { operatorCode, number: draft.number },
-                                    })
-                                  }
+                                  sx={{ p: 1.5, width: "100%" }}
+                                  data-testid="recharge-dth-info"
                                 >
-                                  {dthInfo.isLoading ? "Checking…" : "Check subscriber info"}
-                                </Button>
-                                {dthInfo.isError && (
-                                  <Alert severity="warning" data-testid="recharge-dth-info-error">
-                                    Could not fetch subscriber info for this VC number.
-                                  </Alert>
-                                )}
-                                {dthInfo.data && (
-                                  <Paper
-                                    variant="outlined"
-                                    sx={{ p: 1.5, width: "100%" }}
-                                    data-testid="recharge-dth-info"
-                                  >
-                                    <Stack spacing={0.5}>
-                                      <Typography variant="subtitle2">
-                                        {dthInfo.data.customerName}
-                                      </Typography>
-                                      <Typography variant="body2" color="text.secondary">
-                                        {dthInfo.data.planName ?? "Active plan"}
-                                        {dthInfo.data.balance !== null &&
-                                          ` · Balance ${amountLabel(dthInfo.data.balance)}`}
-                                        {dthInfo.data.nextDueDate &&
-                                          ` · Due ${formatDate(dthInfo.data.nextDueDate)}`}
-                                      </Typography>
-                                    </Stack>
-                                  </Paper>
-                                )}
-                              </Stack>
-                            )}
-                          </Box>
-                        )}
-                      </Box>
-                    ),
-                  },
-                  {
-                    label: "Amount",
-                    validate: () => validateStep(["amount"]),
-                    content: (
-                      <Stack
-                        ref={formRef}
-                        spacing={{ xs: 1.5, sm: 1 }}
-                        data-testid="recharge-step-amount"
-                      >
-                        <Box
-                          sx={{
-                            ...formColumnSx,
-                            gap: { xs: 1.5, sm: 1 },
-                            alignItems: "start",
-                          }}
-                        >
-                          <PaymentAmountField
-                            balanceSlot={<WalletBalance skip={!active} />}
-                            id="recharge-amount"
-                            testId="recharge-amount-input"
-                            required={!plan}
-                            disabled={planOnly}
-                            value={
-                              planOnly ? (plan ? (plan.amount / 100).toFixed(2) : "") : draft.amount
-                            }
-                            error={Boolean(errors.amount)}
-                            helperText={
-                              errors.amount?.message ||
-                              (planOnly
-                                ? "Amount is set by the selected plan."
-                                : selectedOperator?.minAmountPaise &&
-                                    selectedOperator?.maxAmountPaise
-                                  ? `Allowed: ${amountLabel(selectedOperator.minAmountPaise)}–${amountLabel(selectedOperator.maxAmountPaise)}`
-                                  : undefined)
-                            }
-                            onChange={(event) => {
-                              if (!planOnly) update("amount", event.target.value);
-                            }}
-                          />
-                          {planOnly && (
-                            <Button
-                              variant="outlined"
-                              testId="recharge-browse-plans-button"
-                              onClick={() => setShowPlans(true)}
-                              sx={{ justifySelf: { md: "start" } }}
-                            >
-                              {plan ? "Change plan" : "Browse plans"}
-                            </Button>
+                                  <Stack spacing={0.5}>
+                                    <Typography variant="subtitle2">
+                                      {dthInfo.data.customerName}
+                                    </Typography>
+                                    <Typography variant="body2" color="text.secondary">
+                                      {dthInfo.data.planName ?? "Active plan"}
+                                      {dthInfo.data.balance !== null &&
+                                        ` · Balance ${amountLabel(dthInfo.data.balance)}`}
+                                      {dthInfo.data.nextDueDate &&
+                                        ` · Due ${formatDate(dthInfo.data.nextDueDate)}`}
+                                    </Typography>
+                                  </Stack>
+                                </Paper>
+                              )}
+                            </Stack>
                           )}
                         </Box>
-                        {(lastSuggestion || popularSuggestions.length > 0) && (
-                          <Stack
-                            direction="row"
-                            flexWrap="wrap"
-                            alignItems="center"
-                            gap={0.75}
-                            aria-label="Suggested amounts"
-                            data-testid="recharge-suggestions"
-                          >
-                            {lastSuggestion &&
-                              lastSuggestion.amount > 0 &&
-                              lastSuggestion.at &&
-                              !Number.isNaN(Date.parse(lastSuggestion.at)) && (
-                                <Typography variant="body2" color="text.secondary">
-                                  Last recharge {amountLabel(lastSuggestion.amount)} on{" "}
-                                  {formatDate(lastSuggestion.at)}
-                                </Typography>
-                              )}
-                            {popularSuggestions.map(({ amount: suggested }) => {
-                              const matchingPlan = prepaid
-                                ? plansQuery.currentData?.items.find(
-                                    (item) => item.amount === suggested,
-                                  )
-                                : undefined;
-                              const selected =
-                                plan?.amount === suggested ||
-                                (!plan && payment?.amount === suggested);
-                              return (
-                                <Chip
-                                  key={suggested}
-                                  data-testid={`recharge-suggestion-${suggested}`}
-                                  label={amountLabel(suggested)}
-                                  variant="outlined"
-                                  color={selected ? "primary" : "default"}
-                                  aria-pressed={selected}
-                                  sx={{ minHeight: { xs: 44, sm: 32 } }}
-                                  onClick={() => {
-                                    if (matchingPlan) {
-                                      update("amount", "");
-                                      setPlan(matchingPlan);
-                                      clearErrors("amount");
-                                    } else if (!planOnly) {
-                                      update("amount", (suggested / 100).toFixed(2));
-                                    }
-                                  }}
-                                />
-                              );
-                            })}
-                          </Stack>
-                        )}
-                        {plan && (
-                          <Paper
-                            variant="outlined"
-                            sx={{ px: 1.5, py: { xs: 1, sm: 0.75 } }}
-                            data-testid="recharge-selected-plan"
-                          >
-                            <Stack
-                              direction="row"
-                              alignItems="baseline"
-                              justifyContent="space-between"
-                              flexWrap="wrap"
-                              gap={1}
-                            >
-                              <Typography fontWeight={600} variant="body2">
-                                {amountLabel(plan.amount)} · {plan.description}
-                              </Typography>
-                              <Typography variant="caption" color="text.secondary">
-                                {plan.validity}
-                              </Typography>
-                            </Stack>
-                          </Paper>
-                        )}
-                      </Stack>
-                    ),
-                  },
-                  {
-                    label: "Confirm",
-                    content: payment && (
-                      <PaymentBreakdown testId="recharge-breakdown" amount={payment.amount} />
-                    ),
-                  },
-                ]}
-              />
-              {step === 2 && sent && (
-                <Stack spacing={1.5} sx={{ mt: 2 }} data-testid="recharge-submitted">
-                  {!outcome && unknownSubmission && (
-                    <Alert severity="warning" data-testid="recharge-unknown-status">
-                      The recharge status is unknown and no transaction ID was returned. Do not pay
-                      again — check Today or Reports before trying again, or retry the same recharge
-                      with a fresh TPIN.
-                    </Alert>
-                  )}
-                  <Stack justifyContent="flex-end" gap={1} sx={actionLayout}>
-                    {outcome ? (
-                      <>
-                        <Button
-                          variant={outcome.status === "pending" ? "contained" : "outlined"}
-                          aria-keyshortcuts="Enter"
-                          testId="recharge-view-result-button"
-                          onClick={() => setResultClosed(false)}
-                        >
-                          View result
-                        </Button>
-                        {outcome.status !== "pending" && (
+                      )}
+                    </Box>
+                  ),
+                },
+                {
+                  label: "Amount",
+                  validate: () => validateStep(["amount"]),
+                  content: (
+                    <Stack
+                      ref={formRef}
+                      spacing={{ xs: 1.5, sm: 1 }}
+                      data-testid="recharge-step-amount"
+                    >
+                      <Box
+                        sx={{
+                          ...formColumnSx,
+                          gap: { xs: 1.5, sm: 1 },
+                          alignItems: "start",
+                        }}
+                      >
+                        <PaymentAmountField
+                          balanceSlot={<WalletBalance skip={!active} />}
+                          id="recharge-amount"
+                          testId="recharge-amount-input"
+                          required={!plan}
+                          disabled={planOnly}
+                          value={
+                            planOnly ? (plan ? (plan.amount / 100).toFixed(2) : "") : draft.amount
+                          }
+                          error={Boolean(errors.amount)}
+                          helperText={
+                            errors.amount?.message ||
+                            (planOnly
+                              ? "Amount is set by the selected plan."
+                              : selectedOperator?.minAmountPaise && selectedOperator?.maxAmountPaise
+                                ? `Allowed: ${amountLabel(selectedOperator.minAmountPaise)}–${amountLabel(selectedOperator.maxAmountPaise)}`
+                                : undefined)
+                          }
+                          onChange={(event) => {
+                            if (!planOnly) update("amount", event.target.value);
+                          }}
+                        />
+                        {planOnly && (
                           <Button
-                            variant="contained"
-                            onClick={startNew}
-                            testId="recharge-new-button"
+                            variant="outlined"
+                            testId="recharge-browse-plans-button"
+                            onClick={() => setShowPlans(true)}
+                            sx={{ justifySelf: { md: "start" } }}
                           >
-                            New transaction
+                            {plan ? "Change plan" : "Browse plans"}
                           </Button>
                         )}
-                      </>
-                    ) : (
-                      <Button
-                        variant="contained"
-                        onClick={pay}
-                        testId="recharge-retry-pay-button"
-                        aria-keyshortcuts="Enter"
-                        disabled={money.pending || money.dialogProps.open}
-                      >
-                        {money.pending && !money.dialogProps.open ? "Waiting to retry…" : payLabel}
-                      </Button>
-                    )}
-                  </Stack>
-                </Stack>
-              )}
-              {active && showPlans && (
-                <PlansDialog
-                  kind={ott ? "ott" : "prepaid"}
-                  operatorCode={operatorCode}
-                  circleCode={circleCode}
-                  onClose={() => setShowPlans(false)}
-                  onSelect={(selected) => {
-                    update("amount", "");
-                    setPlan(selected);
-                    clearErrors("amount");
-                    setShowPlans(false);
-                  }}
-                />
-              )}
-              <TpinDialog
-                testId="recharge-tpin"
-                {...money.dialogProps}
-                open={active && money.dialogProps.open}
-                onCancel={cancelTpin}
-                summary={
-                  payment && (
-                    <Stack gap={0.5}>
-                      <Typography fontWeight={600}>Recharging {recipient}</Typography>
-                      <Typography variant="body2">
-                        Collect from customer · {amountLabel(payment.amount)}
-                      </Typography>
+                      </Box>
+                      {(lastSuggestion || popularSuggestions.length > 0) && (
+                        <Stack
+                          direction="row"
+                          flexWrap="wrap"
+                          alignItems="center"
+                          gap={0.75}
+                          aria-label="Suggested amounts"
+                          data-testid="recharge-suggestions"
+                        >
+                          {lastSuggestion &&
+                            lastSuggestion.amount > 0 &&
+                            lastSuggestion.at &&
+                            !Number.isNaN(Date.parse(lastSuggestion.at)) && (
+                              <Typography variant="body2" color="text.secondary">
+                                Last recharge {amountLabel(lastSuggestion.amount)} on{" "}
+                                {formatDate(lastSuggestion.at)}
+                              </Typography>
+                            )}
+                          {popularSuggestions.map(({ amount: suggested }) => {
+                            const matchingPlan = prepaid
+                              ? plansQuery.currentData?.items.find(
+                                  (item) => item.amount === suggested,
+                                )
+                              : undefined;
+                            const selected =
+                              plan?.amount === suggested ||
+                              (!plan && payment?.amount === suggested);
+                            return (
+                              <Chip
+                                key={suggested}
+                                data-testid={`recharge-suggestion-${suggested}`}
+                                label={amountLabel(suggested)}
+                                variant="outlined"
+                                color={selected ? "primary" : "default"}
+                                aria-pressed={selected}
+                                sx={{ minHeight: { xs: 44, sm: 32 } }}
+                                onClick={() => {
+                                  if (matchingPlan) {
+                                    update("amount", "");
+                                    setPlan(matchingPlan);
+                                    clearErrors("amount");
+                                  } else if (!planOnly) {
+                                    update("amount", (suggested / 100).toFixed(2));
+                                  }
+                                }}
+                              />
+                            );
+                          })}
+                        </Stack>
+                      )}
+                      {plan && (
+                        <Paper
+                          variant="outlined"
+                          sx={{ px: 1.5, py: { xs: 1, sm: 0.75 } }}
+                          data-testid="recharge-selected-plan"
+                        >
+                          <Stack
+                            direction="row"
+                            alignItems="baseline"
+                            justifyContent="space-between"
+                            flexWrap="wrap"
+                            gap={1}
+                          >
+                            <Typography fontWeight={600} variant="body2">
+                              {amountLabel(plan.amount)} · {plan.description}
+                            </Typography>
+                            <Typography variant="caption" color="text.secondary">
+                              {plan.validity}
+                            </Typography>
+                          </Stack>
+                        </Paper>
+                      )}
                     </Stack>
-                  )
-                }
-              />
-              {outcome && payment && (
-                <ServicePaymentReceipt
-                  testId="recharge-receipt"
-                  open={active && !resultClosed}
-                  {...outcome}
-                  support={
-                    outcome.status !== "success"
-                      ? support(
-                          result?.completedAt ?? result?.createdAt ?? submissionSupport?.occurredAt,
-                          submissionSupport?.requestId,
-                        )
-                      : undefined
-                  }
-                  amount={result?.amount ?? payment.amount}
-                  recipient={recipient}
-                  shareRecipient={`${recipientName} · ${masked}`}
-                  id={result?.id}
-                  timestamp={result?.completedAt ?? result?.createdAt}
-                  reference={
-                    result?.partnerRef
-                      ? { label: "Operator ref", value: result.partnerRef }
-                      : undefined
-                  }
-                  onClose={() => setResultClosed(true)}
-                  onNew={startNew}
-                  onInvoice={
-                    result?.state === "success"
-                      ? () => {
-                          setResultClosed(true);
-                          setReceiptId(result.id);
-                        }
-                      : undefined
-                  }
-                  statusAction={
-                    outcome.status === "pending" && result ? (
+                  ),
+                },
+                {
+                  label: "Confirm",
+                  content: payment && (
+                    <PaymentBreakdown testId="recharge-breakdown" amount={payment.amount} />
+                  ),
+                },
+              ]}
+            />
+            {step === 2 && sent && (
+              <Stack spacing={1.5} sx={{ mt: 2 }} data-testid="recharge-submitted">
+                {!outcome && unknownSubmission && (
+                  <Alert severity="warning" data-testid="recharge-unknown-status">
+                    The recharge status is unknown and no transaction ID was returned. Do not pay
+                    again — check Today or Reports before trying again, or retry the same recharge
+                    with a fresh TPIN.
+                  </Alert>
+                )}
+                <Stack justifyContent="flex-end" gap={1} sx={actionLayout}>
+                  {outcome ? (
+                    <>
                       <Button
-                        variant="contained"
-                        disabled={current.isFetching}
-                        testId="recharge-check-status-button"
-                        onClick={() => void current.refetch()}
-                        sx={{ flexBasis: "100%" }}
+                        variant={outcome.status === "pending" ? "contained" : "outlined"}
+                        aria-keyshortcuts="Enter"
+                        testId="recharge-view-result-button"
+                        onClick={() => setResultClosed(false)}
                       >
-                        Check status
+                        View result
                       </Button>
-                    ) : undefined
-                  }
-                >
-                  {outcome.status === "pending" && current.isError && (
-                    <Typography role="alert" variant="body2" data-testid="recharge-status-error">
-                      Couldn&apos;t get the latest status. Check again before retrying.
-                    </Typography>
+                      {outcome.status !== "pending" && (
+                        <Button variant="contained" onClick={startNew} testId="recharge-new-button">
+                          New transaction
+                        </Button>
+                      )}
+                    </>
+                  ) : (
+                    <Button
+                      variant="contained"
+                      onClick={pay}
+                      testId="recharge-retry-pay-button"
+                      aria-keyshortcuts="Enter"
+                      disabled={money.pending || money.dialogProps.open}
+                    >
+                      {money.pending && !money.dialogProps.open ? "Waiting to retry…" : payLabel}
+                    </Button>
                   )}
-                </ServicePaymentReceipt>
-              )}
-              {active && receiptId && (
-                <InvoiceDialog
-                  service="recharge"
-                  id={receiptId}
-                  onClose={() => setReceiptId(undefined)}
-                />
-              )}
-              {leaveGuard}
-            </Box>
+                </Stack>
+              </Stack>
+            )}
+            {active && showPlans && (
+              <PlansDialog
+                kind={ott ? "ott" : "prepaid"}
+                operatorCode={operatorCode}
+                circleCode={circleCode}
+                onClose={() => setShowPlans(false)}
+                onSelect={(selected) => {
+                  update("amount", "");
+                  setPlan(selected);
+                  clearErrors("amount");
+                  setShowPlans(false);
+                }}
+              />
+            )}
+            <TpinDialog
+              testId="recharge-tpin"
+              {...money.dialogProps}
+              open={active && money.dialogProps.open}
+              onCancel={cancelTpin}
+              summary={
+                payment && (
+                  <Stack gap={0.5}>
+                    <Typography fontWeight={600}>Recharging {recipient}</Typography>
+                    <Typography variant="body2">
+                      Collect from customer · {amountLabel(payment.amount)}
+                    </Typography>
+                  </Stack>
+                )
+              }
+            />
+            {outcome && payment && (
+              <ServicePaymentReceipt
+                testId="recharge-receipt"
+                open={active && !resultClosed}
+                {...outcome}
+                support={
+                  outcome.status !== "success"
+                    ? support(
+                        result?.completedAt ?? result?.createdAt ?? submissionSupport?.occurredAt,
+                        submissionSupport?.requestId,
+                      )
+                    : undefined
+                }
+                amount={result?.amount ?? payment.amount}
+                recipient={recipient}
+                shareRecipient={`${recipientName} · ${masked}`}
+                id={result?.id}
+                timestamp={result?.completedAt ?? result?.createdAt}
+                reference={
+                  result?.partnerRef
+                    ? { label: "Operator ref", value: result.partnerRef }
+                    : undefined
+                }
+                onClose={() => setResultClosed(true)}
+                onNew={unresolved ? undefined : startNew}
+                onInvoice={
+                  result?.state === "success"
+                    ? () => {
+                        setResultClosed(true);
+                        setReceiptId(result.id);
+                      }
+                    : undefined
+                }
+                statusAction={
+                  outcome.status === "pending" && result ? (
+                    <Button
+                      variant="contained"
+                      disabled={current.isFetching}
+                      testId="recharge-check-status-button"
+                      onClick={() => void current.refetch()}
+                      sx={{ flexBasis: "100%" }}
+                    >
+                      Check status
+                    </Button>
+                  ) : undefined
+                }
+              >
+                {outcome.status === "pending" && current.isError && (
+                  <Typography role="alert" variant="body2" data-testid="recharge-status-error">
+                    Couldn&apos;t get the latest status. The payment may have gone through — check
+                    Today before trying again.
+                  </Typography>
+                )}
+              </ServicePaymentReceipt>
+            )}
+            {active && receiptId && (
+              <InvoiceDialog
+                service="recharge"
+                id={receiptId}
+                onClose={() => setReceiptId(undefined)}
+              />
+            )}
+            {leaveGuard}
           </Paper>
         </>
       }

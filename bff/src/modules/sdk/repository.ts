@@ -1,12 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lte, or, sql } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError } from "../../platform/errors.js";
-import type { GeofencePointCandidate, GeofenceSettingsConfig } from "./attendance.js";
+import {
+  buildEmployeeTrackingPeriods,
+  DEFAULT_TRACKING_END_TIME,
+  DEFAULT_TRACKING_INTERVAL_MINUTES,
+  istDateString,
+  TRAIL_CLOCK_SKEW_MS,
+  TRAIL_MAX_AGE_MS,
+  type GeofencePointCandidate,
+  type GeofenceSettingsConfig,
+} from "./attendance.js";
 import {
   attendanceEvents,
   attendanceGeofencePoints,
   attendanceGeofenceSettings,
+  attendanceTrackingSettings,
+  SALES_CLIENT_ID,
   sdkFiles,
   sdkLocationPoints,
   sdkSubmissions,
@@ -24,7 +35,7 @@ interface SdkSubmissionRecord {
   status: "accepted" | "rejected";
 }
 
-interface SdkLocationPointInput {
+export interface SdkLocationPointInput {
   deviceId: string;
   seq: number;
   lat: number;
@@ -33,6 +44,14 @@ interface SdkLocationPointInput {
   fixTime: Date;
   provider: string;
   isMock: boolean;
+  address?: string | null;
+}
+
+export type TrailSkipReason = "FUTURE_TIME" | "TOO_OLD" | "AFTER_END_TIME" | "OUTSIDE_PUNCH";
+
+export interface TrackingSettingsDto {
+  trackingIntervalMinutes: number;
+  trackingEndTime: string;
 }
 
 export interface SdkFileRecord {
@@ -104,6 +123,7 @@ export interface SdkRepository {
   findAttendanceByIdempotencyKey(
     clientId: string,
     idempotencyKey: string,
+    employeeId?: string,
   ): Promise<AttendanceEventRecord | null>;
 
   findActiveDailyAttendance(
@@ -123,6 +143,8 @@ export interface SdkRepository {
     subject: string,
     team?: string,
   ): Promise<{ settings: GeofenceSettingsConfig; points: GeofencePointCandidate[] }>;
+
+  getAttendanceTrackingSettings(date: string): Promise<TrackingSettingsDto>;
 
   createAttendanceEvent(params: {
     clientId: string;
@@ -148,7 +170,132 @@ export interface SdkRepository {
   }): Promise<AttendanceEventRecord>;
 }
 
-export function createSdkRepository(db?: Database["db"]): SdkRepository {
+/** The settings that applied on an IST date; a later change never rewrites earlier days. */
+export async function readTrackingSettings(
+  db: SdkDatabase,
+  date: string,
+): Promise<TrackingSettingsDto> {
+  const [row] = await db
+    .select({
+      trackingIntervalMinutes: attendanceTrackingSettings.trackingIntervalMinutes,
+      trackingEndTime: attendanceTrackingSettings.trackingEndTime,
+    })
+    .from(attendanceTrackingSettings)
+    .where(lte(attendanceTrackingSettings.effectiveFrom, date))
+    .orderBy(desc(attendanceTrackingSettings.effectiveFrom))
+    .limit(1);
+  return (
+    row ?? {
+      trackingIntervalMinutes: DEFAULT_TRACKING_INTERVAL_MINUTES,
+      trackingEndTime: DEFAULT_TRACKING_END_TIME,
+    }
+  );
+}
+
+// Offline points belong to the punch periods of the IST day they were recorded.
+export async function partitionEmployeeTrailPoints(
+  db: Database["db"],
+  employeeId: string,
+  points: SdkLocationPointInput[],
+  nowMs: number,
+): Promise<{
+  acceptedPoints: SdkLocationPointInput[];
+  skippedPoints: Array<{ seq: number; reason: TrailSkipReason }>;
+}> {
+  // Only days within the accepted age are looked up, so a batch costs a bounded number of reads.
+  const dates = [
+    ...new Set(
+      points
+        .map((p) => p.fixTime.getTime())
+        .filter((t) => t >= nowMs - TRAIL_MAX_AGE_MS && t <= nowMs + TRAIL_CLOCK_SKEW_MS)
+        .map(istDateString),
+    ),
+  ];
+  const punches =
+    dates.length === 0
+      ? []
+      : await db
+          .select({
+            date: attendanceEvents.eventDate,
+            createdAt: attendanceEvents.createdAt,
+            eventType: attendanceEvents.eventType,
+          })
+          .from(attendanceEvents)
+          .where(
+            and(
+              eq(attendanceEvents.clientId, SALES_CLIENT_ID),
+              eq(attendanceEvents.subject, employeeId),
+              inArray(attendanceEvents.eventDate, dates),
+              inArray(attendanceEvents.status, ["recorded", "corrected"]),
+            ),
+          )
+          .orderBy(asc(attendanceEvents.createdAt));
+
+  const endTimes = new Map(
+    await Promise.all(
+      dates.map(
+        async (date) => [date, (await readTrackingSettings(db, date)).trackingEndTime] as const,
+      ),
+    ),
+  );
+  const periodsByDate = new Map<string, ReturnType<typeof buildEmployeeTrackingPeriods>>();
+  for (const date of dates) {
+    const dayPunches = punches.filter((p) => p.date === date);
+    periodsByDate.set(date, buildEmployeeTrackingPeriods(dayPunches, date, endTimes.get(date)!));
+  }
+
+  const acceptedPoints: SdkLocationPointInput[] = [];
+  const skippedPoints: Array<{ seq: number; reason: TrailSkipReason }> = [];
+
+  for (const point of points) {
+    const fixMs = point.fixTime.getTime();
+    if (fixMs > nowMs + TRAIL_CLOCK_SKEW_MS) {
+      skippedPoints.push({ seq: point.seq, reason: "FUTURE_TIME" });
+      continue;
+    }
+    if (fixMs < nowMs - TRAIL_MAX_AGE_MS) {
+      skippedPoints.push({ seq: point.seq, reason: "TOO_OLD" });
+      continue;
+    }
+    const date = istDateString(fixMs);
+    const endTimeMs = Date.parse(`${date}T${endTimes.get(date)!}:00+05:30`);
+    if (fixMs > endTimeMs + TRAIL_CLOCK_SKEW_MS) {
+      skippedPoints.push({ seq: point.seq, reason: "AFTER_END_TIME" });
+      continue;
+    }
+    const periods = periodsByDate.get(date) ?? [];
+    const insidePunch = periods.some(
+      (period) =>
+        fixMs >= period.startedAtMs - TRAIL_CLOCK_SKEW_MS &&
+        fixMs <= period.endedAtMs + TRAIL_CLOCK_SKEW_MS,
+    );
+    if (!insidePunch) {
+      skippedPoints.push({ seq: point.seq, reason: "OUTSIDE_PUNCH" });
+      continue;
+    }
+    acceptedPoints.push(point);
+  }
+
+  return { acceptedPoints, skippedPoints };
+}
+
+type SdkDatabase = Database["db"] | Parameters<Parameters<Database["db"]["transaction"]>[0]>[0];
+
+export async function withEmployeeAttendanceLock<T>(
+  db: Database["db"],
+  employeeId: string,
+  work: (repository: SdkRepository) => Promise<T>,
+) {
+  return db.transaction(async (tx) => {
+    // Serialize all days so a retry across midnight still sees the original event.
+    await tx.execute(
+      sql`select pg_advisory_xact_lock(hashtextextended(${"sales:attendance:" + employeeId}, 0))`,
+    );
+    return work(createSdkRepository(tx));
+  });
+}
+
+export function createSdkRepository(db?: SdkDatabase): SdkRepository {
   const database = () => {
     if (!db)
       throw new ApplicationError(503, "NOT_READY", "SDK database unavailable", {
@@ -304,6 +451,7 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
             fixTime: p.fixTime,
             provider: p.provider,
             isMock: p.isMock,
+            address: p.address ?? null,
           })),
         )
         .onConflictDoNothing({
@@ -314,7 +462,7 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
       return { accepted, duplicates: points.length - accepted };
     },
 
-    async findAttendanceByIdempotencyKey(clientId, idempotencyKey) {
+    async findAttendanceByIdempotencyKey(clientId, idempotencyKey, employeeId) {
       const [row] = await database()
         .select()
         .from(attendanceEvents)
@@ -322,6 +470,7 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
           and(
             eq(attendanceEvents.clientId, clientId),
             eq(attendanceEvents.idempotencyKey, idempotencyKey),
+            employeeId ? eq(attendanceEvents.subject, employeeId) : undefined,
           ),
         )
         .limit(1);
@@ -359,6 +508,10 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
           ),
         )
         .orderBy(desc(attendanceEvents.createdAt));
+    },
+
+    async getAttendanceTrackingSettings(date) {
+      return readTrackingSettings(database(), date);
     },
 
     async getAttendanceGeofenceConfig(subject, team) {
@@ -454,6 +607,8 @@ export function createSdkRepository(db?: Database["db"]): SdkRepository {
             subject: params.subject,
             eventType: params.eventType,
             eventDate: params.eventDate,
+            // Transaction start can predate a punch we waited for.
+            createdAt: params.clientId === SALES_CLIENT_ID ? sql`clock_timestamp()` : undefined,
             idempotencyKey: params.idempotencyKey,
             requestHash: params.requestHash,
             team: params.team,

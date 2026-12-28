@@ -340,7 +340,7 @@ return { revokedWeb, revokedApp }`,
     if (settings.singleSession !== "off") {
       await recordAppSessionReplacement(context, device.agentId, result.revokedFamilies, issued);
     }
-      return tokenResponse(issued);
+    return tokenResponse(issued);
   }
 
   async function receiveSim(id: string, from: string, context: AuthContext) {
@@ -747,6 +747,7 @@ return { revokedWeb, revokedApp }`,
           profile.moneyBlockedUntil && profile.moneyBlockedUntil.getTime() > Date.now()
             ? profile.moneyBlockedUntil.toISOString()
             : null,
+        termsAccepted: Boolean(profile.termsAccepted),
       };
     },
   };

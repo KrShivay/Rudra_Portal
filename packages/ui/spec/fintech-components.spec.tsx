@@ -7,7 +7,10 @@ import {
   KeyValueList,
   PageHeader,
   Panel,
+  ResendTimer,
   SegmentedTabs,
+  ServicePaymentHeader,
+  setLanguage,
   StatCard,
   StatusBadge,
   ThemeProvider,
@@ -217,4 +220,75 @@ it("opens with either shortcut, selects by keyboard and requires an explicit clo
   expect(reopened).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Close search" }));
   expect(screen.queryByRole("combobox")).not.toBeInTheDocument();
+});
+
+it("keeps long revealOptions tab sets nowrap and scrollable while short sets stay compact", () => {
+  render(
+    <ThemeProvider>
+      <ServicePaymentHeader
+        icon={<span>I</span>}
+        title="AePS"
+        description="Banking"
+        navigation={
+          <SegmentedTabs
+            testId="long-tabs"
+            revealOptions
+            label="Services"
+            value="withdrawal"
+            onChange={() => {}}
+            tabs={[
+              { value: "withdrawal", label: "Cash withdrawal" },
+              { value: "aadhaar_pay", label: "Aadhaar Pay" },
+              { value: "today", label: "Today" },
+            ]}
+          />
+        }
+      />
+      <SegmentedTabs
+        testId="short-tabs"
+        label="Mode"
+        value="a"
+        onChange={() => {}}
+        tabs={[
+          { value: "a", label: "Prepaid" },
+          { value: "b", label: "Postpaid" },
+        ]}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByTestId("long-tabs")).toHaveClass("rd-segmented-tabs--reveal");
+  expect(screen.getByTestId("long-tabs-tab-withdrawal")).toHaveStyle({ whiteSpace: "nowrap" });
+  expect(screen.getByTestId("short-tabs")).not.toHaveClass("rd-segmented-tabs--reveal");
+});
+
+it("localizes ResendTimer countdown, resend button, and limit state in English and Hindi", async () => {
+  const { rerender } = render(
+    <ThemeProvider>
+      <ResendTimer issuedAt={Date.now()} resendIn={30} sendsLeft={2} onResend={() => {}} />
+    </ThemeProvider>,
+  );
+  expect(screen.getByRole("timer")).toHaveTextContent(/Resend in 0:[23]\d/);
+  act(() => setLanguage("hi"));
+  try {
+    expect(await screen.findByText(/0:[23]\d में फिर से भेजें/)).toBeVisible();
+    rerender(
+      <ThemeProvider>
+        <ResendTimer
+          issuedAt={Date.now() - 40_000}
+          resendIn={30}
+          sendsLeft={2}
+          onResend={() => {}}
+        />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("button", { name: "OTP फिर से भेजें" })).toBeVisible();
+    rerender(
+      <ThemeProvider>
+        <ResendTimer issuedAt={Date.now()} resendIn={30} sendsLeft={0} onResend={() => {}} />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("अब और कोड नहीं भेजे जा सकते");
+  } finally {
+    act(() => setLanguage("en"));
+  }
 });

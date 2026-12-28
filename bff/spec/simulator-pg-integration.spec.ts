@@ -246,4 +246,115 @@ describe.skipIf(!docker)("PG simulator", () => {
     expect((await app.inject(root + "/accounts")).json().items).toEqual([]);
     expect((await add()).json().code).toBe("PG_VERIFICATION_EXPIRED");
   });
+
+  it("lists credit-card billers, fetches bills without returning bill details, binds fetchRef, and preserves replay after expiry", async () => {
+    const agent = randomUUID();
+    const root = base(agent);
+    const billers = await app.inject({ method: "GET", url: `${root}/billers` });
+    expect(billers.statusCode).toBe(200);
+    expect(billers.json().items).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: "cedar-card", name: "Cedar Card" })]),
+    );
+
+    const fetchRes = await app.inject({
+      method: "POST",
+      url: `${root}/bills/fetch`,
+      payload: { billerId: "cedar-card", customerMobile: "9000000102", last4: "4321" },
+    });
+    expect(fetchRes.statusCode).toBe(200);
+    const fetched = fetchRes.json();
+    expect(Object.keys(fetched).sort()).toEqual(["expiresAt", "fetchRef"]);
+
+    const clientRef = randomUUID();
+    const baseSession = {
+      clientRef,
+      mode: "settle_later",
+      customerMobile: "9000000102",
+      category: "TRAVEL",
+      last4: "4321",
+      amount: 150000,
+      method: "card",
+      bin: "400000",
+      expectedFee: 750,
+      accountId: null,
+      returnUrl: "https://portal.v2.localhost:8443/pg/return",
+    };
+
+    // Wrong last4 or mobile or agent rejects before payment creation
+    const mismatch = await app.inject({
+      method: "POST",
+      url: `${root}/sessions`,
+      headers: { "idempotency-key": clientRef },
+      payload: {
+        ...baseSession,
+        last4: "9876",
+        billerId: "cedar-card",
+        fetchRef: fetched.fetchRef,
+      },
+    });
+    expect(mismatch.statusCode, mismatch.body).toBe(422);
+    expect(mismatch.json().code).toBe("PG_BILL_FETCH_INVALID");
+
+    const otherAgent = await app.inject({
+      method: "POST",
+      url: `${base(randomUUID())}/sessions`,
+      headers: { "idempotency-key": clientRef },
+      payload: { ...baseSession, billerId: "cedar-card", fetchRef: fetched.fetchRef },
+    });
+    expect(otherAgent.statusCode).toBe(422);
+    expect(otherAgent.json().code).toBe("PG_BILL_FETCH_INVALID");
+
+    // Valid billerId + fetchRef creates session
+    const created = await app.inject({
+      method: "POST",
+      url: `${root}/sessions`,
+      headers: { "idempotency-key": clientRef },
+      payload: { ...baseSession, billerId: "cedar-card", fetchRef: fetched.fetchRef },
+    });
+    expect(created.statusCode).toBe(201);
+    const createdId = created.json().id;
+
+    // Replay with same key still succeeds even if fetchRef is expired
+    const expiredFetch = await app.inject({
+      method: "POST",
+      url: `${root}/bills/fetch`,
+      payload: { billerId: "cedar-card", customerMobile: "9000000102", last4: "9999" },
+    });
+    expect(expiredFetch.statusCode).toBe(200);
+    const expiredClientRef = randomUUID();
+    const expiredSession = await app.inject({
+      method: "POST",
+      url: `${root}/sessions`,
+      headers: { "idempotency-key": expiredClientRef },
+      payload: {
+        ...baseSession,
+        clientRef: expiredClientRef,
+        last4: "9999",
+        billerId: "cedar-card",
+        fetchRef: expiredFetch.json().fetchRef,
+      },
+    });
+    expect(expiredSession.statusCode).toBe(409);
+    expect(expiredSession.json().code).toBe("PG_BILL_FETCH_EXPIRED");
+
+    // Replay of the earlier created session still returns 200
+    const replay = await app.inject({
+      method: "POST",
+      url: `${root}/sessions`,
+      headers: { "idempotency-key": clientRef },
+      payload: { ...baseSession, billerId: "cedar-card", fetchRef: fetched.fetchRef },
+    });
+    expect(replay.statusCode).toBe(200);
+    expect(replay.json().id).toBe(createdId);
+
+    // "Other" sends neither billerId nor fetchRef
+    const otherRef = randomUUID();
+    const otherFlow = await app.inject({
+      method: "POST",
+      url: `${root}/sessions`,
+      headers: { "idempotency-key": otherRef },
+      payload: { ...baseSession, clientRef: otherRef },
+    });
+    expect(otherFlow.statusCode).toBe(201);
+  });
 });

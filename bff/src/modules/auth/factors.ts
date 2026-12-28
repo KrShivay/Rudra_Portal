@@ -27,6 +27,7 @@ import type { FactorKind, FactorResult } from "./factor-repository.js";
 import { absentAgentId, type createProofRepository } from "./proofs.js";
 import { silentAlerts, type SecurityAlertChannel } from "../notifications/alerts.js";
 import { SmsDeliveryError } from "../notifications/sms-delivery.js";
+import { termsVersions } from "../profile/schemas.js";
 
 type RecoverySecret = { type: FactorKind; value: string };
 type IdentityProof = { type: "pan" | "dob"; value: string };
@@ -798,6 +799,21 @@ export function createFactorService(
       context: AuthContext,
       idempotencyKey: string,
     ) {
+      // A retry of a recorded submission passes, so an unresolved payment can always be settled.
+      if (
+        config.TERMS_ENFORCED &&
+        !(await repository.hasTermsOrExistingIdempotency(
+          session.agentId,
+          idempotencyKey,
+          termsVersions.terms,
+        ))
+      )
+        throw new ApplicationError(
+          403,
+          "TERMS_NOT_ACCEPTED",
+          "Accept the terms of use to continue",
+          { reason: "AUTH_TERMS_NOT_ACCEPTED" },
+        );
       if (tpin === undefined)
         throw new ApplicationError(422, "TPIN_REQUIRED", "TPIN required", {
           reason: "AUTH_TRANSACTION_TPIN_MISSING",

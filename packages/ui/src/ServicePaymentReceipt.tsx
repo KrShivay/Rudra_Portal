@@ -111,7 +111,6 @@ export function ServicePaymentReceipt({
     ) : undefined);
   const success = status === "success";
   const canPrint = success || pending;
-  const collect = success ? msg.collectedFromCustomer : msg.collectFromCustomer;
   const shareText =
     customShareText ??
     (customerCollection &&
@@ -126,7 +125,7 @@ export function ServicePaymentReceipt({
         rows: [
           [msg.shareTo, shareRecipient],
           ...(reference ? [[reference.label, reference.value] as const] : []),
-          [collect, formatInr(amount / 100)],
+          [msg.collectedFromCustomer, formatInr(amount / 100)],
         ],
         completedAt: timestamp,
         labels: msg,
@@ -142,11 +141,17 @@ export function ServicePaymentReceipt({
       maxWidth={wide ? "sm" : "xs"}
       className="rd-service-payment-receipt"
       PaperProps={{
-        sx: { borderRadius: "20px", maxWidth: wide ? 600 : 400, m: 2, width: "calc(100% - 32px)" },
+        sx: {
+          borderRadius: "var(--rd-fx-radius-card)",
+          maxWidth: wide ? 600 : 400,
+          m: 2,
+          width: "calc(100% - 32px)",
+        },
       }}
       onKeyDown={(event) => {
         if (
           onNew &&
+          !pending &&
           event.key.toLowerCase() === "n" &&
           !event.repeat &&
           !event.altKey &&
@@ -245,8 +250,8 @@ export function ServicePaymentReceipt({
                     },
                   ]
                 : []),
-              ...(customerCollection && amount !== undefined
-                ? [{ label: collect, value: <Amount value={amount / 100} /> }]
+              ...(customerCollection && success && amount !== undefined
+                ? [{ label: msg.collectedFromCustomer, value: <Amount value={amount / 100} /> }]
                 : []),
             ]}
           />
@@ -257,7 +262,7 @@ export function ServicePaymentReceipt({
                 border: 1,
                 borderColor: "var(--rd-fx-status-pending-border)",
                 bgcolor: "var(--rd-fx-status-pending-bg)",
-                borderRadius: "12px",
+                borderRadius: "var(--rd-fx-radius-tile)",
               }}
             >
               <Typography variant="subtitle2" sx={{ color: "var(--rd-fx-status-pending-fg)" }}>
@@ -273,14 +278,21 @@ export function ServicePaymentReceipt({
           )}
           {pending && statusCheck?.failed && (
             <Typography role="alert" variant="body2">
-              {msg.statusCheckFailed}
+              {customerCollection ? msg.statusCheckFailedToday : msg.statusCheckFailed}
             </Typography>
           )}
           {children}
         </Stack>
       </DialogContent>
       <DialogActions
-        sx={{ flexWrap: "wrap", justifyContent: "center", gap: 0.5, px: 2, pb: 2 }}
+        sx={{
+          flexWrap: "wrap",
+          justifyContent: "center",
+          gap: 1,
+          px: 2,
+          pb: 2,
+          "& .MuiButton-root": { borderRadius: "var(--rd-fx-radius-control)" },
+        }}
         disableSpacing
       >
         {canPrint && (
@@ -313,14 +325,25 @@ export function ServicePaymentReceipt({
             {msg.close}
           </Button>
         )}
-        {onNew && (
+        {onNew && !pending && (
           <Button
             data-testid={`${testId}-new`}
             variant={resolvedStatusAction ? "outlined" : "contained"}
             aria-keyshortcuts="N"
             onClick={onNew}
-            endIcon={<kbd aria-hidden="true">N</kbd>}
-            sx={{ flexBasis: "100%", borderRadius: "var(--rd-fx-radius-pill)" }}
+            endIcon={
+              <Box
+                component="kbd"
+                aria-hidden="true"
+                sx={{
+                  display: { xs: "none", sm: "inline" },
+                  "@media (hover: none) and (pointer: coarse)": { display: "none" },
+                }}
+              >
+                N
+              </Box>
+            }
+            sx={{ flexBasis: "100%" }}
           >
             {newLabel ?? msg.newTransaction}
           </Button>

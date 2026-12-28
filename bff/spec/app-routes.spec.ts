@@ -1260,7 +1260,7 @@ describe("app service routes", () => {
     const { app, headers } = await fixture("agent");
     const operations = appOperations(app).filter(({ path }) => !path.startsWith("/app/auth/v1/"));
     expect(operations.filter(({ path }) => path.startsWith("/app/support/v1/"))).toHaveLength(5);
-    expect(operations).toHaveLength(188);
+    expect(operations).toHaveLength(202);
     expect(
       operations.filter(({ path }) => path.startsWith("/app/cms/v1/depositions")),
     ).toHaveLength(6);
@@ -1284,12 +1284,27 @@ describe("app service routes", () => {
       headers,
     });
     expect(upload.statusCode).toBe(415);
-    expect(app.hasRoute({ method: "POST", url: "/app/devices/v1/bookings" })).toBe(false);
+    expect(app.hasRoute({ method: "POST", url: "/app/devices/v1/bookings" })).toBe(true);
     const dispatch = "/app/devices/v1/dispatches";
     expect(app.hasRoute({ method: "POST", url: dispatch })).toBe(true);
     expect((await app.inject({ url: dispatch })).statusCode).toBe(401);
     const denied = await app.inject({ url: dispatch, headers });
     expect([denied.statusCode, denied.json().code]).toEqual([403, "DEVICE_DISPATCH_FORBIDDEN"]);
+    expect(app.hasRoute({ method: "GET", url: "/app/downloads/v1" })).toBe(true);
+    expect(app.hasRoute({ method: "POST", url: "/app/downloads/v1/:id/file" })).toBe(true);
+    expect(app.hasRoute({ method: "GET", url: "/app/transactions/v1/refunds" })).toBe(true);
+    expect(app.hasRoute({ method: "GET", url: "/app/transactions/v1/refunds/:id" })).toBe(true);
+    expect(app.hasRoute({ method: "GET", url: "/app/kyc/v1" })).toBe(true);
+    expect(app.hasRoute({ method: "POST", url: "/app/kyc/v1/otp" })).toBe(true);
+    expect(
+      operations.some(({ method, path }) => method === "get" && path === "/app/kyc/v1/record"),
+    ).toBe(true);
+    // Partner KYC is for distributors and stays on the web portal.
+    expect(
+      operations.filter(({ path }) => path.startsWith("/app/kyc/") && path.includes("partner")),
+    ).toEqual([]);
+    expect(app.hasRoute({ method: "GET", url: "/app/pg/v1/billers" })).toBe(true);
+    expect(app.hasRoute({ method: "POST", url: "/app/pg/v1/bills/fetch" })).toBe(true);
   });
 
   it("shares commission and read-only device routes with the portal and enforces entitlements", async () => {

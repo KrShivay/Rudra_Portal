@@ -26,6 +26,8 @@ const eventSummarySchema = z.object({
   clientName: z.string().nullable(),
   tenant: z.string().nullable(),
   subject: z.string(),
+  employeeName: z.string().nullable(),
+  employeeCode: z.string().nullable(),
   team: z.string().nullable(),
   eventType: z.enum(["check_in", "check_out"]),
   eventDate: z.string(),
@@ -71,6 +73,21 @@ const updateGeofenceSettingsSchema = z.strictObject({
   enabled: z.boolean(),
   outsideAction: z.enum(["flag", "reject"]),
   defaultRadiusM: z.number().int().min(10).max(50000),
+  reason: z.string().trim().min(3).max(500),
+});
+
+const trackingTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const trackingSettingsSchema = z.object({
+  trackingIntervalMinutes: z.number().int().min(1).max(60),
+  trackingEndTime: z.string().regex(trackingTimePattern),
+  updatedBy: z.string().nullable(),
+  updatedAt: z.iso.datetime().nullable(),
+});
+
+const updateTrackingSettingsSchema = z.strictObject({
+  trackingIntervalMinutes: z.number().int().min(1).max(60),
+  trackingEndTime: z.string().regex(trackingTimePattern),
   reason: z.string().trim().min(3).max(500),
 });
 
@@ -261,6 +278,47 @@ export function registerAttendanceRoutes(
         enabled: request.body.enabled,
         outsideAction: request.body.outsideAction,
         defaultRadiusM: request.body.defaultRadiusM,
+        reason: request.body.reason,
+        actorEmail: staff.email,
+        audit: auditContext(request, staff),
+      });
+    },
+  );
+
+  api.get(
+    "/tracking/settings",
+    {
+      preHandler: read,
+      schema: {
+        operationId: "getAdminAttendanceTrackingSettings",
+        response: {
+          200: trackingSettingsSchema,
+          ...authenticatedErrors,
+        },
+      },
+    },
+    async () => repository.getTrackingSettings(),
+  );
+
+  api.put(
+    "/tracking/settings",
+    {
+      preHandler: manageSettings,
+      schema: {
+        operationId: "updateAdminAttendanceTrackingSettings",
+        body: updateTrackingSettingsSchema,
+        response: {
+          200: trackingSettingsSchema,
+          422: problemSchema,
+          ...authenticatedErrors,
+        },
+      },
+    },
+    async (request) => {
+      const staff = request.staff!.user;
+      return repository.updateTrackingSettings({
+        trackingIntervalMinutes: request.body.trackingIntervalMinutes,
+        trackingEndTime: request.body.trackingEndTime,
         reason: request.body.reason,
         actorEmail: staff.email,
         audit: auditContext(request, staff),

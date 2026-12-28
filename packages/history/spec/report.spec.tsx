@@ -110,7 +110,7 @@ it("bounds long desktop cells and exposes the full reference ahead of Invoice", 
   ).toEqual(["Transaction ID", "Operator ref.", "Invoice"]);
 });
 
-it("leads with amount, status, beneficiary and IST time, with full details one action away", () => {
+it("leads with amount, status, beneficiary and IST time, with full details one action away", async () => {
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({
@@ -149,8 +149,10 @@ it("leads with amount, status, beneficiary and IST time, with full details one a
   expect(card.getByRole("button", { name: "Invoice" })).toBeVisible();
   expect(entry.parentElement).toHaveStyle({ overflowY: "auto" });
   const details = card.getByTestId(`dmt-today-details-${id}`);
+  expect(details).toHaveTextContent("Show fields");
   expect(details.closest("details")).not.toHaveAttribute("open");
   fireEvent.click(details);
+  await waitFor(() => expect(details).toHaveTextContent("Hide fields"));
   expect(details.closest("details")).toHaveAttribute("open");
   for (const value of [id, transfer.accountNumber!, transfer.ifsc!, transfer.reference!])
     expect(card.getByText(value)).toBeVisible();

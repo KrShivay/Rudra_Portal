@@ -106,9 +106,22 @@ export default function EmployeesPage({ profile }: { profile: Profile }) {
         title={m.employees}
         actions={
           can(profile, "admin.employees.manage") && (
-            <Button variant="contained" testId="admin-employee-add" onClick={() => setAdding(true)}>
-              {m.addEmployee}
-            </Button>
+            <Stack direction="row" gap={1} flexWrap="wrap">
+              <Button
+                variant="outlined"
+                testId="admin-employee-import-link"
+                onClick={() => navigate(`${employeesPath}/import`)}
+              >
+                {m.importEmployees}
+              </Button>
+              <Button
+                variant="contained"
+                testId="admin-employee-add"
+                onClick={() => setAdding(true)}
+              >
+                {m.addEmployee}
+              </Button>
+            </Stack>
           )
         }
       />

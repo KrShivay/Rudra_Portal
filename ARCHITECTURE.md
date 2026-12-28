@@ -29,7 +29,9 @@ The agent browser sends credentialed HTTPS requests to the BFF. Admin traffic go
 
 ## Ownership
 
-The portal team (us) owns the frontend, BFF, back office, KYC portal, Android agent app and SDKs; the Java team owns Core later (wallet/ledger of record, transactions, partner and bank integrations), and until then the Core simulator answers the same contract. The project owner owns all decisions, test acceptance and compliance sign-off. The legacy portals already meet NPCI requirements in production; agents, credentials, balances and history start fresh in v2.
+Sales employees use `sales/web` on a separate host. Its generated client calls only `/sales/` through the same host's nginx proxy to the BFF. The BFF sets a host-only session cookie and shares the one-session rule with the field app. The site uses the shared location gate and reads the employee profile and permissions from `/sales/me/v1/`.
+
+The portal team (us) owns the frontend, BFF, back office, KYC portal, Sales site, Android agent app and SDKs; the Java team owns Core later (wallet/ledger of record, transactions, partner and bank integrations), and until then the Core simulator answers the same contract. The project owner owns all decisions, test acceptance and compliance sign-off. The legacy portals already meet NPCI requirements in production; agents, credentials, balances and history start fresh in v2.
 
 ## Frontend delivery and conventions
 

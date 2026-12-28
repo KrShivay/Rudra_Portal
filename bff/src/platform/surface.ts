@@ -5,6 +5,8 @@ export type RouteSurface =
   | "onboarding"
   | "sdk"
   | "app"
+  | "sales"
+  | "field"
   | "portalPublic"
   | "portal"
   | "unknown";
@@ -30,6 +32,8 @@ export function classifyRouteSurface(routeOrUrl: string | undefined): RouteSurfa
   if (matchesPrefix(path, "/sdk/onboarding/v1")) return "onboarding";
   if (matchesPrefix(path, "/sdk")) return "sdk";
   if (matchesPrefix(path, "/app")) return "app";
+  if (matchesPrefix(path, "/sales")) return "sales";
+  if (matchesPrefix(path, "/field")) return "field";
   if (matchesPrefix(path, "/portal/config") || matchesPrefix(path, "/portal/i18n")) {
     return "portalPublic";
   }

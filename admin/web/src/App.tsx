@@ -352,6 +352,27 @@ export function App({
                     }
                   />
                 )}
+                <Route
+                  path={`${employeesPath}/import`}
+                  element={
+                    can(profile, "admin.employees.manage") ? (
+                      <Suspense
+                        fallback={
+                          <Typography
+                            role="status"
+                            data-testid="admin-employee-import-route-loading"
+                          >
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="import" profile={profile} />
+                      </Suspense>
+                    ) : (
+                      <Navigate replace to={landingPath} />
+                    )
+                  }
+                />
                 {can(profile, "admin.employees.read") && (
                   <Route
                     path={`${employeesPath}/:id`}

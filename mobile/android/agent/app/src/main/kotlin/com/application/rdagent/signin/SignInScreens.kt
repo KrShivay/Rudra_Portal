@@ -134,9 +134,15 @@ fun SignInFlowScreen(
     developerPanel: DeveloperPanel? = null,
     logoUrl: String? = null,
     agentCode: String? = null,
+    onCloseApp: () -> Unit = {},
 ) {
     val strings = rememberAppStrings()
     var showDevSettings by remember { mutableStateOf(false) }
+    if (state.updateRequired) {
+        UpdateRequiredScreen(onClose = onCloseApp)
+        return
+    }
+
     // Legal pages must be readable before sign-in (Play policy).
     var legalDocument by remember { mutableStateOf<LegalDocument?>(null) }
 

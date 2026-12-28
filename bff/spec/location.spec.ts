@@ -87,6 +87,15 @@ describe("X-Geo", () => {
     ["POST", "/app/auth/v1/login", true],
     ["POST", "/app/auth/v1/unlock", true],
     ["GET", "/app/transactions/v1/transactions", true],
+    ["GET", "/sales/auth/v1/captcha", false],
+    ["GET", "/field/auth/v1/captcha", false],
+    ["GET", "/sales/legal/privacy", false],
+    ["GET", "/field/legal/privacy", false],
+    ["POST", "/sales/auth/v1/login", true],
+    ["POST", "/field/auth/v1/login", true],
+    ["GET", "/sales/me/v1", true],
+    ["GET", "/field/me/v1", true],
+    ["POST", "/field/auth/v1/device", true],
   ] as const)("classifies %s %s", (method, route, required) => {
     expect(requiresLocation(method, route)).toBe(required);
   });

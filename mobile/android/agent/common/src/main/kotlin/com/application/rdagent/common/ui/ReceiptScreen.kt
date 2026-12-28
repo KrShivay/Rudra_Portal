@@ -71,7 +71,8 @@ fun ReceiptScreen(
         }
         add(KitKeyValueRow(label = timeLabel, value = formatIstDateTime(receipt.occurredAtMillis)))
     }
-    val agentDisplayRows = receipt.agentRows().map { row ->
+    val (balanceRows, agentOtherRows) = receipt.agentRows().partition { it.walletBalancePaise != null }
+    val agentDisplayRows = agentOtherRows.map { row ->
         KitKeyValueRow(label = row.label, value = row.value)
     }
     val startNext = onNewTransaction?.takeUnless { receipt.status == ReceiptStatus.PENDING }
@@ -130,7 +131,7 @@ fun ReceiptScreen(
                 modifier = Modifier.testTag("receipt-rows"),
             )
 
-            if (agentDisplayRows.isNotEmpty()) {
+            if (agentDisplayRows.isNotEmpty() || balanceRows.isNotEmpty()) {
                 KitDivider()
                 Column(
                     modifier = Modifier
@@ -148,6 +149,13 @@ fun ReceiptScreen(
                         rows = agentDisplayRows,
                         modifier = Modifier.testTag("receipt-agent-rows"),
                     )
+                    balanceRows.forEach { row ->
+                        WalletBalanceRow(
+                            label = row.label,
+                            amountPaise = row.walletBalancePaise,
+                            modifier = Modifier.testTag("receipt-wallet-balance"),
+                        )
+                    }
                 }
             }
 

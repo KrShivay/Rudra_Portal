@@ -145,6 +145,8 @@ import kotlinx.serialization.json.put
  * - Captcha challenge: PNG image → answer `12345`
  * - OTP code: `123456`
  * - Agent code: `10000001`
+ * - Terms of use not yet accepted: password `newterms` (accepted for every other sign-in)
+ * - Old build (`APP_UPDATE_REQUIRED`): password `oldapp`, or app PIN `426426` on unlock
  */
 private const val FAKE_CAPTCHA_IMAGE =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
@@ -169,7 +171,7 @@ class FakeAppTransport : AppTransport {
     var tpinSetupRequired: Boolean = false
     var simulateDashboardError: Boolean = false
     var emptyDashboardDay: Boolean = false
-    private var termsAcceptedVersion: String? = null
+    private var termsAcceptedVersion: String? = "2.0"
     private var referralTermsAcceptedVersion: String? = "1.0"
     private var tpinAttemptsLeft = 3
     var bbpsConsentAccepted: Boolean = false
@@ -193,7 +195,7 @@ class FakeAppTransport : AppTransport {
         lastRefreshToken = null
         simulateDashboardError = false
         emptyDashboardDay = false
-        termsAcceptedVersion = null
+        termsAcceptedVersion = "2.0"
         referralTermsAcceptedVersion = "1.0"
         tpinAttemptsLeft = 3
         bbpsConsentAccepted = false
@@ -251,6 +253,7 @@ class FakeAppTransport : AppTransport {
                                 AppSessionResponseEntitlementsItem(serviceCode = it, enabled = true)
                             },
                             moneyBlockedUntil = null,
+                            termsAccepted = termsAcceptedVersion == "2.0",
                         ),
                     ),
                 )
@@ -426,9 +429,11 @@ class FakeAppTransport : AppTransport {
         if (req.mobile.length != 10 || req.mobile[0] !in '6'..'9' || req.password.isBlank()) {
             return problem(401, "INVALID_CREDENTIALS", "Mobile number or password is incorrect")
         }
+        if (req.password == "oldapp") return updateRequired()
         if (req.password == "wrong") {
             return problem(401, "INVALID_CREDENTIALS", "Mobile number or password is incorrect")
         }
+        if (req.password == "newterms") termsAcceptedVersion = null
         val challengeId = UUID.randomUUID().toString()
         activeChallengeId = challengeId
         challengeVerified = false
@@ -531,8 +536,11 @@ class FakeAppTransport : AppTransport {
         )
     }
 
+    private fun updateRequired() = problem(426, "APP_UPDATE_REQUIRED", "Update the app to continue.")
+
     private fun handleUnlock(jsonBody: String): RawHttpResponse {
         val req = AppJson.decodeFromString<AppUnlockRequest>(jsonBody)
+        if (req.pin == "426426") return updateRequired()
         val expected = savedPin
         if (expected == null || req.pin == expected) {
             pinAttemptsLeft = 3

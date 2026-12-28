@@ -86,6 +86,8 @@ describe("configuration", () => {
       Object.keys({
         ...fakeEnv,
         SESSION_COOKIE_SECURE: undefined,
+        SALES_ORIGIN: undefined,
+        TERMS_ENFORCED: undefined,
         ...tlsFiles,
         LOG_FILE: undefined,
         ...logDefaults,

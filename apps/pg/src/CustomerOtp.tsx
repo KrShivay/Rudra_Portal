@@ -14,11 +14,13 @@ export function CustomerOtp({
   body,
   onVerified,
   onFailure,
+  onBeforeSend,
 }: {
   customerId: string;
   body: SendPgCustomerOtpApiArg["body"];
   onVerified: (result: VerifyPgCustomerOtpApiResponse) => void;
   onFailure?: (error: unknown) => boolean;
+  onBeforeSend?: () => boolean;
 }) {
   const msg = usePgMessages();
   const { notify } = useToast();
@@ -32,6 +34,7 @@ export function CustomerOtp({
   const busy = sending.isLoading || verifying.isLoading;
 
   async function sendCode() {
+    if (onBeforeSend && !onBeforeSend()) return;
     form.clearAll();
     setOtp("");
     try {

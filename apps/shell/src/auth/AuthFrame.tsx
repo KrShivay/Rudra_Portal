@@ -1,4 +1,5 @@
 import type { PropsWithChildren } from "react";
+import { useMediaQuery, useTheme } from "@mui/material";
 import { Box, BrandPanel, DevPaletteSwitcher, PageHeader, Stack, ThemeModeSwitch } from "@rd/ui";
 import { useOptionalAppConfig } from "@rd/platform";
 import { LanguageSwitch } from "../LanguageSwitch";
@@ -14,6 +15,14 @@ export function AuthFrame({
   testId?: string;
 }>) {
   const devTools = useOptionalAppConfig()?.devTools === true;
+  const mobile = useMediaQuery(useTheme().breakpoints.down("md"));
+  const controls = (
+    <Stack direction="row" alignItems="center" spacing={1}>
+      <LanguageSwitch testId="signin-language-select" />
+      <DevPaletteSwitcher enabled={devTools} />
+      <ThemeModeSwitch />
+    </Stack>
+  );
   return (
     <Box
       sx={{
@@ -23,7 +32,7 @@ export function AuthFrame({
         gridTemplateRows: { xs: "auto 1fr", md: "1fr" },
       }}
     >
-      <BrandPanel />
+      <BrandPanel actions={mobile ? controls : undefined} />
       <Box
         component="main"
         data-testid={testId}
@@ -34,20 +43,21 @@ export function AuthFrame({
           alignItems: { xs: "start", md: "center" },
           px: { xs: 3, sm: 4 },
           pb: 5,
-          pt: { xs: 9, md: 10 },
+          pt: { xs: 4, md: 10 },
           bgcolor: "background.paper",
         }}
       >
-        <Stack
-          direction="row"
-          alignItems="center"
-          spacing={1}
-          sx={{ position: "absolute", top: 2, insetInlineEnd: { xs: 16, md: 32 } }}
-        >
-          <LanguageSwitch testId="signin-language-select" />
-          <DevPaletteSwitcher enabled={devTools} />
-          <ThemeModeSwitch />
-        </Stack>
+        {!mobile && (
+          <Box
+            sx={{
+              position: "absolute",
+              top: 16,
+              insetInlineEnd: 32,
+            }}
+          >
+            {controls}
+          </Box>
+        )}
         <Stack spacing={3} sx={{ width: "100%", maxWidth: 400, minWidth: 0 }}>
           <PageHeader title={title} description={description} />
           {children}

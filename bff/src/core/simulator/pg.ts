@@ -14,9 +14,56 @@ import {
   type PgHistoryQuery,
   type PgQuoteRequest,
   pgBankVerificationSchema,
+  type pgBillFetchRequestSchema,
   type pgPennyDropSchema,
 } from "../contract/pg.js";
 import { ApplicationError } from "../../platform/errors.js";
+
+const pgCreditCardBillers = [
+  { id: "cedar-card", name: "Cedar Card" },
+  { id: "maple-card", name: "Maple Card" },
+];
+
+export function listPgBillers() {
+  return { items: pgCreditCardBillers };
+}
+
+export async function fetchPgBill(
+  sql: postgres.Sql,
+  agentId: string,
+  input: z.infer<typeof pgBillFetchRequestSchema>,
+) {
+  const biller = pgCreditCardBillers.find(({ id }) => id === input.billerId);
+  if (!biller) {
+    throw new ApplicationError(422, "PG_BILLER_NOT_FOUND", "Unknown credit card biller", {
+      reason: "SIM_PG_BILLER_NOT_FOUND",
+    });
+  }
+  if (input.last4 === "0000") {
+    throw new ApplicationError(404, "BILL_NOT_FOUND", "Bill not found", {
+      reason: "SIM_PG_BILL_FETCH_NOT_FOUND",
+    });
+  }
+  const now = Date.now();
+  const expiry = new Date(input.last4 === "9999" ? now - 1000 : now + 5 * 60_000);
+  const fetchRef = randomUUID();
+  const bindingHash = requestHash({
+    agentId: agentId.toLowerCase(),
+    billerId: input.billerId,
+    customerMobile: input.customerMobile,
+    last4: input.last4,
+  });
+  const bill = {
+    billerId: biller.id,
+    billerName: biller.name,
+    billNumber: `CC-${input.last4}`,
+    dueDate: new Date(now + 7 * 86_400_000).toISOString().slice(0, 10),
+    amount: 48_600,
+  };
+  await sql`insert into pg_bill_fetches (ref, agent_id, biller_id, binding_hash, bill, expires_at, created_at)
+    values (${fetchRef}, ${agentId}, ${input.billerId}, ${bindingHash}, ${sql.json(bill)}, ${expiry}, ${new Date(now)})`;
+  return { fetchRef, expiresAt: expiry.toISOString() };
+}
 
 export function getPgConfig(config = defaultPgConfig) {
   return config;
@@ -410,6 +457,46 @@ export async function createPgSession(
       await consumePgPaymentOtp(tx, input.customerId, input.otpRef, input, new Date());
     } else {
       mobile = input.customerMobile;
+    }
+    if (input.method === "card" && (input.billerId !== undefined || input.fetchRef !== undefined)) {
+      if (!input.billerId || !input.fetchRef) {
+        throw new ApplicationError(
+          422,
+          "PG_BILL_FETCH_INVALID",
+          "Bill fetch reference is required",
+          {
+            reason: "SIM_PG_BILL_FETCH_REF_MISSING",
+          },
+        );
+      }
+      const bindingHash = requestHash({
+        agentId: agentId.toLowerCase(),
+        billerId: input.billerId,
+        customerMobile: mobile,
+        last4: input.last4,
+      });
+      const [fetched] = await tx`select biller_id, binding_hash, expires_at from pg_bill_fetches
+        where ref=${input.fetchRef} and agent_id=${agentId}`;
+      if (
+        !fetched ||
+        fetched.biller_id !== input.billerId ||
+        fetched.binding_hash !== bindingHash
+      ) {
+        throw new ApplicationError(
+          422,
+          "PG_BILL_FETCH_INVALID",
+          "Bill fetch reference does not match this payment",
+          { reason: "SIM_PG_BILL_FETCH_MISMATCH" },
+        );
+      }
+      if (fetched.expires_at.getTime() <= Date.now()) {
+        throw new ApplicationError(
+          409,
+          "PG_BILL_FETCH_EXPIRED",
+          "Bill fetch reference expired. Fetch the bill again",
+          { reason: "SIM_PG_BILL_FETCH_EXPIRED" },
+        );
+      }
     }
     const now = new Date();
     const expires = new Date(

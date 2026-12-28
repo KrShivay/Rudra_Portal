@@ -3,6 +3,8 @@ import { MenuItem } from "@mui/material";
 import { useNavigate } from "react-router-dom";
 import {
   useCreatePgSessionMutation,
+  useFetchPgBillMutation,
+  useListPgBillersQuery,
   useLookupPgBinMutation,
   useQuotePgMutation,
   type CreatePgSessionApiArg,
@@ -41,24 +43,40 @@ import {
 } from "./pg";
 
 type PaymentFields =
-  "customerMobile" | "method" | "category" | "amount" | "bin" | "last4" | "expectedFee";
+  | "customerMobile"
+  | "method"
+  | "category"
+  | "amount"
+  | "bin"
+  | "billerId"
+  | "last4"
+  | "expectedFee";
 type SubmitBody<T> = T extends { tpin: string } ? Omit<T, "tpin"> : never;
 type Session = SubmitBody<CreatePgSessionApiArg["body"]>;
 type Intent = Pick<
   Extract<Session, { mode: "settle_now" }>,
-  "accountId" | "amount" | "category" | "bin" | "last4" | "expectedFee"
+  "accountId" | "amount" | "category" | "bin" | "last4" | "expectedFee" | "billerId" | "fetchRef"
 >;
+type BillFetchState =
+  | { status: "idle" }
+  | { status: "checking" }
+  | { status: "found"; billerId: string; fetchRef: string; expiresAt: string }
+  | { status: "error"; message: string };
+const OTHER_BILLER = "__other__";
+const BILL_FETCH_DEBOUNCE_MS = 300;
 const formFields = {
   customerMobile: "customerMobile",
   method: "method",
   category: "category",
   amount: "amount",
   bin: "bin",
+  billerId: "billerId",
   last4: "last4",
   expectedFee: "expectedFee",
   "intent.category": "category",
   "intent.amount": "amount",
   "intent.bin": "bin",
+  "intent.billerId": "billerId",
   "intent.last4": "last4",
   "intent.expectedFee": "expectedFee",
 } as const;
@@ -83,7 +101,7 @@ export function Collect({
   onBack,
 }: {
   config: GetPgConfigApiResponse;
-  customer?: { id: string; account: Account };
+  customer?: { id: string; mobile: string; account: Account };
   onBack?: () => void;
 }) {
   const msg = usePgMessages();
@@ -92,6 +110,7 @@ export function Collect({
   const [mobile, setMobile] = useState("");
   const [method, setMethod] = useState<"card" | "net_banking">("card");
   const [bin, setBin] = useState("");
+  const [billerId, setBillerId] = useState("");
   const [last4, setLast4] = useState("");
   const [categoryId, setCategoryId] = useState("");
   const [amount, setAmount] = useState("");
@@ -101,12 +120,30 @@ export function Collect({
   const [pinError, setPinError] = useState<string>();
   const [unresolved, setUnresolved] = useState(false);
   const [target, setTarget] = useState<{ url: string; external: boolean }>();
-  const attempt = useRef<{ key: string; signature: string }>();
+  const [billFetch, setBillFetch] = useState<BillFetchState>({ status: "idle" });
+  const attempt = useRef<{ key: string; signature: string; body: Session }>();
   const submitting = useRef(false);
+  const requestSeq = useRef(0);
+  const activeCombo = useRef("");
+  const unresolvedRef = useRef(false);
+  unresolvedRef.current = unresolved;
+  const billers = useListPgBillersQuery();
+  const [fetchBill] = useFetchPgBillMutation();
   const [lookup, looking] = useLookupPgBinMutation();
   const [getQuote, quoting] = useQuotePgMutation();
   const [create, creating] = useCreatePgSessionMutation();
   const busy = looking.isLoading || quoting.isLoading || creating.isLoading;
+  const billerOptions = [
+    ...(billers.currentData?.items ?? []),
+    { id: OTHER_BILLER, name: msg.other },
+  ];
+  const selectedBiller = billerOptions.find(({ id }) => id === billerId) ?? null;
+  const effectiveMobile = customer ? customer.mobile : mobile;
+  const isListedBiller = method === "card" && Boolean(billerId) && billerId !== OTHER_BILLER;
+  const fetchCombo =
+    isListedBiller && /^\d{4}$/.test(last4) && validMobile(effectiveMobile)
+      ? `${billerId}|${last4}|${effectiveMobile}`
+      : "";
   const category = config.categories.find(({ id }) => id === categoryId);
   const typedAmount = parsePaise(amount);
   const outsideLimits =
@@ -116,6 +153,61 @@ export function Collect({
     (typedAmount < category.minAmount || typedAmount > category.maxAmount);
   const suggestions = outsideLimits ? limitSuggestions(typedAmount, category) : undefined;
 
+  function triggerBillFetch(combo: string) {
+    const [targetBillerId, targetLast4, targetMobile] = combo.split("|");
+    if (!targetBillerId || !targetLast4 || !targetMobile || unresolvedRef.current) return;
+    const seq = ++requestSeq.current;
+    setBillFetch({ status: "checking" });
+    fetchBill({
+      body: { billerId: targetBillerId, customerMobile: targetMobile, last4: targetLast4 },
+    })
+      .unwrap()
+      .then((result) => {
+        if (unresolvedRef.current || requestSeq.current !== seq || activeCombo.current !== combo)
+          return;
+        setBillFetch({
+          status: "found",
+          billerId: targetBillerId,
+          fetchRef: result.fetchRef,
+          expiresAt: result.expiresAt,
+        });
+      })
+      .catch((error: unknown) => {
+        if (unresolvedRef.current || requestSeq.current !== seq || activeCombo.current !== combo)
+          return;
+        setBillFetch({ status: "error", message: describeApiError(error).message });
+      });
+  }
+
+  useEffect(() => {
+    if (unresolvedRef.current) return;
+    activeCombo.current = fetchCombo;
+    requestSeq.current += 1;
+    // "checking" from the first moment, so a payment cannot leave without the bill while typing settles.
+    setBillFetch({ status: fetchCombo ? "checking" : "idle" });
+    if (!fetchCombo) return;
+    const timer = window.setTimeout(() => triggerBillFetch(fetchCombo), BILL_FETCH_DEBOUNCE_MS);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fetchCombo]);
+
+  function ensureFreshBill(): boolean {
+    if (billFetch.status === "checking") return false;
+    if (billFetch.status === "found" && Date.parse(billFetch.expiresAt) <= Date.now()) {
+      setOtpRef(undefined);
+      if (!unresolvedRef.current && fetchCombo) triggerBillFetch(fetchCombo);
+      form.setProblem({ message: msg.billExpired });
+      return false;
+    }
+    return true;
+  }
+
+  function handleBillRefused(error: unknown) {
+    setOtpRef(undefined);
+    if (!unresolvedRef.current && fetchCombo) triggerBillFetch(fetchCombo);
+    form.setProblem({ message: `${describeApiError(error).message} ${msg.billRefusedRepeat}` });
+  }
+
   const guard = useLeaveGuard(
     !target &&
       Boolean(
@@ -123,6 +215,7 @@ export function Collect({
         busy ||
         mobile ||
         bin ||
+        billerId ||
         last4 ||
         categoryId ||
         amount ||
@@ -149,6 +242,7 @@ export function Collect({
       !form.validate(() => ({
         customerMobile: customer || validMobile(mobile) ? undefined : msg.mobileInvalid,
         bin: method !== "card" || validBin(bin) ? undefined : msg.binRequired,
+        billerId: method !== "card" || billerId ? undefined : msg.cardBankRequired,
         last4: method !== "card" || /^\d{4}$/.test(last4) ? undefined : msg.last4Required,
         category: category ? undefined : msg.categoryRequired,
         amount: amountError(amount, category ?? config, msg),
@@ -157,6 +251,7 @@ export function Collect({
       value === undefined
     )
       return;
+    if (method === "card" && !ensureFreshBill()) return;
 
     const base = { amount: value, category: category.id };
     try {
@@ -180,39 +275,58 @@ export function Collect({
     setPinError(undefined);
   }
 
+  const billPair =
+    isListedBiller && billFetch.status === "found" && billFetch.billerId === billerId
+      ? { billerId: billFetch.billerId, fetchRef: billFetch.fetchRef }
+      : undefined;
   const base = quote &&
     category && { amount: quote.amount, category: category.id, expectedFee: quote.fee };
   const intent: Intent | undefined = base &&
-    customer && { ...base, accountId: customer.account.id, bin, last4 };
+    customer && { ...base, accountId: customer.account.id, bin, last4, ...billPair };
 
   async function submit(tpin: string) {
-    if (!base || submitting.current) return;
-    const body: Session | undefined = customer
-      ? intent && otpRef
-        ? { ...intent, mode: "settle_now", method: "card", customerId: customer.id, otpRef }
-        : undefined
-      : method === "card"
-        ? {
-            ...base,
-            mode: "settle_later",
-            accountId: null,
-            customerMobile: mobile,
-            method,
-            bin,
-            last4,
-          }
-        : { ...base, mode: "settle_later", accountId: null, customerMobile: mobile, method };
-    if (!body) return;
+    if (submitting.current) return;
+    let bodyToSend: Session;
+    let keyToSend: string;
+    if (unresolved && attempt.current) {
+      bodyToSend = attempt.current.body;
+      keyToSend = attempt.current.key;
+    } else {
+      if (!base) return;
+      if (method === "card" && !ensureFreshBill()) {
+        setTpinOpen(false);
+        return;
+      }
+      const body: Session | undefined = customer
+        ? intent && otpRef
+          ? { ...intent, mode: "settle_now", method: "card", customerId: customer.id, otpRef }
+          : undefined
+        : method === "card"
+          ? {
+              ...base,
+              mode: "settle_later",
+              accountId: null,
+              customerMobile: mobile,
+              method,
+              bin,
+              last4,
+              ...billPair,
+            }
+          : { ...base, mode: "settle_later", accountId: null, customerMobile: mobile, method };
+      if (!body) return;
 
-    const signature = JSON.stringify(body);
-    if (attempt.current?.signature !== signature)
-      attempt.current = { signature, key: crypto.randomUUID() };
+      const signature = JSON.stringify(body);
+      if (attempt.current?.signature !== signature)
+        attempt.current = { body, signature, key: crypto.randomUUID() };
+      bodyToSend = attempt.current.body;
+      keyToSend = attempt.current.key;
+    }
     submitting.current = true;
     setPinError(undefined);
     try {
       const result = await create({
-        body: { ...body, tpin },
-        "idempotency-key": attempt.current.key,
+        body: { ...bodyToSend, tpin },
+        "idempotency-key": keyToSend,
       }).unwrap();
       setTpinOpen(false);
       setUnresolved(false);
@@ -237,6 +351,12 @@ export function Collect({
       if (unresolved || isUnresolvedMoneyError(error) || code === "REQUEST_IN_PROGRESS") {
         setUnresolved(true);
         form.setProblem({ message: msg.unresolved, pending: true });
+      } else if (
+        code === "PG_BILL_FETCH_EXPIRED" ||
+        code === "PG_BILL_FETCH_INVALID" ||
+        fields?.fetchRef
+      ) {
+        handleBillRefused(error);
       } else {
         if (fields && !fields.accountId && !fields.customerId && !fields.otpRef) edit();
         if (fields?.otpRef || code === "PG_OTP_REQUIRED" || code === "PG_OTP_EXPIRED")
@@ -248,6 +368,34 @@ export function Collect({
       creating.reset();
     }
   }
+
+  const billStatusNode =
+    isListedBiller && fetchCombo && billFetch.status !== "idle" ? (
+      <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+        <Typography
+          variant="body2"
+          role="status"
+          data-testid="pg-collect-bill-status"
+          color={billFetch.status === "error" ? "error" : "text.secondary"}
+        >
+          {billFetch.status === "checking"
+            ? msg.billChecking
+            : billFetch.status === "found"
+              ? msg.billFound
+              : `${msg.billFetchFailed} ${billFetch.message}`}
+        </Typography>
+        {billFetch.status === "error" && !quote && (
+          <Button
+            size="small"
+            testId="pg-collect-bill-retry"
+            disabled={busy || unresolved}
+            onClick={() => triggerBillFetch(fetchCombo)}
+          >
+            {msg.retry}
+          </Button>
+        )}
+      </Stack>
+    ) : null;
 
   return (
     <Panel title={msg.paymentDetails} testId="pg-collect-panel">
@@ -299,6 +447,7 @@ export function Collect({
                   onChange={(event) => {
                     setMethod(event.target.value === "card" ? "card" : "net_banking");
                     setBin("");
+                    setBillerId("");
                     setLast4("");
                     form.clearAll();
                   }}
@@ -313,9 +462,83 @@ export function Collect({
               </Box>
             )}
             {method === "card" && (
-              <Box
-                sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" }, gap: 2 }}
-              >
+              <Stack spacing={2}>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" },
+                    gap: 2,
+                  }}
+                >
+                  <SearchSelect
+                    key={msg.cardBank}
+                    name="billerId"
+                    testId="pg-collect-biller"
+                    label={msg.cardBank}
+                    value={selectedBiller}
+                    options={billerOptions}
+                    getOptionKey={(item) => item.id}
+                    getOptionLabel={(item) => (item.id === OTHER_BILLER ? msg.other : item.name)}
+                    renderOption={(item) => ({
+                      primary: (
+                        <span
+                          data-testid={
+                            item.id === OTHER_BILLER
+                              ? "pg-collect-biller-other"
+                              : `pg-collect-biller-${item.id}`
+                          }
+                        >
+                          {item.id === OTHER_BILLER ? msg.other : item.name}
+                        </span>
+                      ),
+                    })}
+                    noOptionsText={msg.noCardBanks}
+                    disabled={busy || unresolved}
+                    error={form.errorFor("billerId")}
+                    helperText={form.helperFor("billerId")}
+                    onChange={(item) => {
+                      setBillerId(item?.id ?? "");
+                      form.clearError("billerId");
+                    }}
+                  />
+                  <PgField
+                    name="last4"
+                    label={msg.last4}
+                    value={last4}
+                    disabled={busy || unresolved}
+                    feedback={form.helperFor("last4")}
+                    inputProps={{
+                      inputMode: "numeric",
+                      maxLength: 4,
+                      "data-testid": "pg-collect-last-four",
+                    }}
+                    onChange={(event) => {
+                      setLast4(event.target.value.replace(/\D/g, ""));
+                      form.clearError("last4");
+                    }}
+                  />
+                </Box>
+                {billers.isError && (
+                  <Stack direction="row" alignItems="center" flexWrap="wrap" gap={1}>
+                    <Typography
+                      variant="body2"
+                      role="status"
+                      color="error"
+                      data-testid="pg-collect-billers-error"
+                    >
+                      {msg.billersLoadFailed}
+                    </Typography>
+                    <Button
+                      size="small"
+                      testId="pg-collect-billers-retry"
+                      disabled={busy || unresolved || billers.isFetching}
+                      onClick={() => void billers.refetch()}
+                    >
+                      {msg.retry}
+                    </Button>
+                  </Stack>
+                )}
+                {billStatusNode}
                 <PgField
                   name="bin"
                   FormHelperTextProps={{
@@ -324,7 +547,7 @@ export function Collect({
                   }}
                   label={msg.bin}
                   value={bin}
-                  disabled={busy}
+                  disabled={busy || unresolved}
                   feedback={form.helperFor("bin")}
                   inputProps={{
                     inputMode: "numeric",
@@ -336,23 +559,7 @@ export function Collect({
                     form.clearError("bin");
                   }}
                 />
-                <PgField
-                  name="last4"
-                  label={msg.last4}
-                  value={last4}
-                  disabled={busy}
-                  feedback={form.helperFor("last4")}
-                  inputProps={{
-                    inputMode: "numeric",
-                    maxLength: 4,
-                    "data-testid": "pg-collect-last-four",
-                  }}
-                  onChange={(event) => {
-                    setLast4(event.target.value.replace(/\D/g, ""));
-                    form.clearError("last4");
-                  }}
-                />
-              </Box>
+              </Stack>
             )}
             <SearchSelect
               key={msg.category}
@@ -428,7 +635,7 @@ export function Collect({
               <Button
                 type="submit"
                 variant="contained"
-                disabled={busy || outsideLimits}
+                disabled={busy || outsideLimits || billFetch.status === "checking" || unresolved}
                 testId="pg-collect-review"
               >
                 {msg.review}
@@ -449,13 +656,26 @@ export function Collect({
                 },
               ]}
             />
+            {billStatusNode}
             {customer && intent && !otpRef ? (
+              // The code covers this exact bill reference: a new reference starts a new code.
               <CustomerOtp
+                key={billPair?.fetchRef ?? "no-bill"}
                 customerId={customer.id}
                 body={{ purpose: "payment", intent }}
+                onBeforeSend={() => ensureFreshBill()}
                 onVerified={(result) => setOtpRef(result.otpRef)}
                 onFailure={(error) => {
                   const fields = extractFieldErrors(error);
+                  const code = (error as { data?: { code?: string } }).data?.code;
+                  if (
+                    code === "PG_BILL_FETCH_EXPIRED" ||
+                    code === "PG_BILL_FETCH_INVALID" ||
+                    fields?.fetchRef
+                  ) {
+                    handleBillRefused(error);
+                    return true;
+                  }
                   if (!fields || !Object.keys(fields).some((key) => key in formFields))
                     return false;
                   edit();
@@ -467,8 +687,9 @@ export function Collect({
               <Button
                 variant="contained"
                 testId="pg-collect-checkout"
-                disabled={busy || !!target}
+                disabled={busy || !!target || (!unresolved && billFetch.status === "checking")}
                 onClick={() => {
+                  if (!unresolved && method === "card" && !ensureFreshBill()) return;
                   setPinError(undefined);
                   setTpinOpen(true);
                 }}

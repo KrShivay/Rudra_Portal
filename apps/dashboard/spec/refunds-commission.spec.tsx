@@ -59,6 +59,7 @@ it("includes switched-off services in refund lookup", async () => {
           required: [],
           agentCode: "10000001",
           moneyBlockedUntil: null,
+          termsAccepted: true,
           entitlements: [{ serviceCode: "recharge", enabled: false }],
         }),
       ),

@@ -1,0 +1,4 @@
+{
+  "extends": "@rd/config/tsconfig",
+  "include": ["src", "spec"]
+}

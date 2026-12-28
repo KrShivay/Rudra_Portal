@@ -4,6 +4,7 @@ import android.app.Application
 import com.application.rdagent.common.net.KitAppTransport
 import dev.rd.kit.core.KitError
 import dev.rd.kit.core.http.GeoFix
+import dev.rd.kit.location.FixAcquireResult
 import dev.rd.kit.core.http.KitHttpClient
 import java.net.ServerSocket
 import kotlin.concurrent.thread

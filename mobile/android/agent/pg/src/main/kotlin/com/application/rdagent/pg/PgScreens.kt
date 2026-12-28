@@ -62,6 +62,7 @@ import com.application.rdagent.common.api.generated.AppLookupPgCustomerResponseS
 import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
+import com.application.rdagent.common.ui.WalletBalanceRow
 import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
@@ -1668,8 +1669,12 @@ fun PgSettleScreen(
                                 KitKeyValueRow(strings.gstLabel, formatRupees(quote.gst)),
                                 KitKeyValueRow(strings.totalChargesLabel, formatRupees(quote.totalCharges)),
                                 KitKeyValueRow(strings.walletDebitLabel, formatRupees(quote.debitAmount)),
-                                KitKeyValueRow(strings.availableBalanceLabel, formatRupees(quote.availableBalance)),
                             ),
+                        )
+                        WalletBalanceRow(
+                            label = strings.availableBalanceLabel,
+                            amountPaise = quote.availableBalance,
+                            modifier = Modifier.testTag("pg-settle-quote-balance"),
                         )
                     }
                 }

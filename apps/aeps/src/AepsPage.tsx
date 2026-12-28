@@ -16,7 +16,7 @@ import { useGetAepsAuthenticationQuery } from "@rd/api-client";
 import { AepsAccess } from "./AepsAccess";
 import { AgentAuthenticationDialog } from "./AgentAuthentication";
 import { AepsTransactionForm } from "./AepsTransactionForm";
-import { kindLabel, kinds } from "./aeps";
+import { kinds } from "./aeps";
 import { aepsMessages } from "./messages";
 import type { AepsKind } from "./api";
 
@@ -99,7 +99,7 @@ function Aeps() {
         testId="aeps-header"
         icon={<ServiceIcon name="fingerprint" />}
         title="AePS"
-        description="Offer Aadhaar-enabled banking services."
+        description={msg.description}
         navigation={
           !(query.isLoading && !status) &&
           !(query.isError && !status) && (
@@ -114,7 +114,7 @@ function Aeps() {
               {authenticated && validUntil && (
                 <Chip
                   data-testid="aeps-authenticated"
-                  label={`Authenticated until ${formatDateTime(validUntil)}`}
+                  label={msg.authenticatedUntil(formatDateTime(validUntil))}
                   color="success"
                   variant="outlined"
                   size="small"
@@ -124,17 +124,12 @@ function Aeps() {
               <SegmentedTabs
                 testId="aeps-navigation"
                 revealOptions
-                label="AePS services"
+                label={msg.servicesLabel}
                 value={tab}
                 onChange={selectTab}
                 tabs={tabs.map((value) => ({
                   value,
-                  label:
-                    value === "today"
-                      ? "Today"
-                      : value === "cash_deposit"
-                        ? msg.cashDeposit
-                        : kindLabel[value],
+                  label: value === "today" ? msg.today : msg.kindLabels[value],
                   id: id + value,
                   panelId: id + "-panel",
                   disabled: busy && value !== tab,
@@ -148,7 +143,7 @@ function Aeps() {
         <Suspense
           fallback={
             <Typography role="status" data-testid="aeps-invoice-loading">
-              Loading transaction…
+              {msg.loadingTransaction}
             </Typography>
           }
         >
@@ -161,13 +156,13 @@ function Aeps() {
       )}
       {query.isLoading && !status ? (
         <Typography role="status" data-testid="aeps-auth-loading">
-          Checking AePS authentication…
+          {msg.checkingAuth}
         </Typography>
       ) : query.isError && !status ? (
         <EmptyState
           testId="aeps-auth-error"
-          title="AePS authentication unavailable"
-          description="Could not verify your daily AePS authentication status."
+          title={msg.authUnavailable}
+          description={msg.authUnavailableDescription}
           action={
             <Button
               testId="aeps-auth-retry"
@@ -175,7 +170,7 @@ function Aeps() {
               variant="outlined"
               onClick={() => void query.refetch()}
             >
-              Retry
+              {msg.retry}
             </Button>
           }
         />

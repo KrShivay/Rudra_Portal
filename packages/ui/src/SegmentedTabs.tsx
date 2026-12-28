@@ -30,7 +30,9 @@ export function SegmentedTabs<Value extends string>({
   return (
     <Tabs
       aria-label={label}
-      className="rd-segmented-tabs"
+      className={
+        revealOptions ? "rd-segmented-tabs rd-segmented-tabs--reveal" : "rd-segmented-tabs"
+      }
       data-testid={testId}
       value={value}
       onChange={(_event, next: Value) => onChange(next)}
@@ -48,13 +50,17 @@ export function SegmentedTabs<Value extends string>({
         ...(revealOptions && {
           maxWidth: "100%",
           minWidth: 0,
-          "& .MuiTab-root": { whiteSpace: "normal", overflowWrap: "anywhere" },
         }),
       }}
     >
       {tabs.map((tab) => (
         <Tab
-          {...(revealOptions ? { wrapped: true } : {})}
+          {...(revealOptions
+            ? {
+                wrapped: true,
+                sx: { whiteSpace: "nowrap", flexShrink: 0, minWidth: "max-content", px: 1.5 },
+              }
+            : {})}
           key={tab.value}
           value={tab.value}
           label={tab.label}

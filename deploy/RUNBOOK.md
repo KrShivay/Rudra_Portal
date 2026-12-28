@@ -112,7 +112,7 @@ The BFF `app` role must have no CONNECT privilege on `coresim`.
    ```sh
    bash deploy/scripts/render-nginx.sh deploy/nginx/domains.env /tmp/portal-nginx
    # On server: install rendered directory as /etc/nginx/portal,
-   # symlink portal.conf, one <remote>.conf per remote (dashboard, credit, recharge, bbps, dmt, aeps, settlement, upi, pg, insurance, cms, network, devices, registration), api.conf, kyc.conf, admin.conf and admin-api.conf into /etc/nginx/conf.d/,
+   # symlink portal.conf, one <remote>.conf per remote (dashboard, credit, recharge, bbps, dmt, aeps, settlement, upi, pg, insurance, cms, network, devices, registration), api.conf, kyc.conf, sales.conf, admin.conf and admin-api.conf into /etc/nginx/conf.d/,
    # remove distro default site, then nginx -t and systemctl reload nginx.
    ```
 
@@ -230,6 +230,8 @@ Install the separate decrypted environment at `/etc/rudra-admin/admin-api.env`
 its `current` symlink, restart `admin-api`, and check
 `http://127.0.0.1:3301/readyz` and the public HTTPS readiness URL. The admin web
 and admin API must be on the same site for the strict, host-only session cookie.
+For Sales, include `SALES_DOMAIN` in the certificate and set the BFF's `SALES_ORIGIN` to the exact HTTPS origin. Build with `pnpm sales:web:build`, stage `sales/web/dist` under `/srv/rudra/sales/web/<release>`, and write `config.json` with only `apiUrl` set to that same origin. Point `/srv/rudra/sales/web/current` at the release. The Sales host proxies `/sales/` to the BFF and the general API host blocks that path.
+
 Set `ADMIN_WEB_ORIGIN` to the exact admin web origin. For a separate KYC web
 release, set `KYC_WEB_ORIGIN` to its exact HTTPS origin and `KYC_DOMAIN` in the
 nginx domain file. Deploy the KYC site on the same site as admin-api and point
@@ -436,7 +438,7 @@ The local scripts use launchd user agents instead of systemd, a mkdir lock inste
 Nginx binds only `127.0.0.1:8080` and `127.0.0.1:8443`. Every app and API uses a
 `*.v2.localhost` name (`https://<name>.v2.localhost:8443`) without `/etc/hosts` entries.
 Re-run `pnpm deploy:local:up` when upgrading to add new hostnames to the local TLS
-certificate and environment. KYC web is served once staged at `$SRV/kyc/web/current`.
+certificate and environment. Sales web uses `sales.v2.localhost` and `$SRV/sales/web/current`. KYC web is served once staged at `$SRV/kyc/web/current`.
 A local CA replaces Let's Encrypt; trust it in
 the login keychain only if desired. Docker hosts Postgres at 127.0.0.1:55432
 and Redis at 127.0.0.1:56379; existing 5432/6379 services are untouched.

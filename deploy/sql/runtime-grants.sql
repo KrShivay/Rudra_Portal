@@ -75,7 +75,7 @@ GRANT UPDATE (status, status_changed_at) ON public.onboarding_request_context TO
 -- Server-driven onboarding config: BFF reads published/pinned versions and seeds v1 if empty.
 GRANT SELECT, INSERT ON public.onboarding_configs TO app;
 -- Field SDKs: no DELETE on any SDK table (status changes only).
-GRANT SELECT ON public.sdk_clients, public.sdk_configs, public.sdk_option_lists, public.sdk_option_items, public.i18n_locales, public.i18n_packs, public.attendance_geofence_settings, public.attendance_geofence_points TO app;
+GRANT SELECT ON public.sdk_clients, public.sdk_configs, public.sdk_option_lists, public.sdk_option_items, public.i18n_locales, public.i18n_packs, public.attendance_geofence_settings, public.attendance_geofence_points, public.attendance_tracking_settings TO app;
 GRANT SELECT, INSERT ON public.sdk_files, public.sdk_submissions, public.sdk_location_points, public.attendance_events TO app;
 GRANT UPDATE (status, updated_at) ON public.sdk_files TO app;
 -- Agent app authentication retains device, PIN and token records through status changes.
@@ -90,3 +90,9 @@ GRANT UPDATE (expired_at) ON public.credit_slips TO app;
 GRANT USAGE ON SCHEMA sales TO app;
 GRANT SELECT ON sales.levels, sales.employees, sales.tail_mappings TO app;
 GRANT UPDATE (last_sign_in_at) ON sales.employees TO app;
+-- Sales web and field app auth (SALES-6): sessions, devices, refresh tokens, and role permission lookup (never backoffice_users).
+GRANT SELECT, INSERT ON sales.devices, sales.sessions, sales.refresh_tokens TO app;
+GRANT UPDATE (status, revoked_reason, revoked_at, last_seen_at) ON sales.devices TO app;
+GRANT UPDATE (status, ended_reason, last_seen_at, ended_at) ON sales.sessions TO app;
+GRANT UPDATE (status, revoked_reason, revoked_at) ON sales.refresh_tokens TO app;
+GRANT SELECT ON admin.backoffice_roles, admin.backoffice_role_responsibilities, admin.backoffice_responsibilities, admin.backoffice_responsibility_permissions TO app;

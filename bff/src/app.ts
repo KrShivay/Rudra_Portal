@@ -167,8 +167,23 @@ import { startSdkInvalidationSubscriber } from "./modules/sdk/invalidation.js";
 import { registerPortalBrandRoute } from "./modules/sdk/portal-brand.js";
 import { registerPortalI18nRoutes } from "./modules/sdk/portal-i18n.js";
 import { createDbOptionSource, type SdkOptionSource } from "./modules/sdk/options.js";
-import { createSdkRepository, type SdkRepository } from "./modules/sdk/repository.js";
+import { istDateString } from "./modules/sdk/attendance.js";
+import {
+  createSdkRepository,
+  readTrackingSettings,
+  type SdkRepository,
+} from "./modules/sdk/repository.js";
 import { createAppAuthGuard, rejectAppTokensOutsideApp } from "./modules/app-auth/auth.js";
+import {
+  createFieldAppGuard,
+  createSalesWebGuard,
+  rejectFieldTokensOutsideField,
+} from "./modules/sales/auth.js";
+import { registerSalesAttendanceRoutes } from "./modules/sales/attendance.js";
+import { registerSalesTrailRoutes } from "./modules/sales/trail.js";
+import { createSalesRepository } from "./modules/sales/repository.js";
+import { registerSalesAuthRoutes, registerSalesMeRoutes } from "./modules/sales/routes.js";
+import { createSalesAuthService } from "./modules/sales/service.js";
 import {
   createAppRepository,
   revokeAppAccessAfterRecovery,
@@ -364,6 +379,14 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
               "Play Integrity token or 'unavailable;<reason>' on Android app money writes.",
             schema: { type: "string", maxLength: 8192 },
           },
+          XAppVersionCode: {
+            name: "X-App-Version-Code",
+            in: "header",
+            required: false,
+            description:
+              "Android app versionCode (positive integer). Required on login and unlock when APP_MIN_VERSION_CODE > 0.",
+            schema: { type: "string", pattern: "^[1-9]\\d*$" },
+          },
         },
         headers: {
           ContentLanguage: {
@@ -391,6 +414,11 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
             type: "http",
             scheme: "bearer",
             description: "Short-lived SDK token from POST /partner/sdk/v1/sessions",
+          },
+          fieldBearer: {
+            type: "http",
+            scheme: "bearer",
+            description: "Sales field app access token from device bind or refresh",
           },
         },
       },
@@ -541,6 +569,22 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
               }
             }
           }
+          if (
+            operation.operationId === "appLogin" ||
+            operation.operationId === "appUnlock" ||
+            operation.operationId === "appBiometricUnlock"
+          ) {
+            const hasVersionHeader = (operation.parameters ?? []).some(
+              (param) =>
+                "$ref" in param && param.$ref === "#/components/parameters/XAppVersionCode",
+            );
+            if (!hasVersionHeader) {
+              operation.parameters = [
+                ...(operation.parameters ?? []),
+                { $ref: "#/components/parameters/XAppVersionCode" },
+              ];
+            }
+          }
           let hasProblem = false;
           for (const [status, response] of Object.entries(operation.responses ?? {})) {
             if (
@@ -631,6 +675,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   rejectApplicantTokensOutsideOnboarding(app);
   rejectAppTokensOutsideApp(app);
   rejectSdkTokensOutsideSdk(app);
+  rejectFieldTokensOutsideField(app);
   const observeRedis = createRedisMetrics(registry);
   if (dependencies.redis instanceof Redis) observeRedis(dependencies.redis, "app");
   const status = z.object({ status: z.literal("ok") });
@@ -732,6 +777,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           recordLoginDevice: unavailable,
           setFactor: unavailable,
           reset: unavailable,
+          hasTermsOrExistingIdempotency: unavailable,
         });
   const smsDelivery = createSmsDeliveryStore(dependencies.redis, config.OTP_TTL_SECONDS);
   const smsSender: SmsSender =
@@ -782,6 +828,42 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     await app.register(async (api) => routes(api, false), { prefix: portalPrefix });
     appServices.push({ prefix: `/app/${domain}/v1`, register: (api) => routes(api, true) });
   }
+  async function mountSalesService(
+    domain: string,
+    routes: (api: FastifyInstance, fieldSurface: boolean) => Promise<void> | void,
+  ) {
+    await app.register(async (api) => routes(api, false), { prefix: `/sales/${domain}/v1` });
+    await app.register(async (api) => routes(api, true), { prefix: `/field/${domain}/v1` });
+  }
+  const salesRepository = dependencies.database.db
+    ? createSalesRepository(dependencies.database.db, config)
+    : undefined;
+  const salesWebGuard = createSalesWebGuard(dependencies.redis, config, salesRepository);
+  const fieldAppGuard = createFieldAppGuard(dependencies.redis, salesRepository);
+  const salesAuth = createSalesAuthService({
+    config,
+    redis: dependencies.redis,
+    repository: salesRepository,
+    captcha: createCaptchaProvider(
+      dependencies.redis,
+      config.CAPTCHA_TTL_SECONDS,
+      captchaTestWriter,
+    ),
+    sms: smsSender,
+    audit,
+  });
+  await mountSalesService("auth", (api, fieldSurface) =>
+    registerSalesAuthRoutes(
+      api,
+      salesAuth,
+      fieldSurface ? fieldAppGuard : salesWebGuard,
+      config,
+      fieldSurface,
+    ),
+  );
+  await mountSalesService("me", (api, fieldSurface) =>
+    registerSalesMeRoutes(api, fieldSurface ? fieldAppGuard : salesWebGuard, fieldSurface),
+  );
   const factors = createFactorService(
     config,
     dependencies.redis,
@@ -811,7 +893,15 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     appAuthRepository ? (agentId) => appAuthRepository.revokeActiveAppTokens(agentId) : undefined,
   );
   await app.register(
-    async (api) => registerAppAuthRoutes(api, appAuth, appGuard, factors, registrationBootstrap),
+    async (api) =>
+      registerAppAuthRoutes(
+        api,
+        appAuth,
+        appGuard,
+        factors,
+        registrationBootstrap,
+        config.APP_MIN_VERSION_CODE,
+      ),
     {
       prefix: "/app/auth/v1",
     },
@@ -951,9 +1041,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await mountService("reports", (api) =>
     registerReportRoutes(api, { db: dependencies.database.db, core, factors, keyring }),
   );
-  await app.register(async (api) => registerRefundRoutes(api, { factors, core }), {
-    prefix: "/portal/transactions/v1",
-  });
+  await mountService("transactions", (api) => registerRefundRoutes(api, { factors, core }));
   await mountService("commission", (api) => registerCommissionRoutes(api, { factors, core }));
   await mountService("wallet", (api) =>
     registerWalletRoutes(api, {
@@ -1019,30 +1107,28 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   await mountService("registration", (api, appSurface) =>
     registerRegistrationRoutes(api, core, factors, audit, appSurface),
   );
-  await mountService("devices", (api, appSurface) =>
-    registerDeviceRoutes(
+  await mountService("devices", (api) =>
+    registerDeviceRoutes(api, {
+      core,
+      database: dependencies.database as Database,
+      redis: dependencies.redis,
+      config,
+      factors,
+      serviceCatalogue,
+    }),
+  );
+  await mountService("kyc", (api, appSurface) =>
+    registerKycRoutes(
       api,
       {
         core,
         database: dependencies.database as Database,
         redis: dependencies.redis,
-        config,
         factors,
-        serviceCatalogue,
+        config,
       },
       appSurface,
     ),
-  );
-  await app.register(
-    async (api) =>
-      registerKycRoutes(api, {
-        core,
-        database: dependencies.database as Database,
-        redis: dependencies.redis,
-        factors,
-        config,
-      }),
-    { prefix: "/portal/kyc/v1" },
   );
   await app.register(
     async (api) =>
@@ -1240,13 +1326,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   const downloads = dependencies.database.db
     ? createDownloadRepository(dependencies.database.db)
     : { list: unavailable, file: unavailable };
-  await app.register(
-    (api) =>
-      registerDownloadRoutes(api, {
-        current: (id) => factors.current(id, true),
-        repository: downloads,
-      }),
-    { prefix: "/portal/downloads/v1" },
+  await mountService("downloads", (api) =>
+    registerDownloadRoutes(api, {
+      current: (id) => factors.current(id, true),
+      currentFor: (request) => factors.currentFor(request, true),
+      repository: downloads,
+    }),
   );
   await mountService("profile", (api) =>
     registerProfileRoutes(api, {
@@ -1270,10 +1355,33 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     }),
   );
   const sdkAuth = createSdkAuth({
+    sales: salesRepository,
+    getTrackingSettings: dependencies.database.db
+      ? () => readTrackingSettings(dependencies.database.db!, istDateString(Date.now()))
+      : undefined,
     redis: dependencies.redis,
     clients: dependencies.sdkClients ?? createSdkClientRepository(dependencies.database.db),
     audit,
   });
+  await mountSalesService("attendance", (api, field) =>
+    registerSalesAttendanceRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      dependencies.database.db,
+      sdkAuth,
+      audit,
+    ),
+  );
+  await mountSalesService("trail", (api, field) =>
+    registerSalesTrailRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      dependencies.database.db,
+      audit,
+    ),
+  );
   const sdkConfigStore =
     dependencies.sdkConfigStore ??
     createSdkConfigStore({

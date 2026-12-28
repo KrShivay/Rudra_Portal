@@ -17,14 +17,18 @@ import { inspectSlip } from "../credit/slip-inspect.js";
 import { slipContentTypes } from "../credit/types.js";
 import { callCore, coreContext } from "../onboarding/core.js";
 import { pincodeParams, pincodeResultSchema } from "../onboarding/schemas.js";
-import { evaluateAttendanceGeofence, istDateString } from "./attendance.js";
+import { evaluateAttendanceGeofence, istDateString, trackingWindow } from "./attendance.js";
 import { MAX_SDK_SESSION_TTL_SECONDS, sha256Hex, type createSdkAuth } from "./auth.js";
 import type { SdkConfigStore } from "./config-store.js";
 import { registerSdkI18nRoutes } from "./i18n/routes.js";
 import { createSdkI18nStore, type SdkI18nStore } from "./i18n/store.js";
 import type { SdkOptionSource } from "./options.js";
 import { SDK_PATHS } from "./paths.js";
-import type { SdkRepository } from "./repository.js";
+import {
+  partitionEmployeeTrailPoints,
+  withEmployeeAttendanceLock,
+  type SdkRepository,
+} from "./repository.js";
 import { evaluateJourneySubmission, resolveAndValidateSubmissionFiles } from "./submission.js";
 import type { SdkDependencies } from "./types.js";
 
@@ -65,7 +69,7 @@ const partnerSessionBody = z.strictObject({
   ttlSeconds: z.number().int().min(60).max(MAX_SDK_SESSION_TTL_SECONDS).optional(),
 });
 
-const partnerSessionResponse = z.object({
+export const partnerSessionResponse = z.object({
   token: z.string(),
   tokenType: z.literal("Bearer"),
   expiresIn: z.number().int(),
@@ -124,6 +128,19 @@ const submissionResponseSchema = z.object({
   message: z.string(),
 });
 
+function hasControlChars(val: string): boolean {
+  for (let i = 0; i < val.length; i++) {
+    const code = val.charCodeAt(i);
+    if (code <= 0x1f || (code >= 0x7f && code <= 0x9f)) return true;
+  }
+  return false;
+}
+
+const invalidFixTime = () =>
+  new ApplicationError(422, "SDK_TRAIL_INVALID", "Location point fixTime is invalid", {
+    reason: "SDK_LOCATION_FIX_TIME_INVALID",
+  });
+
 const trailPointSchema = z.strictObject({
   deviceId: z.string().trim().min(1).max(128),
   seq: z.number().int().nonnegative(),
@@ -133,15 +150,35 @@ const trailPointSchema = z.strictObject({
   fixTime: z.iso.datetime(),
   provider: z.string().trim().min(1).max(32),
   isMock: z.boolean(),
+  address: z
+    .string()
+    .max(300)
+    .refine((val) => !hasControlChars(val), "Address must not contain control characters")
+    .nullable()
+    .optional(),
 });
 
 const trailBodySchema = z.strictObject({
   points: z.array(trailPointSchema).min(1).max(TRAIL_MAX_POINTS),
 });
 
+const trailSkippedReasonSchema = z.enum([
+  "FUTURE_TIME",
+  "TOO_OLD",
+  "AFTER_END_TIME",
+  "OUTSIDE_PUNCH",
+]);
+
+const trailSkippedPointSchema = z.object({
+  seq: z.number().int().nonnegative(),
+  reason: trailSkippedReasonSchema,
+});
+
 const trailResponseSchema = z.object({
   accepted: z.number().int().nonnegative(),
   duplicates: z.number().int().nonnegative(),
+  skipped: z.number().int().nonnegative().optional(),
+  skippedPoints: z.array(trailSkippedPointSchema).optional(),
 });
 
 const ATTENDANCE_MAX_GEO_AGE_MS = 120_000;
@@ -158,6 +195,9 @@ const attendanceEventBodySchema = z.strictObject({
 });
 
 const attendanceEventResponseSchema = z.object({
+  serverTime: z.iso.datetime().optional(),
+  trackingEndsAt: z.iso.datetime().optional(),
+  shouldTrack: z.boolean().optional(),
   ok: z.literal(true),
   eventId: z.string().uuid(),
   eventType: z.enum(["check_in", "check_out"]),
@@ -171,7 +211,7 @@ const attendanceEventResponseSchema = z.object({
   message: z.string(),
 });
 
-const attendanceSummaryItemSchema = z.object({
+export const attendanceSummaryItemSchema = z.object({
   eventId: z.string().uuid(),
   eventType: z.enum(["check_in", "check_out"]),
   eventDate: z.string(),
@@ -666,17 +706,69 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
     async (request, reply) => {
       reply.header("Cache-Control", "no-store");
       const session = auth.session(request);
-      const maxTime = now() + TRAIL_MAX_FUTURE_SKEW_MS;
+      if (session.field && request.body.points.some((p) => p.isMock)) {
+        throw new ApplicationError(403, "LOCATION_MOCKED", "Mock location refused", {
+          reason: "FIELD_TRAIL_MOCKED",
+        });
+      }
+      const nowMs = now();
+      if (session.field) {
+        const parsedPoints = request.body.points.map((p) => {
+          const fixMs = Date.parse(p.fixTime);
+          if (!Number.isFinite(fixMs)) {
+            throw invalidFixTime();
+          }
+          const trimmedAddress = p.address?.trim();
+          return {
+            deviceId: session.field!.deviceId,
+            seq: p.seq,
+            lat: p.lat,
+            lon: p.lon,
+            accuracyM: p.accuracyM,
+            fixTime: new Date(fixMs),
+            provider: p.provider,
+            isMock: p.isMock,
+            address: trimmedAddress && trimmedAddress.length > 0 ? trimmedAddress : null,
+          };
+        });
+        const { acceptedPoints, skippedPoints } = await partitionEmployeeTrailPoints(
+          deps.db!,
+          session.subject,
+          parsedPoints,
+          nowMs,
+        );
+        const counts = await repository.insertLocationPoints(
+          session.clientDbId,
+          session.subject,
+          acceptedPoints,
+        );
+        const result = {
+          accepted: counts.accepted,
+          duplicates: counts.duplicates,
+          skipped: skippedPoints.length,
+          skippedPoints,
+        };
+        await deps.audit({
+          requestId: request.id,
+          ip: request.ip,
+          actorId: session.subject,
+          action: "sales.attendance.trail",
+          meta: {
+            accepted: result.accepted,
+            duplicates: result.duplicates,
+            skipped: result.skipped,
+          },
+        });
+        return reply.code(200).send(result);
+      }
+
+      const maxTime = nowMs + TRAIL_MAX_FUTURE_SKEW_MS;
       const parsedPoints = request.body.points.map((p) => {
         const fixMs = Date.parse(p.fixTime);
         if (!Number.isFinite(fixMs) || fixMs > maxTime) {
-          throw new ApplicationError(
-            422,
-            "SDK_TRAIL_INVALID",
-            "Location point fixTime is invalid or too far in the future",
-            { reason: "SDK_LOCATION_FIX_TIME_INVALID" },
-          );
+          throw invalidFixTime();
         }
+        const trimmedAddress = p.address?.trim();
         return {
           deviceId: p.deviceId,
           seq: p.seq,
@@ -686,6 +778,7 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
           fixTime: new Date(fixMs),
           provider: p.provider,
           isMock: p.isMock,
+          address: trimmedAddress && trimmedAddress.length > 0 ? trimmedAddress : null,
         };
       });
 
@@ -724,7 +817,10 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         repository.getAttendanceGeofenceConfig(session.subject),
       ]);
       const checkInRow = events.find((e) => e.eventType === "check_in") ?? null;
-      const checkOutRow = events.find((e) => e.eventType === "check_out") ?? null;
+      const checkOutRow =
+        session.field && events[0]?.eventType === "check_in"
+          ? null
+          : (events.find((e) => e.eventType === "check_out") ?? null);
       const toSummary = (row: NonNullable<typeof checkInRow>) => ({
         eventId: row.id,
         eventType: row.eventType,
@@ -733,7 +829,15 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         status: row.status,
         recordedAt: row.createdAt.toISOString(),
       });
-      const nextAction = !checkInRow ? "check_in" : !checkOutRow ? "check_out" : "completed";
+      const nextAction = session.field
+        ? events[0]?.eventType === "check_in"
+          ? "check_out"
+          : "check_in"
+        : !checkInRow
+          ? "check_in"
+          : !checkOutRow
+            ? "check_out"
+            : "completed";
       return reply.code(200).send({
         eventDate,
         serverTime: new Date(nowMs).toISOString(),
@@ -754,7 +858,12 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         ...sdkSecurity,
         headers: submissionHeadersSchema,
         body: attendanceEventBodySchema,
-        response: { 200: attendanceEventResponseSchema, 201: attendanceEventResponseSchema, ...sdkErrors, 428: sdkProblemSchema },
+        response: {
+          200: attendanceEventResponseSchema,
+          201: attendanceEventResponseSchema,
+          ...sdkErrors,
+          428: sdkProblemSchema,
+        },
       },
     },
     async (request, reply) => {
@@ -805,19 +914,11 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
         team: request.body.team ?? null,
       });
 
-      const lockKey = `idem:sdk:attendance:${session.clientDbId}:${idemKey}`;
-      const lockToken = randomBytes(16).toString("hex");
-      const acquired = await redis.set(lockKey, lockToken, "PX", 10_000, "NX");
-      if (acquired !== "OK") {
-        throw new ApplicationError(409, "CONFLICT", "Request is already in progress", {
-          reason: "SDK_ATTENDANCE_LOCK_BUSY",
-        });
-      }
-
-      try {
+      const record = async (repository: SdkRepository) => {
         const existingByIdem = await repository.findAttendanceByIdempotencyKey(
           session.clientDbId,
           idemKey,
+          session.field ? session.subject : undefined,
         );
         if (existingByIdem) {
           if (existingByIdem.requestHash !== reqHash) {
@@ -841,42 +942,86 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
             existingByIdem.eventType === "check_in"
               ? "SDK_ATTENDANCE_CHECKIN_RECORDED"
               : "SDK_ATTENDANCE_CHECKOUT_RECORDED";
-          return await reply.code(200).send({
-            ok: true as const,
-            eventId: existingByIdem.id,
-            eventType: existingByIdem.eventType,
-            eventDate: existingByIdem.eventDate,
-            geofenceStatus: existingByIdem.geofenceStatus,
-            status: existingByIdem.status,
-            duplicate: true,
-            distanceM: existingByIdem.geofenceDistanceM,
-            matchedPointName: null,
-            recordedAt: existingByIdem.createdAt.toISOString(),
-            message: userMessage(msgCode, lang),
-          });
+          const latest = session.field
+            ? (
+                await repository.listTodayAttendance(
+                  session.clientDbId,
+                  session.subject,
+                  existingByIdem.eventDate,
+                )
+              )[0]
+            : undefined;
+          const trackingSettings = session.field
+            ? await repository.getAttendanceTrackingSettings(existingByIdem.eventDate)
+            : undefined;
+          return {
+            code: 200 as const,
+            body: {
+              ...(session.field &&
+                trackingWindow(
+                  existingByIdem.eventDate,
+                  latest?.id === existingByIdem.id && existingByIdem.eventType === "check_in",
+                  now(),
+                  trackingSettings?.trackingEndTime,
+                )),
+              ok: true as const,
+              eventId: existingByIdem.id,
+              eventType: existingByIdem.eventType,
+              eventDate: existingByIdem.eventDate,
+              geofenceStatus: existingByIdem.geofenceStatus,
+              status: existingByIdem.status,
+              duplicate: true,
+              distanceM: existingByIdem.geofenceDistanceM,
+              matchedPointName: null,
+              recordedAt: existingByIdem.createdAt.toISOString(),
+              message: userMessage(msgCode, lang),
+            },
+          };
         }
 
-        const eventDate = istDateString(nowMs);
-        const existingDaily = await repository.findActiveDailyAttendance(
-          session.clientDbId,
-          session.subject,
-          request.body.eventType,
-          eventDate,
-        );
+        const eventDate = istDateString(session.field ? now() : nowMs);
+        if (session.field) {
+          const [last] = await repository.listTodayAttendance(
+            session.clientDbId,
+            session.subject,
+            eventDate,
+          );
+          if (last?.eventType === "check_in") {
+            if (request.body.eventType === "check_in")
+              throw new ApplicationError(409, "SALES_PUNCH_OPEN", "Already punched in", {
+                reason: "SALES_ATTENDANCE_ALREADY_OPEN",
+              });
+          } else if (request.body.eventType === "check_out") {
+            throw new ApplicationError(409, "SALES_PUNCH_REQUIRED", "Punch in first", {
+              reason: "SALES_ATTENDANCE_NOT_OPEN",
+            });
+          }
+        }
+        const existingDaily = session.field
+          ? null
+          : await repository.findActiveDailyAttendance(
+              session.clientDbId,
+              session.subject,
+              request.body.eventType,
+              eventDate,
+            );
         if (existingDaily) {
-          return await reply.code(200).send({
-            ok: true as const,
-            eventId: existingDaily.id,
-            eventType: existingDaily.eventType,
-            eventDate: existingDaily.eventDate,
-            geofenceStatus: existingDaily.geofenceStatus,
-            status: existingDaily.status,
-            duplicate: true,
-            distanceM: existingDaily.geofenceDistanceM,
-            matchedPointName: null,
-            recordedAt: existingDaily.createdAt.toISOString(),
-            message: userMessage("SDK_ATTENDANCE_ALREADY_RECORDED", lang),
-          });
+          return {
+            code: 200 as const,
+            body: {
+              ok: true as const,
+              eventId: existingDaily.id,
+              eventType: existingDaily.eventType,
+              eventDate: existingDaily.eventDate,
+              geofenceStatus: existingDaily.geofenceStatus,
+              status: existingDaily.status,
+              duplicate: true,
+              distanceM: existingDaily.geofenceDistanceM,
+              matchedPointName: null,
+              recordedAt: existingDaily.createdAt.toISOString(),
+              message: userMessage("SDK_ATTENDANCE_ALREADY_RECORDED", lang),
+            },
+          };
         }
 
         const loadedFiles = await repository.findFilesByIds([request.body.selfieFileRef]);
@@ -938,7 +1083,7 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
             deviceInfo,
             attachSelfie: false,
           });
-          throw new ApplicationError(
+          return new ApplicationError(
             403,
             "ATTENDANCE_OUTSIDE_GEOFENCE",
             userMessage("ATTENDANCE_OUTSIDE_GEOFENCE", lang),
@@ -974,19 +1119,63 @@ export async function registerSdkRoutes(app: FastifyInstance, deps: SdkRoutesDep
             ? "SDK_ATTENDANCE_CHECKIN_RECORDED"
             : "SDK_ATTENDANCE_CHECKOUT_RECORDED";
 
-        return await reply.code(201).send({
-          ok: true as const,
-          eventId: created.id,
-          eventType: created.eventType,
-          eventDate: created.eventDate,
-          geofenceStatus: created.geofenceStatus,
-          status: created.status,
-          duplicate: false,
-          distanceM: created.geofenceDistanceM,
-          matchedPointName: geoEval.pointName,
-          recordedAt: created.createdAt.toISOString(),
-          message: userMessage(msgCode, lang),
+        const trackingSettings = session.field
+          ? await repository.getAttendanceTrackingSettings(eventDate)
+          : undefined;
+
+        return {
+          code: 201 as const,
+          body: {
+            ...(session.field &&
+              trackingWindow(
+                eventDate,
+                created.eventType === "check_in",
+                now(),
+                trackingSettings?.trackingEndTime,
+              )),
+            ok: true as const,
+            eventId: created.id,
+            eventType: created.eventType,
+            eventDate: created.eventDate,
+            geofenceStatus: created.geofenceStatus,
+            status: created.status,
+            duplicate: false,
+            distanceM: created.geofenceDistanceM,
+            matchedPointName: geoEval.pointName,
+            recordedAt: created.createdAt.toISOString(),
+            message: userMessage(msgCode, lang),
+          },
+        };
+      };
+      if (session.field) {
+        const result = await withEmployeeAttendanceLock(deps.db!, session.subject, record);
+        await deps.audit({
+          requestId: request.id,
+          ip: request.ip,
+          actorId: session.subject,
+          action: "sales.attendance.punch",
+          meta: {
+            eventType: request.body.eventType,
+            result: result instanceof ApplicationError ? result.code : result.body.eventId,
+          },
         });
+        if (result instanceof ApplicationError) throw result;
+        return reply.code(result.code).send(result.body);
+      }
+
+      const lockKey = `idem:sdk:attendance:${session.clientDbId}:${idemKey}`;
+      const lockToken = randomBytes(16).toString("hex");
+      const acquired = await redis.set(lockKey, lockToken, "PX", 10_000, "NX");
+      if (acquired !== "OK") {
+        throw new ApplicationError(409, "CONFLICT", "Request is already in progress", {
+          reason: "SDK_ATTENDANCE_LOCK_BUSY",
+        });
+      }
+
+      try {
+        const result = await record(repository);
+        if (result instanceof ApplicationError) throw result;
+        return await reply.code(result.code).send(result.body);
       } finally {
         try {
           await redis.eval(

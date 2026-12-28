@@ -915,7 +915,7 @@ internal fun AppCreatePgIntraTransferResponse.toReceiptModel(
             ReceiptRow("fixed_charge", s.receiptFixedCharge, formatRupees(fixedCharge)),
             ReceiptRow("custom_charge", s.receiptCustomCharge, formatRupees(customCharge)),
             ReceiptRow("final_amount", s.receiptNetTransferred, formatRupees(finalAmount)),
-            ReceiptRow("balance", s.receiptPgWalletBalance, formatRupees(balancePaise), audience = ReceiptAudience.Agent),
+            ReceiptRow("balance", s.receiptPgWalletBalance, formatRupees(balancePaise), audience = ReceiptAudience.Agent, walletBalancePaise = balancePaise),
         ),
         reference = id,
         occurredAtMillis = parseIsoMillis(createdAt),

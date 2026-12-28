@@ -1,9 +1,9 @@
 import { Readable } from "node:stream";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { jsonSchemaTransform, type ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
+import { resolveCurrentFor } from "../auth/factors.js";
 import type { createDownloadRepository } from "./repository.js";
 import { downloadList, fileExtensions, type downloadItem } from "./schemas.js";
 
@@ -13,13 +13,16 @@ export async function registerDownloadRoutes(
   app: FastifyInstance,
   {
     current,
+    currentFor: currentFromRequest,
     repository,
   }: {
     current: (id: string | undefined) => Promise<{ profile: { id: string } }>;
+    currentFor?: (request: FastifyRequest) => Promise<{ profile: { id: string } }>;
     repository: ReturnType<typeof createDownloadRepository>;
   },
 ) {
   const api = app.withTypeProvider<ZodTypeProvider>();
+  const currentFor = resolveCurrentFor(current, currentFromRequest);
 
   api.get(
     "/",
@@ -28,7 +31,7 @@ export async function registerDownloadRoutes(
       schema: { operationId: "listDownloads", response: { 200: downloadList, ...errors } },
     },
     async (request) => {
-      const { profile } = await current(request.cookies[sessionCookie]);
+      const { profile } = await currentFor(request);
       const groups = new Map<string, z.infer<typeof downloadItem>[]>();
       for (const { category, ...item } of await repository.list(profile.id)) {
         if (!groups.has(category)) groups.set(category, []);
@@ -74,7 +77,7 @@ export async function registerDownloadRoutes(
       },
     },
     async (request, reply) => {
-      const { profile } = await current(request.cookies[sessionCookie]);
+      const { profile } = await currentFor(request);
       const file = await repository.file(profile.id, request.params.id);
       if (!file)
         throw new ApplicationError(404, "NOT_FOUND", "Download not found", {

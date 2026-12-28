@@ -66,6 +66,7 @@ const sampleEvent = {
 
 describe("WP19 Attendance admin-web page", () => {
   it("hides correction and geofence edit controls when user only has admin.attendance.read", async () => {
+    const employee = { ...sampleEvent, employeeName: "Field Example", employeeCode: "ATT812" };
     server.use(
       http.get(origin + "/admin/auth/v1/me", () =>
         HttpResponse.json({
@@ -78,10 +79,10 @@ describe("WP19 Attendance admin-web page", () => {
         }),
       ),
       http.get(origin + "/admin/attendance/v1/events", () =>
-        HttpResponse.json({ items: [sampleEvent], total: 1 }),
+        HttpResponse.json({ items: [employee], total: 1 }),
       ),
       http.get(origin + `/admin/attendance/v1/events/${sampleEventId}`, () =>
-        HttpResponse.json(sampleEvent),
+        HttpResponse.json(employee),
       ),
       http.get(origin + "/admin/attendance/v1/geofence/settings", () =>
         HttpResponse.json({
@@ -100,8 +101,14 @@ describe("WP19 Attendance admin-web page", () => {
     renderApp("/attendance");
 
     expect(await screen.findByTestId(`attendance-row-${sampleEventId}`)).toBeVisible();
+    expect(screen.getByTestId(`attendance-row-${sampleEventId}`)).toHaveTextContent(
+      "Field Example (ATT812)",
+    );
     fireEvent.click(screen.getByTestId(`attendance-view-${sampleEventId}`));
     expect(await screen.findByTestId("attendance-detail-content")).toBeVisible();
+    expect(screen.getByTestId("attendance-detail-content")).toHaveTextContent(
+      "Field Example (ATT812)",
+    );
     expect(screen.queryByTestId("attendance-detail-correct-open")).toBeNull();
     fireEvent.click(screen.getByTestId("attendance-detail-close"));
 

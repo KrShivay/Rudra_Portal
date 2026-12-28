@@ -39,7 +39,8 @@ export function ServicePageLayout({
       payment={payment}
     />
   );
-  if (payment && split) return <ServicePaymentLayout form={form} context={context} />;
+  if (payment && split)
+    return <ServicePaymentLayout form={form} context={context} preserveSplit={reserveContext} />;
   return (
     <Box
       sx={{

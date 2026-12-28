@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button, Typography, type ButtonProps } from "@mui/material";
+import { useUiMessages } from "./messages";
 
 export function useRemainingSeconds(deadline: number) {
   const [now, setNow] = useState(Date.now);
@@ -29,6 +30,7 @@ export function ResendTimer({
   issuedAt?: number;
   onResend?: () => void;
 }) {
+  const msg = useUiMessages();
   const deadline = useMemo(
     () => (issuedAt ?? Date.now()) + (resendIn ?? 0) * 1000,
     [issuedAt, resendIn],
@@ -37,11 +39,12 @@ export function ResendTimer({
   if (sendsLeft === null || sendsLeft <= 0 || resendIn === null)
     return (
       <Typography variant="body2" role="status">
-        No more codes can be sent
+        {msg.otpLimitReached}
       </Typography>
     );
 
-  if (remaining)
+  if (remaining) {
+    const time = `${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, "0")}`;
     return (
       <Typography
         variant="body2"
@@ -49,13 +52,14 @@ export function ResendTimer({
         role="timer"
         sx={{ fontVariantNumeric: "tabular-nums" }}
       >
-        Resend in {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+        {msg.resendIn(time)}
       </Typography>
     );
+  }
 
   return (
     <Button type={type} onClick={onResend} disabled={disabled}>
-      Resend OTP
+      {msg.resendOtp}
     </Button>
   );
 }

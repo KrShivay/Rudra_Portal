@@ -482,6 +482,7 @@ it("reports pending setup and a future money cooldown on /me", async () => {
     entitlements: [],
     required: ["pin_setup", "tpin_setup"],
     moneyBlockedUntil: until.toISOString(),
+    termsAccepted: false,
   });
   vi.mocked(repository.profile).mockResolvedValue({
     ...(await repository.profile("x"))!,

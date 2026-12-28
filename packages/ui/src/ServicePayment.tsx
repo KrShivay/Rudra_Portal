@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { Children, useState, type KeyboardEvent, type ReactNode } from "react";
 import {
   Box,
   Button,
@@ -81,9 +81,11 @@ export function ServicePaymentHeader({
           "&:empty": { display: "none" },
           [theme.breakpoints.down("sm")]: {
             width: "100%",
-            "& .rd-segmented-tabs": {
-              width: "100%",
-              "& .MuiTab-root": { flex: "1 1 0", maxWidth: "none", px: 0.5 },
+            "& .rd-segmented-tabs": { width: "100%" },
+            "& .rd-segmented-tabs:not(.rd-segmented-tabs--reveal) .MuiTab-root": {
+              flex: "1 1 0",
+              maxWidth: "none",
+              px: 0.5,
             },
           },
         })}
@@ -133,12 +135,15 @@ function paymentShortcut(event: KeyboardEvent<HTMLDivElement>) {
 export function ServicePaymentLayout({
   form,
   context,
+  preserveSplit = false,
   testId,
 }: {
   form: ReactNode;
   context?: ReactNode;
+  preserveSplit?: boolean;
   testId?: string;
 }) {
+  const split = Boolean(context) || preserveSplit;
   return (
     <Box
       data-testid={testId}
@@ -147,8 +152,9 @@ export function ServicePaymentLayout({
         display: "grid",
         gridTemplateColumns: {
           xs: "minmax(0, 1fr)",
-          lg: "minmax(0, 7fr) minmax(0, 5fr)",
+          lg: split ? "minmax(0, 7fr) minmax(0, 5fr)" : "minmax(0, 1fr)",
         },
+        ...(split ? {} : { maxWidth: 640 }),
         gap: { xs: 1.5, md: 2 },
         alignItems: "start",
         [theme.breakpoints.down("sm")]: {
@@ -178,6 +184,7 @@ export function PaymentOverview({
   children?: ReactNode;
   testId?: string;
 }) {
+  const hasContent = Children.toArray(children).length > 0;
   return (
     <Stack
       component="section"
@@ -186,10 +193,17 @@ export function PaymentOverview({
       spacing={2}
       sx={{ minWidth: 0 }}
     >
-      <Stack direction="row" justifyContent="space-between" alignItems="center" gap={1}>
-        <Typography component="h2" variant="subtitle2">
-          Overview
-        </Typography>
+      <Stack
+        direction="row"
+        justifyContent={hasContent ? "space-between" : "flex-end"}
+        alignItems="center"
+        gap={1}
+      >
+        {hasContent && (
+          <Typography component="h2" variant="subtitle2">
+            Overview
+          </Typography>
+        )}
         <Button
           component="a"
           href={reportHref}
@@ -301,33 +315,53 @@ export function PaymentBreakdown({
       aria-label="Payment breakdown"
       data-testid={testId}
       variant="outlined"
-      sx={{ overflow: "hidden" }}
+      sx={{
+        width: "100%",
+        overflow: "hidden",
+        borderRadius: "var(--rd-fx-radius-card)",
+      }}
     >
-      {rows.map(({ label, value, emphasized }, index) => (
-        <Stack
-          key={label}
-          direction="row"
-          justifyContent="space-between"
-          alignItems="baseline"
-          gap={1}
-          sx={{
-            px: 2,
-            py: index ? 1.5 : 1,
-            ...(index && {
-              borderTop: 1,
-              borderColor: "divider",
-              bgcolor: "var(--rd-fx-surface-raised)",
-            }),
-          }}
-        >
-          <Typography variant="body2" fontWeight={emphasized ? 600 : undefined}>
-            {label}
-          </Typography>
-          <Typography component="div" variant={emphasized ? "h5" : "body2"}>
-            <Amount value={value / 100} />
-          </Typography>
-        </Stack>
-      ))}
+      {rows.map(({ label, value, emphasized }, index) => {
+        const prevEmphasized = index > 0 && Boolean(rows[index - 1]?.emphasized);
+        const startTotals = Boolean(emphasized) && !prevEmphasized;
+        return (
+          <Box
+            key={label}
+            sx={{
+              display: "grid",
+              gridTemplateColumns: "minmax(0, 1fr) auto",
+              alignItems: "baseline",
+              columnGap: 2,
+              px: 2,
+              py: emphasized ? 1.5 : 1,
+              ...(index > 0 && {
+                borderTop: 1,
+                borderColor: startTotals ? "var(--rd-fx-border-strong)" : "divider",
+              }),
+              ...(emphasized && { bgcolor: "var(--rd-fx-surface-raised)" }),
+            }}
+          >
+            <Typography
+              variant="body2"
+              fontWeight={emphasized ? 600 : undefined}
+              sx={{ overflowWrap: "anywhere" }}
+            >
+              {label}
+            </Typography>
+            <Typography
+              component="div"
+              variant={emphasized ? "h5" : "body2"}
+              sx={{
+                textAlign: "right",
+                whiteSpace: "nowrap",
+                fontVariantNumeric: "tabular-nums",
+              }}
+            >
+              <Amount value={value / 100} />
+            </Typography>
+          </Box>
+        );
+      })}
     </Paper>
   );
 }

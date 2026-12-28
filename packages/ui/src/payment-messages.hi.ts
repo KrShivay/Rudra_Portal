@@ -24,4 +24,6 @@ export const paymentHindi: typeof paymentEnglish = {
   tellCustomer: "ग्राहक को बताएं",
   paymentStillProcessing: "भुगतान अभी जारी है। दोबारा कोशिश करने से पहले आज का टैब देखें।",
   statusCheckFailed: "ताज़ा स्थिति नहीं मिल सकी। दोबारा कोशिश करने से पहले स्थिति जाँचें।",
+  statusCheckFailedToday:
+    "ताज़ा स्थिति नहीं मिल सकी। भुगतान हो सकता है पूरा हो गया हो — दोबारा कोशिश करने से पहले आज का टैब देखें।",
 };

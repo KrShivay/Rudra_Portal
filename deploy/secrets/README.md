@@ -53,6 +53,7 @@ runtime config before migration or restart.
 | `TRUST_PROXY`                     | 1 trusted nginx hop; nginx replaces forwarding headers                                                                                                     |
 | `LOG_LEVEL`                       | Structured pino log level                                                                                                                                  |
 | `PORTAL_ORIGIN`                   | Exact HTTPS portal origin, no path/trailing slash                                                                                                          |
+| `SALES_ORIGIN`                    | Exact HTTPS Sales web origin; without it production refuses Sales web sign-in                                                                              |
 | `DATABASE_URL`                    | PostgreSQL application role URL, private DB server                                                                                                         |
 | `DB_POOL_MAX`                     | Per-process pool size; budget across both APIs                                                                                                             |
 | `DB_STATEMENT_TIMEOUT_MS`         | Database statement timeout                                                                                                                                 |
@@ -101,6 +102,8 @@ Onboarding email delivery:
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `SMS_TRANSPORT`             | `fake` (local/test only) or `gateway` (production)                                                                                 |
 | `PUSH_TRANSPORT`            | `fake` (local/test only) or `fcm` (production)                                                                                     |
+| `APP_MIN_VERSION_CODE`      | Oldest agent-app version code that may sign in or unlock; 0 (default) turns the check off                                          |
+| `TERMS_ENFORCED`            | `true` refuses new money submissions until the agent accepts the current terms; default `false`                                    |
 | `APP_SIM_BINDING_NUMBER`    | Agent-app SIM binding destination number (`+` optional, 10–15 digits); needed only when `app_auth_settings.sim_binding = required` |
 | `APP_SMS_INBOUND_SECRET`    | HMAC-SHA256 secret (min 32 chars) for `POST /partner/sms/v1/inbound`; required with SIM binding in production                      |
 | `FCM_PROJECT_ID`            | Firebase project ID, required when `PUSH_TRANSPORT=fcm`                                                                            |

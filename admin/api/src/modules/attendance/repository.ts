@@ -1,10 +1,12 @@
-import { and, count, desc, eq, gte, ilike, inArray, lte, or } from "drizzle-orm";
+import { and, count, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import {
   attendanceEvents,
   attendanceGeofencePoints,
   attendanceGeofenceSettings,
+  attendanceTrackingSettings,
+  salesEmployees,
   sdkClients,
 } from "../../platform/db-schema.js";
 
@@ -22,6 +24,8 @@ export interface AttendanceListFilters {
 export interface AttendanceEventSummary {
   id: string;
   clientId: string;
+  employeeName: string | null;
+  employeeCode: string | null;
   clientName: string | null;
   tenant: string | null;
   subject: string;
@@ -59,6 +63,13 @@ export interface GeofenceSettingsDto {
   updatedAt: string | null;
 }
 
+export interface TrackingSettingsDto {
+  trackingIntervalMinutes: number;
+  trackingEndTime: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+}
+
 export interface GeofencePointDto {
   id: string;
   name: string;
@@ -82,8 +93,17 @@ const DEFAULT_GEOFENCE_SETTINGS: GeofenceSettingsDto = {
   updatedAt: null,
 };
 
+const DEFAULT_TRACKING_SETTINGS: TrackingSettingsDto = {
+  trackingIntervalMinutes: 5,
+  trackingEndTime: "20:00",
+  updatedBy: null,
+  updatedAt: null,
+};
+
 function mapEventSummary(row: {
   event: typeof attendanceEvents.$inferSelect;
+  employeeName: string | null;
+  employeeCode: string | null;
   clientName: string | null;
   tenant: string | null;
   pointName: string | null;
@@ -95,6 +115,8 @@ function mapEventSummary(row: {
     clientName,
     tenant,
     subject: event.subject,
+    employeeName: row.employeeName,
+    employeeCode: row.employeeCode,
     team: event.team,
     eventType: event.eventType,
     eventDate: event.eventDate,
@@ -118,6 +140,8 @@ function mapEventSummary(row: {
 
 function mapEventRow(row: {
   event: typeof attendanceEvents.$inferSelect;
+  employeeName: string | null;
+  employeeCode: string | null;
   clientName: string | null;
   tenant: string | null;
   pointName: string | null;
@@ -148,6 +172,12 @@ function mapPointRow(row: typeof attendanceGeofencePoints.$inferSelect): Geofenc
   };
 }
 
+// Match only the reserved field client in BFF migration 0067. Partner subjects are opaque.
+const employeeJoin = and(
+  eq(attendanceEvents.clientId, "cf7006b3-bc17-4ac5-a872-bcc9cdb5e5eb"),
+  eq(attendanceEvents.subject, sql`${salesEmployees.id}::text`),
+);
+
 export function createAttendanceRepository(db: Database["db"]) {
   return {
     async listEvents(
@@ -159,7 +189,12 @@ export function createAttendanceRepository(db: Database["db"]) {
       if (filters.subject) {
         const pattern = `%${filters.subject.trim()}%`;
         conditions.push(
-          or(ilike(attendanceEvents.subject, pattern), ilike(attendanceEvents.team, pattern)),
+          or(
+            ilike(salesEmployees.fullName, pattern),
+            ilike(salesEmployees.employeeCode, pattern),
+            ilike(attendanceEvents.subject, pattern),
+            ilike(attendanceEvents.team, pattern),
+          ),
         );
       }
       if (filters.status) conditions.push(eq(attendanceEvents.status, filters.status));
@@ -177,16 +212,20 @@ export function createAttendanceRepository(db: Database["db"]) {
       const [countRow] = await db
         .select({ total: count() })
         .from(attendanceEvents)
+        .leftJoin(salesEmployees, employeeJoin)
         .where(whereClause);
 
       const rows = await db
         .select({
           event: attendanceEvents,
+          employeeName: salesEmployees.fullName,
+          employeeCode: salesEmployees.employeeCode,
           clientName: sdkClients.name,
           tenant: sdkClients.tenant,
           pointName: attendanceGeofencePoints.name,
         })
         .from(attendanceEvents)
+        .leftJoin(salesEmployees, employeeJoin)
         .leftJoin(sdkClients, eq(attendanceEvents.clientId, sdkClients.id))
         .leftJoin(
           attendanceGeofencePoints,
@@ -207,11 +246,14 @@ export function createAttendanceRepository(db: Database["db"]) {
       const [row] = await db
         .select({
           event: attendanceEvents,
+          employeeName: salesEmployees.fullName,
+          employeeCode: salesEmployees.employeeCode,
           clientName: sdkClients.name,
           tenant: sdkClients.tenant,
           pointName: attendanceGeofencePoints.name,
         })
         .from(attendanceEvents)
+        .leftJoin(salesEmployees, employeeJoin)
         .leftJoin(sdkClients, eq(attendanceEvents.clientId, sdkClients.id))
         .leftJoin(
           attendanceGeofencePoints,
@@ -273,11 +315,14 @@ export function createAttendanceRepository(db: Database["db"]) {
         const [updated] = await tx
           .select({
             event: attendanceEvents,
+            employeeName: salesEmployees.fullName,
+            employeeCode: salesEmployees.employeeCode,
             clientName: sdkClients.name,
             tenant: sdkClients.tenant,
             pointName: attendanceGeofencePoints.name,
           })
           .from(attendanceEvents)
+          .leftJoin(salesEmployees, employeeJoin)
           .leftJoin(sdkClients, eq(attendanceEvents.clientId, sdkClients.id))
           .leftJoin(
             attendanceGeofencePoints,
@@ -374,6 +419,89 @@ export function createAttendanceRepository(db: Database["db"]) {
           enabled: saved!.enabled,
           outsideAction: saved!.outsideAction,
           defaultRadiusM: saved!.defaultRadiusM,
+          updatedBy: saved!.updatedBy,
+          updatedAt: saved!.updatedAt.toISOString(),
+        };
+      });
+    },
+
+    async getTrackingSettings(): Promise<TrackingSettingsDto> {
+      const [row] = await db
+        .select()
+        .from(attendanceTrackingSettings)
+        .orderBy(desc(attendanceTrackingSettings.effectiveFrom))
+        .limit(1);
+      if (!row) return DEFAULT_TRACKING_SETTINGS;
+      return {
+        trackingIntervalMinutes: row.trackingIntervalMinutes,
+        trackingEndTime: row.trackingEndTime,
+        updatedBy: row.updatedBy,
+        updatedAt: row.updatedAt.toISOString(),
+      };
+    },
+
+    async updateTrackingSettings(params: {
+      trackingIntervalMinutes: number;
+      trackingEndTime: string;
+      reason: string;
+      actorEmail: string;
+      audit: AuditContext;
+    }): Promise<TrackingSettingsDto> {
+      return db.transaction(async (tx) => {
+        const [existing] = await tx
+          .select()
+          .from(attendanceTrackingSettings)
+          .orderBy(desc(attendanceTrackingSettings.effectiveFrom))
+          .limit(1);
+        const before = existing
+          ? {
+              trackingIntervalMinutes: existing.trackingIntervalMinutes,
+              trackingEndTime: existing.trackingEndTime,
+            }
+          : {
+              trackingIntervalMinutes: DEFAULT_TRACKING_SETTINGS.trackingIntervalMinutes,
+              trackingEndTime: DEFAULT_TRACKING_SETTINGS.trackingEndTime,
+            };
+        const after = {
+          trackingIntervalMinutes: params.trackingIntervalMinutes,
+          trackingEndTime: params.trackingEndTime,
+        };
+        const now = new Date();
+        // The change starts today (IST); earlier days keep the values they had.
+        const effectiveFrom = new Date(now.getTime() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+        const [saved] = await tx
+          .insert(attendanceTrackingSettings)
+          .values({
+            effectiveFrom,
+            trackingIntervalMinutes: params.trackingIntervalMinutes,
+            trackingEndTime: params.trackingEndTime,
+            updatedBy: params.actorEmail,
+            updatedAt: now,
+          })
+          .onConflictDoUpdate({
+            target: attendanceTrackingSettings.effectiveFrom,
+            set: {
+              trackingIntervalMinutes: params.trackingIntervalMinutes,
+              trackingEndTime: params.trackingEndTime,
+              updatedBy: params.actorEmail,
+              updatedAt: now,
+            },
+          })
+          .returning();
+
+        await appendAudit(
+          tx,
+          params.audit,
+          "attendance.tracking.settings.update",
+          "attendance_tracking_settings",
+          params.reason,
+          undefined,
+          { before, after },
+        );
+
+        return {
+          trackingIntervalMinutes: saved!.trackingIntervalMinutes,
+          trackingEndTime: saved!.trackingEndTime,
           updatedBy: saved!.updatedBy,
           updatedAt: saved!.updatedAt.toISOString(),
         };

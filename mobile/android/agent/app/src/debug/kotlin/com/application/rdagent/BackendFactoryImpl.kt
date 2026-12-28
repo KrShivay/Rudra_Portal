@@ -18,6 +18,7 @@ import com.application.rdagent.aeps.SimulatedRdCaptureProvider
 import com.application.rdagent.common.aeps.RdCaptureProvider
 import com.application.rdagent.common.net.AppTransport
 import com.application.rdagent.common.net.KitAppTransport
+import com.application.rdagent.common.net.appVersionHeaders
 import com.application.rdagent.common.ui.LocationFixCoordinator
 import com.application.rdagent.push.PushTokenProvider
 import com.application.rdagent.signin.SimBindingProvider
@@ -86,6 +87,7 @@ private object DebugBackendFactory : AppBackendFactory, DeveloperPanel {
                 logger = Diagnostics.sharedHttpLogger,
                 geoProvider = { LocationFixCoordinator.shared.currentFreshFix(AppGraph.appContext) },
                 integrityTokenSource = AppGraph.integrityTokenSource,
+                defaultHeaders = appVersionHeaders(BuildConfig.VERSION_CODE),
             ),
             onLocationProblem = { LocationFixCoordinator.shared.onLocationRequiredFromServer(AppGraph.appContext) },
         )

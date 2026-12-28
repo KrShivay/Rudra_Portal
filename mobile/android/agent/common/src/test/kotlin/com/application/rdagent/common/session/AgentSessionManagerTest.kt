@@ -323,5 +323,41 @@ class AgentSessionManagerTest {
             """{"accessToken":"new-access","refreshToken":"new-refresh","expiresIn":100,"agentCode":"agent","biometricOffer":false}""",
         )
     }
+
+    @Test
+    fun authHeadersThrowsAppAuthExceptionOnNonceAndRefreshFailures() = runTest {
+        for (stage in listOf("nonce", "refresh")) {
+            for (kind in listOf("network", "500")) {
+                val transport = FakeAppTransport { req ->
+                    val failHere = (stage == "nonce" && req.path.endsWith("/nonce")) ||
+                        (stage == "refresh" && req.path.endsWith("/refresh"))
+                    if (!failHere) {
+                        nonce(req, "refresh")
+                    } else if (kind == "network") {
+                        throw KitError.Network("offline")
+                    } else {
+                        response("""{"status":500,"code":"SERVER_ERROR","detail":"Down","requestId":"r-500"}""", 500)
+                    }
+                }
+                val tokens = boundStore()
+                val manager = manager(transport, tokens)
+                manager.completePinSetup(initialTokens)
+                val thrown = try {
+                    authAtExpiry(manager)
+                    null
+                } catch (e: AppAuthException) {
+                    e
+                }
+                assertNotNull("Expected AppAuthException for $stage/$kind", thrown)
+                if (kind == "500") {
+                    assertEquals("SERVER_ERROR", thrown!!.code)
+                    assertEquals(500, thrown.status)
+                    assertEquals("r-500", thrown.requestId)
+                } else {
+                    assertEquals("NETWORK_ERROR", thrown!!.code)
+                }
+            }
+        }
+    }
 }
 

@@ -18,6 +18,7 @@ export function profileHandlers(
   url: (path: string) => string,
   denied: () => Response | null,
   problem: Problem,
+  termsAccepted = true,
 ) {
   let details: GetProfileDetailsApiResponse = {
     ownerName: "Fictional Agent",
@@ -35,7 +36,7 @@ export function profileHandlers(
     reviewReason: null,
   };
   let certificateBytes: ArrayBuffer | undefined;
-  const accepted = new Map<string, string>();
+  const accepted = new Map<string, string>(termsAccepted ? [["terms", currentVersion]] : []);
   const referrals: GetProfileReferralsApiResponse = {
     code: "K7M2Q9XD",
     total: 2,

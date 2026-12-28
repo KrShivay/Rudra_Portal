@@ -240,6 +240,22 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    getAdminAttendanceTrackingSettings: build.query<
+      GetAdminAttendanceTrackingSettingsApiResponse,
+      GetAdminAttendanceTrackingSettingsApiArg
+    >({
+      query: () => ({ url: `/admin/attendance/v1/tracking/settings` }),
+    }),
+    updateAdminAttendanceTrackingSettings: build.mutation<
+      UpdateAdminAttendanceTrackingSettingsApiResponse,
+      UpdateAdminAttendanceTrackingSettingsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/attendance/v1/tracking/settings`,
+        method: "PUT",
+        body: queryArg.body,
+      }),
+    }),
     bootstrapAdmin: build.mutation<BootstrapAdminApiResponse, BootstrapAdminApiArg>({
       query: (queryArg) => ({
         url: `/admin/auth/v1/bootstrap`,
@@ -1673,6 +1689,8 @@ export type ListAdminAttendanceEventsApiResponse = /** status 200 Default Respon
     correctedBy: string | null;
     correctionReason: string | null;
     createdAt: string;
+    employeeCode: string | null;
+    employeeName: string | null;
     eventDate: string;
     eventType: "check_in" | "check_out";
     geofenceDistanceM: number | null;
@@ -1713,6 +1731,8 @@ export type GetAdminAttendanceEventApiResponse = /** status 200 Default Response
   deviceInfo: {
     [key: string]: any;
   } | null;
+  employeeCode: string | null;
+  employeeName: string | null;
   eventDate: string;
   eventType: "check_in" | "check_out";
   geofenceDistanceM: number | null;
@@ -1748,6 +1768,8 @@ export type CorrectAdminAttendanceEventApiResponse = /** status 200 Default Resp
   deviceInfo: {
     [key: string]: any;
   } | null;
+  employeeCode: string | null;
+  employeeName: string | null;
   eventDate: string;
   eventType: "check_in" | "check_out";
   geofenceDistanceM: number | null;
@@ -1867,6 +1889,26 @@ export type UpdateAdminAttendanceGeofenceSettingsApiArg = {
     enabled: boolean;
     outsideAction: "flag" | "reject";
     reason: string;
+  };
+};
+export type GetAdminAttendanceTrackingSettingsApiResponse = /** status 200 Default Response */ {
+  trackingEndTime: string;
+  trackingIntervalMinutes: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+export type GetAdminAttendanceTrackingSettingsApiArg = void;
+export type UpdateAdminAttendanceTrackingSettingsApiResponse = /** status 200 Default Response */ {
+  trackingEndTime: string;
+  trackingIntervalMinutes: number;
+  updatedAt: string | null;
+  updatedBy: string | null;
+};
+export type UpdateAdminAttendanceTrackingSettingsApiArg = {
+  body: {
+    reason: string;
+    trackingEndTime: string;
+    trackingIntervalMinutes: number;
   };
 };
 export type BootstrapAdminApiResponse = /** status 201 Default Response */ {
@@ -14806,6 +14848,8 @@ export const {
   useUpdateAdminAttendanceGeofencePointMutation,
   useGetAdminAttendanceGeofenceSettingsQuery,
   useUpdateAdminAttendanceGeofenceSettingsMutation,
+  useGetAdminAttendanceTrackingSettingsQuery,
+  useUpdateAdminAttendanceTrackingSettingsMutation,
   useBootstrapAdminMutation,
   usePostAdminAuthV1LoginMutation,
   usePostAdminAuthV1LogoutMutation,

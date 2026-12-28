@@ -1,5 +1,30 @@
 [
   {
+    "reason": "SIM_PG_BILLER_NOT_FOUND",
+    "code": "PG_BILLER_NOT_FOUND",
+    "meaning": "The PG biller id is not in the simulator's credit card biller list."
+  },
+  {
+    "reason": "SIM_PG_BILL_FETCH_EXPIRED",
+    "code": "PG_BILL_FETCH_EXPIRED",
+    "meaning": "The bill fetch reference expired before the PG session was created."
+  },
+  {
+    "reason": "SIM_PG_BILL_FETCH_MISMATCH",
+    "code": "PG_BILL_FETCH_INVALID",
+    "meaning": "The bill fetch reference belongs to another agent, biller, card or customer mobile."
+  },
+  {
+    "reason": "SIM_PG_BILL_FETCH_NOT_FOUND",
+    "code": "BILL_NOT_FOUND",
+    "meaning": "The simulator has no bill for this card."
+  },
+  {
+    "reason": "SIM_PG_BILL_FETCH_REF_MISSING",
+    "code": "PG_BILL_FETCH_INVALID",
+    "meaning": "A PG session named a biller or a fetch reference without the other."
+  },
+  {
     "reason": "SIM_REGISTRATION_PAYLOAD_INVALID",
     "code": "REGISTRATION_INPUT_INVALID",
     "meaning": "The payload does not match the current registration step."
@@ -648,6 +673,11 @@
     "reason": "AUTH_SIGN_IN_QUOTA_EXCEEDED",
     "code": "RATE_LIMITED",
     "meaning": "A sign-in or CAPTCHA operation exceeded its request quota."
+  },
+  {
+    "reason": "AUTH_TERMS_NOT_ACCEPTED",
+    "code": "TERMS_NOT_ACCEPTED",
+    "meaning": "The agent has not accepted the current terms of use."
   },
   {
     "reason": "AUTH_TPIN_CHANGE_MATCHES_PIN",
@@ -5027,5 +5057,300 @@
     "reason": "SIM_KYC_REASON_RETIRE_OTHER_PROTECTED",
     "code": "KYC_REASON_PROTECTED",
     "meaning": "The OTHER KYC rejection reason cannot be retired because quick upload depends on it."
+  },
+  {
+    "reason": "APP_VERSION_MISSING_OR_INVALID",
+    "code": "APP_UPDATE_REQUIRED",
+    "meaning": "APP_MIN_VERSION_CODE is enabled and the X-App-Version-Code header is missing or not a positive integer."
+  },
+  {
+    "reason": "APP_VERSION_TOO_OLD",
+    "code": "APP_UPDATE_REQUIRED",
+    "meaning": "The X-App-Version-Code header is below the configured APP_MIN_VERSION_CODE."
+  },
+  {
+    "reason": "SALES_FIELD_TOKEN_WRONG_SURFACE",
+    "code": "FIELD_TOKEN_WRONG_SURFACE",
+    "meaning": "A sales field app bearer token was sent to a non-field surface."
+  },
+  {
+    "reason": "SALES_COOKIE_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales web request did not include a valid sales session cookie."
+  },
+  {
+    "reason": "SALES_WEB_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales web session was replaced by a newer sign-in."
+  },
+  {
+    "reason": "SALES_WEB_SESSION_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales web session was not found in Redis."
+  },
+  {
+    "reason": "SALES_WEB_SESSION_EXPIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales web session exceeded its idle or absolute deadline."
+  },
+  {
+    "reason": "SALES_WEB_REPOSITORY_UNAVAILABLE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales database repository is unavailable during web session guard."
+  },
+  {
+    "reason": "FIELD_REPOSITORY_UNAVAILABLE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales database repository is unavailable during field app guard."
+  },
+  {
+    "reason": "SALES_SERVICE_REPOSITORY_UNAVAILABLE",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "Sales database repository is unavailable in sales auth service."
+  },
+  {
+    "reason": "SALES_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales session row was marked replaced."
+  },
+  {
+    "reason": "FIELD_TOKEN_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field app request did not include an Authorization header."
+  },
+  {
+    "reason": "FIELD_TOKEN_MALFORMED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field app Authorization header did not contain a valid slfa_ bearer token."
+  },
+  {
+    "reason": "FIELD_ACCESS_SINGLE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales field app access token was replaced by a newer sign-in."
+  },
+  {
+    "reason": "FIELD_TOKEN_EXPIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field app access token expired or was not found in Redis."
+  },
+  {
+    "reason": "SALES_SESSION_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales session row was not found or surface mismatched."
+  },
+  {
+    "reason": "SALES_SESSION_ENDED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales session row is no longer active."
+  },
+  {
+    "reason": "SALES_SESSION_EXPIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales session exceeded its absolute expiry."
+  },
+  {
+    "reason": "SALES_EMPLOYEE_INACTIVE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales employee is no longer active."
+  },
+  {
+    "reason": "SALES_GENERATION_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales employee generation changed since session creation."
+  },
+  {
+    "reason": "SALES_DEVICE_MISMATCH",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field session device ID did not match the access token."
+  },
+  {
+    "reason": "SALES_DEVICE_REVOKED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field device is missing or revoked."
+  },
+  {
+    "reason": "SALES_AUTH_REQUEST_QUOTA_EXCEEDED",
+    "code": "RATE_LIMITED",
+    "meaning": "Sales auth request exceeded IP or mobile rate limit."
+  },
+  {
+    "reason": "SALES_CAPTCHA_INVALID",
+    "code": "CAPTCHA_INVALID",
+    "meaning": "Sales login captcha verification failed."
+  },
+  {
+    "reason": "SALES_LOGIN_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "SMS sender is unavailable for sales login OTP."
+  },
+  {
+    "reason": "SALES_RESEND_SMS_UNAVAILABLE",
+    "code": "PROVIDER_UNAVAILABLE",
+    "meaning": "SMS sender is unavailable for sales resend OTP."
+  },
+  {
+    "reason": "SALES_RESEND_CHALLENGE_MISSING",
+    "code": "SALES_CHALLENGE_INVALID",
+    "meaning": "Sales OTP challenge was not found or expired on resend."
+  },
+  {
+    "reason": "SALES_RESEND_CHALLENGE_NOT_PENDING",
+    "code": "SALES_CHALLENGE_INVALID",
+    "meaning": "Sales OTP challenge is not pending or belongs to another surface on resend."
+  },
+  {
+    "reason": "SALES_VERIFY_CHALLENGE_MISSING",
+    "code": "SALES_CHALLENGE_INVALID",
+    "meaning": "Sales OTP challenge was not found or expired on verify."
+  },
+  {
+    "reason": "SALES_VERIFY_CHALLENGE_NOT_PENDING",
+    "code": "SALES_CHALLENGE_INVALID",
+    "meaning": "Sales OTP challenge is not pending or belongs to another surface on verify."
+  },
+  {
+    "reason": "SALES_OTP_DECOY_REJECTED",
+    "code": "OTP_INVALID",
+    "meaning": "Sales OTP verification attempted on a decoy challenge."
+  },
+  {
+    "reason": "SALES_VERIFY_EMPLOYEE_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales employee became inactive or generation changed during OTP verify."
+  },
+  {
+    "reason": "SALES_DEVICE_CHALLENGE_MISSING",
+    "code": "SALES_CHALLENGE_INVALID",
+    "meaning": "Sales field device bind challenge was not found or expired."
+  },
+  {
+    "reason": "SALES_DEVICE_CHALLENGE_INVALID",
+    "code": "SALES_CHALLENGE_INVALID",
+    "meaning": "Sales field device bind challenge was not verified on the field surface."
+  },
+  {
+    "reason": "SALES_DEVICE_EMPLOYEE_CHANGED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales employee became inactive or generation changed during device bind."
+  },
+  {
+    "reason": "SALES_NONCE_DEVICE_INACTIVE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field device is missing or revoked on nonce request."
+  },
+  {
+    "reason": "SALES_REFRESH_DEVICE_INACTIVE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field device is missing or revoked on refresh request."
+  },
+  {
+    "reason": "SALES_REFRESH_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field refresh token was not found."
+  },
+  {
+    "reason": "SALES_DEVICE_NONCE_MISSING",
+    "code": "APP_DEVICE_PROOF_INVALID",
+    "meaning": "Sales field device proof nonce was missing or expired."
+  },
+  {
+    "reason": "SALES_DEVICE_SIGNATURE_INVALID",
+    "code": "APP_DEVICE_PROOF_INVALID",
+    "meaning": "Sales field device proof signature or binding was invalid."
+  },
+  {
+    "reason": "SALES_REFRESH_TOKEN_REUSE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Rotated sales field refresh token was reused; family revoked."
+  },
+  {
+    "reason": "SALES_REFRESH_STALE",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field refresh token is expired, revoked, or employee generation changed."
+  },
+  {
+    "reason": "SALES_ORIGIN_NOT_CONFIGURED",
+    "code": "SERVICE_UNAVAILABLE",
+    "meaning": "SALES_ORIGIN must be configured in production before sales web sign-in is allowed."
+  },
+  {
+    "reason": "SALES_NONCE_DEVICE_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Sales field device was not found on nonce request."
+  },
+  {
+    "reason": "SALES_NONCE_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales field device was replaced by a newer sign-in on nonce request."
+  },
+  {
+    "reason": "SALES_REFRESH_TOKEN_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales field refresh token was replaced by a newer sign-in."
+  },
+  {
+    "reason": "SALES_REFRESH_DEVICE_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales field device was replaced by a newer sign-in on refresh."
+  },
+  {
+    "reason": "SALES_REFRESH_SESSION_REPLACED",
+    "code": "SESSION_REPLACED",
+    "meaning": "Sales field session was replaced by a newer sign-in on refresh."
+  },
+  {
+    "reason": "FIELD_SDK_LIMIT",
+    "code": "RATE_LIMITED",
+    "meaning": "Employee SDK request quota exceeded."
+  },
+  {
+    "reason": "FIELD_SDK_ACTOR_MISSING",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Field actor required to issue an attendance session."
+  },
+  {
+    "reason": "FIELD_SDK_BINDING_MISSING",
+    "code": "SDK_TOKEN_REQUIRED",
+    "meaning": "Internal SDK session has no usable field binding."
+  },
+  {
+    "reason": "FIELD_SDK_OPERATION_FORBIDDEN",
+    "code": "SDK_JOURNEY_FORBIDDEN",
+    "meaning": "Field token used outside attendance or location."
+  },
+  {
+    "reason": "FIELD_SDK_GEO_MISSING",
+    "code": "LOCATION_REQUIRED",
+    "meaning": "Field SDK request has no valid location."
+  },
+  {
+    "reason": "FIELD_SDK_GEO_STALE",
+    "code": "LOCATION_STALE",
+    "meaning": "Field SDK location is too old."
+  },
+  {
+    "reason": "FIELD_TRAIL_MOCKED",
+    "code": "LOCATION_MOCKED",
+    "meaning": "Employee trail contains a mock point."
+  },
+  {
+    "reason": "SALES_ATTENDANCE_ALREADY_OPEN",
+    "code": "SALES_PUNCH_OPEN",
+    "meaning": "Employee already has an open punch today."
+  },
+  {
+    "reason": "SALES_ATTENDANCE_NOT_OPEN",
+    "code": "SALES_PUNCH_REQUIRED",
+    "meaning": "Employee has no open punch today."
+  },
+  {
+    "reason": "SALES_ATTENDANCE_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_ATTENDANCE_NOT_FOUND",
+    "meaning": "Employee absent from the visible hierarchy."
+  },
+  {
+    "reason": "SALES_TRAIL_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_TRAIL_NOT_FOUND",
+    "meaning": "Employee absent from the visible hierarchy when reading trail."
   }
 ]

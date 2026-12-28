@@ -44,6 +44,7 @@ export const signInMessages = {
     ...messages,
     description: "Use your registered mobile number to continue.",
     signInAgain: "Sign in again",
+    changeNumber: "Change number",
     showPassword: "Show password",
     hidePassword: "Hide password",
   },
@@ -53,6 +54,7 @@ export const signInMessages = {
     mobile: "मोबाइल नंबर",
     password: "पासवर्ड",
     signInAgain: "फिर से साइन इन करें",
+    changeNumber: "नंबर बदलें",
     showPassword: "पासवर्ड दिखाएँ",
     hidePassword: "पासवर्ड छिपाएँ",
     captcha: "कैप्चा का जवाब",
@@ -102,5 +104,30 @@ export const credentialMessages = {
     recoverySupport: "सहायता से संपर्क करें",
     pan: "पैन",
     dateOfBirth: "जन्म तिथि",
+  },
+} as const;
+
+export const termsMessages = {
+  en: {
+    title: "Accept the terms of use",
+    description:
+      "Read and accept the terms of use to continue. We record the version and the time.",
+    updated:
+      "The terms of use have changed. Read and accept the new version to continue. We record the version and the time.",
+    read: "Read the terms of use (opens in a new tab)",
+    version: "Version",
+    accept: "I agree and continue",
+    loading: "Checking the terms of use…",
+  },
+  hi: {
+    title: "उपयोग की शर्तें स्वीकार करें",
+    description:
+      "आगे बढ़ने के लिए उपयोग की शर्तें पढ़ें और स्वीकार करें। हम संस्करण और समय दर्ज करते हैं।",
+    updated:
+      "उपयोग की शर्तें बदल गई हैं। आगे बढ़ने के लिए नया संस्करण पढ़ें और स्वीकार करें। हम संस्करण और समय दर्ज करते हैं।",
+    read: "उपयोग की शर्तें पढ़ें (नए टैब में खुलेगा)",
+    version: "संस्करण",
+    accept: "मैं सहमत हूँ, आगे बढ़ें",
+    loading: "उपयोग की शर्तें जाँची जा रही हैं…",
   },
 } as const;

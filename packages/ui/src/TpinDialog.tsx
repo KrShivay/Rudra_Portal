@@ -71,7 +71,12 @@ export function TpinDialog({
       fullWidth
       maxWidth="xs"
       PaperProps={{
-        sx: { borderRadius: "20px", maxWidth: 400, m: "16px", width: "calc(100% - 32px)" },
+        sx: {
+          borderRadius: cssVar("fx-radius-card"),
+          maxWidth: 400,
+          m: "16px",
+          width: "calc(100% - 32px)",
+        },
       }}
       slotProps={{ backdrop: { sx: { bgcolor: cssVar("fx-scrim") } } }}
     >
@@ -137,8 +142,8 @@ export function TpinDialog({
           disableSpacing
           sx={{
             p: "20px",
-            gap: "10px",
-            "& .MuiButton-root": { borderRadius: cssVar("fx-radius-pill") },
+            gap: 1.5,
+            "& .MuiButton-root": { borderRadius: cssVar("fx-radius-control") },
           }}
         >
           <Button

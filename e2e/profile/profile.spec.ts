@@ -102,11 +102,11 @@ test("shows the referral code and records terms acceptance", async ({ page }) =>
   await page.goto("/profile/referrals");
   await expect(page.getByTestId("profile-referral-code")).toHaveText(/^[A-Z0-9]{8}$/);
   await page.goto("/profile/terms");
-  await page.getByTestId("profile-terms-accept-terms").click();
-  await expect(page.getByText(/Accepted on .* IST\./)).toBeVisible();
+  await page.getByTestId("profile-terms-accept-referral_terms").click();
+  await expect(page.getByText(/Accepted on .* IST\./)).toHaveCount(2);
   await page.reload();
-  await expect(page.getByText(/Accepted on .* IST\./)).toBeVisible();
-  await expect(page.getByTestId("profile-terms-accept-terms")).toHaveCount(0);
+  await expect(page.getByText(/Accepted on .* IST\./)).toHaveCount(2);
+  await expect(page.getByTestId("profile-terms-accept-referral_terms")).toHaveCount(0);
 });
 
 test("prints the profile sheet", async ({ page }) => {

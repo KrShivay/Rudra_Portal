@@ -54,7 +54,16 @@ export const emptyApi = createApi({
           : undefined) ??
         requestId,
     };
-    notifyApiError(error);
+    // Import screens own their outcomes, including an uncertain commit and safe row messages.
+    if (
+      ![
+        "downloadAdminEmployeeImportTemplate",
+        "previewAdminEmployeeImport",
+        "commitAdminEmployeeImport",
+      ].includes(api.endpoint)
+    ) {
+      notifyApiError(error);
+    }
     return {
       ...result,
       error,

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "@rd/server-kit/password";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import {
   GenericContainer,
@@ -200,6 +200,54 @@ describe.skipIf(!available)("Admin Attendance & Geofence Integration (Postgres +
     expect(managerSettings.statusCode).toBe(403);
   });
 
+  it("finds employees by name or code and leaves a matching partner subject anonymous", async () => {
+    const subject = randomUUID();
+    await database.db.execute(sql`
+      insert into sales.employees(id,employee_code,full_name,mobile,email,level_id,role_id,date_of_joining,work_address,work_city,work_pincode)
+      select ${subject},'ATT812','Field Example','9876543210','attendance@example.test',l.id,r.id,current_date,'HQ','Pune','411001'
+      from sales.levels l, admin.backoffice_roles r where l.rank=1 and r.portal='sales' limit 1`);
+    const [partner] = await database.db
+      .select({ id: attendanceEvents.clientId })
+      .from(attendanceEvents)
+      .limit(1);
+    const event = {
+      subject,
+      eventType: "check_in" as const,
+      eventDate: "2026-12-20",
+      status: "recorded" as const,
+      geofenceStatus: "not_checked" as const,
+      lat: 19,
+      lon: 72,
+      accuracy: 12,
+    };
+    const [employee, other] = await database.db
+      .insert(attendanceEvents)
+      .values([
+        { ...event, clientId: "cf7006b3-bc17-4ac5-a872-bcc9cdb5e5eb" },
+        { ...event, clientId: partner!.id },
+      ])
+      .returning({ id: attendanceEvents.id });
+    const get = async (suffix: string) => {
+      const response = await app.inject({
+        method: "GET",
+        url: "/admin/attendance/v1/events" + suffix,
+        headers: { cookie: managerCookie },
+      });
+      expect(response.statusCode).toBe(200);
+      return response.json();
+    };
+    const expected = { id: employee!.id, employeeCode: "ATT812", employeeName: "Field Example" };
+    for (const query of ["att812", "field%20example"]) {
+      expect(await get("?subject=" + query)).toMatchObject({ total: 1, items: [expected] });
+    }
+    expect(await get("/" + employee!.id)).toMatchObject(expected);
+    expect(await get("/" + other!.id)).toMatchObject({
+      subject,
+      employeeCode: null,
+      employeeName: null,
+    });
+  });
+
   it("audits attendance status correction with before/after", async () => {
     const detail = await app.inject({
       method: "GET",
@@ -309,5 +357,70 @@ describe.skipIf(!available)("Admin Attendance & Geofence Integration (Postgres +
     });
     expect(patchedPoint.statusCode).toBe(200);
     expect(patchedPoint.json()).toMatchObject({ status: "inactive", radiusM: 400 });
+  });
+
+  it("reads and updates employee location trail settings with bounds and audit", async () => {
+    const initial = await app.inject({
+      method: "GET",
+      url: "/admin/attendance/v1/tracking/settings",
+      headers: { cookie: adminCookie },
+    });
+    expect(initial.statusCode).toBe(200);
+    expect(initial.json()).toMatchObject({
+      trackingIntervalMinutes: 5,
+      trackingEndTime: "20:00",
+    });
+
+    const badInterval = await app.inject({
+      method: "PUT",
+      url: "/admin/attendance/v1/tracking/settings",
+      headers: { cookie: adminCookie, origin, "x-requested-with": "admin" },
+      payload: {
+        trackingIntervalMinutes: 0,
+        trackingEndTime: "20:00",
+        reason: "Invalid interval",
+      },
+    });
+    expect(badInterval.statusCode).toBe(422);
+
+    const badTime = await app.inject({
+      method: "PUT",
+      url: "/admin/attendance/v1/tracking/settings",
+      headers: { cookie: adminCookie, origin, "x-requested-with": "admin" },
+      payload: {
+        trackingIntervalMinutes: 10,
+        trackingEndTime: "25:99",
+        reason: "Invalid time",
+      },
+    });
+    expect(badTime.statusCode).toBe(422);
+
+    const updated = await app.inject({
+      method: "PUT",
+      url: "/admin/attendance/v1/tracking/settings",
+      headers: { cookie: adminCookie, origin, "x-requested-with": "admin" },
+      payload: {
+        trackingIntervalMinutes: 10,
+        trackingEndTime: "19:30",
+        reason: "Winter tracking hours",
+      },
+    });
+    expect(updated.statusCode).toBe(200);
+    expect(updated.json()).toMatchObject({
+      trackingIntervalMinutes: 10,
+      trackingEndTime: "19:30",
+      updatedBy: "att-admin@backoffice.example",
+    });
+
+    const [audit] = await database.db
+      .select()
+      .from(auditLog)
+      .where(eq(auditLog.action, "admin.attendance.tracking.settings.update"))
+      .limit(1);
+    expect(audit).toBeDefined();
+    expect(audit!.meta).toMatchObject({
+      before: { trackingIntervalMinutes: 5, trackingEndTime: "20:00" },
+      after: { trackingIntervalMinutes: 10, trackingEndTime: "19:30" },
+    });
   });
 });

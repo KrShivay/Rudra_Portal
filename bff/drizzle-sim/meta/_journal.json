@@ -232,6 +232,13 @@
       "when": 1797944580000,
       "tag": "0032_kyc_review_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798481666644,
+      "tag": "0033_pg_bill_fetch",
+      "breakpoints": true
     }
   ]
 }

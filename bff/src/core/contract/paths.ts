@@ -57,6 +57,9 @@ import {
 import {
   corePgIdSchema,
   pgConfigSchema,
+  pgBillersSchema,
+  pgBillFetchRequestSchema,
+  pgBillFetchSchema,
   pgBinRequestSchema,
   pgCardSchema,
   pgQuoteRequestSchema,
@@ -786,6 +789,30 @@ export const coreOperations = {
     params: agentParamsSchema,
     responses: {
       200: pgConfigSchema,
+      422: coreProblemSchema,
+      503: coreProblemSchema,
+    },
+  },
+  listPgBillers: {
+    method: "GET",
+    path: "/v1/agents/:agentId/pg/billers",
+    summary: "List credit card billers for PG bill fetch",
+    params: agentParamsSchema,
+    responses: {
+      200: pgBillersSchema,
+      422: coreProblemSchema,
+      503: coreProblemSchema,
+    },
+  },
+  fetchPgBill: {
+    method: "POST",
+    path: "/v1/agents/:agentId/pg/bills/fetch",
+    summary: "Fetch a credit card bill for PG checkout without returning bill details",
+    params: agentParamsSchema,
+    body: pgBillFetchRequestSchema,
+    responses: {
+      200: pgBillFetchSchema,
+      404: coreProblemSchema,
       422: coreProblemSchema,
       503: coreProblemSchema,
     },

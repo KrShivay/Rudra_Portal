@@ -265,7 +265,12 @@ class SignInViewModel(
         }
     }
 
+    private fun showUpdateRequired() {
+        updateState { copy(loading = false, updateRequired = true) }
+    }
+
     private fun handleLoginError(error: AppAuthException) {
+        if (error.updateRequired) return showUpdateRequired()
         when (error.code) {
             "INVALID_CREDENTIALS" -> {
                 updateState {
@@ -831,6 +836,7 @@ class SignInViewModel(
                 clearTransientStepState()
             } catch (error: AppAuthException) {
                 when {
+                    error.updateRequired -> showUpdateRequired()
                     error.isSessionExpired -> goToSignInWithError(
                         if (error.isSessionReplaced) strings().sessionReplaced else error.message,
                         "unlock_pin_401",
@@ -866,7 +872,9 @@ class SignInViewModel(
                 updateState { copy(loading = false, authenticated = true, unlockError = null) }
                 clearTransientStepState()
             } catch (error: AppAuthException) {
-                if (error.isSessionExpired) {
+                if (error.updateRequired) {
+                    showUpdateRequired()
+                } else if (error.isSessionExpired) {
                     goToSignInWithError(
                         if (error.isSessionReplaced) strings().sessionReplaced else error.message,
                         "unlock_biometric_401",

@@ -37,6 +37,8 @@ data class OutcomeError(
 
 data class SignInUiState(
     val step: SignInStep = SignInStep.SPLASH,
+    /** The server refused this build; shown over [step] until the app is closed. */
+    val updateRequired: Boolean = false,
     val loading: Boolean = false,
     val captchaId: String? = null,
     val captchaImage: String? = null,

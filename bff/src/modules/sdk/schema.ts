@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  date,
   doublePrecision,
   index,
   integer,
@@ -170,11 +171,13 @@ export const sdkLocationPoints = pgTable(
     fixTime: timestamp("fix_time", { withTimezone: true }).notNull(),
     provider: text().notNull(),
     isMock: boolean("is_mock").notNull().default(false),
+    address: text(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("sdk_location_points_client_device_seq_idx").on(t.clientId, t.deviceId, t.seq),
+    index("sdk_location_points_client_subject_fix_idx").on(t.clientId, t.subject, t.fixTime),
   ],
 );
 
@@ -195,6 +198,27 @@ export const attendanceGeofenceSettings = pgTable(
     check(
       "attendance_geofence_settings_action_check",
       sql`${t.outsideAction} in ('flag','reject')`,
+    ),
+  ],
+);
+
+export const attendanceTrackingSettings = pgTable(
+  "attendance_tracking_settings",
+  {
+    effectiveFrom: date("effective_from").primaryKey(),
+    trackingIntervalMinutes: integer("tracking_interval_minutes").notNull().default(5),
+    trackingEndTime: text("tracking_end_time").notNull().default("20:00"),
+    updatedBy: text("updated_by"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "attendance_tracking_settings_interval_check",
+      sql`${t.trackingIntervalMinutes} between 1 and 60`,
+    ),
+    check(
+      "attendance_tracking_settings_end_time_check",
+      sql`${t.trackingEndTime} ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'`,
     ),
   ],
 );
@@ -231,6 +255,9 @@ export const attendanceGeofencePoints = pgTable(
     index("attendance_geofence_points_lookup_idx").on(t.status, t.scopeType, t.scopeValue),
   ],
 );
+
+// Reserved by migration 0067. Partner credentials cannot mint sessions for this client.
+export const SALES_CLIENT_ID = "cf7006b3-bc17-4ac5-a872-bcc9cdb5e5eb";
 
 export const attendanceEvents = pgTable(
   "attendance_events",
@@ -276,12 +303,15 @@ export const attendanceEvents = pgTable(
       sql`${t.geofenceStatus} in ('not_checked','inside','outside_flagged','outside_rejected')`,
     ),
     check("attendance_events_status_check", sql`${t.status} in ('recorded','corrected','voided')`),
-    uniqueIndex("attendance_events_daily_idx")
+    uniqueIndex("attendance_events_partner_daily_idx")
       .on(t.clientId, t.subject, t.eventType, t.eventDate)
-      .where(sql`${t.status} = 'recorded'`),
-    uniqueIndex("attendance_events_client_idem_idx")
+      .where(sql`${t.status} = 'recorded' and ${t.clientId} <> ${SALES_CLIENT_ID}`),
+    uniqueIndex("attendance_events_partner_idem_idx")
       .on(t.clientId, t.idempotencyKey)
-      .where(sql`${t.idempotencyKey} is not null`),
+      .where(sql`${t.idempotencyKey} is not null and ${t.clientId} <> ${SALES_CLIENT_ID}`),
+    uniqueIndex("attendance_events_employee_idem_idx")
+      .on(t.subject, t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null and ${t.clientId} = ${SALES_CLIENT_ID}`),
     index("attendance_events_date_subject_idx").on(t.eventDate, t.subject, t.status),
   ],
 );

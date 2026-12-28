@@ -1,6 +1,7 @@
 // eslint-disable-next-line @typescript-eslint/triple-slash-reference -- Include the asset declaration when apps compile UI source.
 /// <reference path="./assets.d.ts" />
 
+import type { ReactNode } from "react";
 import { Box, Stack, Typography } from "@mui/material";
 import { BRAND, cssVar, tokens } from "@rd/tokens";
 import brandMark from "../../../assets/brand/brand-logo-mark.svg?raw";
@@ -36,7 +37,7 @@ export function PortalBrand({
   );
 }
 
-export function BrandPanel() {
+export function BrandPanel({ actions }: { actions?: ReactNode } = {}) {
   return (
     <Box
       component="header"
@@ -45,11 +46,13 @@ export function BrandPanel() {
         isolation: "isolate",
         overflow: "hidden",
         display: "flex",
-        flexDirection: "column",
+        flexDirection: { xs: "row", md: "column" },
+        flexWrap: { xs: "wrap", md: "nowrap" },
+        alignItems: { xs: "center", md: "stretch" },
         justifyContent: "space-between",
-        gap: 6,
-        px: { xs: 3, md: 6, lg: 8 },
-        py: { xs: 2, md: 5 },
+        gap: { xs: 1.5, md: 6 },
+        px: { xs: 2, sm: 3, md: 6, lg: 8 },
+        py: { xs: 1.5, md: 5 },
         color: cssVar("textInverse"),
         backgroundImage: `linear-gradient(145deg, ${cssVar("primaryDark")}, ${cssVar("primaryShadow")})`,
         "&::after": {
@@ -67,6 +70,26 @@ export function BrandPanel() {
       }}
     >
       <PortalBrand inverse />
+      {actions && (
+        <Box
+          sx={{
+            display: { xs: "flex", md: "none" },
+            alignItems: "center",
+            gap: 0.5,
+            minWidth: 0,
+            color: cssVar("textInverse"),
+            "& .MuiIconButton-root, & .MuiButtonBase-root, & .MuiSvgIcon-root, & .MuiSelect-select":
+              {
+                color: cssVar("textInverse"),
+              },
+            "& .MuiOutlinedInput-notchedOutline": {
+              borderColor: cssVar("neutral0A200"),
+            },
+          }}
+        >
+          {actions}
+        </Box>
+      )}
       <Stack spacing={2} sx={{ display: { xs: "none", md: "flex" }, maxWidth: 400, mb: "16vh" }}>
         <Typography
           component="p"

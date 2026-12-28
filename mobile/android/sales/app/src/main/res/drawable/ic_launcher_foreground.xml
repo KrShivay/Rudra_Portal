@@ -1,0 +1,13 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Growth bars + upward trend arrow in PetrolTeal palette -->
+    <path
+        android:fillColor="#FF0F766E"
+        android:pathData="M28,64 h10 v18 h-10 z M44,52 h10 v30 h-10 z M60,40 h10 v42 h-10 z" />
+    <path
+        android:fillColor="#FF14B8A6"
+        android:pathData="M28,54 L48,38 L60,44 L76,28 L76,36 L82,36 L82,22 L68,22 L68,28 L73,28 L59,39 L47,33 L25,50 Z" />
+</vector>

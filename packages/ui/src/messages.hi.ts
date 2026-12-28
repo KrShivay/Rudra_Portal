@@ -18,6 +18,9 @@ export const hindi: typeof english = {
   successful: "सफल",
   retry: "फिर कोशिश करें",
   retryIn: (seconds) => `${seconds} सेकंड में फिर कोशिश करें`,
+  resendOtp: "OTP फिर से भेजें",
+  resendIn: (time) => `${time} में फिर से भेजें`,
+  otpLimitReached: "अब और कोड नहीं भेजे जा सकते",
   close: "बंद करें",
   pasteBlocked: "पासवर्ड पेस्ट नहीं किया जा सकता। कृपया टाइप करें।",
   passwordHintUnmet:

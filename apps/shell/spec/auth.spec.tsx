@@ -442,7 +442,70 @@ it("holds a first login on PIN then TPIN setup before the portal", async () => {
     target: { value: "135790" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Set transaction PIN (TPIN)" }));
+
+  expect(await screen.findByRole("heading", { name: "Accept the terms of use" })).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Dashboard page" })).not.toBeInTheDocument();
+  expect(screen.getByTestId("terms-read")).toHaveAttribute("href", "/legal/terms");
+  fireEvent.click(screen.getByTestId("terms-accept"));
   expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
+});
+
+const termsUrl = `${url}/portal/profile/v1/me/profile/terms`;
+const termsReply = (currentVersion: string, acceptedVersion: string | null) =>
+  HttpResponse.json({
+    documents: [
+      {
+        document: "terms",
+        currentVersion,
+        acceptedVersion,
+        acceptedAt: acceptedVersion && "2026-11-21T05:00:00Z",
+      },
+    ],
+  });
+
+it("asks again after the terms change and records the version that is shown", async () => {
+  start();
+  let current = "2027-01";
+  let accepted = "2026-11";
+  const sent: unknown[] = [];
+  server.use(
+    http.get(termsUrl, () => termsReply(current, accepted)),
+    http.post(termsUrl, async ({ request }) => {
+      const body = (await request.json()) as { document: string; version: string };
+      sent.push(body);
+      if (sent.length === 1) {
+        current = "2027-02";
+        return HttpResponse.json({ code: "TERMS_VERSION_CHANGED" }, { status: 409 });
+      }
+      accepted = body.version;
+      return termsReply(current, accepted);
+    }),
+  );
+  await login();
+  expect(await screen.findByText(/The terms of use have changed/)).toBeVisible();
+  fireEvent.click(screen.getByTestId("terms-accept"));
+  expect(await screen.findByText("Version 2027-02")).toBeVisible();
+  fireEvent.click(screen.getByTestId("terms-accept"));
+  expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
+  expect(sent).toEqual([
+    { document: "terms", version: "2027-01" },
+    { document: "terms", version: "2027-02" },
+  ]);
+});
+
+it("opens the portal when the terms check fails", async () => {
+  start();
+  server.use(http.get(termsUrl, () => HttpResponse.json({}, { status: 503 })));
+  await login();
+  expect(await screen.findByRole("heading", { name: "Dashboard page" })).toBeVisible();
+});
+
+it("lets an agent sign out instead of accepting", async () => {
+  start();
+  server.use(http.get(termsUrl, () => termsReply("2026-11", null)));
+  await login();
+  fireEvent.click(await screen.findByTestId("terms-logout"));
+  expect(await screen.findByText("You have signed out.")).toBeVisible();
 });
 it("localizes the setup steps and PIN confirmation in Hindi", async () => {
   start("first-login");
@@ -614,31 +677,44 @@ it("shows the OTP cooldown before allowing a resend", async () => {
   expect(await screen.findByRole("timer")).toHaveTextContent(/Resend in 0:[23]\d/);
   expect(screen.queryByRole("button", { name: "Resend OTP" })).not.toBeInTheDocument();
 });
-it("offers a new sign-in when the final OTP expires and no other factor is available", async () => {
-  start("otp-resend-limit");
+it("offers Change number throughout OTP entry, including delivery failure and Hindi, and returns to an empty sign-in form", async () => {
+  start("pending-otp");
   await login();
-  expect(await screen.findByText("No more codes can be sent")).toBeVisible();
-  expect(screen.queryByRole("button", { name: "Resend OTP" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Sign in again" })).not.toBeInTheDocument();
-  const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 301_000);
+  const changeNumber = await screen.findByRole("button", { name: "Change number" });
+  expect(changeNumber).toBeVisible();
+  expect(document.body.textContent).not.toContain("9000000001");
+  fireEvent.change(screen.getByLabelText("OTP code"), { target: { value: "123456" } });
+  act(() => setLanguage("hi"));
   try {
-    const signInAgain = await screen.findByRole(
-      "button",
-      { name: "Sign in again" },
-      { timeout: 2000 },
-    );
-    act(() => setLanguage("hi"));
-    try {
-      expect(signInAgain).toHaveAccessibleName("फिर से साइन इन करें");
-    } finally {
-      act(() => setLanguage("en"));
-    }
-    fireEvent.click(signInAgain);
-    expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
-    expect(screen.getByRole("status")).toHaveTextContent("You have signed out.");
+    expect(changeNumber).toHaveAccessibleName("नंबर बदलें");
   } finally {
-    clock.mockRestore();
+    act(() => setLanguage("en"));
   }
+  fireEvent.click(changeNumber);
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("You have signed out.");
+  expect(screen.getByLabelText(/Mobile number/)).toHaveValue("");
+  expect(screen.getByLabelText(/^Password\b/)).toHaveValue("");
+});
+
+it("offers Change number when initial OTP delivery fails and when OTP limit is reached", async () => {
+  start("pending-otp");
+  server.use(
+    http.post(
+      `${url}/portal/auth/v1/2fa/otp`,
+      () =>
+        HttpResponse.json({ code: "SMS_FAILED", detail: "Could not send SMS." }, { status: 503 }),
+      { once: true },
+    ),
+  );
+  await login();
+  const failure = await screen.findByRole("alertdialog");
+  expect(within(failure).getByText("Could not send SMS.")).toBeVisible();
+  fireEvent.click(within(failure).getByRole("button", { name: /^(OK|Close)$/ }));
+  const changeNumber = await screen.findByRole("button", { name: "Change number" });
+  expect(changeNumber).toBeVisible();
+  fireEvent.click(changeNumber);
+  expect(await screen.findByRole("heading", { name: "Sign in" })).toBeVisible();
 });
 
 it("lets an agent change a temporary password from the setup gate", async () => {

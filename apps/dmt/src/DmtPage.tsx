@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Navigate, useSearchParams } from "react-router-dom";
-import { Alert, Box, TextField } from "@mui/material";
+import { Alert, Box, Chip, TextField } from "@mui/material";
 import { useForm } from "react-hook-form";
 import {
   useGetDmtConfigQuery,
@@ -43,51 +43,70 @@ const pendingCooldownMs = 10 * 60_000;
 
 function TransferProgress({ step }: { step: number }) {
   return (
-    <Stack
-      component="ol"
-      direction="row"
-      aria-label="Transfer progress"
-      useFlexGap
-      flexWrap="wrap"
-      sx={{ m: 0, p: 0, listStyle: "none", columnGap: { xs: 1, sm: 2 }, rowGap: 1 }}
-    >
-      {stepLabels.map((label, index) => (
-        <Stack
-          key={label}
-          component="li"
-          direction="row"
-          gap={0.75}
-          alignItems="center"
-          aria-current={index === step ? "step" : undefined}
-          sx={{
-            color: index <= step ? "text.primary" : "text.secondary",
-            fontSize: "var(--rd-fx-type-small)",
-            fontWeight: index === step ? 700 : 500,
-          }}
-        >
-          <Box
-            component="span"
-            aria-hidden="true"
+    <Box component="section" aria-label="Transfer progress">
+      <Chip
+        label={`Step ${step + 1} of ${stepLabels.length} · ${stepLabels[step] ?? ""}`}
+        aria-current="step"
+        sx={{
+          display: { xs: "inline-flex", md: "none" },
+          alignSelf: "flex-start",
+          bgcolor: "var(--rd-primary-tint)",
+          color: "text.primary",
+          fontWeight: 600,
+        }}
+      />
+      <Stack
+        component="ol"
+        direction="row"
+        useFlexGap
+        flexWrap="wrap"
+        sx={{
+          display: { xs: "none", md: "flex" },
+          m: 0,
+          p: 0,
+          listStyle: "none",
+          columnGap: { xs: 1, sm: 2 },
+          rowGap: 1,
+        }}
+      >
+        {stepLabels.map((label, index) => (
+          <Stack
+            key={label}
+            component="li"
+            direction="row"
+            gap={0.75}
+            alignItems="center"
+            aria-current={index === step ? "step" : undefined}
             sx={{
-              display: "grid",
-              placeItems: "center",
-              width: 24,
-              height: 24,
-              borderRadius: "50%",
-              border: 1,
-              borderColor: index === step ? "primary.main" : "divider",
-              bgcolor: index < step ? "var(--rd-fx-brand-soft)" : "background.paper",
-              color: index <= step ? "var(--rd-fx-brand-text)" : "text.secondary",
-              outline: index === step ? "2px solid var(--rd-fx-brand-text)" : undefined,
-              outlineOffset: "2px",
+              color: index <= step ? "text.primary" : "text.secondary",
+              fontSize: "var(--rd-fx-type-small)",
+              fontWeight: index === step ? 700 : 500,
             }}
           >
-            {index < step ? "✓" : index + 1}
-          </Box>
-          {label}
-        </Stack>
-      ))}
-    </Stack>
+            <Box
+              component="span"
+              aria-hidden="true"
+              sx={{
+                display: "grid",
+                placeItems: "center",
+                width: 24,
+                height: 24,
+                borderRadius: "50%",
+                border: 1,
+                borderColor: index === step ? "primary.main" : "divider",
+                bgcolor: index < step ? "var(--rd-fx-brand-soft)" : "background.paper",
+                color: index <= step ? "var(--rd-fx-brand-text)" : "text.secondary",
+                outline: index === step ? "2px solid var(--rd-fx-brand-text)" : undefined,
+                outlineOffset: "2px",
+              }}
+            >
+              {index < step ? "✓" : index + 1}
+            </Box>
+            {label}
+          </Stack>
+        ))}
+      </Stack>
+    </Box>
   );
 }
 
@@ -501,7 +520,7 @@ function MoneyTransfer({
           keyboardShortcuts
           actionHint={
             step === 2 && (
-              <Typography variant="caption" color="text.secondary" sx={{ mr: "auto" }}>
+              <Typography variant="caption" color="text.secondary">
                 <kbd>Esc</kbd> back · <kbd>Enter</kbd> continue
               </Typography>
             )

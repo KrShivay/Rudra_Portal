@@ -50,6 +50,9 @@ import type {
 } from "./insurance.js";
 import type {
   pgConfigSchema,
+  pgBillersSchema,
+  pgBillFetchRequestSchema,
+  pgBillFetchSchema,
   pgBinRequestSchema,
   pgCardSchema,
   pgQuoteRequestSchema,
@@ -682,6 +685,15 @@ export interface CoreClient {
     context: CoreCallContext,
   ): Promise<z.infer<typeof licPaymentSchema> | null>;
   getPgConfig(agentId: string, context: CoreCallContext): Promise<z.infer<typeof pgConfigSchema>>;
+  listPgBillers(
+    agentId: string,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgBillersSchema>>;
+  fetchPgBill(
+    agentId: string,
+    body: z.infer<typeof pgBillFetchRequestSchema>,
+    context: CoreCallContext,
+  ): Promise<z.infer<typeof pgBillFetchSchema>>;
   lookupPgBin(
     agentId: string,
     body: z.infer<typeof pgBinRequestSchema>,

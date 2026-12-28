@@ -535,27 +535,34 @@ it("shows pending after the shared retry limit when the transaction is still pro
     await waitFor(() => expect(requested).toHaveBeenCalledTimes(attempt + 1));
   }
   const dialog = await screen.findByRole("dialog", { name: "Recharge pending" });
-  expect(within(dialog).getByText("The payment status is still unknown.")).toBeVisible();
+  expect(
+    within(dialog).getByText("The payment may have gone through. Check Today before trying again."),
+  ).toBeVisible();
+  expect(within(dialog).queryByText("Collected from customer")).toBeNull();
+  expect(within(dialog).queryByText("Collect from customer")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "New transaction" })).toBeNull();
+  fireEvent.keyDown(dialog, { key: "n" });
+  expect(requested).toHaveBeenCalledTimes(4);
   expect(requested.mock.calls.map(([key]) => key)).toEqual(
     Array(4).fill(requested.mock.calls[0][0]),
   );
 });
 
-it("keeps detected operator and circle out of the duplicate service overview", async () => {
+it("shows View reports beside the form heading with no empty service overview", async () => {
   await open("/recharge", [
     http.post(apiUrl + "/portal/recharge/v1/lookup", () =>
       HttpResponse.json({ operatorCode: "EXAMPLE", circleCode: "KA" }),
     ),
   ]);
   await screen.findByRole("tabpanel");
-  const panel = within(await screen.findByRole("region", { name: "Service overview" }));
+  expect(screen.queryByRole("region", { name: "Service overview" })).toBeNull();
+  expect(screen.getByTestId("recharge-overview-reports")).toHaveAttribute(
+    "href",
+    "/reports?service=recharge",
+  );
   fill("Mobile number", "9876543210");
   await waitFor(() => expect(field("Operator")).toHaveValue("EXAMPLE"));
   expect(field("Circle")).toHaveValue("KA");
-  expect(panel.queryByText("Operator")).toBeNull();
-  expect(panel.queryByText("Circle")).toBeNull();
-  expect(panel.queryByText("Recharge details")).toBeNull();
-  expect(panel.queryByText("Wallet balance")).toBeNull();
 });
 
 it("shows unknown-status guidance on an unresolved network submission and clears it on retry", async () => {
@@ -640,13 +647,17 @@ it("surfaces a polling failure notice in Recharge pending and recovers via Check
 
   const dialog = await screen.findByRole("dialog", { name: "Recharge pending" });
   expect(
-    await within(dialog).findByText("Couldn't get the latest status. Check again before retrying."),
+    await within(dialog).findByText(
+      "Couldn't get the latest status. The payment may have gone through — check Today before trying again.",
+    ),
   ).toBeVisible();
   const checkButton = within(dialog).getByRole("button", { name: "Check status" });
   fireEvent.click(checkButton);
   await waitFor(() =>
     expect(
-      within(dialog).queryByText("Couldn't get the latest status. Check again before retrying."),
+      within(dialog).queryByText(
+        "Couldn't get the latest status. The payment may have gone through — check Today before trying again.",
+      ),
     ).toBeNull(),
   );
   fireEvent.click(within(dialog).getByRole("button", { name: "Check status" }));
@@ -784,4 +795,111 @@ it("fetches DTH subscriber info and enforces operator amount bounds", async () =
   fill("Amount (₹)", "100.00");
   next();
   expect(await screen.findByText(/Enter an amount within the allowed range/)).toBeVisible();
+});
+
+it("keeps pending context across close/reopen, blocks N reset, and restores actions on final result", async () => {
+  const id = crypto.randomUUID();
+  const date = new Date().toISOString();
+  const pending: TransactionView = {
+    id,
+    service: "recharge",
+    amount: 20900,
+    state: "pending",
+    reason: null,
+    partnerRef: null,
+    createdAt: date,
+    updatedAt: date,
+    completedAt: null,
+    reversedAt: null,
+  };
+  let statusCalls = 0;
+  const submit = vi.fn();
+  await open("/recharge", [
+    http.post(apiUrl + "/portal/transactions/v1/transactions", () => {
+      submit();
+      return HttpResponse.json(pending, { status: 201 });
+    }),
+    http.get(apiUrl + `/portal/transactions/v1/transactions/${id}`, () => {
+      statusCalls++;
+      if (statusCalls === 1) return HttpResponse.json(pending);
+      return HttpResponse.json({
+        ...pending,
+        state: "success",
+        partnerRef: "OP-FINAL",
+        completedAt: date,
+      });
+    }),
+  ]);
+  await mobileDraft("209.00");
+  await showTpin("209.00");
+  await enterTpin("135790");
+
+  const dialog = await screen.findByRole("dialog", { name: "Recharge pending" });
+  expect(dialog).toHaveTextContent("₹209.00");
+  expect(within(dialog).queryByText("Collected from customer")).toBeNull();
+  expect(within(dialog).queryByText("Collect from customer")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "New transaction" })).toBeNull();
+  const checkBtn = within(dialog).getByRole("button", { name: "Check status" });
+  expect(checkBtn.className).toContain("MuiButton-contained");
+  expect(within(dialog).getByRole("button", { name: "Print" })).toBeVisible();
+
+  fireEvent.keyDown(dialog, { key: "n" });
+  expect(screen.getByRole("dialog", { name: "Recharge pending" })).toBeVisible();
+  expect(submit).toHaveBeenCalledTimes(1);
+
+  fireEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Recharge pending" })).toBeNull(),
+  );
+  expect(screen.queryByRole("button", { name: "New transaction" })).toBeNull();
+
+  fireEvent.click(screen.getByRole("button", { name: "View result" }));
+  const reopened = await screen.findByRole("dialog", { name: "Recharge pending" });
+  expect(within(reopened).getByText(id)).toBeVisible();
+
+  fireEvent.click(within(reopened).getByRole("button", { name: "Check status" }));
+  const finalDialog = await screen.findByRole("dialog", { name: "Recharge successful" });
+  expect(within(finalDialog).getByText("Collected from customer")).toBeVisible();
+  expect(within(finalDialog).getByRole("button", { name: "New transaction" })).toBeVisible();
+  expect(submit).toHaveBeenCalledTimes(1);
+
+  fireEvent.keyDown(finalDialog, { key: "n" });
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Recharge successful" })).toBeNull(),
+  );
+  expect(await screen.findByRole("heading", { name: "Number" })).toBeVisible();
+});
+
+it("hides collection row on failed Recharge receipt while keeping amount and message", async () => {
+  const date = new Date().toISOString();
+  await open("/recharge", [
+    http.post(apiUrl + "/portal/transactions/v1/transactions", () =>
+      HttpResponse.json(
+        {
+          id: crypto.randomUUID(),
+          service: "recharge",
+          amount: 20900,
+          state: "failed",
+          reason: "OPERATOR_DOWN",
+          message: "Operator temporarily unavailable.",
+          partnerRef: null,
+          createdAt: date,
+          updatedAt: date,
+          completedAt: date,
+          reversedAt: null,
+        },
+        { status: 201 },
+      ),
+    ),
+  ]);
+  await mobileDraft("209.00");
+  await showTpin("209.00");
+  await enterTpin("135790");
+
+  const dialog = await screen.findByRole("dialog", { name: "Recharge failed" });
+  expect(dialog).toHaveTextContent("₹209.00");
+  expect(within(dialog).getByText("Operator temporarily unavailable.")).toBeVisible();
+  expect(within(dialog).queryByText("Collected from customer")).toBeNull();
+  expect(within(dialog).queryByText("Collect from customer")).toBeNull();
+  expect(within(dialog).queryByRole("button", { name: "Print" })).toBeNull();
 });

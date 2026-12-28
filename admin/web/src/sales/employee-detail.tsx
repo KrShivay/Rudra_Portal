@@ -284,6 +284,7 @@ function Changes({ changes, ...names }: Names & { changes: Entry["changes"] }) {
     newOwnerId: m.newOwner,
     targetEmployeeId: m.tailTarget,
     movedReportsCount: m.movedReports,
+    source: m.historySource,
   };
   return (
     <>
@@ -329,6 +330,7 @@ function Value({
   if (employeeFields.has(name)) return <>{person.label}</>;
   if (name === "levelId") return <>{levelName(text)}</>;
   if (name === "roleId") return <>{roleName(text)}</>;
+  if (name === "source" && text === "import") return <>{m.historyImport}</>;
   if (name === "status") return <>{text === "active" ? m.active : m.inactive}</>;
   return <>{text}</>;
 }

@@ -8,7 +8,13 @@ import type { AuditWriter } from "../auth/service.js";
 import type { Database } from "../../platform/db.js";
 import { ApplicationError } from "../../platform/errors.js";
 import { classifyRouteSurface } from "../../platform/surface.js";
-import { sdkClients } from "./schema.js";
+import type { SalesRepository } from "../sales/repository.js";
+import { assertRealRequestLocation } from "../../platform/location.js";
+import { getRequestGeo } from "../../platform/request-geo.js";
+import { setRequestActor } from "../../platform/logger.js";
+import { SALES_CLIENT_ID, sdkClients } from "./schema.js";
+import type { TrackingSettingsDto } from "./repository.js";
+import { DEFAULT_TRACKING_END_TIME, DEFAULT_TRACKING_INTERVAL_MINUTES } from "./attendance.js";
 import type { SdkClientRecord, SdkSession } from "./types.js";
 
 const sdkAuthorization = /^Bearer sdk_/i;
@@ -20,7 +26,17 @@ export const MAX_SDK_SESSION_TTL_SECONDS = 1800;
 const PARTNER_RATE_LIMIT_MAX = 60;
 const PARTNER_RATE_LIMIT_WINDOW_SECONDS = 60;
 
+const fieldOperations = new Set([
+  "postSdkAttendanceEvent",
+  "getSdkAttendanceToday",
+  "uploadSdkFile",
+  "postSdkLocationTrail",
+]);
+
 const sdkSessionSchema = z.object({
+  field: z
+    .object({ sessionId: z.uuid(), deviceId: z.uuid(), generation: z.number().int() })
+    .optional(),
   clientDbId: z.string(),
   clientId: z.string(),
   tenant: z.string(),
@@ -108,6 +124,8 @@ export function createSdkClientRepository(db?: Database["db"]): SdkClientReposit
 export function createSdkAuth(options: {
   redis: Redis;
   clients: SdkClientRepository;
+  sales?: Pick<SalesRepository, "validateLiveSession">;
+  getTrackingSettings?: () => Promise<TrackingSettingsDto>;
   audit: AuditWriter;
   now?: () => number;
   rateLimitMax?: number;
@@ -155,9 +173,10 @@ export function createSdkAuth(options: {
     await enforcePartnerRateLimit(creds.clientId);
 
     const client = await clients.findByClientId(creds.clientId);
-    const hashToCheck = client ? client.secretHash : await dummyPasswordHash;
+    const hashToCheck =
+      client && client.id !== SALES_CLIENT_ID ? client.secretHash : await dummyPasswordHash;
     const validSecret = await verifyPassword(hashToCheck, creds.secret);
-    if (!client || !validSecret) {
+    if (!client || client.id === SALES_CLIENT_ID || !validSecret) {
       await audit({
         requestId: params.requestId,
         ip: params.ip,
@@ -203,17 +222,80 @@ export function createSdkAuth(options: {
       Math.max(params.ttlSeconds ?? MAX_SDK_SESSION_TTL_SECONDS, 1),
       MAX_SDK_SESSION_TTL_SECONDS,
     );
+    return storeSession(
+      {
+        clientDbId: client.id,
+        clientId: client.clientId,
+        tenant: client.tenant,
+        subject: params.subject,
+        journeys: [...new Set(requestedJourneys)],
+        origins: client.allowedOrigins,
+      },
+      ttl,
+      params,
+    );
+  }
+
+  async function enforceFieldLimit(employeeId: string, scope: string) {
+    const count = await redis.eval(
+      quotaScript,
+      1,
+      `rl:sdk:field:${scope}:${employeeId}`,
+      rateLimitWindowSeconds,
+    );
+    if (Number(count) > rateLimitMax)
+      throw new ApplicationError(429, "RATE_LIMITED", "Too many requests", {
+        reason: "FIELD_SDK_LIMIT",
+      });
+  }
+
+  async function issueFieldSession(request: FastifyRequest) {
+    const actor = request.salesActor;
+    if (actor?.surface !== "field" || !actor.deviceId)
+      throw new ApplicationError(401, "SESSION_EXPIRED", "Field session required", {
+        reason: "FIELD_SDK_ACTOR_MISSING",
+      });
+    await enforceFieldLimit(actor.employeeId, "issue");
+    const [session, tracking] = await Promise.all([
+      storeSession(
+        {
+          clientDbId: SALES_CLIENT_ID,
+          clientId: "internal-sales-field",
+          tenant: "rudrapay-default",
+          subject: actor.employeeId,
+          journeys: ["attendance", "location"],
+          origins: [],
+          field: {
+            sessionId: actor.sessionId,
+            deviceId: actor.deviceId,
+            generation: actor.generation,
+          },
+        },
+        MAX_SDK_SESSION_TTL_SECONDS,
+        { requestId: request.id, ip: request.ip },
+      ),
+      options.getTrackingSettings
+        ? options.getTrackingSettings()
+        : Promise.resolve({
+            trackingIntervalMinutes: DEFAULT_TRACKING_INTERVAL_MINUTES,
+            trackingEndTime: DEFAULT_TRACKING_END_TIME,
+          }),
+    ]);
+    return {
+      ...session,
+      trackingIntervalMinutes: tracking.trackingIntervalMinutes,
+      trackingEndTime: tracking.trackingEndTime,
+    };
+  }
+
+  async function storeSession(
+    client: Omit<SdkSession, "expiresAt">,
+    ttl: number,
+    params: { requestId: string; ip: string },
+  ) {
     const token = `sdk_${randomBytes(32).toString("base64url")}`;
     const expiresAt = now() + ttl * 1000;
-    const session: SdkSession = {
-      clientDbId: client.id,
-      clientId: client.clientId,
-      tenant: client.tenant,
-      subject: params.subject,
-      journeys: [...new Set(requestedJourneys)],
-      origins: client.allowedOrigins,
-      expiresAt,
-    };
+    const session: SdkSession = { ...client, expiresAt };
 
     await redis.set(tokenKey(token), JSON.stringify(session), "EX", ttl);
     await audit({
@@ -223,7 +305,7 @@ export function createSdkAuth(options: {
       meta: {
         clientId: client.clientId,
         tenant: client.tenant,
-        subject: params.subject,
+        subject: session.subject,
         journeys: session.journeys,
         ttlSeconds: ttl,
       },
@@ -271,8 +353,38 @@ export function createSdkAuth(options: {
         { reason: "SDK_TOKEN_RECORD_INVALID_OR_EXPIRED" },
       );
     }
-    const active = await clients.isActive(parsed.data.clientDbId);
-    if (!active) {
+    const { field, subject, clientDbId } = parsed.data;
+    if (clientDbId === SALES_CLIENT_ID) {
+      if (!field || !options.sales)
+        throw new ApplicationError(401, "SDK_TOKEN_REQUIRED", "Field session missing", {
+          reason: "FIELD_SDK_BINDING_MISSING",
+        });
+      setRequestActor("sales", subject, request, { deviceId: field.deviceId });
+      await enforceFieldLimit(subject, "access");
+      const live = await options.sales.validateLiveSession({
+        ...field,
+        employeeId: subject,
+        surface: "field",
+      });
+      if (live.status === "error") {
+        await redis.del(key);
+        throw live.error;
+      }
+      if (!fieldOperations.has(request.routeOptions.schema?.operationId ?? ""))
+        throw new ApplicationError(403, "SDK_JOURNEY_FORBIDDEN", "Outside attendance scope", {
+          reason: "FIELD_SDK_OPERATION_FORBIDDEN",
+        });
+      const geo = getRequestGeo();
+      if (!geo)
+        throw new ApplicationError(428, "LOCATION_REQUIRED", "Location required", {
+          reason: "FIELD_SDK_GEO_MISSING",
+        });
+      if (now() - Date.parse(geo.fixAt) > 120_000)
+        throw new ApplicationError(428, "LOCATION_STALE", "Fresh location required", {
+          reason: "FIELD_SDK_GEO_STALE",
+        });
+      assertRealRequestLocation();
+    } else if (!(await clients.isActive(clientDbId))) {
       await redis.del(key);
       throw new ApplicationError(401, "SDK_CLIENT_DISABLED", "This SDK client is disabled", {
         reason: "SDK_TOKEN_CLIENT_DISABLED",
@@ -296,6 +408,7 @@ export function createSdkAuth(options: {
 
   return {
     issueSession,
+    issueFieldSession,
     authorize,
     session,
   };

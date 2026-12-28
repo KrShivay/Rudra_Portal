@@ -18,6 +18,8 @@ data class ReceiptRow(
     val label: String,
     val value: String,
     val audience: ReceiptAudience = ReceiptAudience.Customer,
+    /** Set when the row is the agent's own wallet balance: hidden on screen until the agent reveals it. */
+    val walletBalancePaise: Long? = null,
 )
 
 data class ReceiptModel(

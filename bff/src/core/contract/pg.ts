@@ -16,8 +16,23 @@ export const pgCardSchema = z.object({
   network: z.string().min(1).max(40),
 });
 const pgCategorySchema = z.enum(["TRAVEL", "UTILITY", "FASTAG", "EDUCATION"], "FIELD_PG_CATEGORY");
+const pgBillerIdSchema = z.string("FIELD_PG_BILLER").regex(/^[a-z0-9-]{1,64}$/, "FIELD_PG_BILLER");
+const pgBillerSchema = z.object({
+  id: pgBillerIdSchema,
+  name: z.string().min(1).max(120),
+});
+export const pgBillersSchema = z.object({ items: z.array(pgBillerSchema) });
 const pgLast4Schema = z.string("FIELD_PG_LAST4").regex(/^\d{4}$/, "FIELD_PG_LAST4");
 const pgCustomerMobileSchema = z.string("FIELD_PG_MOBILE").regex(/^[6-9]\d{9}$/, "FIELD_PG_MOBILE");
+export const pgBillFetchRequestSchema = z.strictObject({
+  billerId: pgBillerIdSchema,
+  customerMobile: pgCustomerMobileSchema,
+  last4: pgLast4Schema,
+});
+export const pgBillFetchSchema = z.object({
+  fetchRef: z.uuid(),
+  expiresAt: timestamp,
+});
 const pgIfscSchema = z.string().regex(/^[A-Z]{4}[A-Z0-9]{7}$/, "FIELD_PG_IFSC");
 const pgAccountNumberSchema = z.string().regex(/^[A-Za-z0-9]{6,40}$/, "FIELD_PG_ACCOUNT_NUMBER");
 const pgAccountTypeSchema = z.enum(["savings", "current"], "FIELD_PG_ACCOUNT_TYPE");
@@ -102,6 +117,8 @@ export const pgPaymentIntentSchema = z.strictObject({
   accountId: z.uuid(),
   bin: z.string().regex(/^\d{6}$/, "FIELD_PG_BIN"),
   last4: pgLast4Schema,
+  billerId: pgBillerIdSchema.optional(),
+  fetchRef: z.uuid("FIELD_PG_FETCH_REF").optional(),
 });
 const nowSession = pgPaymentIntentSchema.extend({
   mode: z.literal("settle_now"),
@@ -119,21 +136,40 @@ const laterCardSession = laterSession.extend({
   method: z.literal("card"),
   bin: pgPaymentIntentSchema.shape.bin,
   last4: pgLast4Schema,
+  billerId: pgBillerIdSchema.optional(),
+  fetchRef: z.uuid("FIELD_PG_FETCH_REF").optional(),
 });
 const laterNetSession = laterSession.extend({ method: z.literal("net_banking") });
+
+export function checkBillFetchPair(
+  value: { billerId?: string | undefined; fetchRef?: string | undefined },
+  ctx: z.RefinementCtx,
+) {
+  if ((value.billerId === undefined) !== (value.fetchRef === undefined)) {
+    ctx.addIssue({
+      code: "custom",
+      message: "FIELD_PG_FETCH_REF",
+      path: [value.fetchRef === undefined ? "fetchRef" : "billerId"],
+    });
+  }
+}
 
 export const pgPaymentRequestSchema = z.discriminatedUnion("mode", [
   nowSession,
   z.discriminatedUnion("method", [laterCardSession, laterNetSession]),
 ]);
 const coreSessionFields = { clientRef: z.uuid(), returnUrl: pgBrowserUrlSchema };
-export const createPgSessionSchema = z.discriminatedUnion("mode", [
-  nowSession.extend(coreSessionFields),
-  z.discriminatedUnion("method", [
-    laterCardSession.extend(coreSessionFields),
-    laterNetSession.extend(coreSessionFields),
-  ]),
-]);
+export const createPgSessionSchema = z
+  .discriminatedUnion("mode", [
+    nowSession.extend(coreSessionFields),
+    z.discriminatedUnion("method", [
+      laterCardSession.extend(coreSessionFields),
+      laterNetSession.extend(coreSessionFields),
+    ]),
+  ])
+  .superRefine((value, ctx) => {
+    if (value.method === "card") checkBillFetchPair(value, ctx);
+  });
 const pgStatusSchema = z.enum(["pending", "success", "failed", "expired"]);
 export const pgPaymentSchema = pgQuoteSchema.extend({
   id: z.uuid(),
@@ -214,10 +250,14 @@ export const pgCustomerSchema = z.object({
 });
 export const pgProfileSchema = z.strictObject({ email: z.email("FIELD_PG_EMAIL").max(254) });
 
-export const pgOtpSendSchema = z.discriminatedUnion("purpose", [
-  z.strictObject({ purpose: z.literal("onboarding") }),
-  z.strictObject({ purpose: z.literal("payment"), intent: pgPaymentIntentSchema }),
-]);
+export const pgOtpSendSchema = z
+  .discriminatedUnion("purpose", [
+    z.strictObject({ purpose: z.literal("onboarding") }),
+    z.strictObject({ purpose: z.literal("payment"), intent: pgPaymentIntentSchema }),
+  ])
+  .superRefine((value, ctx) => {
+    if (value.purpose === "payment") checkBillFetchPair(value.intent, ctx);
+  });
 export const pgOtpChallengeSchema = z.object({
   otpRef: z.uuid(),
   expiresAt: timestamp,

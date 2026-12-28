@@ -27,6 +27,8 @@ import com.application.rdagent.common.api.generated.AppResetPasswordResponse
 import com.application.rdagent.common.api.generated.AppSetupPinResponse
 import com.application.rdagent.common.api.generated.AppUnlockResponse
 import com.application.rdagent.common.api.generated.AppVerifyRecoveryPasswordResponse
+import com.application.rdagent.common.money.PendingMoneyRecord
+import com.application.rdagent.common.money.PendingMoneyStore
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import com.application.rdagent.common.net.AppJson
@@ -617,6 +619,94 @@ class SignInViewModelTest {
         assertTrue(transport.captchaCalls >= 2)
     }
 
+    @Test
+    fun updateRequiredOnLoginIsNotAWrongPassword() = runTest {
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+
+        transport.nextLoginError = updateRequired()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+
+        assertTrue(vm.state.value.updateRequired)
+        assertFalse(vm.state.value.loading)
+        assertNull(vm.state.value.passwordError)
+        assertNull(vm.state.value.outcomeError)
+        assertEquals(1, transport.captchaCalls)
+    }
+
+    @Test
+    fun updateRequiredOnUnlockKeepsSessionAndPendingPayment() = runTest {
+        val pending = pendingPayment()
+        val vm = lockedVm()
+
+        transport.nextUnlockError = updateRequired()
+        vm.submitUnlockPin("739154")
+        advanceUntilIdle()
+
+        assertUpdateRequiredAndNothingLost(vm, pending)
+    }
+
+    @Test
+    fun updateRequiredOnBiometricUnlockKeepsSessionAndPendingPayment() = runTest {
+        val pending = pendingPayment()
+        val vm = lockedVm()
+
+        transport.nextBiometricUnlockError = updateRequired()
+        vm.unlockWithBiometric(deviceKeys.biometricSignature())
+        advanceUntilIdle()
+
+        assertUpdateRequiredAndNothingLost(vm, pending)
+        assertEquals(0, deviceKeys.biometricDeleteCount)
+    }
+
+    @Test
+    fun updateRequiredFromAnyOtherRouteIsAnOrdinaryError() = runTest {
+        val vm = createVm()
+        vm.bootstrap()
+        advanceUntilIdle()
+        vm.submitLogin("9876543210", "secret", "5")
+        advanceUntilIdle()
+
+        transport.nextOtpError = updateRequired()
+        vm.submitOtp("123456")
+        advanceUntilIdle()
+
+        assertFalse(vm.state.value.updateRequired)
+        assertEquals("APP_UPDATE_REQUIRED", vm.state.value.outcomeError?.code)
+    }
+
+    private fun updateRequired() = problem(426, "APP_UPDATE_REQUIRED", "Update the app to continue.")
+
+    private fun lockedVm(): SignInViewModel {
+        tokenStore.deviceId = "dev-1"
+        tokenStore.biometricEnabled = true
+        session = AgentSessionManager(AppAuthApi(transport), tokenStore, deviceKeys)
+        return createVm().also { it.bootstrap() }
+    }
+
+    private fun pendingPayment(): PendingMoneyStore {
+        val store = SecureStore(File(tempDir, "pending"), NoOpCipherEngine)
+        val record = PendingMoneyRecord("recharge", "key-1", "/app/transactions/v1/transactions", "{}", System.currentTimeMillis())
+        store.putString("agent.pending-money", AppJson.encodeToString(listOf(record)))
+        return PendingMoneyStore(store).also { assertEquals(1, it.records().size) }
+    }
+
+    private fun assertUpdateRequiredAndNothingLost(vm: SignInViewModel, pending: PendingMoneyStore) {
+        assertTrue(vm.state.value.updateRequired)
+        assertEquals(SignInStep.UNLOCK, vm.state.value.step)
+        assertFalse(vm.state.value.loading)
+        assertFalse(vm.state.value.authenticated)
+        assertNull(vm.state.value.unlockError)
+        assertNull(vm.state.value.attemptsLeft)
+        assertNull(vm.state.value.outcomeError)
+        assertEquals(SessionState.Locked, session.state.value)
+        assertEquals("dev-1", tokenStore.deviceId)
+        assertTrue(tokenStore.biometricEnabled)
+        assertEquals(listOf("key-1"), pending.records().map { it.idempotencyKey })
+    }
+
     private fun problem(status: Int, code: String, detail: String, attemptsLeft: Long? = null): RawHttpResponse =
         RawHttpResponse(
             status = status,
@@ -663,6 +753,7 @@ private class ScriptedAuthTransport : AppTransport {
     var nextFallbackError: RawHttpResponse? = null
     var nextSetupPinError: RawHttpResponse? = null
     var nextUnlockError: RawHttpResponse? = null
+    var nextBiometricUnlockError: RawHttpResponse? = null
     var nextRecoverError: RawHttpResponse? = null
     var nextRecoverVerifyError: RawHttpResponse? = null
     var nextRecoverResetError: RawHttpResponse? = null
@@ -745,6 +836,7 @@ private class ScriptedAuthTransport : AppTransport {
             nextUnlockError?.also { nextUnlockError = null }
                 ?: ok(AppJson.encodeToString(AppUnlockResponse(access(), refresh(), 600, "10000001", false)))
         }
+        pathOrUrl == "/app/auth/v1/unlock/biometric" -> checkNotNull(nextBiometricUnlockError)
         pathOrUrl == "/app/auth/v1/biometric" -> ok(AppJson.encodeToString(AppRegisterBiometricResponse("ok")))
         pathOrUrl == "/app/auth/v1/biometric/disable" -> {
             assertTrue(requiresAuth)

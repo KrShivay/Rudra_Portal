@@ -229,6 +229,8 @@ export const historyHindi = {
   pageRange: (page: number, summary: string) => `पेज ${page} · ${summary}`,
   createdDate: (date: string) => `${date} (बनाने की तारीख, IST)`,
   receiptTitle: (title: string) => `${title} की रसीद`,
+  showFields: "फ़ील्ड दिखाएँ",
+  hideFields: "फ़ील्ड छिपाएँ",
 } satisfies {
   [Key in keyof English]: English[Key] extends string ? string : English[Key];
 };

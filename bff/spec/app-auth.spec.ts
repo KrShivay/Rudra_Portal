@@ -322,12 +322,19 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
     authAudit: audit,
   });
   apps.push(app);
-  const post = (path: string, payload?: object, token?: string) =>
+  const post = (
+    path: string,
+    payload?: object,
+    token?: string,
+    extraHeaders?: Record<string, string>,
+  ) =>
     app.inject({
       method: "POST",
       url: prefix + path,
       ...(payload && { payload }),
-      ...(token && { headers: bearer(token) }),
+      ...((token || extraHeaders) && {
+        headers: { ...(token && bearer(token)), ...extraHeaders },
+      }),
     });
   const session = (token: string) =>
     app.inject({ url: prefix + "/session", headers: bearer(token) });
@@ -343,12 +350,19 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
       "EX",
       60,
     );
-    return post("/login", {
-      mobile,
-      password,
-      captcha: { id: captcha.id, answer },
-      installId,
-    });
+    return post(
+      "/login",
+      {
+        mobile,
+        password,
+        captcha: { id: captcha.id, answer },
+        installId,
+      },
+      undefined,
+      config.APP_MIN_VERSION_CODE > 0
+        ? { "x-app-version-code": String(config.APP_MIN_VERSION_CODE) }
+        : undefined,
+    );
   }
   async function login(installId: string) {
     const result = await loginResponse(installId);
@@ -434,6 +448,7 @@ async function fixture(options: Partial<ReturnType<typeof testConfig>> = {}, sim
   };
   return {
     app,
+    password,
     setMoneyBlockedUntil: (until: Date) => {
       moneyBlockedUntil = until;
     },
@@ -735,5 +750,148 @@ describe("agent app auth", () => {
     expect((await unlock(biometric)).statusCode).toBe(401);
     expect((await f.post("/logout", undefined, accessToken)).statusCode).toBe(200);
     expect((await f.session(accessToken)).statusCode).toBe(401);
+  });
+
+  it("enforces APP_MIN_VERSION_CODE only on login, unlock and biometric unlock without consuming state", async () => {
+    // Off by default (APP_MIN_VERSION_CODE=0): missing, malformed, or low version code is not blocked with 426.
+    const off = await fixture();
+    expect(off.config.APP_MIN_VERSION_CODE).toBe(0);
+    const offEnrolled = await off.enrolled();
+    const offSigned = await off.signed(offEnrolled.deviceId, "unlock", offEnrolled.keys);
+    expect(
+      (
+        await off.app.inject({
+          method: "POST",
+          url: `${prefix}/unlock`,
+          headers: { "x-geo": "19.076,72.8777,10,1700000000000,precise" },
+          payload: { deviceId: offEnrolled.deviceId, ...offSigned, pin: validPin },
+        })
+      ).statusCode,
+    ).not.toBe(426);
+
+    // Enabled (APP_MIN_VERSION_CODE=10)
+    const f = await fixture({ APP_MIN_VERSION_CODE: 10 });
+    const { deviceId, keys, accessToken, refreshToken } = await f.enrolled();
+    const biometric = deviceKey();
+    await f.post(
+      "/biometric",
+      { publicKey: exportKey(biometric), ...(await f.signed(deviceId, "biometric", keys)) },
+      accessToken,
+    );
+
+    const captcha = await f.app.inject({ method: "GET", url: `${prefix}/captcha` });
+    expect(captcha.statusCode).toBe(200);
+    const captchaId = captcha.json<{ id: string }>().id;
+    await f.redis.set(
+      `captcha:${captchaId}`,
+      createHash("sha256").update("TEST1").digest("hex"),
+      "EX",
+      60,
+    );
+
+    const geoHeaders = { "x-geo": `19.076,72.8777,10,${Date.now()},precise` };
+    const loginPayload = {
+      mobile,
+      password: f.password,
+      captcha: { id: captchaId, answer: "TEST1" },
+      installId: randomUUID(),
+    };
+
+    // Missing, malformed, and below-minimum headers return 426 APP_UPDATE_REQUIRED on appLogin
+    for (const versionHeader of [undefined, "", "0", "-1", "abc", "1.5", "010", "9"]) {
+      const headers =
+        versionHeader === undefined
+          ? geoHeaders
+          : { ...geoHeaders, "x-app-version-code": versionHeader };
+      const res = await f.app.inject({
+        method: "POST",
+        url: `${prefix}/login`,
+        headers,
+        payload: loginPayload,
+      });
+      expect(res.statusCode).toBe(426);
+      expect(res.json().code).toBe("APP_UPDATE_REQUIRED");
+    }
+
+    // Captcha was not consumed by the 426s on appLogin: equal (10) and above (11) succeed.
+    const equalLogin = await f.app.inject({
+      method: "POST",
+      url: `${prefix}/login`,
+      headers: { ...geoHeaders, "x-app-version-code": "10" },
+      payload: loginPayload,
+    });
+    expect(equalLogin.statusCode).toBe(200);
+
+    // Nonce and PIN attempts are untouched after 426 on appUnlock and appBiometricUnlock.
+    const unlockSigned = await f.signed(deviceId, "unlock", keys);
+    const blockedUnlock = await f.app.inject({
+      method: "POST",
+      url: `${prefix}/unlock`,
+      headers: { ...geoHeaders, "x-app-version-code": "9" },
+      payload: { deviceId, ...unlockSigned, pin: "000000" },
+    });
+    expect(blockedUnlock.statusCode).toBe(426);
+    expect(blockedUnlock.json().code).toBe("APP_UPDATE_REQUIRED");
+
+    // Same nonce still works when version is >= min (11 > 10), and wrong-PIN counter was not incremented.
+    const allowedUnlock = await f.app.inject({
+      method: "POST",
+      url: `${prefix}/unlock`,
+      headers: { ...geoHeaders, "x-app-version-code": "11" },
+      payload: { deviceId, ...unlockSigned, pin: validPin },
+    });
+    expect(allowedUnlock.statusCode).toBe(200);
+
+    // appBiometricUnlock returns 426 when below min and 200 when >= min, without consuming nonce.
+    const bioSigned = await f.signed(deviceId, "unlock", biometric);
+    const blockedBio = await f.app.inject({
+      method: "POST",
+      url: `${prefix}/unlock/biometric`,
+      headers: { ...geoHeaders, "x-app-version-code": "9" },
+      payload: { deviceId, ...bioSigned },
+    });
+    expect(blockedBio.statusCode).toBe(426);
+    expect(blockedBio.json().code).toBe("APP_UPDATE_REQUIRED");
+
+    const allowedBio = await f.app.inject({
+      method: "POST",
+      url: `${prefix}/unlock/biometric`,
+      headers: { ...geoHeaders, "x-app-version-code": "10" },
+      payload: { deviceId, ...bioSigned },
+    });
+    expect(allowedBio.statusCode).toBe(200);
+
+    // Other routes remain unaffected even without X-App-Version-Code.
+    expect((await f.app.inject({ method: "GET", url: `${prefix}/captcha` })).statusCode).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "POST",
+          url: `${prefix}/nonce`,
+          headers: geoHeaders,
+          payload: { deviceId, purpose: "refresh" },
+        })
+      ).statusCode,
+    ).toBe(200);
+    const refreshSigned = await f.signed(deviceId, "refresh", keys);
+    expect(
+      (
+        await f.app.inject({
+          method: "POST",
+          url: `${prefix}/refresh`,
+          headers: geoHeaders,
+          payload: { ...refreshSigned, refreshToken },
+        })
+      ).statusCode,
+    ).toBe(200);
+    expect(
+      (
+        await f.app.inject({
+          method: "GET",
+          url: `${prefix}/session`,
+          headers: { ...geoHeaders, ...bearer(accessToken) },
+        })
+      ).statusCode,
+    ).toBe(200);
   });
 });

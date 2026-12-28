@@ -3,6 +3,7 @@ packages:
   - "apps/*"
   - "admin/*"
   - "kyc/web"
+  - "sales/web"
   - "packages/*"
 
 # Install scripts not needed: core-js only prints a banner, protobufjs a CLI check.

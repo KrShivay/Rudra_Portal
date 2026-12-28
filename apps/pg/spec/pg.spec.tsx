@@ -5,7 +5,7 @@ import { http, HttpResponse, type RequestHandler } from "msw";
 import { setupServer } from "msw/node";
 import { createHandlers } from "@rd/api-client/mocks";
 import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
-import { ThemeProvider, ToastProvider } from "@rd/ui";
+import { setLanguage, ThemeProvider, ToastProvider } from "@rd/ui";
 import { routes } from "../src/routes";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
@@ -24,6 +24,7 @@ const apiUrl = "http://localhost:3001";
 const server = setupServer();
 beforeAll(() => server.listen({ onUnhandledRequest: "error" }));
 afterEach(() => {
+  setLanguage("en");
   server.resetHandlers();
   server.events.removeAllListeners();
 });
@@ -116,8 +117,9 @@ async function bankPreview() {
   await confirm();
 }
 
-async function paymentQuote(card = true) {
+async function paymentQuote(card = true, billerOption = "Other") {
   if (card) {
+    await choose("Card bank", billerOption);
     fill("First six digits of the card", "400000");
     fill("Last four digits of the card", "1234");
   }
@@ -1119,4 +1121,429 @@ it("opens owned credit details from the server report action without adding a co
   expect(await screen.findByText("PG credit approved.")).toBeVisible();
   expect(screen.getByText("Fictional Bank · •••• 0042")).toBeVisible();
   expect(ids).toEqual([sampleId]);
+});
+
+const billerList = [
+  { id: "cedar-card", name: "Cedar Card" },
+  { id: "maple-card", name: "Maple Card" },
+];
+const fetchRef1 = "11111111-1111-4111-8111-111111111111";
+const fetchRef2 = "22222222-2222-4222-8222-222222222222";
+const futureIso = () => new Date(Date.now() + 5 * 60_000).toISOString();
+const pastIso = () => new Date(Date.now() - 1000).toISOString();
+
+async function openVerifiedSettleNow(overrides: RequestHandler[] = []) {
+  await open("/pg", [
+    http.post(pgUrl + "/customers/lookup", () =>
+      HttpResponse.json({
+        id: sampleId,
+        mobile: "9876543210",
+        name: "Fictional Customer",
+        email: "fictional@example.test",
+        status: "verified",
+        digiLockerVerified: true,
+      }),
+    ),
+    http.get(pgUrl + "/customers/" + sampleId + "/accounts", () =>
+      HttpResponse.json({ items: [savedAccount] }),
+    ),
+    ...overrides,
+  ]);
+  await screen.findByLabelText("Customer mobile");
+  fill("Customer mobile", "9876543210");
+  fireEvent.click(button("Look up customer"));
+  await screen.findByRole("combobox", { name: "Bank account" });
+  await choose("Bank account", "RAVI FICTIONAL · •••• 7890");
+  fireEvent.click(button("Continue"));
+  await screen.findByTestId("pg-collect-biller");
+}
+
+it("shows billers load error with retry and still allows choosing Other", async () => {
+  let billerCalls = 0;
+  await open("/pg?tab=later", [
+    http.get(pgUrl + "/billers", () => {
+      billerCalls += 1;
+      return billerCalls === 1
+        ? HttpResponse.json({ code: "SERVICE_UNAVAILABLE", detail: "Down" }, { status: 503 })
+        : HttpResponse.json({ items: billerList });
+    }),
+  ]);
+  expect(await screen.findByTestId("pg-collect-billers-error")).toBeVisible();
+  expect(screen.getByTestId("pg-collect-billers-retry")).toBeVisible();
+  await choose("Card bank", "Other");
+  expect(screen.getByTestId("pg-collect-biller")).toHaveValue("Other");
+  fireEvent.click(screen.getByTestId("pg-collect-billers-retry"));
+  await waitFor(() => expect(screen.queryByTestId("pg-collect-billers-error")).toBeNull());
+  const input = screen.getByTestId("pg-collect-biller");
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "Cedar Card" })).toBeVisible();
+  expect(screen.getByRole("option", { name: "Other" })).toBeVisible();
+});
+
+it("sends neither billerId nor fetchRef when Other is selected in Settle Now", async () => {
+  const otpBodies: Record<string, unknown>[] = [];
+  const sessionBodies: Record<string, unknown>[] = [];
+  const fetchBodies: Record<string, unknown>[] = [];
+  await openVerifiedSettleNow([
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", async ({ request }) => {
+      fetchBodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ fetchRef: fetchRef1, expiresAt: futureIso() });
+    }),
+    http.post(pgUrl + "/customers/" + sampleId + "/otp", async ({ request }) => {
+      otpBodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({
+        otpRef: sampleId,
+        expiresAt: futureIso(),
+        resendAvailableAt: futureIso(),
+        message: "OTP sent.",
+      });
+    }),
+    http.post(pgUrl + "/customers/" + sampleId + "/otp/verify", () =>
+      HttpResponse.json({
+        otpRef: sampleId,
+        message: "OTP verified.",
+        customer: {
+          id: sampleId,
+          mobile: "9876543210",
+          name: "Fictional Customer",
+          email: "fictional@example.test",
+          status: "verified",
+          digiLockerVerified: true,
+        },
+      }),
+    ),
+    http.post(pgUrl + "/sessions", async ({ request }) => {
+      sessionBodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ ...payment(), redirectUrl: null }, { status: 201 });
+    }),
+    http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+  ]);
+  await paymentQuote(true, "Other");
+  fireEvent.click(button("Send OTP"));
+  await screen.findByLabelText("Customer OTP");
+  fill("Customer OTP", "123456");
+  fireEvent.click(button("Continue"));
+  fireEvent.click(await screen.findByRole("button", { name: "Open payment gateway" }));
+  await confirm();
+  expect(await screen.findByRole("dialog", { name: "Payment successful" })).toBeVisible();
+  expect(fetchBodies).toHaveLength(0);
+  expect((otpBodies[0] as { intent: Record<string, unknown> }).intent).not.toHaveProperty(
+    "billerId",
+  );
+  expect((otpBodies[0] as { intent: Record<string, unknown> }).intent).not.toHaveProperty(
+    "fetchRef",
+  );
+  expect(sessionBodies[0]).not.toHaveProperty("billerId");
+  expect(sessionBodies[0]).not.toHaveProperty("fetchRef");
+});
+
+it("debounces bill fetch, fetches once per combo, drops stale ref on change and ignores late answers", async () => {
+  const fetchCalls: Record<string, unknown>[] = [];
+  let resolveFirst!: () => void;
+  await open("/pg?tab=later", [
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      fetchCalls.push(body);
+      if (fetchCalls.length === 1) {
+        await new Promise<void>((resolve) => {
+          resolveFirst = resolve;
+        });
+        return HttpResponse.json({ fetchRef: fetchRef1, expiresAt: futureIso() });
+      }
+      return HttpResponse.json({ fetchRef: fetchRef2, expiresAt: futureIso() });
+    }),
+  ]);
+  await screen.findByTestId("pg-collect-biller");
+  await choose("Card bank", "Cedar Card");
+  fill("Payer mobile", "9876543210");
+  // Typing partial digits must not trigger fetch
+  fill("Last four digits of the card", "12");
+  fill("Last four digits of the card", "123");
+  await new Promise((r) => setTimeout(r, 350));
+  expect(fetchCalls).toHaveLength(0);
+
+  // Completing 4 digits triggers fetch once after debounce
+  fill("Last four digits of the card", "1234");
+  // The payment waits from the first moment, also while typing settles.
+  expect(screen.getByText("Checking bill…")).toBeVisible();
+  expect(button("Get quote")).toBeDisabled();
+  await waitFor(() => expect(fetchCalls).toHaveLength(1));
+  expect(fetchCalls[0]).toEqual({
+    billerId: "cedar-card",
+    customerMobile: "9876543210",
+    last4: "1234",
+  });
+
+  // Changing last4 immediately drops the checking status and triggers a new fetch
+  fill("Last four digits of the card", "5678");
+  expect(screen.getByText("Checking bill…")).toBeVisible();
+  expect(await screen.findByText("Bill found.")).toBeVisible();
+  expect(fetchCalls).toHaveLength(2);
+  expect(fetchCalls[1]).toEqual({
+    billerId: "cedar-card",
+    customerMobile: "9876543210",
+    last4: "5678",
+  });
+
+  // Late response from the first fetch must be ignored (verified on submit below in pair test)
+  resolveFirst();
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.getByText("Bill found.")).toBeVisible();
+  expect(fetchCalls).toHaveLength(2);
+
+  // Changing biller immediately drops bill found status
+  await choose("Card bank", "Maple Card");
+  expect(screen.queryByText("Bill found.")).toBeNull();
+  // Going back to the first bank checks its bill again instead of leaving the form without one.
+  await choose("Card bank", "Cedar Card");
+  expect(await screen.findByText("Bill found.")).toBeVisible();
+  expect(fetchCalls.at(-1)).toMatchObject({ billerId: "cedar-card", last4: "5678" });
+});
+
+it("sends identical billerId and fetchRef pair in OTP request and Settle Now session", async () => {
+  const otpBodies: Record<string, unknown>[] = [];
+  const sessionBodies: Record<string, unknown>[] = [];
+  await openVerifiedSettleNow([
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", () =>
+      HttpResponse.json({ fetchRef: fetchRef1, expiresAt: futureIso() }),
+    ),
+    http.post(pgUrl + "/customers/" + sampleId + "/otp", async ({ request }) => {
+      otpBodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({
+        otpRef: sampleId,
+        expiresAt: futureIso(),
+        resendAvailableAt: futureIso(),
+        message: "OTP sent.",
+      });
+    }),
+    http.post(pgUrl + "/customers/" + sampleId + "/otp/verify", () =>
+      HttpResponse.json({
+        otpRef: sampleId,
+        message: "OTP verified.",
+        customer: {
+          id: sampleId,
+          mobile: "9876543210",
+          name: "Fictional Customer",
+          email: "fictional@example.test",
+          status: "verified",
+          digiLockerVerified: true,
+        },
+      }),
+    ),
+    http.post(pgUrl + "/sessions", async ({ request }) => {
+      sessionBodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ ...payment(), redirectUrl: null }, { status: 201 });
+    }),
+    http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+  ]);
+  await choose("Card bank", "Cedar Card");
+  fill("First six digits of the card", "400000");
+  fill("Last four digits of the card", "1234");
+  expect(await screen.findByText("Bill found.")).toBeVisible();
+  const category = screen.getByTestId("pg-collect-category");
+  fireEvent.change(category, { target: { value: "Trav" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Travel" }));
+  fireEvent.click(
+    within(screen.getByTestId("pg-collect-quick-amounts")).getByRole("button", { name: "₹1,000" }),
+  );
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Gateway fee (MDR)")).toBeVisible();
+  fireEvent.click(button("Send OTP"));
+  await screen.findByLabelText("Customer OTP");
+  fill("Customer OTP", "123456");
+  fireEvent.click(button("Continue"));
+  fireEvent.click(await screen.findByRole("button", { name: "Open payment gateway" }));
+  await confirm();
+  expect(await screen.findByRole("dialog", { name: "Payment successful" })).toBeVisible();
+  expect((otpBodies[0] as { intent: Record<string, unknown> }).intent).toMatchObject({
+    billerId: "cedar-card",
+    fetchRef: fetchRef1,
+  });
+  expect(sessionBodies[0]).toMatchObject({
+    billerId: "cedar-card",
+    fetchRef: fetchRef1,
+  });
+});
+
+it("refetches when fetchRef is expired before use or refused by server without auto-resubmitting", async () => {
+  let fetchCount = 0;
+  let sessionCount = 0;
+  await open("/pg?tab=later", [
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", () => {
+      fetchCount += 1;
+      return HttpResponse.json({
+        fetchRef: fetchCount === 1 ? fetchRef1 : fetchRef2,
+        expiresAt: fetchCount === 1 ? pastIso() : futureIso(),
+      });
+    }),
+    http.post(pgUrl + "/sessions", () => {
+      sessionCount += 1;
+      return sessionCount === 1
+        ? HttpResponse.json(
+            {
+              code: "PG_BILL_FETCH_EXPIRED",
+              detail: "The fetched bill has expired. Fetch the bill again.",
+            },
+            { status: 409 },
+          )
+        : HttpResponse.json({ ...payment(), redirectUrl: null }, { status: 201 });
+    }),
+    http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+  ]);
+  await screen.findByTestId("pg-collect-biller");
+  fill("Payer mobile", "9876543210");
+  await choose("Card bank", "Cedar Card");
+  fill("First six digits of the card", "400000");
+  fill("Last four digits of the card", "1234");
+  expect(await screen.findByText("Bill found.")).toBeVisible();
+  const category = screen.getByTestId("pg-collect-category");
+  fireEvent.change(category, { target: { value: "Trav" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Travel" }));
+  fireEvent.click(
+    within(screen.getByTestId("pg-collect-quick-amounts")).getByRole("button", { name: "₹1,000" }),
+  );
+  // Clicking Get quote with expired fetchRef triggers re-fetch and prompts repeat
+  fireEvent.click(button("Get quote"));
+  expect(
+    await screen.findByText("The bill check expired. Checking again — please repeat the step."),
+  ).toBeVisible();
+  fireEvent.click(button("Close"));
+  await waitFor(() => expect(fetchCount).toBe(2));
+  expect(await screen.findByText("Bill found.")).toBeVisible();
+
+  // Repeat Get quote, then simulate server refusing the fetchRef on submit
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Gateway fee (MDR)")).toBeVisible();
+  fireEvent.click(button("Open payment gateway"));
+  await confirm();
+  expect(
+    await screen.findByText(
+      /The fetched bill has expired\. Fetch the bill again\. Please repeat the step/,
+    ),
+  ).toBeVisible();
+  expect(sessionCount).toBe(1);
+  await waitFor(() => expect(fetchCount).toBe(3));
+});
+
+it("shows server message and retry on failed bill fetch and allows continuing without pair", async () => {
+  let fetchCount = 0;
+  const sessionBodies: Record<string, unknown>[] = [];
+  await open("/pg?tab=later", [
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", () => {
+      fetchCount += 1;
+      return HttpResponse.json(
+        { code: "BILL_NOT_FOUND", detail: "Bill not found for this card." },
+        { status: 404 },
+      );
+    }),
+    http.post(pgUrl + "/sessions", async ({ request }) => {
+      sessionBodies.push((await request.json()) as Record<string, unknown>);
+      return HttpResponse.json({ ...payment(), redirectUrl: null }, { status: 201 });
+    }),
+    http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+  ]);
+  await screen.findByTestId("pg-collect-biller");
+  fill("Payer mobile", "9876543210");
+  await choose("Card bank", "Cedar Card");
+  fill("First six digits of the card", "400000");
+  fill("Last four digits of the card", "0000");
+  const status = await screen.findByText(/Could not check the bill\./);
+  expect(status).toHaveTextContent("Bill not found for this card.");
+  fireEvent.click(screen.getByTestId("pg-collect-bill-retry"));
+  await waitFor(() => expect(fetchCount).toBe(2));
+  await screen.findByText(/Could not check the bill\./);
+
+  const category = screen.getByTestId("pg-collect-category");
+  fireEvent.change(category, { target: { value: "Trav" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Travel" }));
+  fireEvent.click(
+    within(screen.getByTestId("pg-collect-quick-amounts")).getByRole("button", { name: "₹1,000" }),
+  );
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Gateway fee (MDR)")).toBeVisible();
+  fireEvent.click(button("Open payment gateway"));
+  await confirm();
+  expect(await screen.findByRole("dialog", { name: "Payment successful" })).toBeVisible();
+  expect(sessionBodies[0]).not.toHaveProperty("billerId");
+  expect(sessionBodies[0]).not.toHaveProperty("fetchRef");
+});
+
+it("retries an unresolved card session with identical body, first fetchRef and same key", async () => {
+  const attempts: Array<{ key: string | null; body: Record<string, unknown> }> = [];
+  let fetchCount = 0;
+  await open("/pg?tab=later", [
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", () => {
+      fetchCount += 1;
+      return HttpResponse.json({
+        fetchRef: fetchCount === 1 ? fetchRef1 : fetchRef2,
+        expiresAt: futureIso(),
+      });
+    }),
+    http.post(pgUrl + "/sessions", async ({ request }) => {
+      const body = (await request.json()) as Record<string, unknown>;
+      attempts.push({ key: request.headers.get("Idempotency-Key"), body });
+      return attempts.length === 1
+        ? HttpResponse.error()
+        : HttpResponse.json({ ...payment(), redirectUrl: null }, { status: 201 });
+    }),
+    http.get(pgUrl + "/payments/" + sampleId, () => HttpResponse.json(payment())),
+  ]);
+  await screen.findByTestId("pg-collect-biller");
+  fill("Payer mobile", "9876543210");
+  await choose("Card bank", "Cedar Card");
+  fill("First six digits of the card", "400000");
+  fill("Last four digits of the card", "1234");
+  expect(await screen.findByText("Bill found.")).toBeVisible();
+  const category = screen.getByTestId("pg-collect-category");
+  fireEvent.change(category, { target: { value: "Trav" } });
+  fireEvent.click(await screen.findByRole("option", { name: "Travel" }));
+  fireEvent.click(
+    within(screen.getByTestId("pg-collect-quick-amounts")).getByRole("button", { name: "₹1,000" }),
+  );
+  fireEvent.click(button("Get quote"));
+  expect(await screen.findByText("Gateway fee (MDR)")).toBeVisible();
+  fireEvent.click(button("Open payment gateway"));
+  await confirm("135790");
+  expect(await screen.findByRole("alertdialog", { name: "Outcome unknown" })).toBeVisible();
+  fireEvent.click(button("Close"));
+  expect(screen.queryByTestId("pg-collect-edit")).toBeNull();
+  fireEvent.click(button("Retry"));
+  await confirm("246802");
+  expect(await screen.findByRole("dialog", { name: "Payment successful" })).toBeVisible();
+  expect(fetchCount).toBe(1);
+  expect(attempts).toHaveLength(2);
+  expect(attempts[1]?.key).toBe(attempts[0]?.key);
+  expect(attempts[0]?.body).toMatchObject({
+    billerId: "cedar-card",
+    fetchRef: fetchRef1,
+    tpin: "135790",
+  });
+  expect(attempts[1]?.body).toEqual({
+    ...attempts[0]?.body,
+    tpin: "246802",
+  });
+});
+
+it("renders card bank and bill fetch statuses in Hindi", async () => {
+  setLanguage("hi");
+  await open("/pg?tab=later", [
+    http.get(pgUrl + "/billers", () => HttpResponse.json({ items: billerList })),
+    http.post(pgUrl + "/bills/fetch", () =>
+      HttpResponse.json({ fetchRef: fetchRef1, expiresAt: futureIso() }),
+    ),
+  ]);
+  expect(await screen.findByLabelText(/कार्ड बैंक/)).toBeVisible();
+  fireEvent.change(screen.getByTestId("pg-collect-mobile"), { target: { value: "9876543210" } });
+  const input = screen.getByTestId("pg-collect-biller");
+  fireEvent.keyDown(input, { key: "ArrowDown" });
+  expect(await screen.findByRole("option", { name: "अन्य" })).toBeVisible();
+  fireEvent.click(screen.getByRole("option", { name: "Cedar Card" }));
+  fireEvent.change(screen.getByTestId("pg-collect-last-four"), { target: { value: "1234" } });
+  expect(await screen.findByText("बिल मिल गया।")).toBeVisible();
 });

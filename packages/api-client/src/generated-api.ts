@@ -28,6 +28,124 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    salesAuthCaptcha: build.query<
+      SalesAuthCaptchaApiResponse,
+      SalesAuthCaptchaApiArg
+    >({
+      query: () => ({ url: `/sales/auth/v1/captcha` }),
+    }),
+    salesAuthLogin: build.mutation<
+      SalesAuthLoginApiResponse,
+      SalesAuthLoginApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/auth/v1/login`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    salesAuthOtpResend: build.mutation<
+      SalesAuthOtpResendApiResponse,
+      SalesAuthOtpResendApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/auth/v1/challenge/${queryArg.challengeId}/otp/resend`,
+        method: "POST",
+      }),
+    }),
+    salesAuthOtpVerify: build.mutation<
+      SalesAuthOtpVerifyApiResponse,
+      SalesAuthOtpVerifyApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/auth/v1/challenge/${queryArg.challengeId}/otp/verify`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    salesAuthLogout: build.mutation<
+      SalesAuthLogoutApiResponse,
+      SalesAuthLogoutApiArg
+    >({
+      query: () => ({ url: `/sales/auth/v1/logout`, method: "POST" }),
+    }),
+    fieldAuthCaptcha: build.query<
+      FieldAuthCaptchaApiResponse,
+      FieldAuthCaptchaApiArg
+    >({
+      query: () => ({ url: `/field/auth/v1/captcha` }),
+    }),
+    fieldAuthLogin: build.mutation<
+      FieldAuthLoginApiResponse,
+      FieldAuthLoginApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/auth/v1/login`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldAuthOtpResend: build.mutation<
+      FieldAuthOtpResendApiResponse,
+      FieldAuthOtpResendApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/auth/v1/challenge/${queryArg.challengeId}/otp/resend`,
+        method: "POST",
+      }),
+    }),
+    fieldAuthOtpVerify: build.mutation<
+      FieldAuthOtpVerifyApiResponse,
+      FieldAuthOtpVerifyApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/auth/v1/challenge/${queryArg.challengeId}/otp/verify`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldAuthBindDevice: build.mutation<
+      FieldAuthBindDeviceApiResponse,
+      FieldAuthBindDeviceApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/auth/v1/device`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldAuthNonce: build.mutation<
+      FieldAuthNonceApiResponse,
+      FieldAuthNonceApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/auth/v1/nonce`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldAuthRefresh: build.mutation<
+      FieldAuthRefreshApiResponse,
+      FieldAuthRefreshApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/auth/v1/refresh`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldAuthLogout: build.mutation<
+      FieldAuthLogoutApiResponse,
+      FieldAuthLogoutApiArg
+    >({
+      query: () => ({ url: `/field/auth/v1/logout`, method: "POST" }),
+    }),
+    salesMe: build.query<SalesMeApiResponse, SalesMeApiArg>({
+      query: () => ({ url: `/sales/me/v1/` }),
+    }),
+    fieldMe: build.query<FieldMeApiResponse, FieldMeApiArg>({
+      query: () => ({ url: `/field/me/v1/` }),
+    }),
     getPendingFactor: build.query<
       GetPendingFactorApiResponse,
       GetPendingFactorApiArg
@@ -1132,6 +1250,16 @@ const injectedRtkApi = api.injectEndpoints({
     }),
     getPgConfig: build.query<GetPgConfigApiResponse, GetPgConfigApiArg>({
       query: () => ({ url: `/portal/pg/v1/config` }),
+    }),
+    listPgBillers: build.query<ListPgBillersApiResponse, ListPgBillersApiArg>({
+      query: () => ({ url: `/portal/pg/v1/billers` }),
+    }),
+    fetchPgBill: build.mutation<FetchPgBillApiResponse, FetchPgBillApiArg>({
+      query: (queryArg) => ({
+        url: `/portal/pg/v1/bills/fetch`,
+        method: "POST",
+        body: queryArg.body,
+      }),
     }),
     lookupPgBin: build.mutation<LookupPgBinApiResponse, LookupPgBinApiArg>({
       query: (queryArg) => ({
@@ -2884,6 +3012,62 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    salesAttendanceDay: build.query<
+      SalesAttendanceDayApiResponse,
+      SalesAttendanceDayApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/attendance/v1/day`,
+        params: {
+          employeeId: queryArg.employeeId,
+          date: queryArg.date,
+        },
+      }),
+    }),
+    fieldAttendanceSdkSession: build.mutation<
+      FieldAttendanceSdkSessionApiResponse,
+      FieldAttendanceSdkSessionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/attendance/v1/sdk-session`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldAttendanceDay: build.query<
+      FieldAttendanceDayApiResponse,
+      FieldAttendanceDayApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/attendance/v1/day`,
+        params: {
+          employeeId: queryArg.employeeId,
+          date: queryArg.date,
+        },
+      }),
+    }),
+    salesTrailDay: build.query<SalesTrailDayApiResponse, SalesTrailDayApiArg>({
+      query: (queryArg) => ({
+        url: `/sales/trail/v1/day`,
+        params: {
+          employeeId: queryArg.employeeId,
+          date: queryArg.date,
+          limit: queryArg.limit,
+          offset: queryArg.offset,
+        },
+      }),
+    }),
+    fieldTrailDay: build.query<FieldTrailDayApiResponse, FieldTrailDayApiArg>({
+      query: (queryArg) => ({
+        url: `/field/trail/v1/day`,
+        params: {
+          employeeId: queryArg.employeeId,
+          date: queryArg.date,
+          limit: queryArg.limit,
+          offset: queryArg.offset,
+        },
+      }),
+    }),
     getPortalBrandConfig: build.query<
       GetPortalBrandConfigApiResponse,
       GetPortalBrandConfigApiArg
@@ -2952,6 +3136,7 @@ export type GetMeApiResponse = /** status 200 Default Response */ {
   }[];
   required: ("password_change" | "pin_setup" | "tpin_setup")[];
   moneyBlockedUntil: string | null;
+  termsAccepted: boolean;
   redirect?: {
     target: string;
     reason: string;
@@ -2966,6 +3151,153 @@ export type LogoutApiArg = {
     deviceId?: string;
   } | null;
 };
+export type SalesAuthCaptchaApiResponse = /** status 200 Default Response */ {
+  id: string;
+  image: string;
+  length: number;
+  expiresIn: number;
+};
+export type SalesAuthCaptchaApiArg = void;
+export type SalesAuthLoginApiResponse = /** status 200 Default Response */ {
+  expiresIn: number;
+  resendIn: number | null;
+  sendsLeft: number;
+  challengeId: string;
+  maskedMobile: string;
+};
+export type SalesAuthLoginApiArg = {
+  body: {
+    mobile: string;
+    captcha: {
+      id: string;
+      answer: string;
+    };
+  };
+};
+export type SalesAuthOtpResendApiResponse = /** status 200 Default Response */ {
+  expiresIn: number;
+  resendIn: number | null;
+  sendsLeft: number;
+};
+export type SalesAuthOtpResendApiArg = {
+  challengeId: string;
+};
+export type SalesAuthOtpVerifyApiResponse = /** status 200 Default Response */ {
+  status: "ok";
+};
+export type SalesAuthOtpVerifyApiArg = {
+  challengeId: string;
+  body: {
+    code: string;
+  };
+};
+export type SalesAuthLogoutApiResponse = /** status 200 Default Response */ {
+  status: "ok";
+};
+export type SalesAuthLogoutApiArg = void;
+export type FieldAuthCaptchaApiResponse = /** status 200 Default Response */ {
+  id: string;
+  image: string;
+  length: number;
+  expiresIn: number;
+};
+export type FieldAuthCaptchaApiArg = void;
+export type FieldAuthLoginApiResponse = /** status 200 Default Response */ {
+  expiresIn: number;
+  resendIn: number | null;
+  sendsLeft: number;
+  challengeId: string;
+  maskedMobile: string;
+};
+export type FieldAuthLoginApiArg = {
+  body: {
+    mobile: string;
+    captcha: {
+      id: string;
+      answer: string;
+    };
+  };
+};
+export type FieldAuthOtpResendApiResponse = /** status 200 Default Response */ {
+  expiresIn: number;
+  resendIn: number | null;
+  sendsLeft: number;
+};
+export type FieldAuthOtpResendApiArg = {
+  challengeId: string;
+};
+export type FieldAuthOtpVerifyApiResponse = /** status 200 Default Response */ {
+  status: "verified";
+};
+export type FieldAuthOtpVerifyApiArg = {
+  challengeId: string;
+  body: {
+    code: string;
+  };
+};
+export type FieldAuthBindDeviceApiResponse =
+  /** status 200 Default Response */ {
+    accessToken: string;
+    refreshToken: string;
+    expiresIn: number;
+    employeeCode: string;
+    deviceId: string;
+  };
+export type FieldAuthBindDeviceApiArg = {
+  body: {
+    challengeId: string;
+    installId: string;
+    publicKey: string;
+    model: string;
+    appVersion: string;
+  };
+};
+export type FieldAuthNonceApiResponse = /** status 200 Default Response */ {
+  nonceId: string;
+  nonce: string;
+  expiresIn: number;
+};
+export type FieldAuthNonceApiArg = {
+  body: {
+    deviceId: string;
+    purpose: "refresh";
+  };
+};
+export type FieldAuthRefreshApiResponse = /** status 200 Default Response */ {
+  accessToken: string;
+  refreshToken: string;
+  expiresIn: number;
+  employeeCode: string;
+};
+export type FieldAuthRefreshApiArg = {
+  body: {
+    nonceId: string;
+    signature: string;
+    refreshToken: string;
+  };
+};
+export type FieldAuthLogoutApiResponse = /** status 200 Default Response */ {
+  status: "ok";
+};
+export type FieldAuthLogoutApiArg = void;
+export type SalesMeApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  employeeCode: string;
+  name: string;
+  levelLabel: string;
+  permissions: string[];
+  maskedMobile: string;
+};
+export type SalesMeApiArg = void;
+export type FieldMeApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  employeeCode: string;
+  name: string;
+  levelLabel: string;
+  permissions: string[];
+  maskedMobile: string;
+};
+export type FieldMeApiArg = void;
 export type GetPendingFactorApiResponse = /** status 200 Default Response */ {
   methods: ("otp" | "pin")[];
 };
@@ -15339,6 +15671,24 @@ export type GetPgConfigApiResponse = /** status 200 Default Response */ {
   };
 };
 export type GetPgConfigApiArg = void;
+export type ListPgBillersApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    name: string;
+  }[];
+};
+export type ListPgBillersApiArg = void;
+export type FetchPgBillApiResponse = /** status 200 Default Response */ {
+  fetchRef: string;
+  expiresAt: string;
+};
+export type FetchPgBillApiArg = {
+  body: {
+    billerId: string;
+    customerMobile: string;
+    last4: string;
+  };
+};
 export type LookupPgBinApiResponse = /** status 200 Default Response */ {
   type: "debit" | "credit";
   network: string;
@@ -15586,6 +15936,8 @@ export type CreatePgSessionApiArg = {
         accountId: string;
         bin: string;
         last4: string;
+        billerId?: string;
+        fetchRef?: string;
         mode: "settle_now";
         method: "card";
         customerId: string;
@@ -15603,6 +15955,8 @@ export type CreatePgSessionApiArg = {
             method: "card";
             bin: string;
             last4: string;
+            billerId?: string;
+            fetchRef?: string;
             tpin: string;
           }
         | {
@@ -15678,6 +16032,8 @@ export type SendPgCustomerOtpApiArg = {
           accountId: string;
           bin: string;
           last4: string;
+          billerId?: string;
+          fetchRef?: string;
         };
       };
 };
@@ -30126,6 +30482,143 @@ export type AcceptProfileTermsApiArg = {
     version: string;
   };
 };
+export type SalesAttendanceDayApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  eventDate: string;
+  punches: {
+    eventId: string;
+    eventType: "check_in" | "check_out";
+    eventDate: string;
+    geofenceStatus:
+      "not_checked" | "inside" | "outside_flagged" | "outside_rejected";
+    status: "recorded" | "corrected" | "voided";
+    recordedAt: string;
+  }[];
+  open: boolean;
+  message: string | null;
+  serverTime: string;
+  trackingEndsAt: string;
+  shouldTrack: boolean;
+  trackingIntervalMinutes: number;
+  trackingEndTime: string;
+};
+export type SalesAttendanceDayApiArg = {
+  employeeId?: string;
+  date?: string;
+};
+export type FieldAttendanceSdkSessionApiResponse =
+  /** status 201 Default Response */ {
+    token: string;
+    tokenType: "Bearer";
+    expiresIn: number;
+    expiresAt: string;
+    tenant: string;
+    journeys: string[];
+    origins: string[];
+    trackingIntervalMinutes: number;
+    trackingEndTime: string;
+  };
+export type FieldAttendanceSdkSessionApiArg = {
+  body: {};
+};
+export type FieldAttendanceDayApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  eventDate: string;
+  punches: {
+    eventId: string;
+    eventType: "check_in" | "check_out";
+    eventDate: string;
+    geofenceStatus:
+      "not_checked" | "inside" | "outside_flagged" | "outside_rejected";
+    status: "recorded" | "corrected" | "voided";
+    recordedAt: string;
+  }[];
+  open: boolean;
+  message: string | null;
+  serverTime: string;
+  trackingEndsAt: string;
+  shouldTrack: boolean;
+  trackingIntervalMinutes: number;
+  trackingEndTime: string;
+};
+export type FieldAttendanceDayApiArg = {
+  employeeId?: string;
+  date?: string;
+};
+export type SalesTrailDayApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  eventDate: string;
+  trackingIntervalMinutes: number;
+  trackingEndTime: string;
+  total: number;
+  limit: number;
+  offset: number;
+  points: {
+    id: string;
+    deviceId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    fixTime: string;
+    provider: string;
+    isMock: boolean;
+    address: string | null;
+  }[];
+  periods: {
+    startedAt: string;
+    endedAt: string;
+    open: boolean;
+  }[];
+  gaps: {
+    startedAt: string;
+    endedAt: string;
+    durationMinutes: number;
+  }[];
+};
+export type SalesTrailDayApiArg = {
+  employeeId?: string;
+  date?: string;
+  limit?: number;
+  offset?: number;
+};
+export type FieldTrailDayApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  eventDate: string;
+  trackingIntervalMinutes: number;
+  trackingEndTime: string;
+  total: number;
+  limit: number;
+  offset: number;
+  points: {
+    id: string;
+    deviceId: string;
+    seq: number;
+    lat: number;
+    lon: number;
+    accuracyM: number;
+    fixTime: string;
+    provider: string;
+    isMock: boolean;
+    address: string | null;
+  }[];
+  periods: {
+    startedAt: string;
+    endedAt: string;
+    open: boolean;
+  }[];
+  gaps: {
+    startedAt: string;
+    endedAt: string;
+    durationMinutes: number;
+  }[];
+};
+export type FieldTrailDayApiArg = {
+  employeeId?: string;
+  date?: string;
+  limit?: number;
+  offset?: number;
+};
 export type GetPortalBrandConfigApiResponse =
   /** status 200 Default Response */ {
     palette: string;
@@ -30218,6 +30711,21 @@ export const {
   useLoginMutation,
   useGetMeQuery,
   useLogoutMutation,
+  useSalesAuthCaptchaQuery,
+  useSalesAuthLoginMutation,
+  useSalesAuthOtpResendMutation,
+  useSalesAuthOtpVerifyMutation,
+  useSalesAuthLogoutMutation,
+  useFieldAuthCaptchaQuery,
+  useFieldAuthLoginMutation,
+  useFieldAuthOtpResendMutation,
+  useFieldAuthOtpVerifyMutation,
+  useFieldAuthBindDeviceMutation,
+  useFieldAuthNonceMutation,
+  useFieldAuthRefreshMutation,
+  useFieldAuthLogoutMutation,
+  useSalesMeQuery,
+  useFieldMeQuery,
   useGetPendingFactorQuery,
   useIssueFactorOtpMutation,
   useVerifyFactorOtpMutation,
@@ -30342,6 +30850,8 @@ export const {
   useCreateDynamicQrMutation,
   useGetDynamicQrQuery,
   useGetPgConfigQuery,
+  useListPgBillersQuery,
+  useFetchPgBillMutation,
   useLookupPgBinMutation,
   useQuotePgMutation,
   useListPgPaymentsQuery,
@@ -30488,6 +30998,11 @@ export const {
   useGetProfileReferralsQuery,
   useGetProfileTermsQuery,
   useAcceptProfileTermsMutation,
+  useSalesAttendanceDayQuery,
+  useFieldAttendanceSdkSessionMutation,
+  useFieldAttendanceDayQuery,
+  useSalesTrailDayQuery,
+  useFieldTrailDayQuery,
   useGetPortalBrandConfigQuery,
   useListPortalI18NLocalesQuery,
   useGetPortalI18NPackQuery,

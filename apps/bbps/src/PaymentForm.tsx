@@ -230,7 +230,7 @@ export function PaymentForm({ active }: { active: boolean }) {
     success: "Bill payment successful",
   }[status];
   const message = processing
-    ? "The payment status is still unknown."
+    ? "The payment may have gone through. Check Today before trying again."
     : (result?.message ??
       (status === "pending"
         ? "The status will update here."
@@ -257,7 +257,10 @@ export function PaymentForm({ active }: { active: boolean }) {
   const keepAttempt = kind === "retry" || kind === "processing";
   const paramNames = biller?.params.map((_, index): ParamName => `params.${index}`) ?? [];
 
+  const unresolved = (hasResult && status === "pending") || unknownSubmission;
+
   function newTransaction() {
+    if (unresolved) return;
     lastFailure.current = undefined;
     setUnknownSubmission(false);
     resetMoney();
@@ -290,6 +293,7 @@ export function PaymentForm({ active }: { active: boolean }) {
   }
 
   function changeStep(next: number) {
+    if (unresolved || busy) return;
     if (step === confirmStep && next < confirmStep) {
       lastFailure.current = undefined;
       setUnknownSubmission(false);
@@ -937,7 +941,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                     : undefined
                 }
                 onInvoice={result?.state === "success" ? () => setReceiptId(result.id) : undefined}
-                onNew={newTransaction}
+                onNew={unresolved ? undefined : newTransaction}
                 onClose={() => setDismissed(true)}
               >
                 {quote && (

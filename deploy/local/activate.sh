@@ -14,7 +14,7 @@ if [[ $mode == deploy ]]; then
 fi
 [[ $BFF_PORTS == '3001 3002' ]] || { echo 'nginx upstream currently requires BFF_PORTS="3001 3002"' >&2; exit 2; }
 [[ $KEEP_RELEASES =~ ^[1-9][0-9]*$ ]] || { echo 'KEEP_RELEASES must be positive' >&2; exit 2; }
-for value in "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$DEVICES_DOMAIN" "$REGISTRATION_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN"; do
+for value in "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$DEVICES_DOMAIN" "$REGISTRATION_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$SALES_DOMAIN"; do
     [[ $value =~ ^[a-zA-Z0-9.-]+$ ]] || { echo 'Invalid domain' >&2; exit 2; }
 done
 for value in "$HTTP_PORT" "$HTTPS_PORT"; do
@@ -25,6 +25,7 @@ envdir=$ETC/rudra-bff
 admin_api=$SRV/admin-api
 admin_web=$SRV/admin/web
 kyc_web=$SRV/kyc/web
+sales_web=$SRV/sales/web
 admin_envdir=$ETC/rudra-admin
 lock=$LOCAL_ROOT/.release-lock
 uid=$(id -u)
@@ -35,7 +36,7 @@ if $DRY_RUN; then
     exit 0
 fi
 umask 077
-mkdir -p "$LOCAL_ROOT" "$base" "$envdir" "$admin_api" "$admin_web" "$kyc_web" "$admin_envdir" "$LOG_DIR" "$LAUNCH_AGENTS" "$NGINX_DIR/logs" "$NGINX_DIR/tmp" "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/devices" "$SRV/portal/registration" "$SRV/portal/shell"
+mkdir -p "$LOCAL_ROOT" "$base" "$envdir" "$admin_api" "$admin_web" "$kyc_web" "$sales_web" "$admin_envdir" "$LOG_DIR" "$LAUNCH_AGENTS" "$NGINX_DIR/logs" "$NGINX_DIR/tmp" "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/devices" "$SRV/portal/registration" "$SRV/portal/shell"
 chmod 700 "$envdir" "$admin_envdir"
 mkdir "$lock" 2>/dev/null || { echo "Deployment locked: $lock" >&2; exit 1; }
 work=$(mktemp -d "$LOCAL_ROOT/.activation.XXXXXX")
@@ -77,7 +78,9 @@ old_admin_web=$(readlink "$admin_web/current" || true)
 previous_admin_api=$(readlink "$admin_api/previous" || true)
 previous_admin_web=$(readlink "$admin_web/previous" || true)
 old_kyc_web=$(readlink "$kyc_web/current" || true)
+old_sales_web=$(readlink "$sales_web/current" || true)
 previous_kyc_web=$(readlink "$kyc_web/previous" || true)
+previous_sales_web=$(readlink "$sales_web/previous" || true)
 for name in bff migrator previous previous-migrator core-sim previous-core-sim; do
     if [[ -f $envdir/$name.env ]]; then cp -p "$envdir/$name.env" "$work/$name.env"; fi
 done
@@ -186,7 +189,9 @@ cleanup() {
         restore_link "$previous_admin_api" "$admin_api/previous" || echo 'ROLLBACK FAILED: previous admin API link' >&2
         restore_link "$previous_admin_web" "$admin_web/previous" || echo 'ROLLBACK FAILED: previous admin web link' >&2
         restore_link "$old_kyc_web" "$kyc_web/current" || echo 'ROLLBACK FAILED: KYC web link' >&2
+        restore_link "$old_sales_web" "$sales_web/current" || echo 'ROLLBACK FAILED: SALES web link' >&2
         restore_link "$previous_kyc_web" "$kyc_web/previous" || echo 'ROLLBACK FAILED: previous KYC web link' >&2
+        restore_link "$previous_sales_web" "$sales_web/previous" || echo 'ROLLBACK FAILED: previous SALES web link' >&2
         for name in admin-api previous-admin-api; do restore_env "$name" "$admin_envdir" || echo "ROLLBACK FAILED: $name environment" >&2; done
         for name in bff migrator previous previous-migrator core-sim previous-core-sim; do restore_env "$name" || echo "ROLLBACK FAILED: $name environment" >&2; done
         restore_env otel "$runtime/local" || echo 'ROLLBACK FAILED: tracing endpoint' >&2
@@ -230,7 +235,7 @@ if [[ $mode == --rollback ]]; then
     [[ -f $envdir/previous-core-sim.env ]] || { echo 'Previous simulator environment missing' >&2; exit 1; }
     cp -p "$envdir/previous-core-sim.env" "$work/new-core-sim.env"
     [[ -f $base/$RELEASE/dist/simulator.js ]] || { echo 'Previous release predates simulator; deploy a simulator-capable release before rollback' >&2; exit 1; }
-    target_admin_api=$previous_admin_api target_admin_web=$previous_admin_web target_kyc_web=$previous_kyc_web
+    target_admin_api=$previous_admin_api target_admin_web=$previous_admin_web target_kyc_web=$previous_kyc_web target_sales_web=$previous_sales_web
     if [[ -n $target_admin_api || -n $target_admin_web || -f $admin_envdir/previous-admin-api.env ]]; then
         [[ -n $target_admin_api && -n $target_admin_web && -f $admin_envdir/previous-admin-api.env ]] ||
             { echo 'Previous admin releases or matching environment missing' >&2; exit 1; }
@@ -239,10 +244,12 @@ if [[ $mode == --rollback ]]; then
 else
     target_dashboard=$RELEASE target_credit=$RELEASE target_recharge=$RELEASE target_bbps=$RELEASE target_dmt=$RELEASE target_aeps=$RELEASE target_settlement=$RELEASE target_upi=$RELEASE target_pg=$RELEASE target_insurance=$RELEASE target_cms=$RELEASE target_network=$RELEASE target_devices=$RELEASE target_registration=$RELEASE target_shell=$RELEASE target_admin_api=$RELEASE target_admin_web=$RELEASE
     target_kyc_web=; [[ ! -f $kyc_web/$RELEASE/index.html ]] || target_kyc_web=$RELEASE
+    target_sales_web=; [[ ! -f $sales_web/$RELEASE/index.html ]] || target_sales_web=$RELEASE
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/admin.env.enc" > "$work/new-admin-api.env"
     sops_local --decrypt --input-type dotenv --output-type dotenv "$SECRETS_DIR/local.env.enc" |
-        sed -E '/^(EMAIL_TRANSPORT|EMAIL_FROM|SMTP_(HOST|PORT|SECURE|USER|PASSWORD))=/d' > "$work/new-bff.env"
+        sed -E '/^(SALES_ORIGIN|EMAIL_TRANSPORT|EMAIL_FROM|SMTP_(HOST|PORT|SECURE|USER|PASSWORD))=/d' > "$work/new-bff.env"
     cat >> "$work/new-bff.env" <<EOF
+SALES_ORIGIN=$SALES_ORIGIN
 
 EMAIL_TRANSPORT=smtp
 SMTP_HOST=127.0.0.1
@@ -348,8 +355,8 @@ if [[ $mode == deploy ]]; then
         docker exec -i "$PG_CONTAINER" psql -X -q -v ON_ERROR_STOP=1 -U postgres -d bff
 fi
 # Render public inputs and launchd agents; templates contain no secret values.
-printf 'PORTAL_DOMAIN=%s\nAPI_DOMAIN=%s\nDASHBOARD_DOMAIN=%s\nCREDIT_DOMAIN=%s\nRECHARGE_DOMAIN=%s\nBBPS_DOMAIN=%s\nDMT_DOMAIN=%s\nAEPS_DOMAIN=%s\nSETTLEMENT_DOMAIN=%s\nUPI_DOMAIN=%s\nPG_DOMAIN=%s\nINSURANCE_DOMAIN=%s\nCMS_DOMAIN=%s\nNETWORK_DOMAIN=%s\nDEVICES_DOMAIN=%s\nREGISTRATION_DOMAIN=%s\nADMIN_DOMAIN=%s\nADMIN_API_DOMAIN=%s\nKYC_DOMAIN=%s\nTLS_CERTIFICATE=%s\nTLS_CERTIFICATE_KEY=%s\n' "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$DEVICES_DOMAIN" "$REGISTRATION_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$CA_DIR/v2.localhost.pem" "$CA_DIR/v2.localhost.key.pem" > "$work/domains.env"
-NGINX_RELEASE_ROOT=$SRV/portal NGINX_ADMIN_RELEASE_ROOT=$admin_web NGINX_KYC_RELEASE_ROOT=$kyc_web NGINX_INCLUDE_DIR=$NGINX_DIR/portal NGINX_API_ACCESS_LOG=$NGINX_DIR/logs/access.log NGINX_HTTP_LISTEN=127.0.0.1:$HTTP_PORT NGINX_HTTPS_LISTEN=127.0.0.1:$HTTPS_PORT NGINX_HTTPS_PUBLIC_PORT=$HTTPS_PORT bash "$ROOT/deploy/scripts/render-nginx.sh" "$work/domains.env" "$work/rendered"
+printf 'PORTAL_DOMAIN=%s\nAPI_DOMAIN=%s\nDASHBOARD_DOMAIN=%s\nCREDIT_DOMAIN=%s\nRECHARGE_DOMAIN=%s\nBBPS_DOMAIN=%s\nDMT_DOMAIN=%s\nAEPS_DOMAIN=%s\nSETTLEMENT_DOMAIN=%s\nUPI_DOMAIN=%s\nPG_DOMAIN=%s\nINSURANCE_DOMAIN=%s\nCMS_DOMAIN=%s\nNETWORK_DOMAIN=%s\nDEVICES_DOMAIN=%s\nREGISTRATION_DOMAIN=%s\nADMIN_DOMAIN=%s\nADMIN_API_DOMAIN=%s\nKYC_DOMAIN=%s\nSALES_DOMAIN=%s\nTLS_CERTIFICATE=%s\nTLS_CERTIFICATE_KEY=%s\n' "$PORTAL_DOMAIN" "$API_DOMAIN" "$DASHBOARD_DOMAIN" "$CREDIT_DOMAIN" "$RECHARGE_DOMAIN" "$BBPS_DOMAIN" "$DMT_DOMAIN" "$AEPS_DOMAIN" "$SETTLEMENT_DOMAIN" "$UPI_DOMAIN" "$PG_DOMAIN" "$INSURANCE_DOMAIN" "$CMS_DOMAIN" "$NETWORK_DOMAIN" "$DEVICES_DOMAIN" "$REGISTRATION_DOMAIN" "$ADMIN_DOMAIN" "$ADMIN_API_DOMAIN" "$KYC_DOMAIN" "$SALES_DOMAIN" "$CA_DIR/v2.localhost.pem" "$CA_DIR/v2.localhost.key.pem" > "$work/domains.env"
+NGINX_RELEASE_ROOT=$SRV/portal NGINX_ADMIN_RELEASE_ROOT=$admin_web NGINX_KYC_RELEASE_ROOT=$kyc_web NGINX_SALES_RELEASE_ROOT=$sales_web NGINX_INCLUDE_DIR=$NGINX_DIR/portal NGINX_API_ACCESS_LOG=$NGINX_DIR/logs/access.log NGINX_HTTP_LISTEN=127.0.0.1:$HTTP_PORT NGINX_HTTPS_LISTEN=127.0.0.1:$HTTPS_PORT NGINX_HTTPS_PUBLIC_PORT=$HTTPS_PORT bash "$ROOT/deploy/scripts/render-nginx.sh" "$work/domains.env" "$work/rendered"
 python3 - "$work/rendered/api.conf" <<'PY'
 import pathlib, sys
 path = pathlib.Path(sys.argv[1])
@@ -371,6 +378,7 @@ if marker not in text:
 path.write_text(text.replace(marker, sim_block + marker, 1))
 PY
 if [[ -z $target_admin_api ]]; then rm -f "$work/rendered/admin.conf" "$work/rendered/admin-api.conf" "$work/rendered/kyc.conf"; fi
+if [[ -z $target_sales_web ]]; then rm -f "$work/rendered/sales.conf"; fi
 # launchd agents cannot read ~/Documents (macOS privacy protection): install the wrapper and
 # its sourced files under the local root, as the server installs scripts outside the checkout.
 mkdir -p "$runtime/local/launchd" "$runtime/scripts"
@@ -422,6 +430,7 @@ restore_link "$target_admin_api" "$admin_api/current"
 roll_services
 restore_link "$target_admin_web" "$admin_web/current"
 restore_link "$target_kyc_web" "$kyc_web/current"
+restore_link "$target_sales_web" "$sales_web/current"
 switch_link "$target_dashboard" "$SRV/portal/dashboard/current"
 restore_link "$target_credit" "$SRV/portal/credit/current"
 restore_link "$target_recharge" "$SRV/portal/recharge/current"
@@ -466,13 +475,14 @@ if [[ -f $work/core-sim.env ]]; then cp -p "$work/core-sim.env" "$envdir/previou
 restore_link "$old_admin_api" "$admin_api/previous"
 restore_link "$old_admin_web" "$admin_web/previous"
 restore_link "$old_kyc_web" "$kyc_web/previous"
+restore_link "$old_sales_web" "$sales_web/previous"
 if [[ -f $work/admin-api.env ]]; then
     install -m 600 "$work/admin-api.env" "$admin_envdir/previous-admin-api.env"
 else
     rm -f "$admin_envdir/previous-admin-api.env"
 fi
 changed=false
-for dir in "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/devices" "$SRV/portal/registration" "$SRV/portal/shell" "$base" "$admin_api" "$admin_web" "$kyc_web"; do
+for dir in "$SRV/portal/dashboard" "$SRV/portal/credit" "$SRV/portal/recharge" "$SRV/portal/bbps" "$SRV/portal/dmt" "$SRV/portal/aeps" "$SRV/portal/settlement" "$SRV/portal/upi" "$SRV/portal/pg" "$SRV/portal/insurance" "$SRV/portal/cms" "$SRV/portal/network" "$SRV/portal/devices" "$SRV/portal/registration" "$SRV/portal/shell" "$base" "$admin_api" "$admin_web" "$kyc_web" "$sales_web"; do
     current=$(readlink "$dir/current" || true)
     old=$(readlink "$dir/previous" || true)
     count=0

@@ -38,6 +38,18 @@ const summaryUrl = "http://localhost:3001/portal/dashboard/v1/dashboard/summary"
 const wallet = { currency: "INR", balance: 125_000, held: 25_000, available: 100_000 };
 const home: GetHomeApiResponse = { banners: [], notices: [], tiles: [], recentTransactions: [] };
 const server = setupServer(
+  http.get("http://localhost:3001/portal/profile/v1/me/profile/terms", () =>
+    HttpResponse.json({
+      documents: [
+        {
+          document: "terms",
+          currentVersion: "2026-11",
+          acceptedVersion: "2026-11",
+          acceptedAt: "2026-11-21T05:00:00Z",
+        },
+      ],
+    }),
+  ),
   http.get(walletUrl, () => HttpResponse.json(wallet)),
   http.get(homeUrl, () => HttpResponse.json(home)),
   http.get(summaryUrl, () => HttpResponse.json({ serviceMix: [] })),

@@ -278,9 +278,10 @@ export function LicPremium() {
                   label: "Policy details",
                   validate: lookup,
                   content: (
-                    <Stack ref={formRef} spacing={2}>
+                    <Stack ref={formRef} spacing={2} sx={{ width: "100%", minWidth: 0 }}>
                       {fields.map(({ name, label, type, ...input }) => (
                         <TextField
+                          fullWidth
                           data-testid={`insurance-lic-field-${name.replace(/[A-Z]/g, (letter) => "-" + letter.toLowerCase())}`}
                           FormHelperTextProps={{
                             ...{

@@ -748,6 +748,14 @@ export const attendanceGeofenceSettings = pgTable("attendance_geofence_settings"
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+export const attendanceTrackingSettings = pgTable("attendance_tracking_settings", {
+  effectiveFrom: date("effective_from").primaryKey(),
+  trackingIntervalMinutes: integer("tracking_interval_minutes").notNull().default(5),
+  trackingEndTime: text("tracking_end_time").notNull().default("20:00"),
+  updatedBy: text("updated_by"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const attendanceGeofencePoints = pgTable("attendance_geofence_points", {
   id: uuid().primaryKey().defaultRandom(),
   name: text().notNull(),
@@ -979,6 +987,95 @@ export const salesLevelHistory = salesSchema.table(
       table.levelId,
       table.createdAt.desc(),
       table.id.desc(),
+    ),
+  ],
+);
+
+export const salesDevices = salesSchema.table(
+  "devices",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    installId: text("install_id").notNull(),
+    model: text().notNull(),
+    appVersion: text("app_version").notNull(),
+    publicKey: text("public_key").notNull(),
+    status: text({ enum: ["active", "revoked"] })
+      .notNull()
+      .default("active"),
+    revokedReason: text("revoked_reason"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    boundAt: timestamp("bound_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_devices_active_employee_idx")
+      .on(table.employeeId)
+      .where(sql`${table.status} = 'active'`),
+    index("sales_devices_employee_idx").on(table.employeeId),
+    check("sales_devices_status_check", sql`${table.status} in ('active', 'revoked')`),
+  ],
+);
+
+export const salesSessions = salesSchema.table(
+  "sessions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    surface: text({ enum: ["sales", "field"] }).notNull(),
+    deviceId: uuid("device_id").references(() => salesDevices.id),
+    generation: integer().notNull(),
+    status: text({ enum: ["active", "replaced", "ended"] })
+      .notNull()
+      .default("active"),
+    endedReason: text("ended_reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("sales_sessions_active_employee_idx")
+      .on(table.employeeId)
+      .where(sql`${table.status} = 'active'`),
+    index("sales_sessions_employee_idx").on(table.employeeId),
+    check("sales_sessions_surface_check", sql`${table.surface} in ('sales', 'field')`),
+    check("sales_sessions_status_check", sql`${table.status} in ('active', 'replaced', 'ended')`),
+  ],
+);
+
+export const salesRefreshTokens = salesSchema.table(
+  "refresh_tokens",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => salesDevices.id),
+    familyId: uuid("family_id").notNull(),
+    tokenHash: text("token_hash").notNull().unique(),
+    generation: integer().notNull(),
+    status: text({ enum: ["active", "rotated", "revoked"] })
+      .notNull()
+      .default("active"),
+    revokedReason: text("revoked_reason"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+  },
+  (table) => [
+    index("sales_refresh_tokens_employee_idx").on(table.employeeId),
+    index("sales_refresh_tokens_family_idx").on(table.familyId),
+    index("sales_refresh_tokens_device_idx").on(table.deviceId),
+    check(
+      "sales_refresh_tokens_status_check",
+      sql`${table.status} in ('active', 'rotated', 'revoked')`,
     ),
   ],
 );

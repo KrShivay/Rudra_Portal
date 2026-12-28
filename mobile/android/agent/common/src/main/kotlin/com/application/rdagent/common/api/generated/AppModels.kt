@@ -688,6 +688,210 @@ enum class AppCreateCreditRequestResponseReasonCode {
 }
 
 @Serializable
+data class AppCreateDeviceBookingRequest(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val modelId: String,
+    /** value 1..10 */
+    val quantity: Long,
+    val address: AppCreateDeviceBookingRequestAddress,
+    /** value 0..100000000 */
+    val total: Long,
+    /** pattern ^\d{6}$ */
+    val tpin: String? = null,
+)
+
+@Serializable
+data class AppCreateDeviceBookingRequestAddress(
+    /** length 1..100 */
+    val recipient: String,
+    /** length 1..160 */
+    val line1: String,
+    /** maximum length 160 */
+    val line2: String? = null,
+    /** length 1..80 */
+    val city: String,
+    /** length 1..80 */
+    val state: String,
+    /** pattern ^[1-9][0-9]{5}$ */
+    val postalCode: String,
+)
+
+@Serializable
+data class AppCreateDeviceBookingResponse(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    val model: AppCreateDeviceBookingResponseModel,
+    /** value 1..10 */
+    val quantity: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    /** value 0..10 */
+    val remainingQuantity: Long? = null,
+    val status: AppCreateDeviceBookingResponseStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** maximum length 100 */
+    val courier: String?,
+    /** maximum length 64 */
+    val trackingNumber: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val dispatchedAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val deliveredAt: String?,
+    val payment: AppCreateDeviceBookingResponsePayment,
+    val address: AppCreateDeviceBookingResponseAddress,
+    val events: List<AppCreateDeviceBookingResponseEventsItem>,
+    val message: String? = null,
+)
+
+@Serializable
+data class AppCreateDeviceBookingResponseModel(
+    /** pattern ^[a-zA-Z0-9_-]{1,64}$ */
+    val id: String,
+    /** length 1..100 */
+    val name: String,
+    val kind: AppCreateDeviceBookingResponseModelKind,
+    /** value 0..100000000 */
+    val price: Long,
+    /** value 0..100000000 */
+    val deposit: Long,
+    val subscription: AppCreateDeviceBookingResponseModelSubscription?,
+    /** value 0..100000000 */
+    val gst: Long,
+    /** value 0..100000000 */
+    val total: Long,
+    val available: Boolean,
+)
+
+@Serializable
+enum class AppCreateDeviceBookingResponseModelKind {
+    @SerialName("rd")
+    RD,
+    @SerialName("matm")
+    MATM,
+}
+
+@Serializable
+data class AppCreateDeviceBookingResponseModelSubscription(
+    /** length 1..100 */
+    val name: String,
+    /** value 0..9007199254740991 */
+    val durationMonths: Long,
+    /** value 0..100000000 */
+    val price: Long,
+)
+
+@Serializable
+enum class AppCreateDeviceBookingResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("booked")
+    BOOKED,
+    @SerialName("dispatched")
+    DISPATCHED,
+    @SerialName("delivered")
+    DELIVERED,
+    @SerialName("cancelled")
+    CANCELLED,
+    @SerialName("refunded")
+    REFUNDED,
+}
+
+@Serializable
+data class AppCreateDeviceBookingResponsePayment(
+    /** maximum length 64 */
+    val id: String,
+    val state: AppCreateDeviceBookingResponsePaymentState,
+    val reason: AppCreateDeviceBookingResponsePaymentReason?,
+)
+
+@Serializable
+enum class AppCreateDeviceBookingResponsePaymentState {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("reversed")
+    REVERSED,
+}
+
+@Serializable
+data class AppCreateDeviceBookingResponsePaymentReason(
+    val code: AppCreateDeviceBookingResponsePaymentReasonCode,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+enum class AppCreateDeviceBookingResponsePaymentReasonCode {
+    @SerialName("INSUFFICIENT_BALANCE")
+    INSUFFICIENT_BALANCE,
+    @SerialName("LIMIT_EXCEEDED")
+    LIMIT_EXCEEDED,
+    @SerialName("PARTNER_DECLINED")
+    PARTNER_DECLINED,
+    @SerialName("PARTNER_TIMEOUT")
+    PARTNER_TIMEOUT,
+    @SerialName("PARTNER_REVERSED")
+    PARTNER_REVERSED,
+    @SerialName("DEADLINE_EXCEEDED")
+    DEADLINE_EXCEEDED,
+    @SerialName("UTR_NOT_FOUND")
+    UTR_NOT_FOUND,
+    @SerialName("AMOUNT_MISMATCH")
+    AMOUNT_MISMATCH,
+    @SerialName("DUPLICATE_UTR")
+    DUPLICATE_UTR,
+    @SerialName("CANCELLED")
+    CANCELLED,
+}
+
+@Serializable
+data class AppCreateDeviceBookingResponseAddress(
+    /** length 1..100 */
+    val recipient: String,
+    /** length 1..160 */
+    val line1: String,
+    /** maximum length 160 */
+    val line2: String? = null,
+    /** length 1..80 */
+    val city: String,
+    /** length 1..80 */
+    val state: String,
+    /** pattern ^[1-9][0-9]{5}$ */
+    val postalCode: String,
+)
+
+@Serializable
+data class AppCreateDeviceBookingResponseEventsItem(
+    val status: AppCreateDeviceBookingResponseEventsItemStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val at: String,
+)
+
+@Serializable
+enum class AppCreateDeviceBookingResponseEventsItemStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("booked")
+    BOOKED,
+    @SerialName("dispatched")
+    DISPATCHED,
+    @SerialName("delivered")
+    DELIVERED,
+    @SerialName("cancelled")
+    CANCELLED,
+    @SerialName("refunded")
+    REFUNDED,
+}
+
+@Serializable
 data class AppCreateDynamicQrRequest(
     /** value 0..9007199254740991 */
     val amount: Long,
@@ -1996,6 +2200,24 @@ data class AppFetchCmsReferenceResponse(
 )
 
 @Serializable
+data class AppFetchPgBillRequest(
+    /** pattern ^[a-z0-9-]{1,64}$ */
+    val billerId: String,
+    /** pattern ^[6-9]\d{9}$ */
+    val customerMobile: String,
+    /** pattern ^\d{4}$ */
+    val last4: String,
+)
+
+@Serializable
+data class AppFetchPgBillResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val fetchRef: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+)
+
+@Serializable
 data class AppFindCmsDepositionResponse(
     val deposition: AppFindCmsDepositionResponseDeposition?,
 )
@@ -2170,6 +2392,179 @@ data class AppGetAepsLimitsResponse(
     // fallback: additionalProperties map
     val bankSteps: kotlinx.serialization.json.JsonElement,
 )
+
+@Serializable
+data class AppGetAgentKycResponse(
+    val status: AppGetAgentKycResponseStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val verifiedAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val rekycDueAt: String?,
+    val reason: AppGetAgentKycResponseReason?,
+    val partners: List<AppGetAgentKycResponsePartnersItem>,
+    val session: AppGetAgentKycResponseSession?,
+    val support: AppGetAgentKycResponseSupport? = null,
+)
+
+@Serializable
+enum class AppGetAgentKycResponseStatus {
+    @SerialName("not_started")
+    NOT_STARTED,
+    @SerialName("in_progress")
+    IN_PROGRESS,
+    @SerialName("verified")
+    VERIFIED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("rekyc_due")
+    REKYC_DUE,
+}
+
+@Serializable
+data class AppGetAgentKycResponseReason(
+    /** pattern ^[A-Z][A-Z0-9_]{1,63}$ */
+    val code: String,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+data class AppGetAgentKycResponsePartnersItem(
+    /** pattern ^[a-z0-9_-]{1,32}$ */
+    val code: String,
+    /** length 1..80 */
+    val name: String,
+    val status: AppGetAgentKycResponsePartnersItemStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val rekycDueAt: String?,
+    val reason: AppGetAgentKycResponsePartnersItemReason?,
+)
+
+@Serializable
+enum class AppGetAgentKycResponsePartnersItemStatus {
+    @SerialName("not_started")
+    NOT_STARTED,
+    @SerialName("in_progress")
+    IN_PROGRESS,
+    @SerialName("verified")
+    VERIFIED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("rekyc_due")
+    REKYC_DUE,
+}
+
+@Serializable
+data class AppGetAgentKycResponsePartnersItemReason(
+    /** pattern ^[A-Z][A-Z0-9_]{1,63}$ */
+    val code: String,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+data class AppGetAgentKycResponseSession(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    val step: AppGetAgentKycResponseSessionStep,
+    val mode: AppGetAgentKycResponseSessionMode,
+    /** pattern ^X{8}[0-9]{4}$ */
+    val aadhaarMasked: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAvailableAt: String?,
+    /** value 0..5 */
+    val sendsLeft: Long,
+)
+
+@Serializable
+enum class AppGetAgentKycResponseSessionStep {
+    @SerialName("otp")
+    OTP,
+    @SerialName("biometric")
+    BIOMETRIC,
+}
+
+@Serializable
+enum class AppGetAgentKycResponseSessionMode {
+    @SerialName("initial")
+    INITIAL,
+    @SerialName("rekyc")
+    REKYC,
+}
+
+@Serializable
+data class AppGetAgentKycResponseSupport(
+    val phone: String? = null,
+    val email: String? = null,
+)
+
+@Serializable
+data class AppGetAgentKycRecordResponse(
+    val captured: List<AppGetAgentKycRecordResponseCapturedItem>,
+    val documents: List<AppGetAgentKycRecordResponseDocumentsItem>,
+)
+
+@Serializable
+data class AppGetAgentKycRecordResponseCapturedItem(
+    /** pattern ^[a-z][a-z0-9_]{0,63}$ */
+    val key: String,
+    /** length 1..80 */
+    val title: String,
+    val fields: List<AppGetAgentKycRecordResponseCapturedItemFieldsItem>,
+)
+
+@Serializable
+data class AppGetAgentKycRecordResponseCapturedItemFieldsItem(
+    /** pattern ^[a-z][a-z0-9_]{0,63}$ */
+    val key: String,
+    /** length 1..80 */
+    val label: String,
+    /** maximum length 500 */
+    val value: String,
+    val masked: Boolean,
+)
+
+@Serializable
+data class AppGetAgentKycRecordResponseDocumentsItem(
+    /** pattern ^[A-Za-z0-9_-]{8,64}$ */
+    val documentId: String,
+    /** pattern ^[a-z][a-z0-9_]{0,63}$ */
+    val type: String,
+    /** length 1..80 */
+    val label: String,
+    val contentType: AppGetAgentKycRecordResponseDocumentsItemContentType,
+    /** value 1..5242880 */
+    val sizeBytes: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val uploadedAt: String,
+    val status: AppGetAgentKycRecordResponseDocumentsItemStatus,
+    /** maximum length 200 */
+    val reason: String?,
+)
+
+@Serializable
+enum class AppGetAgentKycRecordResponseDocumentsItemContentType {
+    @SerialName("application/pdf")
+    APPLICATION_PDF,
+    @SerialName("image/jpeg")
+    IMAGE_JPEG,
+    @SerialName("image/png")
+    IMAGE_PNG,
+    @SerialName("image/webp")
+    IMAGE_WEBP,
+}
+
+@Serializable
+enum class AppGetAgentKycRecordResponseDocumentsItemStatus {
+    @SerialName("accepted")
+    ACCEPTED,
+    @SerialName("pending")
+    PENDING,
+    @SerialName("rejected")
+    REJECTED,
+}
 
 @Serializable
 data class AppGetBbpsConsentResponse(
@@ -3996,6 +4391,74 @@ data class AppGetRechargeSuggestionsResponsePopularItem(
     val count: Long,
 )
 
+@Serializable
+data class AppGetRefundResponse(
+    /** length 1..64 */
+    val id: String,
+    val service: AppGetRefundResponseService,
+    val status: AppGetRefundResponseStatus,
+    /** value 0..9007199254740991 */
+    val amount: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val requestedAt: String,
+    val originalTransaction: AppGetRefundResponseOriginalTransaction,
+    /** length 1..200 */
+    val reason: String,
+    /** length 1..64 */
+    val refundReference: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val creditedAt: String?,
+)
+
+@Serializable
+enum class AppGetRefundResponseService {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+enum class AppGetRefundResponseStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("refunded")
+    REFUNDED,
+    @SerialName("reversed")
+    REVERSED,
+    @SerialName("released")
+    RELEASED,
+}
+
+@Serializable
+data class AppGetRefundResponseOriginalTransaction(
+    /** length 1..64 */
+    val id: String,
+    /** value 0..9007199254740991 */
+    val amount: Long,
+    val state: AppGetRefundResponseOriginalTransactionState,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class AppGetRefundResponseOriginalTransactionState {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("success")
+    SUCCESS,
+    @SerialName("failed")
+    FAILED,
+    @SerialName("reversed")
+    REVERSED,
+}
+
 // fallback: oneOf
 typealias AppGetRegistrationStepResponse = kotlinx.serialization.json.JsonElement
 
@@ -5378,6 +5841,41 @@ data class AppListDmtBeneficiariesResponseItemsItem(
 )
 
 @Serializable
+data class AppListDownloadsResponse(
+    val groups: List<AppListDownloadsResponseGroupsItem>,
+)
+
+@Serializable
+data class AppListDownloadsResponseGroupsItem(
+    val category: String,
+    val items: List<AppListDownloadsResponseGroupsItemItemsItem>,
+)
+
+@Serializable
+data class AppListDownloadsResponseGroupsItemItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val title: String,
+    val service: String?,
+    val description: String,
+    val contentType: AppListDownloadsResponseGroupsItemItemsItemContentType,
+    /** value 0..9007199254740991 */
+    val size: Long,
+)
+
+@Serializable
+enum class AppListDownloadsResponseGroupsItemItemsItemContentType {
+    @SerialName("application/pdf")
+    APPLICATION_PDF,
+    @SerialName("image/png")
+    IMAGE_PNG,
+    @SerialName("image/jpeg")
+    IMAGE_JPEG,
+    @SerialName("application/zip")
+    APPLICATION_ZIP,
+}
+
+@Serializable
 data class AppListDynamicQrResponse(
     val items: List<AppListDynamicQrResponseItemsItem>,
     /** length 1..200 */
@@ -5628,6 +6126,19 @@ enum class AppListPgAccountsResponseItemsItemStatus {
     @SerialName("inactive")
     INACTIVE,
 }
+
+@Serializable
+data class AppListPgBillersResponse(
+    val items: List<AppListPgBillersResponseItemsItem>,
+)
+
+@Serializable
+data class AppListPgBillersResponseItemsItem(
+    /** pattern ^[a-z0-9-]{1,64}$ */
+    val id: String,
+    /** length 1..120 */
+    val name: String,
+)
 
 @Serializable
 data class AppListPgCreditAccountsResponse(
@@ -6043,6 +6554,51 @@ data class AppListRechargePlansResponseItemsItem(
     /** maximum length 200 */
     val description: String,
 )
+
+@Serializable
+data class AppListRefundsResponse(
+    val items: List<AppListRefundsResponseItemsItem>,
+    /** length 1..200 */
+    val nextCursor: String?,
+)
+
+@Serializable
+data class AppListRefundsResponseItemsItem(
+    /** length 1..64 */
+    val id: String,
+    val service: AppListRefundsResponseItemsItemService,
+    val status: AppListRefundsResponseItemsItemStatus,
+    /** value 0..9007199254740991 */
+    val amount: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val requestedAt: String,
+)
+
+@Serializable
+enum class AppListRefundsResponseItemsItemService {
+    @SerialName("recharge")
+    RECHARGE,
+    @SerialName("bbps")
+    BBPS,
+    @SerialName("bc")
+    BC,
+    @SerialName("settlement")
+    SETTLEMENT,
+    @SerialName("aeps")
+    AEPS,
+}
+
+@Serializable
+enum class AppListRefundsResponseItemsItemStatus {
+    @SerialName("pending")
+    PENDING,
+    @SerialName("refunded")
+    REFUNDED,
+    @SerialName("reversed")
+    REVERSED,
+    @SerialName("released")
+    RELEASED,
+}
 
 @Serializable
 data class AppListRegistrationsResponse(
@@ -7680,6 +8236,44 @@ data class AppRegisterPushTokenResponse(
 )
 
 @Serializable
+data class AppResendAgentKycOtpRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+)
+
+@Serializable
+data class AppResendAgentKycOtpResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    val step: AppResendAgentKycOtpResponseStep,
+    val mode: AppResendAgentKycOtpResponseMode,
+    /** pattern ^X{8}[0-9]{4}$ */
+    val aadhaarMasked: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAvailableAt: String?,
+    /** value 0..5 */
+    val sendsLeft: Long,
+)
+
+@Serializable
+enum class AppResendAgentKycOtpResponseStep {
+    @SerialName("otp")
+    OTP,
+    @SerialName("biometric")
+    BIOMETRIC,
+}
+
+@Serializable
+enum class AppResendAgentKycOtpResponseMode {
+    @SerialName("initial")
+    INITIAL,
+    @SerialName("rekyc")
+    REKYC,
+}
+
+@Serializable
 data class AppResendCmsDepositionOtpRequest(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val challengeId: String,
@@ -7840,6 +8434,7 @@ data class AppSessionResponse(
     val entitlements: List<AppSessionResponseEntitlementsItem>,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val moneyBlockedUntil: String?,
+    val termsAccepted: Boolean,
     val redirect: AppSessionResponseRedirect? = null,
 )
 
@@ -8058,6 +8653,46 @@ data class AppStartAepsIntentResponse(
 )
 
 @Serializable
+data class AppStartAgentKycOtpRequest(
+    /** pattern ^[0-9]{12}$ */
+    val aadhaar: String,
+    // fallback: non-string or empty enum
+    val consent: kotlinx.serialization.json.JsonElement,
+)
+
+@Serializable
+data class AppStartAgentKycOtpResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    val step: AppStartAgentKycOtpResponseStep,
+    val mode: AppStartAgentKycOtpResponseMode,
+    /** pattern ^X{8}[0-9]{4}$ */
+    val aadhaarMasked: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAvailableAt: String?,
+    /** value 0..5 */
+    val sendsLeft: Long,
+)
+
+@Serializable
+enum class AppStartAgentKycOtpResponseStep {
+    @SerialName("otp")
+    OTP,
+    @SerialName("biometric")
+    BIOMETRIC,
+}
+
+@Serializable
+enum class AppStartAgentKycOtpResponseMode {
+    @SerialName("initial")
+    INITIAL,
+    @SerialName("rekyc")
+    REKYC,
+}
+
+@Serializable
 data class AppStartDmtKycOtpRequest(
     /** pattern ^[0-9]{12}$ */
     val aadhaar: String,
@@ -8080,6 +8715,127 @@ data class AppStartPgCustomerKycResponse(
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
     val expiresAt: String,
 )
+
+@Serializable
+data class AppSubmitAgentKycBiometricRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    /** length 1..20000 */
+    val pidData: String,
+    val deviceInfo: AppSubmitAgentKycBiometricRequestDeviceInfo,
+)
+
+@Serializable
+data class AppSubmitAgentKycBiometricRequestDeviceInfo(
+    /** length 1..128 */
+    val dpId: String,
+    /** length 1..128 */
+    val rdsId: String,
+    /** length 1..128 */
+    val mi: String,
+    /** length 1..128 */
+    val dc: String,
+)
+
+@Serializable
+data class AppSubmitAgentKycBiometricResponse(
+    val status: AppSubmitAgentKycBiometricResponseStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val verifiedAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val rekycDueAt: String?,
+    val reason: AppSubmitAgentKycBiometricResponseReason?,
+    val partners: List<AppSubmitAgentKycBiometricResponsePartnersItem>,
+    val session: AppSubmitAgentKycBiometricResponseSession?,
+)
+
+@Serializable
+enum class AppSubmitAgentKycBiometricResponseStatus {
+    @SerialName("not_started")
+    NOT_STARTED,
+    @SerialName("in_progress")
+    IN_PROGRESS,
+    @SerialName("verified")
+    VERIFIED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("rekyc_due")
+    REKYC_DUE,
+}
+
+@Serializable
+data class AppSubmitAgentKycBiometricResponseReason(
+    /** pattern ^[A-Z][A-Z0-9_]{1,63}$ */
+    val code: String,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+data class AppSubmitAgentKycBiometricResponsePartnersItem(
+    /** pattern ^[a-z0-9_-]{1,32}$ */
+    val code: String,
+    /** length 1..80 */
+    val name: String,
+    val status: AppSubmitAgentKycBiometricResponsePartnersItemStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val rekycDueAt: String?,
+    val reason: AppSubmitAgentKycBiometricResponsePartnersItemReason?,
+)
+
+@Serializable
+enum class AppSubmitAgentKycBiometricResponsePartnersItemStatus {
+    @SerialName("not_started")
+    NOT_STARTED,
+    @SerialName("in_progress")
+    IN_PROGRESS,
+    @SerialName("verified")
+    VERIFIED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("rekyc_due")
+    REKYC_DUE,
+}
+
+@Serializable
+data class AppSubmitAgentKycBiometricResponsePartnersItemReason(
+    /** pattern ^[A-Z][A-Z0-9_]{1,63}$ */
+    val code: String,
+    /** maximum length 200 */
+    val message: String,
+)
+
+@Serializable
+data class AppSubmitAgentKycBiometricResponseSession(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    val step: AppSubmitAgentKycBiometricResponseSessionStep,
+    val mode: AppSubmitAgentKycBiometricResponseSessionMode,
+    /** pattern ^X{8}[0-9]{4}$ */
+    val aadhaarMasked: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAvailableAt: String?,
+    /** value 0..5 */
+    val sendsLeft: Long,
+)
+
+@Serializable
+enum class AppSubmitAgentKycBiometricResponseSessionStep {
+    @SerialName("otp")
+    OTP,
+    @SerialName("biometric")
+    BIOMETRIC,
+}
+
+@Serializable
+enum class AppSubmitAgentKycBiometricResponseSessionMode {
+    @SerialName("initial")
+    INITIAL,
+    @SerialName("rekyc")
+    REKYC,
+}
 
 @Serializable
 data class AppSubmitBbpsConsentRequest(
@@ -8280,6 +9036,46 @@ data class AppUpdateProfileDetailsResponseAddress(
     val district: String,
     val state: String,
 )
+
+@Serializable
+data class AppVerifyAgentKycOtpRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    /** pattern ^[0-9]{6}$ */
+    val otp: String,
+)
+
+@Serializable
+data class AppVerifyAgentKycOtpResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val sessionRef: String,
+    val step: AppVerifyAgentKycOtpResponseStep,
+    val mode: AppVerifyAgentKycOtpResponseMode,
+    /** pattern ^X{8}[0-9]{4}$ */
+    val aadhaarMasked: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val resendAvailableAt: String?,
+    /** value 0..5 */
+    val sendsLeft: Long,
+)
+
+@Serializable
+enum class AppVerifyAgentKycOtpResponseStep {
+    @SerialName("otp")
+    OTP,
+    @SerialName("biometric")
+    BIOMETRIC,
+}
+
+@Serializable
+enum class AppVerifyAgentKycOtpResponseMode {
+    @SerialName("initial")
+    INITIAL,
+    @SerialName("rekyc")
+    REKYC,
+}
 
 @Serializable
 data class AppVerifyCmsDepositionRequest(

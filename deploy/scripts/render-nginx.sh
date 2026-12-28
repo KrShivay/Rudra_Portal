@@ -40,7 +40,16 @@ if (kycDomain && (!/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(kycDomain) ||
       .some(domain => domain.toLowerCase() === kycDomain.toLowerCase())))
   throw new Error('Invalid or duplicate KYC_DOMAIN');
 if (kycDomain) keys.push('KYC_DOMAIN');
+const salesDomain = process.env.SALES_DOMAIN;
+if (salesDomain) {
+  if (!/^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+$/.test(salesDomain) ||
+      [...keys.filter(key => key.endsWith('_DOMAIN')).map(key => process.env[key]), ...remotes.map(({ domain }) => domain)]
+        .some(domain => domain.toLowerCase() === salesDomain.toLowerCase()))
+    throw new Error('Invalid or duplicate SALES_DOMAIN');
+  keys.push('SALES_DOMAIN');
+}
 const paths = {
+  '/srv/rudra/sales/web': process.env.NGINX_SALES_RELEASE_ROOT || '/srv/rudra/sales/web',
   '/srv/rudra/kyc/web': process.env.NGINX_KYC_RELEASE_ROOT || '/srv/rudra/kyc/web',
   '/srv/rudra/admin/web': process.env.NGINX_ADMIN_RELEASE_ROOT || '/srv/rudra/admin/web',
   '/srv/rudra/portal': process.env.NGINX_RELEASE_ROOT || '/srv/rudra/portal',
@@ -106,7 +115,7 @@ for (const directory of ['', 'snippets']) {
     name: remote.name + '.conf', template: 'remote.conf.template', remote,
   })));
   for (const { name, template, remote } of files) {
-    if (name === 'kyc.conf' && !kycDomain) {
+    if ((name === 'kyc.conf' && !kycDomain) || (name === 'sales.conf' && !salesDomain)) {
       rmSync(resolve(process.env.NGINX_OUTPUT, name), { force: true });
       continue;
     }

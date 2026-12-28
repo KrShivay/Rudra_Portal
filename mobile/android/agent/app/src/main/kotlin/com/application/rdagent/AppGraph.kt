@@ -177,6 +177,8 @@ object AppGraph {
 
         secureStore = SecureStore(File(appContext.filesDir, "rdagent/session"))
         tokenStore = TokenStore(secureStore)
+        // A new sign-in gets a new device id, so payments saved under the old one cannot be resumed.
+        if (tokenStore.signedOutByDamage) pendingStores().forEach { it.setAsideSaved() }
         deviceKeys = AndroidKeystoreDeviceKeys()
         tpinController = TpinController()
         simBindingProvider = backendFactory.createSimBindingProvider()
@@ -242,6 +244,22 @@ object AppGraph {
         )
     }
 
+    private fun pendingStores(): List<PendingMoneyStore> =
+        File(appContext.filesDir, "rdagent")
+            .listFiles { file -> file.isDirectory && file.name.startsWith("pending-") }
+            .orEmpty()
+            .map { PendingMoneyStore(SecureStore(it)) }
+
+    /** True when a saved payment on this phone could not be read and the agent has not been told. */
+    fun hasUnreadablePayment(): Boolean {
+        pendingMoneyStore.records() // Finds damage in the current store before looking for flags.
+        return pendingStores().any { it.needsCheck() }
+    }
+
+    fun acknowledgeUnreadablePayment() {
+        pendingStores().forEach { it.acknowledgeCheck() }
+    }
+
     internal fun rebuildSessionGraph() {
         transport = backendFactory.createTransport(localeProvider = { language.value })
         authApi = AppAuthApi(transport)
@@ -280,6 +298,7 @@ internal fun resolveInitialLanguage(
 /**
  * Backend service codes → module ids (as the web shell: `bc` is DMT; wallet top-up needs no
  * entitlement). [tileCodes] are the services switched on for everyone; null or empty when unknown.
+ * A service switched off for this agent or for everyone keeps its report and support filters.
  */
 internal fun serviceConfigOf(
     entitlements: List<AppSessionResponseEntitlementsItem>,
@@ -297,6 +316,6 @@ internal fun serviceConfigOf(
     return ServiceConfig(
         enabledServices = entitled - off + "credit",
         registerServices = REGISTRABLE_SERVICES - entitled - off,
-        switchedOffServices = entitled intersect off,
+        switchedOffServices = entitlements.map { moduleId(it.serviceCode) }.toSet() - (entitled - off),
     )
 }

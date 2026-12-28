@@ -1196,6 +1196,7 @@ export function createHandlers(
         session("active") ??
         (auth.required.length ? problem(403, "SETUP_REQUIRED") : null),
       problem,
+      scenario !== "first-login",
     ),
     ...downloadHandlers(
       url,

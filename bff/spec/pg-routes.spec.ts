@@ -130,6 +130,8 @@ async function setup(enabled = true, redirectOrigins: string[] = []) {
   };
   const core = {
     pgTransfer: vi.fn(),
+    listPgBillers: vi.fn().mockResolvedValue({ items: [] }),
+    fetchPgBill: vi.fn(),
     lookupPgBin: vi.fn().mockResolvedValue(hosted.card),
     createPgSession: vi.fn().mockResolvedValue({ session: hosted, replayed: false }),
     lookupPgIfsc: vi.fn().mockResolvedValue(bank),
@@ -752,4 +754,42 @@ it("reuses credit bank and slip routes and submits PG-wallet credit with fresh T
   expect((await app.inject(root + "/credit/requests/" + id)).json().state).toBe("pending");
   expect(credit.get).toHaveBeenCalledWith(agentId, id, "pg");
   expect((await app.inject(root + "/credit/requests/" + randomUUID())).statusCode).toBe(404);
+});
+
+it("lists PG credit-card billers, fetches bills without leaking details, and forwards optional billerId/fetchRef", async () => {
+  const { core } = await setup();
+  const billers = { items: [{ id: "cedar-card", name: "Cedar Card" }] };
+  const fetched = { fetchRef: randomUUID(), expiresAt: "2026-11-21T09:05:00.000Z" };
+  core.listPgBillers = vi.fn().mockResolvedValue(billers);
+  core.fetchPgBill = vi.fn().mockResolvedValue(fetched);
+
+  const billersRes = await app.inject(root + "/billers");
+  expect(billersRes.statusCode).toBe(200);
+  expect(billersRes.json()).toEqual(billers);
+
+  const fetchRes = await app.inject({
+    method: "POST",
+    url: root + "/bills/fetch",
+    payload: { billerId: "cedar-card", customerMobile: "9000000123", last4: "1010" },
+  });
+  expect(fetchRes.statusCode).toBe(200);
+  expect(fetchRes.json()).toEqual(fetched);
+
+  // Pair validation: sending billerId without fetchRef fails at schema validation
+  const badPair = await create({ ...payload, billerId: "cedar-card" });
+  expect(badPair.statusCode).toBe(422);
+
+  // Sending both billerId and fetchRef forwards to Core
+  core.createPgSession.mockResolvedValueOnce({ session: hosted, replayed: false });
+  const okSession = await create({
+    ...payload,
+    billerId: "cedar-card",
+    fetchRef: fetched.fetchRef,
+  });
+  expect(okSession.statusCode).toBe(201);
+  expect(core.createPgSession).toHaveBeenCalledWith(
+    agentId,
+    expect.objectContaining({ billerId: "cedar-card", fetchRef: fetched.fetchRef }),
+    expect.any(Object),
+  );
 });

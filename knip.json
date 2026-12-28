@@ -30,6 +30,15 @@
       "enumMembers",
       "duplicates"
     ],
+    "sales/web/src/api/generated-api.ts": [
+      "files",
+      "exports",
+      "types",
+      "nsExports",
+      "nsTypes",
+      "enumMembers",
+      "duplicates"
+    ],
     "kyc/web/src/api/generated-api.ts": [
       "files",
       "exports",
@@ -173,6 +182,17 @@
         "src/index.ts",
         "rspack.config.mjs",
         "scripts/generate.mjs",
+        "spec/**/*.spec.{ts,tsx}"
+      ],
+      "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "spec/**/*.{ts,tsx,mjs}"],
+      "ignoreDependencies": ["@mui/styled-engine", "@mui/system", "@testing-library/react"]
+    },
+    "sales/web": {
+      "entry": [
+        "src/index.ts",
+        "rspack.config.mjs",
+        "scripts/generate.mjs",
+        "scripts/budget.mjs",
         "spec/**/*.spec.{ts,tsx}"
       ],
       "project": ["src/**/*.{ts,tsx}", "scripts/*.mjs", "spec/**/*.{ts,tsx,mjs}"],

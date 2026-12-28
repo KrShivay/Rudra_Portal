@@ -22,7 +22,8 @@ import {
   type SortDirection,
   type UseReportArgs,
 } from "@rd/history";
-import { useSession } from "@rd/platform";
+import { useSession, useLanguage } from "@rd/platform";
+import { dashboardMessages } from "./messages";
 import {
   Box,
   Button,
@@ -70,20 +71,20 @@ const transactionDetailServices = new Set<ReportService>([
   "aeps",
 ]);
 
-function reportServiceLabel(service: ReportService) {
-  return service === "credit" ? "Load wallet" : services[service];
-}
-const periods = {
-  today: "Today",
-  yesterday: "Yesterday",
-  last7: "Last 7 days",
-  thisMonth: "This month",
-  custom: "Custom",
-} satisfies Record<IstPeriod | "custom", string>;
-const datePresets = Object.keys(periods) as (keyof typeof periods)[];
+const datePresets = [
+  "today",
+  "yesterday",
+  "last7",
+  "thisMonth",
+  "custom",
+] as const satisfies readonly (IstPeriod | "custom")[];
 const reportSorts = ["date", "amount"] as const;
 const limits = [10, 25, 50] as const;
 type Range = ReturnType<typeof istRange>;
+
+function reportServiceLabel(service: ReportService, loadWallet: string) {
+  return service === "credit" ? loadWallet : services[service];
+}
 
 // Let the shell header, breadcrumbs and bottom padding keep their natural sizes.
 const reportLayout = (
@@ -103,6 +104,8 @@ const reportLayout = (
 );
 
 function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => void }) {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const [draft, setDraft] = useState(range);
   const [error, setError] = useState(() => reportRangeError(range));
 
@@ -129,7 +132,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
           <TextField
             id="report-from"
             type="date"
-            label="From date (IST)"
+            label={msg.fromDateIst}
             size="small"
             required
             InputLabelProps={{ shrink: true }}
@@ -147,7 +150,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
           <TextField
             id="report-to"
             type="date"
-            label="To date (IST)"
+            label={msg.toDateIst}
             size="small"
             required
             InputLabelProps={{ shrink: true }}
@@ -168,7 +171,7 @@ function CustomRange({ range, apply }: { range: Range; apply: (range: Range) => 
           variant="outlined"
           sx={{ width: { xs: "100%", sm: "auto" } }}
         >
-          Apply dates
+          {msg.applyDates}
         </Button>
       </Stack>
     </Box>
@@ -194,6 +197,8 @@ function ReportResults({
   onSort: (sort: ReportSort, direction: SortDirection) => void;
   onFiltersChange: (filters: readonly ReportFilter[]) => void;
 }) {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const { service, search, sort, direction } = filters;
   const filterKey = JSON.stringify(filters);
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
@@ -231,9 +236,7 @@ function ReportResults({
             : undefined;
         const detail =
           data && typeof data === "object" && "detail" in data ? data.detail : undefined;
-        setExportError(
-          typeof detail === "string" ? detail : "CSV export could not complete. Try again.",
-        );
+        setExportError(typeof detail === "string" ? detail : msg.exportFailed);
       }
     } finally {
       if (!controller.signal.aborted) {
@@ -290,7 +293,7 @@ function ReportResults({
           transactionDetailServices.has(service) ? (
             <Stack direction="row" gap={1}>
               <Button data-testid="report-details" size="small" onClick={() => setDetails(row.id)}>
-                Details
+                {msg.transactionDetails}
               </Button>
               {transactionHref(row.id, service) && (
                 <Button
@@ -299,14 +302,14 @@ function ReportResults({
                   component={RouterLink}
                   to={transactionHref(row.id, service)!}
                 >
-                  Open transaction
+                  {msg.openTransaction}
                 </Button>
               )}
             </Stack>
           ) : (
             // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <Button component={RouterLink} to={supportHref(row.id, service)} size="small">
-              Get help with this transaction
+              {msg.getHelpWithTransaction}
             </Button>
           )
         }
@@ -335,6 +338,8 @@ function ReportResults({
 }
 
 function Reports({ available }: { available: readonly ReportService[] }) {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const [params, setParams] = useSearchParams();
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [serviceFilters, setServiceFilters] = useState<readonly ReportFilter[]>([]);
@@ -380,14 +385,17 @@ function Reports({ available }: { available: readonly ReportService[] }) {
   const scope = (
     <Stack direction="row" flexWrap="wrap" gap={1} alignItems="center">
       <Typography variant="body2" color="var(--rd-fx-muted)" sx={{ overflowWrap: "anywhere" }}>
-        {reportServiceLabel(service)}
+        {reportServiceLabel(service, msg.loadWallet)}
         {activeFilterLabels.map((label) => ` · ${label}`).join("")} ·{" "}
         {range.from && range.to
           ? `${formatDate(`${range.from}T00:00:00+05:30`)}${
-              range.from === range.to ? "" : ` to ${formatDate(`${range.to}T00:00:00+05:30`)}`
+              range.from === range.to
+                ? ""
+                : ` ${msg.toDateConnector} ${formatDate(`${range.to}T00:00:00+05:30`)}`
             }`
-          : "Choose dates"}{" "}
-        (created date, IST){search && ` · Reference: ${search}`}
+          : msg.chooseDates}{" "}
+        {msg.createdDateIst}
+        {search && ` · ${msg.referencePrefix}: ${search}`}
       </Typography>
       {(service !== available[0] || period !== "today" || search || hasServiceFilters) && (
         <Button
@@ -404,7 +412,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
             })
           }
         >
-          Clear filters
+          {msg.clearFilters}
         </Button>
       )}
     </Stack>
@@ -415,7 +423,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         id="report-service"
         InputLabelProps={{ shrink: true }}
         data-testid="report-service-select"
-        label="Service"
+        label={msg.serviceField}
         select
         size="small"
         value={service}
@@ -433,7 +441,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
           <MenuItem key={value} value={value}>
             <Stack component="span" direction="row" gap={0.75} alignItems="center">
               <ServiceIcon name={serviceIcons[value]} />
-              {reportServiceLabel(value)}
+              {reportServiceLabel(value, msg.loadWallet)}
             </Stack>
           </MenuItem>
         ))}
@@ -457,7 +465,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
           onChange={(event) => update({ [filter.key]: event.target.value || null })}
         >
           {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
-          <MenuItem value="">All</MenuItem>
+          <MenuItem value="">{msg.allOption}</MenuItem>
           {filter.options.map((option) => (
             // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.
             <MenuItem key={option.value} value={option.value}>
@@ -476,11 +484,11 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         <SegmentedTabs
           testId="report-range"
           revealOptions
-          label="Date range"
+          label={msg.dateRange}
           value={period}
           tabs={datePresets.map((value) => ({
             value,
-            label: periods[value],
+            label: msg.reportPeriods[value],
             id: `report-period-${value}`,
             panelId: "report-period-results",
           }))}
@@ -497,7 +505,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
   const resultsRegion = {
     id: "report-period-results",
     ...(mobile && !filtersOpen
-      ? { role: "region", "aria-label": "Report results" }
+      ? { role: "region", "aria-label": msg.reportResults }
       : { role: "tabpanel", "aria-labelledby": `report-period-${period}` }),
   };
 
@@ -516,7 +524,7 @@ function Reports({ available }: { available: readonly ReportService[] }) {
         {((mobile && filtersOpen) || (!mobile && !ready)) && (
           <Box id={filterId}>
             {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
-            <FilterBar label="Filters" fieldHeight={44}>
+            <FilterBar label={msg.filtersLabel} fieldHeight={44}>
               {fields}
             </FilterBar>
           </Box>
@@ -562,6 +570,8 @@ function Reports({ available }: { available: readonly ReportService[] }) {
 }
 
 export function Component() {
+  const { language } = useLanguage();
+  const msg = dashboardMessages[language];
   const session = useSession();
   const entitlements = session.status === "active" ? session.agent.entitlements : [];
   const entitled = (service: string) =>
@@ -575,7 +585,7 @@ export function Component() {
       sx={{ flex: 1, minWidth: 0, minHeight: 0, overflowY: "auto" }}
     >
       {reportLayout}
-      <PageHeader title="Reports" />
+      <PageHeader title={msg.reportsTitle} />
       {session.status === "active" && (
         <Reports
           available={reportServices.filter((service) => service === "credit" || entitled(service))}

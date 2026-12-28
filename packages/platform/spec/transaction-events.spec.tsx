@@ -38,6 +38,7 @@ const active = (epoch: number): Session => ({
     entitlements: [],
     required: [],
     moneyBlockedUntil: null,
+    termsAccepted: true,
   },
   required: [],
   moneyBlockedUntil: null,

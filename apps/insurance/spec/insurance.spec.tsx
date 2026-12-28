@@ -365,3 +365,13 @@ it("opens a countdown dialog with vehicle copy and https partner redirect on Ren
     { timeout: 3000 },
   );
 });
+
+it("renders full-width LIC policy entry inputs", async () => {
+  await open();
+  expect(
+    (await screen.findByTestId("insurance-lic-policy-number")).closest(".MuiInputBase-root"),
+  ).toHaveClass("MuiInputBase-fullWidth");
+  expect(screen.getByTestId("insurance-lic-email").closest(".MuiInputBase-root")).toHaveClass(
+    "MuiInputBase-fullWidth",
+  );
+});

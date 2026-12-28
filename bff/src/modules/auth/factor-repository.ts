@@ -1,4 +1,4 @@
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import type { Config } from "../../platform/config.js";
 import {
@@ -6,8 +6,11 @@ import {
   agentCredentials,
   authSettings,
   devices,
+  idempotencyKeys,
   pushTokens,
+  termsAcceptances,
 } from "../../platform/db-schema.js";
+import { normalizeIdempotencyKey } from "../../platform/idempotency.js";
 import { dummyPasswordHash, hashPassword, verifyPassword } from "@rd/server-kit/password";
 import { passwordProblem } from "@rd/server-kit/password-policy";
 
@@ -390,6 +393,32 @@ export function createFactorRepository(
           .returning({ token: pushTokens.token, platform: pushTokens.platform });
         return { status: "ok", destinations } as const;
       });
+    },
+    async hasTermsOrExistingIdempotency(
+      agentId: string,
+      idempotencyKey: string,
+      termsVersion: string,
+    ): Promise<boolean> {
+      const normalized = normalizeIdempotencyKey(idempotencyKey);
+      const keys = normalized === idempotencyKey ? [idempotencyKey] : [idempotencyKey, normalized];
+      const [existing] = await database.db
+        .select({ key: idempotencyKeys.key })
+        .from(idempotencyKeys)
+        .where(and(eq(idempotencyKeys.agentId, agentId), inArray(idempotencyKeys.key, keys)))
+        .limit(1);
+      if (existing) return true;
+      const [accepted] = await database.db
+        .select({ document: termsAcceptances.document })
+        .from(termsAcceptances)
+        .where(
+          and(
+            eq(termsAcceptances.agentId, agentId),
+            eq(termsAcceptances.document, "terms"),
+            eq(termsAcceptances.version, termsVersion),
+          ),
+        )
+        .limit(1);
+      return Boolean(accepted);
     },
   };
 }

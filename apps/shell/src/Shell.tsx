@@ -17,7 +17,10 @@ import {
   useRegistrationRedirect,
   useSession,
 } from "@rd/platform";
+import { useGetProfileTermsQuery } from "@rd/api-client";
 import { LoginPage, FactorPage, SetupPage } from "./auth/screens";
+import { TermsPage } from "./auth/TermsPage";
+import { termsMessages } from "./auth/messages";
 import { PasswordRecoveryPage, PinRecoveryPage } from "./auth/recovery";
 import { Alert, Box, Button, EmptyState, PageHeader, Paper, Stack, Typography } from "@rd/ui";
 import { Layout, profilePages } from "./Layout";
@@ -160,12 +163,35 @@ function ShellLocationGate() {
     </LocationGate>
   );
 }
-// Agents who still owe a PIN, TPIN or password change are held on the setup screen.
+// Agents who still owe a PIN, TPIN or password change are held on the setup screen,
+// then on the terms of use until the current version is accepted.
 function RequireSetup({ children }: PropsWithChildren) {
   const session = useSession();
-  const setupDue = session.status === "active" && session.required.length > 0;
-  useRegistrationRedirect(session.status === "active" && !setupDue ? session.agent.redirect : null);
+  const { language } = useLanguage();
+  const active = session.status === "active";
+  const setupDue = active && session.required.length > 0;
+  const terms = useGetProfileTermsQuery(undefined, { skip: !active || setupDue });
+  const document = terms.data?.documents.find((item) => item.document === "terms");
+  const termsDue = document !== undefined && document.acceptedVersion !== document.currentVersion;
+  useRegistrationRedirect(
+    active && !setupDue && !terms.isLoading && !termsDue ? session.agent.redirect : null,
+  );
   if (setupDue) return <Navigate to="/setup" replace />;
+  if (terms.isLoading)
+    return (
+      <p role="status" aria-busy="true">
+        {termsMessages[language].loading}
+      </p>
+    );
+  if (termsDue)
+    return (
+      <TermsPage
+        version={document.currentVersion}
+        updated={document.acceptedVersion !== null}
+        onChanged={() => void terms.refetch()}
+      />
+    );
+  // A failed check does not lock the agent out; the next load asks again.
   return <>{children}</>;
 }
 function createShellRoutes(remotes: LoadedRemote[], retry: RetryRemote): RouteObject[] {

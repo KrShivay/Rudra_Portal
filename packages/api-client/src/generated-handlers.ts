@@ -27,6 +27,7 @@ export const createHandlers = (baseUrl: string) => [
         entitlements: [],
         required: [],
         moneyBlockedUntil: "",
+        termsAccepted: false,
         redirect: { target: "", reason: "" },
       },
       { status: 200 },
@@ -34,6 +35,126 @@ export const createHandlers = (baseUrl: string) => [
   ),
   http.post(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/logout", () =>
     HttpResponse.json({ status: "ok" }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/auth/v1/captcha", () =>
+    HttpResponse.json(
+      { id: "", image: "", length: 0, expiresIn: 0 },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/sales/auth/v1/login", () =>
+    HttpResponse.json(
+      {
+        expiresIn: 0,
+        resendIn: 0,
+        sendsLeft: 0,
+        challengeId: "",
+        maskedMobile: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") +
+      "/sales/auth/v1/challenge/{challengeId}/otp/resend",
+    () =>
+      HttpResponse.json(
+        { expiresIn: 0, resendIn: 0, sendsLeft: 0 },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") +
+      "/sales/auth/v1/challenge/{challengeId}/otp/verify",
+    () => HttpResponse.json({ status: "ok" }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/sales/auth/v1/logout", () =>
+    HttpResponse.json({ status: "ok" }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/auth/v1/captcha", () =>
+    HttpResponse.json(
+      { id: "", image: "", length: 0, expiresIn: 0 },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/auth/v1/login", () =>
+    HttpResponse.json(
+      {
+        expiresIn: 0,
+        resendIn: 0,
+        sendsLeft: 0,
+        challengeId: "",
+        maskedMobile: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") +
+      "/field/auth/v1/challenge/{challengeId}/otp/resend",
+    () =>
+      HttpResponse.json(
+        { expiresIn: 0, resendIn: 0, sendsLeft: 0 },
+        { status: 200 },
+      ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") +
+      "/field/auth/v1/challenge/{challengeId}/otp/verify",
+    () => HttpResponse.json({ status: "verified" }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/auth/v1/device", () =>
+    HttpResponse.json(
+      {
+        accessToken: "",
+        refreshToken: "",
+        expiresIn: 0,
+        employeeCode: "",
+        deviceId: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/auth/v1/nonce", () =>
+    HttpResponse.json(
+      { nonceId: "", nonce: "", expiresIn: 0 },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/auth/v1/refresh", () =>
+    HttpResponse.json(
+      { accessToken: "", refreshToken: "", expiresIn: 0, employeeCode: "" },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/auth/v1/logout", () =>
+    HttpResponse.json({ status: "ok" }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/me/v1/", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        employeeCode: "",
+        name: "",
+        levelLabel: "",
+        permissions: [],
+        maskedMobile: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/me/v1/", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        employeeCode: "",
+        name: "",
+        levelLabel: "",
+        permissions: [],
+        maskedMobile: "",
+      },
+      { status: 200 },
+    ),
   ),
   http.get(baseUrl.replace(/\/$/, "") + "/portal/auth/v1/2fa", () =>
     HttpResponse.json({ methods: [] }, { status: 200 }),
@@ -1307,6 +1428,12 @@ export const createHandlers = (baseUrl: string) => [
       },
       { status: 200 },
     ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/billers", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/bills/fetch", () =>
+    HttpResponse.json({ fetchRef: "", expiresAt: "" }, { status: 200 }),
   ),
   http.post(baseUrl.replace(/\/$/, "") + "/portal/pg/v1/bin", () =>
     HttpResponse.json({ type: "debit", network: "" }, { status: 200 }),
@@ -5162,6 +5289,92 @@ export const createHandlers = (baseUrl: string) => [
   http.post(
     baseUrl.replace(/\/$/, "") + "/portal/profile/v1/me/profile/terms",
     () => HttpResponse.json({ documents: [] }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/attendance/v1/day", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        eventDate: "",
+        punches: [],
+        open: false,
+        message: "",
+        serverTime: "",
+        trackingEndsAt: "",
+        shouldTrack: false,
+        trackingIntervalMinutes: 0,
+        trackingEndTime: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(
+    baseUrl.replace(/\/$/, "") + "/field/attendance/v1/sdk-session",
+    () =>
+      HttpResponse.json(
+        {
+          token: "",
+          tokenType: "Bearer",
+          expiresIn: 0,
+          expiresAt: "",
+          tenant: "",
+          journeys: [],
+          origins: [],
+          trackingIntervalMinutes: 0,
+          trackingEndTime: "",
+        },
+        { status: 201 },
+      ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/attendance/v1/day", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        eventDate: "",
+        punches: [],
+        open: false,
+        message: "",
+        serverTime: "",
+        trackingEndsAt: "",
+        shouldTrack: false,
+        trackingIntervalMinutes: 0,
+        trackingEndTime: "",
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/trail/v1/day", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        eventDate: "",
+        trackingIntervalMinutes: 0,
+        trackingEndTime: "",
+        total: 0,
+        limit: 0,
+        offset: 0,
+        points: [],
+        periods: [],
+        gaps: [],
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/trail/v1/day", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        eventDate: "",
+        trackingIntervalMinutes: 0,
+        trackingEndTime: "",
+        total: 0,
+        limit: 0,
+        offset: 0,
+        points: [],
+        periods: [],
+        gaps: [],
+      },
+      { status: 200 },
+    ),
   ),
   http.get(baseUrl.replace(/\/$/, "") + "/portal/config/v1/brand", () =>
     HttpResponse.json(

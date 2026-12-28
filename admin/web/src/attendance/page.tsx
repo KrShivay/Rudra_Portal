@@ -31,10 +31,12 @@ import {
   useCreateAdminAttendanceGeofencePointMutation,
   useGetAdminAttendanceEventQuery,
   useGetAdminAttendanceGeofenceSettingsQuery,
+  useGetAdminAttendanceTrackingSettingsQuery,
   useListAdminAttendanceEventsQuery,
   useListAdminAttendanceGeofencePointsQuery,
   useUpdateAdminAttendanceGeofencePointMutation,
   useUpdateAdminAttendanceGeofenceSettingsMutation,
+  useUpdateAdminAttendanceTrackingSettingsMutation,
   type ListAdminAttendanceEventsApiArg,
 } from "../api/generated-api";
 import { QueryError, useSubmission } from "../forms";
@@ -43,6 +45,16 @@ import { useProfile } from "../store";
 import { attendanceMessages } from "./messages";
 
 type EventStatus = "recorded" | "corrected" | "voided";
+
+function attendanceSubject(row: {
+  subject: string;
+  employeeName: string | null;
+  employeeCode: string | null;
+}) {
+  return row.employeeName && row.employeeCode
+    ? `${row.employeeName} (${row.employeeCode})`
+    : row.subject;
+}
 
 export default function AttendancePage() {
   const profile = useProfile();
@@ -96,6 +108,20 @@ export default function AttendancePage() {
   const [updateSettings] = useUpdateAdminAttendanceGeofenceSettingsMutation();
   const settingsSubmission = useSubmission();
 
+  // Employee location trail settings state
+  const trackingQuery = useGetAdminAttendanceTrackingSettingsQuery(undefined, {
+    skip: tab !== "geofence",
+  });
+  const [trackingDraft, setTrackingDraft] = useState<{
+    trackingIntervalMinutes?: number;
+    trackingEndTime?: string;
+  }>({});
+  const [trackingReason, setTrackingReason] = useState("");
+  const [trackingConfirmOpen, setTrackingConfirmOpen] = useState(false);
+  const [trackingError, setTrackingError] = useState<string | null>(null);
+  const [updateTracking] = useUpdateAdminAttendanceTrackingSettingsMutation();
+  const trackingSubmission = useSubmission();
+
   // Geofence point editor state
   const [pointDialogOpen, setPointDialogOpen] = useState(false);
   const [editingPointId, setEditingPointId] = useState<string | null>(null);
@@ -123,6 +149,14 @@ export default function AttendancePage() {
         enabled: settingsDraft.enabled ?? settingsQuery.data.enabled,
         outsideAction: settingsDraft.outsideAction ?? settingsQuery.data.outsideAction,
         defaultRadiusM: settingsDraft.defaultRadiusM ?? settingsQuery.data.defaultRadiusM,
+      }
+    : null;
+
+  const currentTracking = trackingQuery.data
+    ? {
+        trackingIntervalMinutes:
+          trackingDraft.trackingIntervalMinutes ?? trackingQuery.data.trackingIntervalMinutes,
+        trackingEndTime: trackingDraft.trackingEndTime ?? trackingQuery.data.trackingEndTime,
       }
     : null;
 
@@ -214,10 +248,18 @@ export default function AttendancePage() {
                 onChange={(e) => setStatusDraft(e.target.value as "" | EventStatus)}
                 inputProps={{ "data-testid": "attendance-filter-status" }}
               >
-                <MenuItem value="" data-testid="attendance-filter-status-all">{copy.filters.all}</MenuItem>
-                <MenuItem value="recorded" data-testid="attendance-filter-status-recorded">{copy.statuses.recorded}</MenuItem>
-                <MenuItem value="corrected" data-testid="attendance-filter-status-corrected">{copy.statuses.corrected}</MenuItem>
-                <MenuItem value="voided" data-testid="attendance-filter-status-voided">{copy.statuses.voided}</MenuItem>
+                <MenuItem value="" data-testid="attendance-filter-status-all">
+                  {copy.filters.all}
+                </MenuItem>
+                <MenuItem value="recorded" data-testid="attendance-filter-status-recorded">
+                  {copy.statuses.recorded}
+                </MenuItem>
+                <MenuItem value="corrected" data-testid="attendance-filter-status-corrected">
+                  {copy.statuses.corrected}
+                </MenuItem>
+                <MenuItem value="voided" data-testid="attendance-filter-status-voided">
+                  {copy.statuses.voided}
+                </MenuItem>
               </TextField>
               <TextField
                 data-testid="attendance-filter-flagged-field"
@@ -229,9 +271,15 @@ export default function AttendancePage() {
                 onChange={(e) => setFlaggedDraft(e.target.value as "" | "true" | "false")}
                 inputProps={{ "data-testid": "attendance-filter-flagged" }}
               >
-                <MenuItem value="" data-testid="attendance-filter-flagged-all">{copy.filters.all}</MenuItem>
-                <MenuItem value="true" data-testid="attendance-filter-flagged-true">{copy.filters.flaggedOnly}</MenuItem>
-                <MenuItem value="false" data-testid="attendance-filter-flagged-false">{copy.filters.cleanOnly}</MenuItem>
+                <MenuItem value="" data-testid="attendance-filter-flagged-all">
+                  {copy.filters.all}
+                </MenuItem>
+                <MenuItem value="true" data-testid="attendance-filter-flagged-true">
+                  {copy.filters.flaggedOnly}
+                </MenuItem>
+                <MenuItem value="false" data-testid="attendance-filter-flagged-false">
+                  {copy.filters.cleanOnly}
+                </MenuItem>
               </TextField>
               <Button
                 variant="contained"
@@ -298,7 +346,7 @@ export default function AttendancePage() {
                     <TableRow key={row.id} data-testid={`attendance-row-${row.id}`}>
                       <TableCell>{row.eventDate}</TableCell>
                       <TableCell>
-                        <Typography variant="body2">{row.subject}</Typography>
+                        <Typography variant="body2">{attendanceSubject(row)}</Typography>
                         {row.team && (
                           <Typography variant="caption" color="text.secondary">
                             {row.team}
@@ -349,7 +397,11 @@ export default function AttendancePage() {
             </Typography>
           ) : (
             <Panel title={copy.geofence.settingsTitle}>
-              <Stack spacing={2} sx={{ maxWidth: 520 }} data-testid="attendance-geofence-settings-form">
+              <Stack
+                spacing={2}
+                sx={{ maxWidth: 520 }}
+                data-testid="attendance-geofence-settings-form"
+              >
                 <FormControlLabel
                   control={
                     <Switch
@@ -378,8 +430,12 @@ export default function AttendancePage() {
                   }
                   inputProps={{ "data-testid": "attendance-geofence-outside-action" }}
                 >
-                  <MenuItem value="flag" data-testid="attendance-geofence-action-flag">{copy.geofence.actionFlag}</MenuItem>
-                  <MenuItem value="reject" data-testid="attendance-geofence-action-reject">{copy.geofence.actionReject}</MenuItem>
+                  <MenuItem value="flag" data-testid="attendance-geofence-action-flag">
+                    {copy.geofence.actionFlag}
+                  </MenuItem>
+                  <MenuItem value="reject" data-testid="attendance-geofence-action-reject">
+                    {copy.geofence.actionReject}
+                  </MenuItem>
                 </TextField>
                 <TextField
                   data-testid="attendance-geofence-default-radius-field"
@@ -393,7 +449,11 @@ export default function AttendancePage() {
                       defaultRadiusM: Number(e.target.value),
                     }))
                   }
-                  inputProps={{ "data-testid": "attendance-geofence-default-radius", min: 10, max: 50000 }}
+                  inputProps={{
+                    "data-testid": "attendance-geofence-default-radius",
+                    min: 10,
+                    max: 50000,
+                  }}
                 />
                 {canSettings && (
                   <>
@@ -411,7 +471,10 @@ export default function AttendancePage() {
                       </Alert>
                     )}
                     {settingsSubmission.error && (
-                      <Alert severity="error" data-testid="attendance-geofence-settings-submit-error">
+                      <Alert
+                        severity="error"
+                        data-testid="attendance-geofence-settings-submit-error"
+                      >
                         {settingsSubmission.error.text}
                       </Alert>
                     )}
@@ -443,6 +506,111 @@ export default function AttendancePage() {
               </Stack>
             </Panel>
           )}
+
+          <Panel title={copy.tracking.settingsTitle}>
+            {trackingQuery.isError ? (
+              <QueryError
+                error={trackingQuery.error}
+                retry={trackingQuery.refetch}
+                testId="attendance-tracking-settings-error"
+              />
+            ) : !currentTracking ? (
+              <Typography role="status" data-testid="attendance-tracking-loading">
+                {copy.loading}
+              </Typography>
+            ) : (
+              <Stack
+                spacing={2}
+                sx={{ maxWidth: 520 }}
+                data-testid="attendance-tracking-settings-form"
+              >
+                <TextField
+                  data-testid="attendance-tracking-interval-field"
+                  label={copy.tracking.intervalMinutes}
+                  type="number"
+                  value={currentTracking.trackingIntervalMinutes}
+                  disabled={!canSettings || trackingSubmission.busy}
+                  onChange={(e) =>
+                    setTrackingDraft((prev) => ({
+                      ...prev,
+                      trackingIntervalMinutes: Number(e.target.value),
+                    }))
+                  }
+                  inputProps={{ "data-testid": "attendance-tracking-interval", min: 1, max: 60 }}
+                />
+                <TextField
+                  data-testid="attendance-tracking-end-time-field"
+                  label={copy.tracking.endTime}
+                  helperText={copy.tracking.appliesFrom}
+                  value={currentTracking.trackingEndTime}
+                  disabled={!canSettings || trackingSubmission.busy}
+                  onChange={(e) =>
+                    setTrackingDraft((prev) => ({
+                      ...prev,
+                      trackingEndTime: e.target.value,
+                    }))
+                  }
+                  inputProps={{
+                    "data-testid": "attendance-tracking-end-time",
+                    placeholder: "20:00",
+                    maxLength: 5,
+                  }}
+                />
+                {canSettings && (
+                  <>
+                    <TextField
+                      data-testid="attendance-tracking-settings-reason-field"
+                      label={copy.reason}
+                      value={trackingReason}
+                      disabled={trackingSubmission.busy}
+                      onChange={(e) => setTrackingReason(e.target.value)}
+                      inputProps={{ "data-testid": "attendance-tracking-settings-reason" }}
+                    />
+                    {trackingError && (
+                      <Alert severity="error" data-testid="attendance-tracking-settings-validation">
+                        {trackingError}
+                      </Alert>
+                    )}
+                    {trackingSubmission.error && (
+                      <Alert
+                        severity="error"
+                        data-testid="attendance-tracking-settings-submit-error"
+                      >
+                        {trackingSubmission.error.text}
+                      </Alert>
+                    )}
+                    <Button
+                      variant="contained"
+                      disabled={trackingSubmission.busy}
+                      data-testid="attendance-tracking-settings-save"
+                      onClick={() => {
+                        if (
+                          !Number.isInteger(currentTracking.trackingIntervalMinutes) ||
+                          currentTracking.trackingIntervalMinutes < 1 ||
+                          currentTracking.trackingIntervalMinutes > 60
+                        ) {
+                          setTrackingError(copy.tracking.intervalInvalid);
+                          return;
+                        }
+                        if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(currentTracking.trackingEndTime)) {
+                          setTrackingError(copy.tracking.endTimeInvalid);
+                          return;
+                        }
+                        if (trackingReason.trim().length < 3) {
+                          setTrackingError(copy.reasonRequired);
+                          return;
+                        }
+                        setTrackingError(null);
+                        setTrackingConfirmOpen(true);
+                      }}
+                    >
+                      {copy.tracking.saveSettings}
+                    </Button>
+                  </>
+                )}
+              </Stack>
+            )}
+          </Panel>
 
           <Panel
             title={copy.geofence.pointsTitle}
@@ -520,7 +688,9 @@ export default function AttendancePage() {
                                 })
                               }
                             >
-                              {pt.status === "active" ? copy.geofence.disable : copy.geofence.enable}
+                              {pt.status === "active"
+                                ? copy.geofence.disable
+                                : copy.geofence.enable}
                             </Button>
                           </Stack>
                         </TableCell>
@@ -564,7 +734,7 @@ export default function AttendancePage() {
                 {detailQuery.data.clientName ?? copy.none} ({detailQuery.data.tenant ?? copy.none})
               </Typography>
               <Typography variant="body2">
-                <strong>{copy.detailFields.subject}:</strong> {detailQuery.data.subject}
+                <strong>{copy.detailFields.subject}:</strong> {attendanceSubject(detailQuery.data)}
               </Typography>
               <Typography variant="body2">
                 <strong>{copy.detailFields.team}:</strong> {detailQuery.data.team ?? copy.none}
@@ -581,8 +751,8 @@ export default function AttendancePage() {
                 {detailQuery.data.livenessPassed ? copy.yes : copy.no}
               </Typography>
               <Typography variant="body2">
-                <strong>{copy.detailFields.location}:</strong>{" "}
-                {detailQuery.data.lat.toFixed(6)}, {detailQuery.data.lon.toFixed(6)} (±
+                <strong>{copy.detailFields.location}:</strong> {detailQuery.data.lat.toFixed(6)},{" "}
+                {detailQuery.data.lon.toFixed(6)} (±
                 {detailQuery.data.accuracy} m)
               </Typography>
               <Typography variant="body2">
@@ -658,9 +828,15 @@ export default function AttendancePage() {
               onChange={(e) => setCorrectStatus(e.target.value as EventStatus)}
               inputProps={{ "data-testid": "attendance-correct-status" }}
             >
-              <MenuItem value="recorded" data-testid="attendance-correct-status-recorded">{copy.statuses.recorded}</MenuItem>
-              <MenuItem value="corrected" data-testid="attendance-correct-status-corrected">{copy.statuses.corrected}</MenuItem>
-              <MenuItem value="voided" data-testid="attendance-correct-status-voided">{copy.statuses.voided}</MenuItem>
+              <MenuItem value="recorded" data-testid="attendance-correct-status-recorded">
+                {copy.statuses.recorded}
+              </MenuItem>
+              <MenuItem value="corrected" data-testid="attendance-correct-status-corrected">
+                {copy.statuses.corrected}
+              </MenuItem>
+              <MenuItem value="voided" data-testid="attendance-correct-status-voided">
+                {copy.statuses.voided}
+              </MenuItem>
             </TextField>
             <TextField
               data-testid="attendance-correct-reason-field"
@@ -764,6 +940,49 @@ export default function AttendancePage() {
         </DialogActions>
       </Dialog>
 
+      {/* Tracking Settings Confirm Dialog */}
+      <Dialog
+        open={trackingConfirmOpen}
+        onClose={() => !trackingSubmission.busy && setTrackingConfirmOpen(false)}
+        maxWidth="xs"
+        fullWidth
+        data-testid="attendance-tracking-settings-confirm-dialog"
+      >
+        <DialogTitle>{copy.tracking.confirmSettingsTitle}</DialogTitle>
+        <DialogContent>
+          <Typography variant="body2">{trackingReason.trim()}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button
+            disabled={trackingSubmission.busy}
+            data-testid="attendance-tracking-settings-confirm-cancel"
+            onClick={() => setTrackingConfirmOpen(false)}
+          >
+            {copy.cancel}
+          </Button>
+          <Button
+            variant="contained"
+            disabled={trackingSubmission.busy}
+            data-testid="attendance-tracking-settings-confirm-apply"
+            onClick={() => {
+              if (!currentTracking) return;
+              setTrackingConfirmOpen(false);
+              void trackingSubmission.run(async () => {
+                await updateTracking({
+                  body: { ...currentTracking, reason: trackingReason.trim() },
+                }).unwrap();
+                setTrackingDraft({});
+                setTrackingReason("");
+                toast.notify({ severity: "success", message: copy.tracking.settingsSaved });
+                void trackingQuery.refetch();
+              });
+            }}
+          >
+            {copy.tracking.saveSettings}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       {/* Geofence Point Create/Edit Dialog */}
       <Dialog
         open={pointDialogOpen}
@@ -772,7 +991,9 @@ export default function AttendancePage() {
         fullWidth
         data-testid="attendance-point-dialog"
       >
-        <DialogTitle>{editingPointId ? copy.geofence.editPoint : copy.geofence.addPoint}</DialogTitle>
+        <DialogTitle>
+          {editingPointId ? copy.geofence.editPoint : copy.geofence.addPoint}
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={1.5} sx={{ pt: 1 }}>
             <TextField
@@ -792,8 +1013,12 @@ export default function AttendancePage() {
               onChange={(e) => setPointType(e.target.value as "office" | "beat")}
               inputProps={{ "data-testid": "attendance-point-type" }}
             >
-              <MenuItem value="office" data-testid="attendance-point-type-office">{copy.geofence.pointTypes.office}</MenuItem>
-              <MenuItem value="beat" data-testid="attendance-point-type-beat">{copy.geofence.pointTypes.beat}</MenuItem>
+              <MenuItem value="office" data-testid="attendance-point-type-office">
+                {copy.geofence.pointTypes.office}
+              </MenuItem>
+              <MenuItem value="beat" data-testid="attendance-point-type-beat">
+                {copy.geofence.pointTypes.beat}
+              </MenuItem>
             </TextField>
             <TextField
               data-testid="attendance-point-scope-type-field"
@@ -804,9 +1029,15 @@ export default function AttendancePage() {
               onChange={(e) => setScopeType(e.target.value as "global" | "team" | "user")}
               inputProps={{ "data-testid": "attendance-point-scope-type" }}
             >
-              <MenuItem value="global" data-testid="attendance-point-scope-global">{copy.geofence.scopeTypes.global}</MenuItem>
-              <MenuItem value="team" data-testid="attendance-point-scope-team">{copy.geofence.scopeTypes.team}</MenuItem>
-              <MenuItem value="user" data-testid="attendance-point-scope-user">{copy.geofence.scopeTypes.user}</MenuItem>
+              <MenuItem value="global" data-testid="attendance-point-scope-global">
+                {copy.geofence.scopeTypes.global}
+              </MenuItem>
+              <MenuItem value="team" data-testid="attendance-point-scope-team">
+                {copy.geofence.scopeTypes.team}
+              </MenuItem>
+              <MenuItem value="user" data-testid="attendance-point-scope-user">
+                {copy.geofence.scopeTypes.user}
+              </MenuItem>
             </TextField>
             {scopeType !== "global" && (
               <TextField

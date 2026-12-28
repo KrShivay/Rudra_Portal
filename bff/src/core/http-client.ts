@@ -631,6 +631,9 @@ export function createHttpCoreClient(
       return { value: value as PgTransferResponse<typeof operation>, replayed: status === 200 };
     },
     getPgConfig: (agentId, context) => pgCall("getPgConfig", context, { agentId }),
+    listPgBillers: (agentId, context) => pgCall("listPgBillers", context, { agentId }),
+    fetchPgBill: (agentId, body, context) =>
+      pgCall("fetchPgBill", context, { agentId }, undefined, body),
     lookupPgBin: (agentId, body, context) =>
       pgCall("lookupPgBin", context, { agentId }, undefined, body),
     quotePg: (agentId, body, context) => pgCall("quotePg", context, { agentId }, undefined, body),

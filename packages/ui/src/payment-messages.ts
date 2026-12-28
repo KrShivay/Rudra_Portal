@@ -27,6 +27,8 @@ export const paymentEnglish = {
   tellCustomer: "Tell the customer",
   paymentStillProcessing: "The payment is still processing. Check Today before trying again.",
   statusCheckFailed: "Couldn't get the latest status. Check again before retrying.",
+  statusCheckFailedToday:
+    "Couldn't get the latest status. The payment may have gone through — check Today before trying again.",
 };
 
 export function useUiPaymentMessages() {

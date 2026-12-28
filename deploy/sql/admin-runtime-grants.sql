@@ -52,7 +52,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON admin.backoffice_responsibility_permissi
 -- Attendance & geofence (WP19). Records are never deleted; corrections update status only.
 GRANT SELECT ON public.attendance_events, public.sdk_clients TO admin_app;
 GRANT UPDATE (status, corrected_by, correction_reason, corrected_at, updated_at) ON public.attendance_events TO admin_app;
-GRANT SELECT, INSERT, UPDATE ON public.attendance_geofence_settings, public.attendance_geofence_points TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.attendance_geofence_settings, public.attendance_geofence_points, public.attendance_tracking_settings TO admin_app;
 -- Language packs and locales (WP13/WP17). Public routes read; admin translator creates/updates.
 GRANT SELECT, INSERT, UPDATE ON public.i18n_locales, public.i18n_packs TO admin_app;
 -- Default service entitlements per agent type (ONB-2). Rows are never deleted.

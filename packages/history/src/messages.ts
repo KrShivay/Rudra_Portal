@@ -219,3 +219,5 @@ export const lateCredited = (amount: string) =>
 export const bankAccountEnding = (last4: string) => `Bank account ending in ${last4}`;
 export const createdDate = (date: string) => `${date} (created date, IST)`;
 export const receiptTitle = (title: string) => `${title} receipt`;
+export const showFields = "Show fields";
+export const hideFields = "Hide fields";

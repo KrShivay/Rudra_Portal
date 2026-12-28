@@ -140,6 +140,7 @@ export function createAuthService(
           profile.moneyBlockedUntil && profile.moneyBlockedUntil.getTime() > Date.now()
             ? profile.moneyBlockedUntil.toISOString()
             : null,
+        termsAccepted: Boolean(profile.termsAccepted),
       };
     },
     async logout(id: string | undefined, context: AuthContext, deviceId?: string, device?: string) {

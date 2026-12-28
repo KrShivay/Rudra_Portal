@@ -77,6 +77,8 @@ function parseCode(body: string): string | null {
 beforeAll(async () => {
   capturedRoutes.length = 0;
   const config = testConfig();
+  // Never reach a simulator that happens to run on this machine: its answers would change the record.
+  config.CORE_BASE_URL = "http://127.0.0.1:9";
   portalOrigin = config.PORTAL_ORIGIN;
   const mem = memoryRedis(config);
   redis = mem.redis;
@@ -202,9 +204,12 @@ it("matches the committed BFF route policy baseline", async () => {
 
   const operations: Record<string, BffRoutePolicy> = {};
   const batchSize = 40;
+  // All probes share one login per surface, so routes that end it run after every other route.
+  const endsLogin = ({ operationId }: { operationId: string }) => /logout/i.test(operationId);
+  const ordered = [...entries.filter((e) => !endsLogin(e)), ...entries.filter(endsLogin)];
 
-  for (let i = 0; i < entries.length; i += batchSize) {
-    const batch = entries.slice(i, i + batchSize);
+  for (let i = 0; i < ordered.length; i += batchSize) {
+    const batch = ordered.slice(i, i + batchSize);
     await Promise.all(
       batch.map(async ({ key, operationId, method, route }) => {
         const url = materializeUrl(route.url);

@@ -45,9 +45,11 @@ export function parseGeoHeader(raw: unknown, now = Date.now()) {
 const openRoutes = new Set([
   "/portal/auth/v1/captcha",
   "/app/auth/v1/captcha",
+  "/sales/auth/v1/captcha",
+  "/field/auth/v1/captcha",
   "/portal/transactions/v1/transactions/events",
 ]);
-const openNamespaces = ["/portal/legal/", "/app/legal/"];
+const openNamespaces = ["/portal/legal/", "/app/legal/", "/sales/legal/", "/field/legal/"];
 
 export function requiresLocation(method: string, route: string | undefined) {
   if (method === "OPTIONS") return false;
@@ -55,7 +57,7 @@ export function requiresLocation(method: string, route: string | undefined) {
   if (surface === "unknown") return true;
   if (!route || openRoutes.has(route)) return false;
   if (surface === "sdk") return method === "POST" && route === "/sdk/attendance/v1/events";
-  if (surface === "portal" || surface === "app") {
+  if (surface === "portal" || surface === "app" || surface === "sales" || surface === "field") {
     return !openNamespaces.some((prefix) => route.startsWith(prefix));
   }
   return false;

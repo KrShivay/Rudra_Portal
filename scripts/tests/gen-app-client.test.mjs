@@ -157,3 +157,61 @@ test("rejects unresolved and recursive references", () => {
     /Recursive \$ref #\/components\/schemas\/Request/,
   );
 });
+
+test("generates separate Field routes and models for /field/ paths", () => {
+  const fieldFixture = {
+    paths: {
+      "/app/only": { get: { operationId: "appOnly", security: [{ appBearer: [] }] } },
+      "/field/auth/v1/captcha": {
+        get: {
+          operationId: "fieldAuthCaptcha",
+          responses: {
+            200: {
+              content: {
+                "application/json": {
+                  schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+                },
+              },
+            },
+          },
+        },
+      },
+      "/field/me/v1/": {
+        get: {
+          operationId: "fieldMe",
+          security: [{ fieldBearer: [] }],
+          responses: {
+            200: {
+              content: {
+                "application/json": {
+                  schema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+                },
+              },
+            },
+            401: {
+              content: {
+                "application/problem+json": {
+                  schema: { type: "object", properties: { code: { type: "string" } } },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  };
+  const { models, routes } = generate(fieldFixture, {
+    prefix: "/field/",
+    bearerScheme: "fieldBearer",
+    packageName: "com.application.rdsales.api.generated",
+    classPrefix: "Field",
+  });
+  assert.match(models, /package com\.application\.rdsales\.api\.generated/);
+  assert.match(models, /data class FieldProblem\(/);
+  assert.match(models, /data class FieldMeResponse\(/);
+  assert.doesNotMatch(models, /AppOnly/);
+  assert.match(routes, /object FieldRoutes/);
+  assert.match(routes, /fun fieldAuthCaptcha\(\): FieldRoute = FieldRoute\(FieldHttpMethod\.GET, "\/field\/auth\/v1\/captcha", requiresAuth = false, requiresIntegrity = false\)/);
+  assert.match(routes, /fun fieldMe\(\): FieldRoute = FieldRoute\(FieldHttpMethod\.GET, "\/field\/me\/v1\/", requiresAuth = true, requiresIntegrity = false\)/);
+  assert.doesNotMatch(routes, /appOnly/);
+});

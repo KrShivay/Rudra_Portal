@@ -15,6 +15,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
       "NGINX_API_ACCESS_LOG",
       "NGINX_RELEASE_ROOT",
       "NGINX_ADMIN_RELEASE_ROOT",
+      "NGINX_SALES_RELEASE_ROOT",
       "NGINX_INCLUDE_DIR",
       "NGINX_HTTP_LISTEN",
       "NGINX_HTTPS_LISTEN",
@@ -87,6 +88,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
         NGINX_API_ACCESS_LOG: "/tmp/local/nginx/logs/access.log",
         NGINX_RELEASE_ROOT: "/tmp/local/portal",
         NGINX_ADMIN_RELEASE_ROOT: "/tmp/local/admin/web",
+        NGINX_SALES_RELEASE_ROOT: "/srv/local/sales/web",
         NGINX_INCLUDE_DIR: "/tmp/local/nginx",
         NGINX_HTTP_LISTEN: "127.0.0.1:8080",
         NGINX_HTTPS_LISTEN: "127.0.0.1:8443",
@@ -104,6 +106,10 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
       readFileSync(resolve(local, "snippets/portal-headers.conf"), "utf8"),
       /https:\/\/api\.example\.test:8443 /,
     );
+    const sales = readFileSync(resolve(local, "sales.conf"), "utf8");
+    assert.ok(sales.includes("root /srv/local/sales/web/current;"));
+    assert.ok(sales.includes("https://sales.example.test:8443$request_uri"));
+    assert.ok(sales.includes("server_name sales.example.test;"));
     const admin = readFileSync(resolve(local, "admin.conf"), "utf8");
     assert.match(admin, /root \/tmp\/local\/admin\/web\/current;/);
     assert.match(admin, /connect-src 'self' https:\/\/admin-api\.example\.test:8443;/);
@@ -596,6 +602,8 @@ test("back-office grants isolate staff credentials and preserve append-only audi
   assert.deepEqual(portal.match(/^GRANT .*admin\..* TO app;$/gm), [
     "GRANT SELECT ON admin.banners, admin.notices TO app;",
     "GRANT SELECT ON admin.downloads TO app;",
+    // Sales sign-in reads a role's permissions; staff accounts stay out of reach.
+    "GRANT SELECT ON admin.backoffice_roles, admin.backoffice_role_responsibilities, admin.backoffice_responsibilities, admin.backoffice_responsibility_permissions TO app;",
   ]);
   assert.doesNotMatch(portal, /admin\.backoffice_users/);
   assert.match(admin, /GRANT USAGE ON SCHEMA admin TO admin_app;/);
@@ -791,13 +799,14 @@ test("nginx API path literals match real operations in committed OpenAPI contrac
         );
       } else {
         assert.ok(
-          allPaths.some((p) => p === path || p.startsWith(path + "/")),
+          allPaths.some((p) => p === path || p.startsWith(path.endsWith("/") ? path : path + "/")),
           `${label}: prefix nginx location ${path} matches no OpenAPI operation`,
         );
       }
     }
   };
 
+  checkLocations(read("../nginx/sales.conf"), bffPathSet, bffPaths, "deploy/nginx/sales.conf");
   checkLocations(read("../nginx/api.conf"), bffPathSet, bffPaths, "deploy/nginx/api.conf");
   checkLocations(
     read("../nginx/admin-api.conf"),
@@ -808,6 +817,8 @@ test("nginx API path literals match real operations in committed OpenAPI contrac
   const sandbox = read("../sandbox/web-entrypoint.sh");
   const apiBlock = /listen \$\{API_PORT\};([\s\S]*?)^\}/m.exec(sandbox)?.[1] ?? "";
   const adminApiBlock = /listen \$\{ADMIN_API_PORT\};([\s\S]*?)^\}/m.exec(sandbox)?.[1] ?? "";
+  const salesBlock = /listen \$\{SALES_PORT\};([\s\S]*?)^\}/m.exec(sandbox)?.[1] ?? "";
+  checkLocations(salesBlock, bffPathSet, bffPaths, "deploy/sandbox/web-entrypoint.sh (Sales)");
   checkLocations(apiBlock, bffPathSet, bffPaths, "deploy/sandbox/web-entrypoint.sh (API)");
   checkLocations(
     adminApiBlock,

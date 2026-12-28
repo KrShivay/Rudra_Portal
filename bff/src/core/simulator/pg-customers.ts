@@ -61,7 +61,16 @@ export async function lookupPgCustomer(sql: postgres.Sql, agentId: string, mobil
   return customerView(row!);
 }
 
-function intentHash({ accountId, amount, category, bin, last4, expectedFee }: PaymentIntent) {
+function intentHash({
+  accountId,
+  amount,
+  category,
+  bin,
+  last4,
+  expectedFee,
+  billerId,
+  fetchRef,
+}: PaymentIntent) {
   return requestHash({
     accountId: accountId.toLowerCase(),
     amount,
@@ -69,6 +78,8 @@ function intentHash({ accountId, amount, category, bin, last4, expectedFee }: Pa
     bin,
     last4,
     expectedFee,
+    ...(billerId !== undefined && { billerId }),
+    ...(fetchRef !== undefined && { fetchRef: fetchRef.toLowerCase() }),
   });
 }
 

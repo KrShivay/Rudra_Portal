@@ -29,8 +29,7 @@ import type { Config } from "../../platform/config.js";
 import type { Database } from "../../platform/db.js";
 import { auditLog } from "../../platform/db-schema.js";
 import { ApplicationError, problemSchema } from "../../platform/errors.js";
-import { sessionCookie } from "../../platform/session.js";
-import type { createFactorService } from "../auth/factors.js";
+import { resolveCurrentFor, type createFactorService } from "../auth/factors.js";
 import { supportFromConfig } from "../onboarding/flow.js";
 import { supportSchema } from "../onboarding/schemas.js";
 
@@ -183,15 +182,18 @@ export async function registerKycRoutes(
     >;
     database: Database;
     redis: Redis;
-    factors: Pick<ReturnType<typeof createFactorService>, "current">;
+    factors: Pick<ReturnType<typeof createFactorService>, "current"> &
+      Partial<Pick<ReturnType<typeof createFactorService>, "currentFor">>;
     config?: Pick<Config, "ONBOARDING_SUPPORT_PHONE" | "ONBOARDING_SUPPORT_EMAIL">;
   },
+  appSurface = false,
 ) {
   const { core, redis } = deps;
+  const currentFor = resolveCurrentFor(deps.factors.current, deps.factors.currentFor);
   const api = app.withTypeProvider<ZodTypeProvider>();
   const agents = new WeakMap<FastifyRequest, { agentId: string; role: string }>();
   api.addHook("preValidation", async (request) => {
-    const { session, profile } = await deps.factors.current(request.cookies[sessionCookie], true);
+    const { session, profile } = await currentFor(request, true);
     agents.set(request, { agentId: session.agentId, role: profile.role });
   });
 
@@ -353,29 +355,31 @@ export async function registerKycRoutes(
       ),
   );
 
-  // Partner KYC is for distributors, who onboard other agents.
-  api.get(
-    "/partners",
-    {
-      schema: {
-        operationId: "listPartnerKyc",
-        querystring: partnerKycQuerySchema,
-        response: { 200: partnerKycPageSchema, ...errors },
+  if (!appSurface) {
+    // Partner KYC is for distributors, who onboard other agents.
+    api.get(
+      "/partners",
+      {
+        schema: {
+          operationId: "listPartnerKyc",
+          querystring: partnerKycQuerySchema,
+          response: { 200: partnerKycPageSchema, ...errors },
+        },
       },
-    },
-    async (r, reply) => {
-      await throttle(r, reply, "read");
-      const { agentId, role } = agents.get(r)!;
-      if (role !== "distributor")
-        throw new ApplicationError(
-          403,
-          "KYC_PARTNER_NOT_ALLOWED",
-          coreMessages.get("KYC_PARTNER_NOT_ALLOWED")!,
-          { reason: "KYC_PARTNER_RECORD_ROLE_REQUIRED" },
-        );
-      return coreKycCall(() => core.listPartnerKyc(agentId, r.query, context(r)), reply);
-    },
-  );
+      async (r, reply) => {
+        await throttle(r, reply, "read");
+        const { agentId, role } = agents.get(r)!;
+        if (role !== "distributor")
+          throw new ApplicationError(
+            403,
+            "KYC_PARTNER_NOT_ALLOWED",
+            coreMessages.get("KYC_PARTNER_NOT_ALLOWED")!,
+            { reason: "KYC_PARTNER_RECORD_ROLE_REQUIRED" },
+          );
+        return coreKycCall(() => core.listPartnerKyc(agentId, r.query, context(r)), reply);
+      },
+    );
+  }
   const distributorOnly = (r: FastifyRequest) => {
     const { agentId, role } = agents.get(r)!;
     if (role !== "distributor")
@@ -452,38 +456,40 @@ export async function registerKycRoutes(
     },
   );
 
-  api.get(
-    "/partners/:id/record",
-    {
-      schema: {
-        operationId: "getPartnerKycRecord",
-        params: partnerParams,
-        response: { 200: agentKycRecordSchema, ...errors },
+  if (!appSurface) {
+    api.get(
+      "/partners/:id/record",
+      {
+        schema: {
+          operationId: "getPartnerKycRecord",
+          params: partnerParams,
+          response: { 200: agentKycRecordSchema, ...errors },
+        },
       },
-    },
-    async (r, reply) => {
-      await throttle(r, reply, "read");
-      const agentId = distributorOnly(r);
-      return coreKycCall(() => core.getPartnerKycRecord(agentId, r.params.id, context(r)), reply);
-    },
-  );
+      async (r, reply) => {
+        await throttle(r, reply, "read");
+        const agentId = distributorOnly(r);
+        return coreKycCall(() => core.getPartnerKycRecord(agentId, r.params.id, context(r)), reply);
+      },
+    );
 
-  api.get(
-    "/partners/:id/documents/:documentId",
-    {
-      config: documentResponse,
-      schema: {
-        operationId: "downloadPartnerKycDocument",
-        params: partnerDocumentParams,
-        response: { 200: z.unknown(), ...documentErrors },
+    api.get(
+      "/partners/:id/documents/:documentId",
+      {
+        config: documentResponse,
+        schema: {
+          operationId: "downloadPartnerKycDocument",
+          params: partnerDocumentParams,
+          response: { 200: z.unknown(), ...documentErrors },
+        },
       },
-    },
-    async (r, reply) => {
-      await throttle(r, reply, "read");
-      distributorOnly(r);
-      return sendDocument(r, reply, "partner", (agentId) =>
-        core.getPartnerKycDocument(agentId, r.params.id, r.params.documentId, context(r)),
-      );
-    },
-  );
+      async (r, reply) => {
+        await throttle(r, reply, "read");
+        distributorOnly(r);
+        return sendDocument(r, reply, "partner", (agentId) =>
+          core.getPartnerKycDocument(agentId, r.params.id, r.params.documentId, context(r)),
+        );
+      },
+    );
+  }
 }

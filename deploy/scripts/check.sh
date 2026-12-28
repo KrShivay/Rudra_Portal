@@ -57,6 +57,7 @@ docker run --rm \
     -v "$work/portal/admin.conf:/etc/nginx/conf.d/admin.conf:ro" \
     -v "$work/portal/admin-api.conf:/etc/nginx/conf.d/admin-api.conf:ro" \
     -v "$work/portal/kyc.conf:/etc/nginx/conf.d/kyc.conf:ro" \
+    -v "$work/portal/sales.conf:/etc/nginx/conf.d/sales.conf:ro" \
     -v "$work/certs:/etc/letsencrypt/live/portal.example.test:ro" \
     nginx:stable nginx -t
 echo 'PASS: nginx -t (nginx:stable, stub certificates)'

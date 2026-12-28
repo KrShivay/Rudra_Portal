@@ -729,6 +729,20 @@ export const pgPayments = pgTable(
   ],
 );
 
+export const pgBillFetches = pgTable(
+  "pg_bill_fetches",
+  {
+    ref: uuid().primaryKey(),
+    agentId: uuid("agent_id").notNull(),
+    billerId: text("biller_id").notNull(),
+    bindingHash: text("binding_hash").notNull(),
+    bill: jsonb().notNull(),
+    expiresAt: time("expires_at").notNull(),
+    createdAt: time("created_at").notNull(),
+  },
+  (t) => [index("pg_bill_fetches_expiry_idx").on(t.expiresAt)],
+);
+
 export const networkConsents = pgTable(
   "network_consents",
   {

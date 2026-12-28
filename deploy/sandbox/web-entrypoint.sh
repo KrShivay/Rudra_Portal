@@ -6,6 +6,7 @@ API_PORT="${SANDBOX_API_PORT:-13001}"
 SIM_PORT="${SANDBOX_SIM_PORT:-13201}"
 ADMIN_PORT="${SANDBOX_ADMIN_PORT:-13300}"
 ADMIN_API_PORT="${SANDBOX_ADMIN_API_PORT:-13301}"
+SALES_PORT="${SANDBOX_SALES_PORT:-13303}"
 KYC_PORT="${SANDBOX_KYC_PORT:-13302}"
 
 DASHBOARD_PORT="${SANDBOX_DASHBOARD_PORT:-13010}"
@@ -55,6 +56,8 @@ EOF
 printf '{"adminApiUrl":"%s"}\n' "${ADMIN_API_ORIGIN}" > /srv/rudra/admin/web/config.json
 printf '{"adminApiUrl":"%s"}\n' "${ADMIN_API_ORIGIN}" > /srv/rudra/kyc/web/config.json
 
+printf '{"apiUrl":"http://sales.localhost:%s"}\n' "${SALES_PORT}" > /srv/rudra/sales/web/config.json
+
 REMOTE_ORIGINS="http://localhost:${DASHBOARD_PORT} http://localhost:${CREDIT_PORT} http://localhost:${RECHARGE_PORT} http://localhost:${BBPS_PORT} http://localhost:${DMT_PORT} http://localhost:${AEPS_PORT} http://localhost:${SETTLEMENT_PORT} http://localhost:${UPI_PORT} http://localhost:${PG_PORT} http://localhost:${INSURANCE_PORT} http://localhost:${CMS_PORT} http://localhost:${NETWORK_PORT} http://localhost:${DEVICES_PORT} http://localhost:${REGISTRATION_PORT}"
 
 for remote in dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices registration; do
@@ -97,6 +100,7 @@ server {
     listen ${API_PORT};
     add_header X-Content-Type-Options nosniff always;
     client_max_body_size 1m;
+    location ^~ /sales/ { return 404; }
     location = /metrics { deny all; }
     location / {
         proxy_pass http://127.0.0.1:3001;
@@ -167,6 +171,33 @@ server {
         proxy_set_header X-Forwarded-Port \$server_port;
         proxy_buffering off;
     }
+}
+
+server {
+    listen ${SALES_PORT};
+    server_name sales.localhost;
+    if (\$host != sales.localhost) { return 404; }
+    root /srv/rudra/sales/web;
+    access_log off;
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self'; img-src 'self' data:; font-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'" always;
+    add_header X-Content-Type-Options nosniff always;
+    add_header Referrer-Policy no-referrer always;
+    add_header Permissions-Policy "camera=(), microphone=(), geolocation=(self)" always;
+    add_header Cache-Control no-store always;
+    location ^~ /sales/ {
+        proxy_pass http://127.0.0.1:3001;
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        proxy_set_header Host \$http_host;
+        proxy_set_header X-Forwarded-For \$remote_addr;
+        proxy_set_header X-Forwarded-Host \$http_host;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_set_header X-Forwarded-Port \$server_port;
+        proxy_buffering off;
+    }
+    location ~ /\. { return 404; }
+    location ~* \.(?:js|css|json|map|wasm|png|svg|ico|woff2?|html)$ { try_files \$uri =404; }
+    location / { try_files \$uri /index.html =404; }
 }
 
 server {

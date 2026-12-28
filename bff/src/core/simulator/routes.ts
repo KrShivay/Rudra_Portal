@@ -80,11 +80,13 @@ import {
 import {
   addPgAccount,
   createPgSession,
+  fetchPgBill,
   getPgConfig,
   getPgPayment,
   findPgPayment,
   hostedPgPayment,
   listPgAccounts,
+  listPgBillers,
   listPgPayments,
   lookupPgBin,
   quotePg,
@@ -652,6 +654,14 @@ export function registerSimulatorRoutes(
             return findLicPayment(store.sql, params.agentId!, params.clientRef!);
           case "getPgConfig":
             return getPgConfig(config.SIM_PG_CONFIG);
+          case "listPgBillers":
+            return listPgBillers();
+          case "fetchPgBill":
+            return fetchPgBill(
+              store.sql,
+              params.agentId!,
+              request.body as Parameters<typeof fetchPgBill>[2],
+            );
           case "lookupPgBin":
             return lookupPgBin((request.body as { bin: string }).bin);
           case "quotePg":
@@ -1449,6 +1459,7 @@ export function registerSimulatorRoutes(
       await tx`delete from cms_fetches`;
       await tx`delete from lic_payments`;
       await tx`delete from lic_fetches`;
+      await tx`delete from pg_bill_fetches`;
       await tx`delete from pg_payments`;
       await tx`update pg_bank_verifications set account_id=null,expires_at=timestamptz 'epoch'`;
       await tx`delete from pg_accounts`;

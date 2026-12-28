@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { crc32 } from "node:zlib";
 import { hashPassword } from "@rd/server-kit/password";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
 import {
   GenericContainer,
@@ -123,6 +124,34 @@ describe.skipIf(!available)("SDK Attendance BFF integration (Postgres + Redis)",
     await pg?.stop();
   });
 
+  it("applies 0067 to populated partner tables without changing existing rows", async () => {
+    const migration = await readFile(
+      new URL("../drizzle/0067_sales_attendance.sql", import.meta.url),
+      "utf8",
+    );
+    await database.db.transaction(async (tx) => {
+      await tx.execute(
+        sql`create temporary table sdk_clients (like public.sdk_clients including defaults) on commit drop`,
+      );
+      await tx.execute(
+        sql`create temporary table attendance_events (like public.attendance_events including defaults) on commit drop`,
+      );
+      await tx.execute(
+        sql`create unique index attendance_events_daily_idx on attendance_events(client_id,subject,event_type,event_date) where status='recorded'`,
+      );
+      await tx.execute(
+        sql`create unique index attendance_events_client_idem_idx on attendance_events(client_id,idempotency_key) where idempotency_key is not null`,
+      );
+      await tx.execute(sql`insert into attendance_events(client_id,subject,event_type,event_date,lat,lon,accuracy,status)
+        select ${randomUUID()},'legacy','check_in','2026-12-28',19,72,10,status from (values ('recorded'),('corrected'),('voided')) as states(status)`);
+      const before = await tx.execute(sql`select * from attendance_events order by id`);
+      for (const statement of migration.split("--> statement-breakpoint"))
+        await tx.execute(sql.raw(statement));
+      const after = await tx.execute(sql`select * from attendance_events order by id`);
+      expect([...after]).toEqual([...before]);
+    });
+  });
+
   it("records check-in and check-out with geofence off, and returns today status", async () => {
     const token = await issueToken("emp-101");
 
@@ -194,6 +223,22 @@ describe.skipIf(!available)("SDK Attendance BFF integration (Postgres + Redis)",
     expect(todayAfter.statusCode).toBe(200);
     expect(todayAfter.json().nextAction).toBe("completed");
     expect(todayAfter.json().checkIn.eventId).toBe(checkInBody.eventId);
+    const again = await app.inject({
+      method: "POST",
+      url: "/sdk/attendance/v1/events",
+      headers: {
+        authorization: `Bearer ${token}`,
+        "x-geo": geoHeader(19, 72),
+        "idempotency-key": randomUUID(),
+      },
+      payload: {
+        eventType: "check_in",
+        selfieFileRef: await uploadSelfie(token),
+        livenessPassed: true,
+      },
+    });
+    expect(again.json()).toMatchObject({ duplicate: true, eventId: checkInBody.eventId });
+    expect(again.json()).not.toHaveProperty("shouldTrack");
   });
 
   it("handles duplicate check-in on the same IST day by returning the existing event", async () => {

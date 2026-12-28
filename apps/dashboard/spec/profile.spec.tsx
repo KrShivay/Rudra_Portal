@@ -202,14 +202,13 @@ it("shows the referral code, the referred agents and masks their mobile numbers"
 
 it("records the acceptance of each document", async () => {
   await open(TermsPage, { url: "/profile/terms", requireActive: true });
-  const accept = await screen.findByRole("button", { name: "Accept terms of use" });
-  expect(screen.getAllByText("Not accepted")).toHaveLength(2);
+  // The terms of use are accepted at sign-in.
+  const accept = await screen.findByRole("button", { name: "Accept referral terms" });
+  expect(screen.queryByRole("button", { name: "Accept terms of use" })).toBeNull();
+  expect(screen.getAllByText("Not accepted")).toHaveLength(1);
   fireEvent.click(accept);
-  expect(await screen.findByText(/Accepted on .* IST\./)).toBeVisible();
-  await waitFor(() =>
-    expect(screen.queryByRole("button", { name: "Accept terms of use" })).toBeNull(),
-  );
-  expect(screen.getByRole("button", { name: "Accept referral terms" })).toBeVisible();
+  await waitFor(() => expect(screen.getAllByText(/Accepted on .* IST\./)).toHaveLength(2));
+  expect(screen.queryByRole("button", { name: "Accept referral terms" })).toBeNull();
 });
 
 it("prints a one page profile sheet", async () => {

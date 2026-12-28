@@ -17,6 +17,7 @@ export type StepperFormProps = {
   hideActions?: boolean;
   progress?: ReactNode;
   completedSteps?: ReactNode;
+  headingAction?: ReactNode;
   actionHint?: ReactNode;
   keyboardShortcuts?: boolean;
   testId?: string;
@@ -36,6 +37,7 @@ export function StepperForm({
   hideActions,
   progress,
   completedSteps,
+  headingAction,
   actionHint,
   keyboardShortcuts,
   testId,
@@ -94,16 +96,39 @@ export function StepperForm({
         sx={{ ...formColumnSx, display: "flex" }}
         spacing={{ xs: 1.5, sm: 2 }}
       >
-        <Typography
-          id={titleId}
-          ref={heading}
-          tabIndex={-1}
-          component="h2"
-          variant="h3"
-          data-testid={testId ? `${testId}-heading` : undefined}
-        >
-          {step.label}
-        </Typography>
+        {headingAction ? (
+          <Stack
+            direction="row"
+            justifyContent="space-between"
+            alignItems="center"
+            flexWrap="wrap"
+            gap={1}
+            sx={{ width: "100%" }}
+          >
+            <Typography
+              id={titleId}
+              ref={heading}
+              tabIndex={-1}
+              component="h2"
+              variant="h3"
+              data-testid={testId ? `${testId}-heading` : undefined}
+            >
+              {step.label}
+            </Typography>
+            {headingAction}
+          </Stack>
+        ) : (
+          <Typography
+            id={titleId}
+            ref={heading}
+            tabIndex={-1}
+            component="h2"
+            variant="h3"
+            data-testid={testId ? `${testId}-heading` : undefined}
+          >
+            {step.label}
+          </Typography>
+        )}
         {step.content}
       </Stack>
       {!hideActions && (
@@ -113,8 +138,28 @@ export function StepperForm({
           alignItems={actionHint ? "center" : undefined}
           flexWrap={keyboardShortcuts ? "wrap" : undefined}
           gap={1}
+          sx={(theme) => ({
+            width: "100%",
+            maxWidth: 560,
+            "& > .MuiButton-root": { flexShrink: 0 },
+            [theme.breakpoints.down("sm")]: {
+              flexDirection: "column-reverse",
+              alignItems: "stretch",
+              "& > .MuiButton-root": { width: "100%" },
+            },
+          })}
         >
-          {actionHint}
+          {actionHint && (
+            <Box
+              sx={{
+                display: { xs: "none", sm: "block" },
+                mr: { sm: "auto" },
+                "@media (hover: none) and (pointer: coarse)": { display: "none" },
+              }}
+            >
+              {actionHint}
+            </Box>
+          )}
           {activeStep > 0 && (
             <Button
               aria-keyshortcuts={keyboardShortcuts ? "Escape" : undefined}

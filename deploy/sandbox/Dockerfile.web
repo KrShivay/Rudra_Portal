@@ -5,12 +5,14 @@ COPY . .
 RUN pnpm install --frozen-lockfile \
   && pnpm frontend:build \
   && pnpm admin:web:build \
+  && pnpm sales:web:build \
   && pnpm kyc:web:build \
-  && mkdir -p /srv/rudra/portal /srv/rudra/admin /srv/rudra/kyc \
+  && mkdir -p /srv/rudra/portal /srv/rudra/admin /srv/rudra/kyc /srv/rudra/sales \
   && for app in shell dashboard credit recharge bbps dmt aeps settlement upi pg insurance cms network devices registration; do \
        cp -r "apps/$app/dist" "/srv/rudra/portal/$app"; \
      done \
   && cp -r admin/web/dist /srv/rudra/admin/web \
+  && cp -r sales/web/dist /srv/rudra/sales/web \
   && cp -r kyc/web/dist /srv/rudra/kyc/web
 
 FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime

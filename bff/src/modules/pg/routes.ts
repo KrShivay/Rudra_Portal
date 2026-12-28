@@ -13,6 +13,9 @@ import {
   pgAccountsSchema,
   pgAccountStatusSchema,
   pgAddAccountSchema,
+  pgBillersSchema,
+  pgBillFetchRequestSchema,
+  pgBillFetchSchema,
   pgBinRequestSchema,
   pgCardSchema,
   pgConfigSchema,
@@ -25,6 +28,7 @@ import {
   pgQuoteSchema,
   pgSessionSchema,
   pgVerifyAccountSchema,
+  checkBillFetchPair,
 } from "../../core/contract/pg.js";
 import { auditLog } from "../../platform/db-schema.js";
 import { ApplicationError, moneyProblemSchema, outcomeUnknown } from "../../platform/errors.js";
@@ -49,6 +53,9 @@ import { callMoneySubmit, createMoneySubmitter } from "../../platform/money-crea
 
 const pgErrorFields: Record<string, Record<string, FieldMessage>> = {
   PG_BIN_UNSUPPORTED: { bin: "FIELD_PG_BIN" },
+  PG_BILLER_NOT_FOUND: { billerId: "FIELD_PG_BILLER" },
+  PG_BILL_FETCH_INVALID: { fetchRef: "FIELD_PG_FETCH_REF" },
+  PG_BILL_FETCH_EXPIRED: { fetchRef: "FIELD_PG_FETCH_REF" },
   PG_CATEGORY_UNAVAILABLE: { category: "FIELD_PG_CATEGORY" },
   PG_METHOD_UNAVAILABLE: { method: "FIELD_PG_METHOD_UNAVAILABLE" },
   PG_IFSC_NOT_FOUND: { ifsc: "FIELD_PG_BANK_NOT_FOUND" },
@@ -76,19 +83,24 @@ for (const code of [
   "PG_CUSTOMER_STATE",
   "PG_EMAIL_REQUIRED",
   "PG_REPORT_NOT_FOUND",
+  "PG_BILL_FETCH_EXPIRED",
   "QUOTE_INVALID",
   "IDEMPOTENCY_CONFLICT",
 ])
   coreMessages.set(code, code);
 
 const pgTpin = z.string({ error: "FIELD_ENTER_TPIN" }).regex(/^\d{6}$/, "FIELD_ENTER_TPIN");
-const sessionBody = z.discriminatedUnion("mode", [
-  pgPaymentRequestSchema.options[0].extend({ tpin: pgTpin }),
-  z.discriminatedUnion("method", [
-    pgPaymentRequestSchema.options[1].options[0].extend({ tpin: pgTpin }),
-    pgPaymentRequestSchema.options[1].options[1].extend({ tpin: pgTpin }),
-  ]),
-]);
+const sessionBody = z
+  .discriminatedUnion("mode", [
+    pgPaymentRequestSchema.options[0].extend({ tpin: pgTpin }),
+    z.discriminatedUnion("method", [
+      pgPaymentRequestSchema.options[1].options[0].extend({ tpin: pgTpin }),
+      pgPaymentRequestSchema.options[1].options[1].extend({ tpin: pgTpin }),
+    ]),
+  ])
+  .superRefine((value, ctx) => {
+    if (value.method === "card") checkBillFetchPair(value, ctx);
+  });
 
 const pgPaymentResponseSchema = pgPaymentSchema.extend({ message: z.string().optional() });
 const pgSessionResponseSchema = pgSessionSchema.extend({ message: z.string().optional() });
@@ -147,6 +159,8 @@ export async function registerPgRoutes(
       CoreClient,
       | "pgTransfer"
       | "getPgConfig"
+      | "listPgBillers"
+      | "fetchPgBill"
       | "lookupPgBin"
       | "quotePg"
       | "createPgSession"
@@ -193,6 +207,28 @@ export async function registerPgRoutes(
       schema: { operationId: "getPgConfig", response: { 200: pgConfigSchema, ...routeErrors } },
     },
     (r) => corePgCall(() => core.getPgConfig(agentId(r), requestContext(r))),
+  );
+
+  api.get(
+    "/billers",
+    {
+      schema: { operationId: "listPgBillers", response: { 200: pgBillersSchema, ...routeErrors } },
+    },
+    (r) => corePgCall(() => core.listPgBillers(agentId(r), requestContext(r))),
+  );
+
+  api.post(
+    "/bills/fetch",
+    {
+      bodyLimit: 1024,
+      config: { bucket: "bill-fetch", limit: 30 } satisfies RouteLimitConfig,
+      schema: {
+        operationId: "fetchPgBill",
+        body: pgBillFetchRequestSchema,
+        response: { 200: pgBillFetchSchema, ...routeErrors },
+      },
+    },
+    (r) => corePgCall(() => core.fetchPgBill(agentId(r), r.body, requestContext(r))),
   );
 
   api.post(

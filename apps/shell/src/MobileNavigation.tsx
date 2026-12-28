@@ -286,8 +286,11 @@ export function MobileNavigation({
                       key="grid"
                       sx={{
                         display: "grid",
-                        gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                        gap: 0.5,
+                        gridTemplateColumns: {
+                          xs: "minmax(0, 1fr)",
+                          sm: "repeat(2, minmax(0, 1fr))",
+                        },
+                        gap: 1,
                       }}
                     >
                       {section.items.map(({ code, path, icon, name, availability }) => {
@@ -297,9 +300,12 @@ export function MobileNavigation({
                             key={path}
                             sx={{
                               display: "flex",
-                              alignItems: "center",
+                              alignItems: "stretch",
                               minWidth: 0,
-                              borderRadius: 1,
+                              borderRadius: "var(--rd-fx-radius-control)",
+                              bgcolor: "var(--rd-fx-surface-raised)",
+                              border: "1px solid var(--rd-fx-border)",
+                              overflow: "hidden",
                             }}
                           >
                             <MenuItem
@@ -311,10 +317,11 @@ export function MobileNavigation({
                               sx={{
                                 flex: 1,
                                 minWidth: 0,
+                                minHeight: 44,
                                 whiteSpace: "normal",
                                 gap: 1,
-                                borderRadius: 1,
-                                px: 1,
+                                borderRadius: 0,
+                                px: 1.25,
                               }}
                             >
                               <Box
@@ -347,7 +354,6 @@ export function MobileNavigation({
                             {onToggleFavourite && (
                               <IconButton
                                 data-testid={`mobile-service-favourite-${code}`}
-                                size="small"
                                 aria-label={
                                   isFavourite ? "Remove from favourites" : "Add to favourites"
                                 }
@@ -355,6 +361,10 @@ export function MobileNavigation({
                                 onClick={() => onToggleFavourite(code)}
                                 sx={{
                                   flexShrink: 0,
+                                  minWidth: 44,
+                                  minHeight: 44,
+                                  borderRadius: 0,
+                                  borderLeft: "1px solid var(--rd-fx-border)",
                                   color: isFavourite
                                     ? "var(--rd-fx-brand-text)"
                                     : "var(--rd-fx-text-tertiary)",

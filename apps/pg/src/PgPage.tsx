@@ -1,9 +1,19 @@
 import { useId, useState, type ReactNode } from "react";
+import { Menu, MenuItem, useMediaQuery, useTheme } from "@mui/material";
+import KeyboardArrowDownOutlined from "@mui/icons-material/KeyboardArrowDownOutlined";
 import { useLocation, useSearchParams } from "react-router-dom";
 import { useGetPgConfigQuery, type GetPgConfigApiResponse } from "@rd/api-client";
 import { isEarlierPaymentsView, useServiceOff, useSession } from "@rd/platform";
 import { istToday } from "@rd/history";
-import { Alert, Box, SegmentedTabs, ServiceIcon, ServicePaymentHeader, Stack } from "@rd/ui";
+import {
+  Alert,
+  Box,
+  Button,
+  SegmentedTabs,
+  ServiceIcon,
+  ServicePaymentHeader,
+  Stack,
+} from "@rd/ui";
 import { AddFunds } from "./AddFunds";
 import { CreditRequest } from "./CreditRequest";
 import { InterFT } from "./InterFT";
@@ -82,13 +92,24 @@ function WithConfig({ children }: { children: (config: GetPgConfigApiResponse) =
   return query.currentData ? children(query.currentData) : <PgLoad />;
 }
 
+const frequentTabValues = new Set<string>(["collect", "later", "dmp", "reports"]);
+const primaryTabs = tabs.filter((item) => frequentTabValues.has(item.value));
+const overflowTabs = tabs.filter((item) => !frequentTabValues.has(item.value));
+
 function PgPage() {
   const msg = usePgMessages();
+  const theme = useTheme();
+  const compactNav = useMediaQuery(theme.breakpoints.down("md"));
   const [params, setParams] = useSearchParams();
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
   const id = useId();
+  const menuId = useId();
   const [reportRange, setReportRange] = useState(() => ({ from: istToday(), to: istToday() }));
   const tab = tabs.find((item) => item.value === params.get("tab"))?.value ?? "collect";
   const resume = params.get("customerId") ?? "";
+  const activeOverflow = overflowTabs.find((item) => item.value === tab);
+  const selectTab = (value: (typeof tabs)[number]["value"]) =>
+    setParams(value === "collect" ? {} : { tab: value });
   return (
     <Stack spacing={2} data-testid="pg-screen">
       <ServicePaymentHeader
@@ -97,19 +118,111 @@ function PgPage() {
         title={msg.title}
         description={msg.description}
         navigation={
-          <SegmentedTabs
-            testId="pg-navigation"
-            revealOptions
-            label={msg.title}
-            value={tab}
-            onChange={(value) => setParams(value === "collect" ? {} : { tab: value })}
-            tabs={tabs.map((item) => ({
-              value: item.value,
-              label: msg[item.message],
-              id: id + item.value,
-              panelId: id,
-            }))}
-          />
+          compactNav ? (
+            <Stack
+              component="nav"
+              aria-label={msg.title}
+              data-testid="pg-navigation"
+              direction="row"
+              flexWrap="wrap"
+              gap={0.75}
+              alignItems="center"
+              sx={{ width: "100%" }}
+            >
+              {primaryTabs.map((item) => {
+                const selected = tab === item.value;
+                return (
+                  <Button
+                    key={item.value}
+                    id={id + item.value}
+                    data-testid={`pg-navigation-tab-${item.value}`}
+                    variant="outlined"
+                    size="small"
+                    aria-current={selected ? "page" : undefined}
+                    onClick={() => selectTab(item.value)}
+                    sx={{
+                      whiteSpace: "nowrap",
+                      flexShrink: 0,
+                      borderColor: selected ? "var(--rd-fx-brand-text)" : "var(--rd-fx-border)",
+                      bgcolor: selected ? "var(--rd-fx-brand-soft)" : "var(--rd-fx-surface)",
+                      color: selected ? "var(--rd-fx-brand-text)" : "var(--rd-fx-foreground)",
+                      fontWeight: selected ? 600 : 500,
+                      minHeight: 40,
+                      px: 1.5,
+                    }}
+                  >
+                    {msg[item.message]}
+                  </Button>
+                );
+              })}
+              <Button
+                id={activeOverflow ? id + activeOverflow.value : undefined}
+                data-testid="pg-navigation-more"
+                variant="outlined"
+                size="small"
+                aria-haspopup="menu"
+                aria-expanded={Boolean(moreAnchor)}
+                aria-controls={moreAnchor ? menuId : undefined}
+                aria-current={activeOverflow ? "page" : undefined}
+                aria-label={
+                  activeOverflow ? `${msg.more}: ${msg[activeOverflow.message]}` : msg.more
+                }
+                endIcon={<KeyboardArrowDownOutlined fontSize="small" />}
+                onClick={(event) => setMoreAnchor(event.currentTarget)}
+                sx={{
+                  whiteSpace: "nowrap",
+                  flexShrink: 0,
+                  borderColor: activeOverflow ? "var(--rd-fx-brand-text)" : "var(--rd-fx-border)",
+                  bgcolor: activeOverflow ? "var(--rd-fx-brand-soft)" : "var(--rd-fx-surface)",
+                  color: activeOverflow ? "var(--rd-fx-brand-text)" : "var(--rd-fx-foreground)",
+                  fontWeight: activeOverflow ? 600 : 500,
+                  minHeight: 40,
+                  px: 1.5,
+                }}
+              >
+                {activeOverflow ? `${msg.more}: ${msg[activeOverflow.message]}` : msg.more}
+              </Button>
+              <Menu
+                id={menuId}
+                data-testid="pg-navigation-menu"
+                anchorEl={moreAnchor}
+                open={Boolean(moreAnchor)}
+                onClose={() => setMoreAnchor(null)}
+                MenuListProps={{
+                  "aria-label": msg.moreDestinations,
+                }}
+              >
+                {overflowTabs.map((item) => (
+                  <MenuItem
+                    key={item.value}
+                    selected={tab === item.value}
+                    data-testid={`pg-navigation-tab-${item.value}`}
+                    onClick={() => {
+                      selectTab(item.value);
+                      setMoreAnchor(null);
+                    }}
+                    sx={{ minHeight: 44 }}
+                  >
+                    {msg[item.message]}
+                  </MenuItem>
+                ))}
+              </Menu>
+            </Stack>
+          ) : (
+            <SegmentedTabs
+              testId="pg-navigation"
+              revealOptions
+              label={msg.title}
+              value={tab}
+              onChange={selectTab}
+              tabs={tabs.map((item) => ({
+                value: item.value,
+                label: msg[item.message],
+                id: id + item.value,
+                panelId: id,
+              }))}
+            />
+          )
         }
       />
       <Box

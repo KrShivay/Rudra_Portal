@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -75,6 +76,63 @@ class ReceiptScreenTest {
 
         rule.onNodeWithTag("receipt-invoice").performScrollTo().performClick()
         assertTrue(invoiced)
+    }
+
+    @Test
+    fun walletBalanceRowStaysHiddenUntilRevealedAndAgainAfterTimeoutAndLeaving() {
+        val receipt = ReceiptModel(
+            title = "Transfer",
+            status = ReceiptStatus.SUCCESS,
+            amountPaise = 99_300L,
+            rows = listOf(
+                ReceiptRow("amount", "Amount", "₹1,000.00"),
+                ReceiptRow(
+                    "balance",
+                    "PG wallet balance",
+                    "₹24,000.00",
+                    audience = ReceiptAudience.Agent,
+                    walletBalancePaise = 2_400_000L,
+                ),
+            ),
+            reference = "T-1",
+            occurredAtMillis = 1765432200000L,
+            message = null,
+        )
+        var onScreen by mutableStateOf(true)
+        rule.setContent {
+            KitTheme {
+                if (onScreen) ReceiptScreen(receipt = receipt, onShare = {}, onDone = {})
+            }
+        }
+
+        fun assertHidden() {
+            rule.onNodeWithText("₹24,000.00", substring = true).assertDoesNotExist()
+            rule.onNodeWithContentDescription("24,000", substring = true).assertDoesNotExist()
+            rule.onNodeWithText("₹ ••••").assertExists()
+        }
+
+        fun reveal() {
+            rule.onNodeWithTag("masked-balance-toggle").performScrollTo().performClick()
+            rule.onNodeWithText("₹24,000.00").assertExists()
+        }
+
+        assertHidden()
+        rule.onNodeWithTag("masked-balance-refresh").assertDoesNotExist()
+        // The transaction amounts stay readable.
+        rule.onNodeWithText("₹1,000.00").assertExists()
+        assertTrue(receipt.customerRows().none { it.labelKey == "balance" })
+
+        reveal()
+        rule.mainClock.advanceTimeBy(30_100L)
+        rule.waitForIdle()
+        assertHidden()
+
+        reveal()
+        onScreen = false
+        rule.waitForIdle()
+        onScreen = true
+        rule.waitForIdle()
+        assertHidden()
     }
 
     @Test

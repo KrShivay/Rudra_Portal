@@ -1,5 +1,5 @@
 import { useHistoryMessages, type HistoryMessages } from "./i18n";
-import { useState, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import ExpandMore from "@mui/icons-material/ExpandMore";
 import type { SxProps, Theme } from "@mui/material/styles";
 import {
@@ -141,7 +141,11 @@ function cellContent(column: ReportColumn, row: ReportRow, msg: HistoryMessages)
   return value;
 }
 
-function columnStyle({ hideBelow, key, format }: ReportColumn, header = false): SxProps<Theme> {
+function columnStyle(
+  { hideBelow, key, format }: ReportColumn,
+  header = false,
+  scrolledRight = false,
+): SxProps<Theme> {
   return {
     ...(format === "money" && tabularNumerals),
     minWidth:
@@ -160,10 +164,11 @@ function columnStyle({ hideBelow, key, format }: ReportColumn, header = false): 
           zIndex: header ? 3 : 1,
           bgcolor: header ? "var(--rd-fx-surface-raised)" : "var(--rd-fx-surface)",
           "tr.MuiTableRow-hover:hover &": { bgcolor: "var(--rd-fx-surface-raised)" },
-          borderLeft: 1,
-          borderLeftColor: "var(--rd-fx-border)",
-          // Left-edge shadow: scrolling columns pass under the sticky Invoice cell.
-          boxShadow: "-8px 0 8px -6px var(--rd-fx-muted)",
+          borderLeft: "1px solid var(--rd-fx-border)",
+          // Subtle elevation only when columns are scrolled behind the sticky Invoice cell.
+          ...(scrolledRight && {
+            boxShadow: "-6px 0 8px -6px var(--rd-fx-scrim)",
+          }),
           minWidth: "var(--rd-report-invoice-width)",
           boxSizing: "border-box",
         }
@@ -187,6 +192,7 @@ function MobileReportRow({
   actions: ReactNode;
 }) {
   const msg = useHistoryMessages();
+  const [expanded, setExpanded] = useState(false);
   const context = mobileContext[row.service].find((key) => row[key]);
   const amount = columns.find(({ key }) => key === "amount")!;
   const time = columns.find(({ key }) => key === "createdAt")!;
@@ -213,7 +219,13 @@ function MobileReportRow({
           columnGap: 0.5,
         }}
       >
-        <Box component="details" sx={{ "&[open] > summary svg": { transform: "rotate(180deg)" } }}>
+        <Box
+          component="details"
+          onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>) =>
+            setExpanded(event.currentTarget.open)
+          }
+          sx={{ "&[open] > summary svg": { transform: "rotate(180deg)" } }}
+        >
           <Box
             component="summary"
             data-testid={testId && `${testId}-details-${row.id}`}
@@ -228,7 +240,7 @@ function MobileReportRow({
               "&::-webkit-details-marker": { display: "none" },
             }}
           >
-            {msg.details} <ExpandMore fontSize="small" />
+            {expanded ? msg.hideFields : msg.showFields} <ExpandMore fontSize="small" />
           </Box>
           <KeyValueList
             rows={[...columns, ...extraDetailsFor(msg).filter(({ key }) => row[key])]
@@ -273,6 +285,27 @@ function ReportTableContent({
   const [compact, setCompact] = useState(today);
   const [localLimit, setLocalLimit] = useState<(typeof localLimits)[number]>(xs ? 10 : 20);
   const [localPage, setLocalPage] = useState(1);
+  const tableContainerRef = useRef<HTMLDivElement>(null);
+  const [scrolledRight, setScrolledRight] = useState(false);
+
+  useEffect(() => {
+    const element = tableContainerRef.current;
+    if (!element) {
+      setScrolledRight(false);
+      return;
+    }
+    const update = () => {
+      const overflow = element.scrollWidth - element.clientWidth;
+      setScrolledRight(
+        overflow > 1 && element.scrollLeft + element.clientWidth < element.scrollWidth - 1,
+      );
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(update);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [xs, rows.length, columnVisibility]);
 
   const visible = columns.filter(({ key }) => key === "invoice" || columnVisibility[key] !== false);
   const searchable = [...columns, ...extraDetailsFor(msg)].filter(
@@ -456,6 +489,12 @@ function ReportTableContent({
           </Box>
         ) : (
           <TableContainer
+            ref={tableContainerRef}
+            onScroll={(event) => {
+              const el = event.currentTarget;
+              const overflow = el.scrollWidth - el.clientWidth;
+              setScrolledRight(overflow > 1 && el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+            }}
             role="region"
             aria-label={msg.reportRows}
             tabIndex={0}
@@ -489,7 +528,7 @@ function ReportTableContent({
                         scope="col"
                         align={column.format === "money" ? "right" : "left"}
                         sortDirection={active ? rangeTools?.direction : false}
-                        sx={columnStyle(column, true)}
+                        sx={columnStyle(column, true, scrolledRight)}
                       >
                         {rangeTools && sort ? (
                           <TableSortLabel
@@ -517,7 +556,10 @@ function ReportTableContent({
                   ? skeletonRows.map((index) => (
                       <TableRow key={index} aria-hidden>
                         {visible.map((column) => (
-                          <TableCell key={column.key} sx={columnStyle(column)}>
+                          <TableCell
+                            key={column.key}
+                            sx={columnStyle(column, false, scrolledRight)}
+                          >
                             <Skeleton width={56} />
                           </TableCell>
                         ))}
@@ -536,7 +578,7 @@ function ReportTableContent({
                             component={column.key === "id" ? "th" : "td"}
                             scope={column.key === "id" ? "row" : undefined}
                             align={column.format === "money" ? "right" : "left"}
-                            sx={columnStyle(column)}
+                            sx={columnStyle(column, false, scrolledRight)}
                           >
                             {column.key === "invoice"
                               ? actions(row)

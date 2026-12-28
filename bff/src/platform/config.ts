@@ -249,6 +249,11 @@ const envSchema = z.object({
   PORTAL_ORIGIN: urlWithProtocol(["http:", "https:"]).refine(
     (value) => URL.parse(value)?.origin === value,
   ),
+  SALES_ORIGIN: optionalTrimmed(
+    urlWithProtocol(["http:", "https:"])
+      .refine((value) => URL.parse(value)?.origin === value)
+      .optional(),
+  ),
   DATABASE_URL: urlWithProtocol(["postgres:", "postgresql:"]),
   DB_POOL_MAX: positiveInt(10),
   DB_STATEMENT_TIMEOUT_MS: positiveInt(5000),
@@ -282,6 +287,10 @@ const envSchema = z.object({
   OTP_TTL_SECONDS: positiveInt(300).pipe(z.number().max(300)),
   APP_SIM_BINDING_NUMBER: z.union([z.literal(""), z.string().regex(/^\+?\d{10,15}$/)]).default(""),
   APP_SMS_INBOUND_SECRET: z.union([z.literal(""), z.string().min(32)]).default(""),
+  APP_MIN_VERSION_CODE: z.preprocess(
+    (value) => (typeof value === "string" && value.trim() === "" ? undefined : value),
+    z.coerce.number().int().min(0).default(0),
+  ),
   SMS_TRANSPORT: z.enum(["fake", "gateway"]).default("fake"),
   PUSH_TRANSPORT: z.enum(["fake", "fcm"]).default("fake"),
   FCM_PROJECT_ID: z.preprocess(
@@ -300,6 +309,10 @@ const envSchema = z.object({
   SMTP_HOST: z.string().trim().optional(),
   SMTP_PORT: positiveInt(587).pipe(z.number().max(65535)),
   SMTP_SECURE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((value) => value === "true"),
+  TERMS_ENFORCED: z
     .enum(["true", "false"])
     .default("false")
     .transform((value) => value === "true"),

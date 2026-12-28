@@ -87,6 +87,7 @@ class KitHttpClient internal constructor(
     private val newId: () -> String = { UUID.randomUUID().toString() },
     private val geoProvider: (() -> GeoFix?)? = null,
     private val integrityTokenSource: IntegrityTokenSource? = null,
+    private val defaultHeaders: Map<String, String> = emptyMap(),
 ) {
     constructor(
         baseUrl: String,
@@ -98,6 +99,7 @@ class KitHttpClient internal constructor(
         debugHostAddress: String? = null,
         geoProvider: (() -> GeoFix?)? = null,
         integrityTokenSource: IntegrityTokenSource? = null,
+        defaultHeaders: Map<String, String> = emptyMap(),
     ) : this(
         baseUrl = baseUrl,
         authProvider = authProvider,
@@ -109,6 +111,7 @@ class KitHttpClient internal constructor(
         allowInsecureForTests = false,
         geoProvider = geoProvider,
         integrityTokenSource = integrityTokenSource,
+        defaultHeaders = defaultHeaders,
     )
     private val baseRoot: HttpUrl = requireNotNull(baseUrl.trimEnd('/').plus("/").toHttpUrlOrNull()) {
         "Invalid baseUrl"
@@ -560,6 +563,9 @@ class KitHttpClient internal constructor(
             builder.header("Idempotency-Key", idempotencyKey ?: newId())
         }
 
+        defaultHeaders.forEach { (k, v) ->
+            builder.header(k, v)
+        }
         deviceContextProvider?.headers()?.forEach { (k, v) ->
             builder.header(k, v)
         }

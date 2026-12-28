@@ -101,6 +101,7 @@ export async function registerAuthRoutes(
             entitlements: z.array(z.object({ serviceCode: z.string(), enabled: z.boolean() })),
             required: z.array(z.enum(["password_change", "pin_setup", "tpin_setup"])),
             moneyBlockedUntil: z.iso.datetime().nullable(),
+            termsAccepted: z.boolean(),
             redirect: redirectSchema.optional(),
           }),
           ...errors,

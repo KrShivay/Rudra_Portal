@@ -612,7 +612,7 @@ internal fun AppCreatePgSettlementResponse.toReceiptModel(lang: String = "en"): 
         ReceiptRow("gst", s.receiptGst, formatRupees(gst)),
         ReceiptRow("total_charges", s.receiptTotalCharges, formatRupees(totalCharges)),
         ReceiptRow("debit_amount", s.receiptTotalWalletDebit, formatRupees(debitAmount), audience = ReceiptAudience.Agent),
-        ReceiptRow("available_balance", s.receiptPgWalletBalance, formatRupees(availableBalance), audience = ReceiptAudience.Agent),
+        ReceiptRow("available_balance", s.receiptPgWalletBalance, formatRupees(availableBalance), audience = ReceiptAudience.Agent, walletBalancePaise = availableBalance),
         accountNumber?.let { ReceiptRow("dest_account", s.receiptAccountNumber, it) },
         holderName?.let { ReceiptRow("dest_holder", s.receiptAccountHolder, it) },
         bankName?.let { ReceiptRow("dest_bank", s.receiptBankName, it) },

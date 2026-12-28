@@ -505,19 +505,19 @@ export function FactorPage() {
           {m.forgotPin}
         </Button>
       )}
-      {method === "otp" &&
-        challenge &&
-        !canResend &&
-        (expired || invalidChallenge) &&
-        usableMethods.length === 1 && (
-          <Button
-            data-testid="factor-sign-in-again"
-            disabled={busy}
-            onClick={() => void logout().catch(() => {})}
-          >
-            {signInMessages[language].signInAgain}
-          </Button>
-        )}
+      {method === "otp" && (
+        <Button
+          data-testid="factor-change-number"
+          disabled={busy}
+          onClick={() => {
+            setCode("");
+            setCodeError(undefined);
+            void logout().catch(() => {});
+          }}
+        >
+          {signInMessages[language].changeNumber}
+        </Button>
+      )}
     </AuthFrame>
   );
 }

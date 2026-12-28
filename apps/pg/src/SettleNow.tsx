@@ -135,7 +135,7 @@ export function SettleNow({
     return (
       <Collect
         config={config}
-        customer={{ id: customer.id, account }}
+        customer={{ id: customer.id, mobile: customer.mobile, account }}
         onBack={() => setStage("account")}
       />
     );

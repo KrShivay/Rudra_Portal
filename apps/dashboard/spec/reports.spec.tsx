@@ -3,6 +3,7 @@ import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { apiUrl, open } from "./harness";
 import { subscribeApiErrors, type GetMeApiResponse } from "@rd/api-client";
+import { setLanguage } from "@rd/ui";
 import { Component } from "../src/ReportsPage";
 
 const select = (name: string) =>
@@ -70,6 +71,7 @@ it("shows switched-off services and Load wallet while excluding services without
           required: [],
           agentCode: "10000001",
           moneyBlockedUntil: null,
+          termsAccepted: true,
           entitlements: [
             { serviceCode: "recharge", enabled: false },
             { serviceCode: "bc", enabled: true },
@@ -470,7 +472,8 @@ it("renders dynamic BFF filters for aeps, recharge, bbps, and credit and preserv
   await screen.findByRole("columnheader", { name: "Customer mobile" });
   const toolbar = screen.getByTestId("report-filters");
   expect(toolbar).toContainElement(select("Service"));
-  expect(toolbar).toContainElement(select("Type"));
+  // The service's own filters arrive one render after its rows.
+  await waitFor(() => expect(toolbar).toContainElement(select("Type")));
   expect(toolbar).toContainElement(screen.getByRole("tablist", { name: "Date range" }));
   expect(select("Type")).toHaveTextContent("All");
   expect(document.getElementById("report-service-label")).toHaveAttribute("data-shrink", "true");
@@ -495,3 +498,43 @@ it("renders dynamic BFF filters for aeps, recharge, bbps, and credit and preserv
   await choose("Mode", "IMPS");
   expect(new URLSearchParams(router.state.location.search).get("mode")).toBe("imps");
 }, 30_000);
+
+it("uses distinct Transaction details label and localizes Reports UI in Hindi", async () => {
+  act(() => setLanguage("hi"));
+  try {
+    await open(Component, {
+      url: "/reports?service=bc",
+      requireActive: true,
+      handlers: [
+        http.get(`${apiUrl}/portal/reports/v1/reports`, () =>
+          HttpResponse.json({
+            items: [
+              {
+                id: "13245678-0000-4000-8001-000000000036",
+                service: "bc",
+                kind: "transfer",
+                createdAt: "2026-11-19T14:10:00.000Z",
+                completedAt: "2026-11-19T14:10:05.000Z",
+                amount: 12500,
+                total: 12500,
+                state: "success",
+                reasonCode: null,
+                reference: "UTR123",
+                beneficiaryName: "Fictional Beneficiary",
+                accountNumber: "1234567890",
+                ifsc: "TEST0000001",
+              },
+            ],
+            nextCursor: null,
+          }),
+        ),
+      ],
+    });
+    expect(await screen.findByRole("heading", { name: "रिपोर्ट्स" })).toBeVisible();
+    expect(screen.getByRole("tab", { name: "आज" })).toBeVisible();
+    expect(await screen.findByRole("button", { name: "लेन-देन विवरण" })).toBeVisible();
+    expect(screen.getByRole("link", { name: "लेन-देन खोलें" })).toBeVisible();
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});

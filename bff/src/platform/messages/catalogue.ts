@@ -154,6 +154,26 @@ export const messages = {
     hi: "PG वॉलेट ट्रांसफर सफल रहा।",
   },
   FIELD_PG_SERVICE: { en: "Choose a PG transfer service.", hi: "PG ट्रांसफर सेवा चुनें।" },
+  PG_BILLER_NOT_FOUND: {
+    en: "Choose a valid credit card biller.",
+    hi: "सही क्रेडिट कार्ड बिलर चुनें।",
+  },
+  PG_BILL_FETCH_INVALID: {
+    en: "The card or mobile number changed after the bill was fetched. Fetch the bill again.",
+    hi: "बिल प्राप्त करने के बाद कार्ड या मोबाइल नंबर बदल गया है। बिल दोबारा प्राप्त करें।",
+  },
+  PG_BILL_FETCH_EXPIRED: {
+    en: "The fetched bill has expired. Fetch the bill again.",
+    hi: "प्राप्त किए गए बिल की समय सीमा खत्म हो गई है। बिल दोबारा प्राप्त करें।",
+  },
+  FIELD_PG_BILLER: {
+    en: "Choose a credit card biller or Other.",
+    hi: "क्रेडिट कार्ड बिलर या अन्य चुनें।",
+  },
+  FIELD_PG_FETCH_REF: {
+    en: "Fetch the credit card bill again before continuing.",
+    hi: "आगे बढ़ने से पहले क्रेडिट कार्ड बिल दोबारा प्राप्त करें।",
+  },
   FIELD_PG_FIRST_NAME: {
     en: "Enter a first name with at least two letters.",
     hi: "कम से कम दो अक्षरों वाला पहला नाम दर्ज करें।",
@@ -1169,6 +1189,10 @@ export const messages = {
     en: "Your temporary password has expired. Ask support for a new one.",
     hi: "आपके अस्थायी पासवर्ड की समय सीमा खत्म हो गई है। नए पासवर्ड के लिए सहायता टीम से संपर्क करें।",
   },
+  TERMS_NOT_ACCEPTED: {
+    en: "Accept the terms of use to continue.",
+    hi: "आगे बढ़ने के लिए उपयोग की शर्तें स्वीकार करें।",
+  },
   TERMS_VERSION_CHANGED: {
     en: "The terms have changed. Review and accept the latest terms.",
     hi: "शर्तें बदल गई हैं। नई शर्तें पढ़ें और स्वीकार करें।",
@@ -1580,6 +1604,17 @@ export const messages = {
     en: "One or more location points are invalid.",
     hi: "एक या अधिक लोकेशन बिंदु अमान्य हैं।",
   },
+  SALES_PUNCH_OPEN: {
+    en: "You have already punched in. Punch out first.",
+    hi: "आप पहले ही पंच इन कर चुके हैं। पहले पंच आउट करें।",
+  },
+  SALES_PUNCH_REQUIRED: {
+    en: "Punch in before you punch out.",
+    hi: "पंच आउट करने से पहले पंच इन करें।",
+  },
+  SALES_NO_PUNCH_OUT: { en: "No punch out", hi: "पंच आउट नहीं किया गया" },
+  SALES_ATTENDANCE_NOT_FOUND: { en: "Attendance not found.", hi: "उपस्थिति नहीं मिली।" },
+  SALES_TRAIL_NOT_FOUND: { en: "Location trail not found.", hi: "लोकेशन ट्रेल नहीं मिला।" },
   SDK_ATTENDANCE_CHECKIN_RECORDED: {
     en: "Check-in recorded successfully.",
     hi: "चेक-इन सफलतापूर्वक दर्ज हो गया है।",
@@ -1623,6 +1658,18 @@ export const messages = {
   RENEWAL_NOT_FOUND: {
     en: "We couldn't find that insurance renewal.",
     hi: "वह बीमा नवीनीकरण रिकॉर्ड नहीं मिला।",
+  },
+  APP_UPDATE_REQUIRED: {
+    en: "A newer version of the app is required. Update the app to continue.",
+    hi: "ऐप का नया वर्ज़न ज़रूरी है। जारी रखने के लिए ऐप अपडेट करें।",
+  },
+  SALES_CHALLENGE_INVALID: {
+    en: "That sign-in request is no longer valid. Start again.",
+    hi: "यह साइन-इन अनुरोध अब मान्य नहीं है। फिर से शुरू करें।",
+  },
+  FIELD_TOKEN_WRONG_SURFACE: {
+    en: "This token cannot be used on this service.",
+    hi: "यह टोकन इस सेवा पर उपयोग नहीं किया जा सकता।",
   },
 } satisfies Record<CoreErrorCode, Record<MessageLanguage, string>> &
   Record<string, Record<MessageLanguage, string>>;

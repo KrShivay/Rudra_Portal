@@ -168,6 +168,21 @@ data class AppMessageSet(
     val aboutBody: String,
     val posterBillsRecharge: String,
     val posterMoneyTransfer: String,
+    val updateRequiredTitle: String,
+    val updateRequiredBody: String,
+    val updateAppLabel: String,
+    val updateCloseLabel: String,
+    val updateStoreUnavailable: String,
+    val termsTitle: String,
+    val termsBody: String,
+    val termsUpdatedBody: String,
+    val termsReadLabel: String,
+    val termsVersionLabel: String,
+    val termsAcceptLabel: String,
+    val termsLoading: String,
+    val termsAcceptFailed: String,
+    val unreadablePaymentTitle: String,
+    val unreadablePaymentBody: String,
 )
 
 /**
@@ -349,6 +364,21 @@ object AppStrings {
 
     const val posterBillsRecharge = "Bills & Recharge"
     const val posterMoneyTransfer = "Money Transfer"
+    const val updateRequiredTitle = "Update Rudra to continue"
+    const val updateRequiredBody = "This version of the app is no longer supported. Update it from the Play Store to sign in."
+    const val updateAppLabel = "Update app"
+    const val updateCloseLabel = "Close"
+    const val updateStoreUnavailable = "The Play Store could not be opened. Update Rudra from your app store."
+    const val termsTitle = "Accept the terms of use"
+    const val termsBody = "Read and accept the terms of use to continue. We record the version and the time."
+    const val termsUpdatedBody = "The terms of use have changed. Read and accept the new version to continue. We record the version and the time."
+    const val termsReadLabel = "Read the terms of use"
+    const val termsVersionLabel = "Version"
+    const val termsAcceptLabel = "I agree and continue"
+    const val termsLoading = "Checking the terms of use…"
+    const val termsAcceptFailed = "Your acceptance could not be recorded. Please try again."
+    const val unreadablePaymentTitle = "Check your last payment"
+    const val unreadablePaymentBody = "A payment saved on this phone could not be read, so it may be unconfirmed. Check Today before you pay again."
 
     val en = AppMessageSet(
         appDescriptor = appDescriptor,
@@ -514,6 +544,21 @@ object AppStrings {
         aboutBody = aboutBody,
         posterBillsRecharge = posterBillsRecharge,
         posterMoneyTransfer = posterMoneyTransfer,
+        updateRequiredTitle = updateRequiredTitle,
+        updateRequiredBody = updateRequiredBody,
+        updateAppLabel = updateAppLabel,
+        updateCloseLabel = updateCloseLabel,
+        updateStoreUnavailable = updateStoreUnavailable,
+        termsTitle = termsTitle,
+        termsBody = termsBody,
+        termsUpdatedBody = termsUpdatedBody,
+        termsReadLabel = termsReadLabel,
+        termsVersionLabel = termsVersionLabel,
+        termsAcceptLabel = termsAcceptLabel,
+        termsLoading = termsLoading,
+        termsAcceptFailed = termsAcceptFailed,
+        unreadablePaymentTitle = unreadablePaymentTitle,
+        unreadablePaymentBody = unreadablePaymentBody,
     )
 
     val hi = AppMessageSet(
@@ -680,6 +725,21 @@ object AppStrings {
         aboutBody = "भुगतान, बैंकिंग और रिपोर्ट के लिए नेटिव एजेंट ऐप।",
         posterBillsRecharge = "बिल और रिचार्ज",
         posterMoneyTransfer = "मनी ट्रांसफर",
+        updateRequiredTitle = "जारी रखने के लिए Rudra अपडेट करें",
+        updateRequiredBody = "ऐप का यह वर्शन अब समर्थित नहीं है। साइन इन करने के लिए इसे Play Store से अपडेट करें।",
+        updateAppLabel = "ऐप अपडेट करें",
+        updateCloseLabel = "बंद करें",
+        updateStoreUnavailable = "Play Store नहीं खुल सका। अपने ऐप स्टोर से Rudra अपडेट करें।",
+        termsTitle = "उपयोग की शर्तें स्वीकार करें",
+        termsBody = "आगे बढ़ने के लिए उपयोग की शर्तें पढ़ें और स्वीकार करें। हम संस्करण और समय दर्ज करते हैं।",
+        termsUpdatedBody = "उपयोग की शर्तें बदल गई हैं। आगे बढ़ने के लिए नया संस्करण पढ़ें और स्वीकार करें। हम संस्करण और समय दर्ज करते हैं।",
+        termsReadLabel = "उपयोग की शर्तें पढ़ें",
+        termsVersionLabel = "संस्करण",
+        termsAcceptLabel = "मैं सहमत हूँ, आगे बढ़ें",
+        termsLoading = "उपयोग की शर्तें जाँची जा रही हैं…",
+        termsAcceptFailed = "आपकी स्वीकृति दर्ज नहीं हो सकी। कृपया फिर कोशिश करें।",
+        unreadablePaymentTitle = "अपना पिछला भुगतान जाँचें",
+        unreadablePaymentBody = "इस फ़ोन पर सहेजा गया एक भुगतान पढ़ा नहीं जा सका, इसलिए हो सकता है कि उसकी पुष्टि न हुई हो। दोबारा भुगतान करने से पहले आज की सूची जाँचें।",
     )
 
     fun forLang(lang: String): AppMessageSet =

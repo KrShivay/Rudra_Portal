@@ -21,7 +21,14 @@ export function startupDiagnostic(error: unknown): string {
 }
 
 const redactionPaths = [
-  ...[...onboardingContextHeaders, "x-agent-geo", "X-Geo", "X-Agent-Geo", "x-integrity", "X-Integrity"].flatMap((name) => [
+  ...[
+    ...onboardingContextHeaders,
+    "x-agent-geo",
+    "X-Geo",
+    "X-Agent-Geo",
+    "x-integrity",
+    "X-Integrity",
+  ].flatMap((name) => [
     `['${name}']`,
     `headers['${name}']`,
     `*.headers['${name}']`,
@@ -142,7 +149,7 @@ export function createLogger(
   return Object.assign(logger, { closeLogFile: async () => file?.close() });
 }
 
-export type ActorKind = "agent" | "applicant" | "anonymous";
+export type ActorKind = "agent" | "applicant" | "sales" | "anonymous";
 
 type RequestContextState = {
   actorKind: ActorKind;

@@ -1,6 +1,8 @@
 package com.application.rdagent.pg
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -197,6 +199,14 @@ class PgTransferScreensTest {
         rule.onNodeWithTag("pg-intra-list").performScrollToIndex(2)
         rule.onNodeWithText("Enter a valid amount.").assertIsDisplayed()
         rule.onNodeWithTag("pg-intra-quote-summary").assertIsDisplayed()
+        // The agent's own balance is hidden in the quote too (UX-1.3); the amounts are not.
+        rule.onNodeWithTag("pg-intra-quote-balance").assertExists()
+        rule.onNodeWithText("₹25,000.00", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("₹993.00").assertExists()
+        rule.onNode(
+            hasTestTag("masked-balance-toggle") and hasAnyAncestor(hasTestTag("pg-intra-quote-balance")),
+        ).performScrollTo().performClick()
+        rule.onNodeWithText("₹25,000.00").assertExists()
     }
 
     @Test

@@ -42,7 +42,7 @@ SELECT agent_id, 'network', true FROM public.test_agents WHERE fixture IN ('read
 ON CONFLICT (agent_id, service_code) DO UPDATE SET enabled = EXCLUDED.enabled;
 SQL
 if [[ ${1:-} == --reset ]]; then
-    # Profile details, IIBF review state, terms acceptance and complaints of fixture agents start empty.
+    # Profile details, IIBF review state, referral terms and complaints of fixture agents start empty.
     run docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d bff <<'SQL'
 DELETE FROM public.agent_iibf_certificates WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
 DELETE FROM public.agent_profiles WHERE agent_id IN (SELECT agent_id FROM public.test_agents);
@@ -65,6 +65,12 @@ DELETE FROM admin.kyc_reviews WHERE agent_id IN (SELECT agent_id FROM public.tes
 COMMIT;
 SQL
 fi
+# Fixture agents have accepted the terms of use, so sign-in opens the portal (termsVersions in the BFF profile module).
+run docker exec -i "$PG_CONTAINER" psql -X -v ON_ERROR_STOP=1 -U postgres -d bff <<'SQL'
+INSERT INTO public.terms_acceptances (agent_id, document, version)
+SELECT agent_id, 'terms', '2026-11' FROM public.test_agents
+ON CONFLICT DO NOTHING;
+SQL
 if [[ ${1:-} == --reset ]]; then
     run docker exec "$PG_CONTAINER" psql -X -qAt -v ON_ERROR_STOP=1 -U postgres -d bff \
         -c "select coalesce(json_agg(agent_id), '[]'::json) from test_agents" |

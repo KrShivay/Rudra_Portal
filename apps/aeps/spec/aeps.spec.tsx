@@ -258,7 +258,7 @@ it("shows authentication details and three recent transactions in the service ov
   expect(await overview.findAllByRole("listitem")).toHaveLength(3);
   act(() => setLanguage("hi"));
   try {
-    fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+    fireEvent.click(screen.getByRole("tab", { name: "आज" }));
     expect(screen.getByTestId("aeps-history-loading")).toHaveTextContent(
       "लेन-देन का इतिहास लोड हो रहा है…",
     );
@@ -964,6 +964,27 @@ it.each([
     const register = screen.getByTestId("aeps-access-unavailable-register");
     expect(register).toHaveTextContent(label);
     expect(register).toHaveAttribute("href", "/registration");
+  } finally {
+    act(() => setLanguage("en"));
+  }
+});
+
+it("localizes AePS tabs and unavailable auth state in Hindi", async () => {
+  act(() => setLanguage("hi"));
+  try {
+    await open({
+      overrides: [
+        http.get(`${apiUrl}/portal/aeps/v1/authentication`, () =>
+          HttpResponse.json(
+            { code: "SERVICE_UNAVAILABLE", detail: "Unavailable" },
+            { status: 503 },
+          ),
+        ),
+      ],
+    });
+    expect(await screen.findByText("AePS प्रमाणीकरण उपलब्ध नहीं है")).toBeVisible();
+    expect(screen.getByRole("button", { name: "फिर कोशिश करें" })).toBeVisible();
+    expect(screen.getByText("आधार-आधारित बैंकिंग सेवाएँ प्रदान करें।")).toBeVisible();
   } finally {
     act(() => setLanguage("en"));
   }

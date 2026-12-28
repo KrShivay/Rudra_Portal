@@ -87,7 +87,7 @@ data class ServiceConfig(
     val enabledServices: Set<String> = emptySet(),
     /** Not yet active for this agent but shown with a Register button. */
     val registerServices: Set<String> = emptySet(),
-    /** The agent has them, but they are switched off for everyone. Earlier payments stay open. */
+    /** The agent has a record of them, but they are off for this agent or everyone. Earlier payments stay open. */
     val switchedOffServices: Set<String> = emptySet(),
 )
 interface AgentNavigator {

@@ -98,6 +98,21 @@ class KitHttpClientTest {
     }
 
     @Test
+    fun sendsDefaultHeadersOnReadsAndWrites() = runTest {
+        repeat(2) { serverA.enqueue(MockResponse().setBody("{}")) }
+        val client = KitHttpClient(
+            baseUrl = serverA.url("/").toString(),
+            allowInsecureForTests = true,
+            defaultHeaders = mapOf("X-App-Version-Code" to "7"),
+        )
+
+        client.get("/app/read", requiresAuth = false)
+        client.postJson("/app/write", "{}", requiresAuth = false)
+
+        repeat(2) { assertEquals("7", serverA.takeRequest().getHeader("X-App-Version-Code")) }
+    }
+
+    @Test
     fun refusesHttpWhenAllowInsecureIsFalse() = runTest {
         val client = KitHttpClient(
             baseUrl = "https://sdk.example.invalid",

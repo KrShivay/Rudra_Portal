@@ -67,6 +67,9 @@ object AppRoutes {
     /** POST /app/credit/v1/requests */
     fun appCreateCreditRequest(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/credit/v1/requests", requiresAuth = true, requiresIntegrity = true)
 
+    /** POST /app/devices/v1/bookings */
+    fun appCreateDeviceBooking(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/bookings", requiresAuth = true, requiresIntegrity = true)
+
     /** POST /app/upi/v1/dynamic-qr */
     fun appCreateDynamicQr(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/upi/v1/dynamic-qr", requiresAuth = true, requiresIntegrity = true)
 
@@ -126,8 +129,16 @@ object AppRoutes {
     /** POST /app/devices/v1/dispatches */
     fun appDispatchDevices(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/devices/v1/dispatches", requiresAuth = true, requiresIntegrity = true)
 
+    /** POST /app/downloads/v1/{id}/file */
+    fun appDownloadFile(id: String): AppRoute =
+        AppRoute(AppHttpMethod.POST, "/app/downloads/v1/${pathSegment(id)}/file", requiresAuth = true, requiresIntegrity = false)
+
     /** GET /app/profile/v1/me/profile/iibf/file */
     fun appDownloadIibfCertificate(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/profile/v1/me/profile/iibf/file", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /app/kyc/v1/documents/{documentId} */
+    fun appDownloadKycDocument(documentId: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/kyc/v1/documents/${pathSegment(documentId)}", requiresAuth = true, requiresIntegrity = false)
 
     /** PATCH /app/credit/v1/requests/{id} */
     fun appEditCreditRequest(id: String): AppRoute =
@@ -152,6 +163,9 @@ object AppRoutes {
     /** POST /app/cms/v1/fetch */
     fun appFetchCmsReference(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/cms/v1/fetch", requiresAuth = true, requiresIntegrity = false)
 
+    /** POST /app/pg/v1/bills/fetch */
+    fun appFetchPgBill(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/pg/v1/bills/fetch", requiresAuth = true, requiresIntegrity = false)
+
     /** GET /app/cms/v1/depositions/by-key/{key} */
     fun appFindCmsDeposition(key: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/cms/v1/depositions/by-key/${pathSegment(key)}", requiresAuth = true, requiresIntegrity = false)
@@ -169,6 +183,12 @@ object AppRoutes {
 
     /** GET /app/aeps/v1/limits */
     fun appGetAepsLimits(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/aeps/v1/limits", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /app/kyc/v1 */
+    fun appGetAgentKyc(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/kyc/v1", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /app/kyc/v1/record */
+    fun appGetAgentKycRecord(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/kyc/v1/record", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/bbps/v1/consent */
     fun appGetBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/bbps/v1/consent", requiresAuth = true, requiresIntegrity = false)
@@ -312,6 +332,10 @@ object AppRoutes {
      */
     fun appGetRechargeSuggestions(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/suggestions", requiresAuth = true, requiresIntegrity = false)
 
+    /** GET /app/transactions/v1/refunds/{id} */
+    fun appGetRefund(id: String): AppRoute =
+        AppRoute(AppHttpMethod.GET, "/app/transactions/v1/refunds/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
+
     /** GET /app/registration/v1/{option} */
     fun appGetRegistrationStep(option: String): AppRoute =
         AppRoute(AppHttpMethod.GET, "/app/registration/v1/${pathSegment(option)}", requiresAuth = true, requiresIntegrity = false)
@@ -422,6 +446,9 @@ object AppRoutes {
     /** POST /app/dmt/v1/senders/beneficiaries/lookup */
     fun appListDmtBeneficiaries(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/beneficiaries/lookup", requiresAuth = true, requiresIntegrity = false)
 
+    /** GET /app/downloads/v1 */
+    fun appListDownloads(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/downloads/v1", requiresAuth = true, requiresIntegrity = false)
+
     /**
      * GET /app/upi/v1/dynamic-qr
      * // query: from, to, cursor, limit
@@ -445,6 +472,9 @@ object AppRoutes {
 
     /** GET /app/pg/v1/accounts */
     fun appListPgAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/accounts", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /app/pg/v1/billers */
+    fun appListPgBillers(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/billers", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/pg/v1/credit/accounts */
     fun appListPgCreditAccounts(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/pg/v1/credit/accounts", requiresAuth = true, requiresIntegrity = false)
@@ -488,6 +518,12 @@ object AppRoutes {
      * // query: operatorCode, circleCode
      */
     fun appListRechargePlans(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/recharge/v1/plans", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /app/transactions/v1/refunds
+     * // query: from, to, status, cursor, limit, service
+     */
+    fun appListRefunds(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/transactions/v1/refunds", requiresAuth = true, requiresIntegrity = false)
 
     /** GET /app/registration/v1 */
     fun appListRegistrations(): AppRoute = AppRoute(AppHttpMethod.GET, "/app/registration/v1", requiresAuth = true, requiresIntegrity = false)
@@ -666,6 +702,9 @@ object AppRoutes {
     /** POST /app/push/v1/push-tokens */
     fun appRegisterPushToken(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/push/v1/push-tokens", requiresAuth = true, requiresIntegrity = false)
 
+    /** POST /app/kyc/v1/otp/resend */
+    fun appResendAgentKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/kyc/v1/otp/resend", requiresAuth = true, requiresIntegrity = false)
+
     /** POST /app/cms/v1/depositions/{id}/resend */
     fun appResendCmsDepositionOtp(id: String): AppRoute =
         AppRoute(AppHttpMethod.POST, "/app/cms/v1/depositions/${pathSegment(id)}/resend", requiresAuth = true, requiresIntegrity = false)
@@ -705,12 +744,18 @@ object AppRoutes {
     /** POST /app/aeps/v1/intents */
     fun appStartAepsIntent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/aeps/v1/intents", requiresAuth = true, requiresIntegrity = false)
 
+    /** POST /app/kyc/v1/otp */
+    fun appStartAgentKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/kyc/v1/otp", requiresAuth = true, requiresIntegrity = false)
+
     /** POST /app/dmt/v1/senders/kyc/otp */
     fun appStartDmtKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/dmt/v1/senders/kyc/otp", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/pg/v1/customers/{customerId}/digilocker/start */
     fun appStartPgCustomerKyc(customerId: String): AppRoute =
         AppRoute(AppHttpMethod.POST, "/app/pg/v1/customers/${pathSegment(customerId)}/digilocker/start", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /app/kyc/v1/biometric */
+    fun appSubmitAgentKycBiometric(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/kyc/v1/biometric", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/bbps/v1/consent */
     fun appSubmitBbpsConsent(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/bbps/v1/consent", requiresAuth = true, requiresIntegrity = false)
@@ -743,6 +788,9 @@ object AppRoutes {
 
     /** POST /app/settlement/v1/slips */
     fun appUploadSettlementSlip(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/settlement/v1/slips", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /app/kyc/v1/otp/verify */
+    fun appVerifyAgentKycOtp(): AppRoute = AppRoute(AppHttpMethod.POST, "/app/kyc/v1/otp/verify", requiresAuth = true, requiresIntegrity = false)
 
     /** POST /app/cms/v1/depositions/{id}/verify */
     fun appVerifyCmsDeposition(id: String): AppRoute =

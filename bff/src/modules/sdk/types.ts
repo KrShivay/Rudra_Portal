@@ -20,6 +20,7 @@ export interface SdkClientRecord {
 }
 
 export interface SdkSession {
+  field?: { sessionId: string; deviceId: string; generation: number };
   clientDbId: string;
   clientId: string;
   tenant: string;

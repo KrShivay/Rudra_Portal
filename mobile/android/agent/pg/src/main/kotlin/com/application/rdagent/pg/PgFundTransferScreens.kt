@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.MaskedBalance
+import com.application.rdagent.common.ui.WalletBalanceRow
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitButton
@@ -226,9 +227,13 @@ fun PgIntraFtScreen(
                                             formatRupees(quote.customCharge),
                                         ),
                                         KitKeyValueRow(tStrings.finalNetAmountLabel, formatRupees(quote.finalAmount)),
-                                        KitKeyValueRow(strings.availableBalanceLabel, formatRupees(quote.balance)),
                                     ),
                                     modifier = Modifier.testTag("pg-intra-quote-summary"),
+                                )
+                                WalletBalanceRow(
+                                    label = strings.availableBalanceLabel,
+                                    amountPaise = quote.balance,
+                                    modifier = Modifier.testTag("pg-intra-quote-balance"),
                                 )
                                 KitButton(
                                     label = tStrings.sendIntraFtAction,

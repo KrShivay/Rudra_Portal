@@ -520,6 +520,28 @@ class MoneySubmitterTest {
         assertTrue(store.records().isEmpty())
     }
 
+    @Test
+    fun returnsFailedOutcomeWhenAuthRefreshThrowsAppAuthExceptionOnNetworkOrServerError() = runTest {
+        for (err in listOf(
+            com.application.rdagent.common.session.AppAuthException("NETWORK_ERROR", "No internet"),
+            com.application.rdagent.common.session.AppAuthException("SERVER_ERROR", "Down", status = 500, requestId = "r-500"),
+        )) {
+            val failingSession = object : AgentSession {
+                override val state = MutableStateFlow<SessionState>(SessionState.Active("agent"))
+                override suspend fun authHeaders(): Map<String, String> = throw err
+            }
+            val store = memory()
+            val outcome = MoneySubmitter(
+                FakeAppTransport { error("Unexpected money send") },
+                failingSession,
+                Prompt("111111"),
+                store,
+                clock = { currentTime },
+            ).submit(action())
+            assertTrue("Expected Pending outcome for ${err.code}", outcome is MoneyOutcome.Pending<*>)
+        }
+    }
+
     private fun action(amount: Long = 500, poll: (suspend (Result) -> Result)? = null) = MoneyAction(
         serviceId = "recharge",
         route = ROUTE,

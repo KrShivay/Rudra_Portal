@@ -339,6 +339,9 @@ async function setupFixture(opts?: { corruptBrand?: boolean }) {
   const trailPoints = new Set<string>();
 
   const sdkRepository: SdkRepository = {
+    async getAttendanceTrackingSettings() {
+      return { trackingIntervalMinutes: 5, trackingEndTime: "20:00" };
+    },
     async saveFile({ clientId, subject, sha256, mime, size }) {
       const id = randomUUID();
       files.set(id, { id, clientId, subject, mime, size, status: "uploaded" });

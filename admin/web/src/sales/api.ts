@@ -17,6 +17,14 @@ export const salesApi = api.enhanceEndpoints({
     getHierarchyTree: reads,
     getHierarchyPath: reads,
     listHierarchyTailMappings: reads,
+    commitAdminEmployeeImport: writes,
+    downloadAdminEmployeeImportTemplate: {
+      // The generated endpoint describes a CSV download; keep the text serializable in Redux.
+      query: () => ({
+        url: "/admin/employees/v1/import/template",
+        responseHandler: "content-type",
+      }),
+    },
     createAdminEmployee: writes,
     updateAdminEmployee: writes,
     moveAdminEmployee: writes,
