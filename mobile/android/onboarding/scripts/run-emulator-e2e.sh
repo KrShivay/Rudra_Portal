@@ -28,7 +28,8 @@ printf 'Emulator e2e output: %s\n' "$results"
 relay_pid=
 serial=
 reversed=
-reverse_ports=(3999)
+# 8443: a WebView resolves *.localhost to the device itself, so nginx is tunnelled too.
+reverse_ports=(3999 8443)
 local_host=10.0.2.2
 cleanup() {
     if [[ -n "$reversed" ]]; then
@@ -62,8 +63,7 @@ if [[ -n "$device" ]]; then
     if [[ "$device" == *:* ]]; then "$adb" connect "$device" >/dev/null; fi
     [[ $("$adb" -s "$device" get-state 2>/dev/null) == device ]] || { echo "Device $device is not connected and authorised." >&2; exit 1; }
     serial=$device
-    # A physical device can't use the emulator's 10.0.2.2 host alias: tunnel nginx too.
-    reverse_ports=(3999 8443)
+    # A physical device can't use the emulator's 10.0.2.2 host alias.
     local_host=127.0.0.1
 elif ! serial=$(find_avd); then
     nohup "$emulator" -avd "$avd" -no-window -no-audio </dev/null >"$results/emulator.log" 2>&1 &

@@ -245,7 +245,7 @@ it("keeps the workspace visible with submit disabled after cancelling authentica
   expect(screen.getByRole("heading", { name: "Customer" })).toBeVisible();
   expect(screen.getByText("Authenticate for today to submit transactions.")).toBeVisible();
   expect(button("Next")).toBeDisabled();
-  fireEvent.click(button("Authenticate for today"));
+  fireEvent.click(screen.getByTestId("aeps-transaction-authenticate"));
   expect(await screen.findByRole("dialog", { name: "Authenticate for today" })).toBeVisible();
 });
 
@@ -988,4 +988,125 @@ it("localizes AePS tabs and unavailable auth state in Hindi", async () => {
   } finally {
     act(() => setLanguage("en"));
   }
+});
+
+it("explains daily agent authentication beside Next and preserves details across cancel and retry", async () => {
+  let failAuth = true;
+  let authed = false;
+  await open({
+    authenticated: false,
+    overrides: [
+      http.get(`${apiUrl}/portal/aeps/v1/authentication`, () =>
+        HttpResponse.json(
+          authed
+            ? { authenticated: true, validUntil: new Date(Date.now() + 3600_000).toISOString() }
+            : { authenticated: false },
+        ),
+      ),
+      http.post(`${apiUrl}/portal/aeps/v1/authenticate`, () => {
+        if (failAuth) {
+          failAuth = false;
+          return HttpResponse.json(
+            {
+              code: "AGENT_AUTH_FAILED",
+              detail: "Fingerprint verification failed.",
+            },
+            { status: 422 },
+          );
+        }
+        authed = true;
+        return HttpResponse.json({
+          authenticated: true,
+          validUntil: new Date(Date.now() + 3600_000).toISOString(),
+        });
+      }),
+    ],
+  });
+  const initialDialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  fireEvent.click(within(initialDialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+  await fillCustomer("1000");
+  fireEvent.click(screen.getByRole("checkbox", { name: /customer has consented/ }));
+  expect(button("Next")).toBeDisabled();
+
+  const customerForm = screen.getByTestId("aeps-customer-form");
+  const localAuth = within(customerForm).getByTestId("aeps-customer-auth-required");
+  expect(localAuth).toBeVisible();
+  expect(localAuth).toHaveTextContent(/agent fingerprint/i);
+  expect(localAuth).toHaveTextContent(/customer fingerprint/i);
+  const localAuthBtn = within(localAuth).getByTestId("aeps-customer-authenticate");
+  expect(localAuthBtn).toHaveTextContent("Authenticate for today");
+
+  // Start and cancel authentication: details remain intact and Next stays disabled.
+  fireEvent.click(localAuthBtn);
+  const cancelDialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  fireEvent.click(within(cancelDialog).getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByLabelText("Customer mobile number")).toHaveValue(mobile);
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("2345 6789 0124");
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("1000");
+  expect(screen.getByRole("checkbox", { name: /customer has consented/ })).toBeChecked();
+  expect(button("Next")).toBeDisabled();
+
+  // Start, fail once, and retry authentication: details remain intact.
+  fireEvent.click(screen.getByTestId("aeps-customer-authenticate"));
+  const authDialog = await screen.findByRole("dialog", { name: "Authenticate for today" });
+  fireEvent.click(within(authDialog).getByTestId("aeps-auth-consent"));
+  await capture({ agent: true });
+  fireEvent.click(within(authDialog).getByTestId("aeps-auth-submit"));
+  expect(await within(authDialog).findByText("Fingerprint verification failed.")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Next", hidden: true })).toBeDisabled();
+
+  await capture({ agent: true });
+  fireEvent.click(within(authDialog).getByTestId("aeps-auth-submit"));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  await waitFor(() => expect(button("Next")).toBeEnabled());
+  expect(screen.queryByTestId("aeps-customer-auth-required")).toBeNull();
+
+  // Entered details are preserved and field validation still runs before advancing.
+  expect(screen.getByLabelText("Customer mobile number")).toHaveValue(mobile);
+  expect(screen.getByLabelText("Aadhaar number")).toHaveValue("2345 6789 0124");
+  expect(screen.getByLabelText("Amount (₹)")).toHaveValue("1000");
+  expect(screen.getByRole("checkbox", { name: /customer has consented/ })).toBeChecked();
+
+  fill("Customer mobile number", "123");
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Enter the 10-digit customer mobile number.")).toBeVisible();
+  expect(screen.queryByRole("heading", { name: "Fingerprint" })).toBeNull();
+
+  fill("Customer mobile number", mobile);
+  fireEvent.click(button("Next"));
+  expect(await screen.findByRole("heading", { name: "Fingerprint" })).toBeVisible();
+});
+
+it("shows a Transaction type heading, separates Today from services, and keeps the active service visible across steps", async () => {
+  await open();
+  expect(await screen.findByTestId("aeps-transaction-type-heading")).toHaveTextContent(
+    "Transaction type",
+  );
+  const serviceTabs = screen.getByTestId("aeps-navigation");
+  for (const label of [
+    "Cash withdrawal",
+    "Cash deposit",
+    "Balance enquiry",
+    "Mini statement",
+    "Aadhaar Pay",
+  ]) {
+    expect(within(serviceTabs).getByRole("tab", { name: label })).toBeInTheDocument();
+  }
+  expect(within(serviceTabs).queryByRole("tab", { name: "Today" })).toBeNull();
+  const historyTabs = screen.getByTestId("aeps-history-navigation");
+  expect(within(historyTabs).getByRole("tab", { name: "Today" })).toBeInTheDocument();
+
+  fireEvent.click(within(serviceTabs).getByRole("tab", { name: "Cash deposit" }));
+  expect(within(serviceTabs).getByRole("tab", { name: "Cash deposit" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  expect(screen.getByTestId("aeps-active-service")).toHaveTextContent("Cash deposit");
+
+  await fillCustomer("1000");
+  await fingerprintStep();
+  expect(screen.getByTestId("aeps-active-service")).toHaveTextContent("Cash deposit");
 });

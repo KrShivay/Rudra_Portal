@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { expect, test as base, type Locator, type Page } from "@playwright/test";
 import { apiUrl, fixtures } from "../support/helpers";
+import { geoHeader } from "../support/geo";
 import { localSecrets } from "../support/local-deploy";
 import { openServicesMenu, primaryNavigation } from "../support/navigation";
 import { mockRdService } from "../support/rd-service";
@@ -346,6 +347,21 @@ test("records UX8d efficiency metrics across the 6 end-to-end journeys and check
   {
     const realNow = Date.now();
     await goHome(page);
+    // The page then finds every location fix a day old, and the BFF refuses one from the future.
+    // Stamp fixes with the page's clock and send the real time.
+    await page.evaluate(() => {
+      const geo = navigator.geolocation;
+      const locate = geo.getCurrentPosition.bind(geo);
+      geo.getCurrentPosition = (ok, failed, options) =>
+        locate(
+          ({ coords }) => ok({ coords, timestamp: Date.now() } as GeolocationPosition),
+          failed,
+          options,
+        );
+    });
+    await page.route(`${apiUrl()}/**`, (route) =>
+      route.continue({ headers: { ...route.request().headers(), "x-geo": geoHeader() } }),
+    );
     await page.clock.setSystemTime(realNow + 86_400_000);
     const t0 = await tracker.start();
     await tracker.click(

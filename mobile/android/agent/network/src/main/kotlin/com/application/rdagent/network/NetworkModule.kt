@@ -61,7 +61,7 @@ object NetworkModule : AgentModule {
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
-                if (!state.profileLoaded && !state.loadingProfile) {
+                if (!state.profileLoaded) {
                     vm.loadProfile()
                 }
             }

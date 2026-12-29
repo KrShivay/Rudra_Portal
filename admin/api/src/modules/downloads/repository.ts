@@ -1,12 +1,12 @@
-import { asc, eq, getTableColumns } from "drizzle-orm";
+import { and, asc, eq, getTableColumns, isNull } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { downloads } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 
-const { data, ...metadata } = getTableColumns(downloads);
+const { data, removedAt, ...metadata } = getTableColumns(downloads);
 void data;
-type Values = Omit<typeof downloads.$inferInsert, "id">;
+type Values = Omit<typeof downloads.$inferInsert, "id" | "removedAt">;
 const notFound = (reason: string) =>
   new ApplicationError(404, "NOT_FOUND", "Download not found", undefined, { reason });
 
@@ -16,6 +16,7 @@ export function createDownloadRepository(db: Database["db"]) {
       db
         .select(metadata)
         .from(downloads)
+        .where(isNull(removedAt))
         .orderBy(asc(downloads.category), asc(downloads.sortOrder), asc(downloads.id)),
     create: (context: AuditContext, values: Values) =>
       db.transaction(async (tx) => {
@@ -28,7 +29,7 @@ export function createDownloadRepository(db: Database["db"]) {
         const [item] = await tx
           .update(downloads)
           .set(values)
-          .where(eq(downloads.id, id))
+          .where(and(eq(downloads.id, id), isNull(removedAt)))
           .returning(metadata);
         if (!item) throw notFound("STAFF_DOWNLOAD_UPDATE_ID_UNKNOWN");
         await appendAudit(tx, context, "download.update", id);
@@ -37,8 +38,9 @@ export function createDownloadRepository(db: Database["db"]) {
     remove: (context: AuditContext, id: string) =>
       db.transaction(async (tx) => {
         const [item] = await tx
-          .delete(downloads)
-          .where(eq(downloads.id, id))
+          .update(downloads)
+          .set({ removedAt: new Date() })
+          .where(and(eq(downloads.id, id), isNull(removedAt)))
           .returning({ id: downloads.id });
         if (!item) throw notFound("STAFF_DOWNLOAD_DELETE_ID_UNKNOWN");
         await appendAudit(tx, context, "download.delete", id);

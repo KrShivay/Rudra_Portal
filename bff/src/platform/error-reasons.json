@@ -5589,6 +5589,111 @@
     "meaning": "Sales team database is unavailable."
   },
   {
+    "reason": "SALES_DSR_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Sales database unavailable."
+  },
+  {
+    "reason": "SALES_DSR_READ_DENIED",
+    "code": "SALES_DSR_FORBIDDEN",
+    "meaning": "Caller lacks sales.dsr.read."
+  },
+  {
+    "reason": "SALES_DSR_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_DSR_NOT_FOUND",
+    "meaning": "Employee or manager outside visible scope or missing."
+  },
+  {
+    "reason": "SALES_DSR_INVALID_DATES",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Invalid daily report date range."
+  },
+  {
+    "reason": "SALES_DSR_INVALID_CURSOR",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Invalid activity cursor."
+  },
+  {
+    "reason": "SALES_REPORT_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Sales reports database is unavailable."
+  },
+  {
+    "reason": "SALES_REPORT_READ_DENIED",
+    "code": "SALES_REPORTS_FORBIDDEN",
+    "meaning": "Caller lacks sales.reports.read."
+  },
+  {
+    "reason": "SALES_REPORT_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_REPORT_NOT_FOUND",
+    "meaning": "Report unknown, not published, not shared with the role, or its data is not allowed."
+  },
+  {
+    "reason": "SALES_REPORT_CONFIG_INVALID",
+    "code": "SALES_REPORT_NOT_FOUND",
+    "meaning": "The published configuration no longer fits the allowed data sets."
+  },
+  {
+    "reason": "SALES_REPORT_VERSION_CHANGED",
+    "code": "SALES_REPORT_CHANGED",
+    "meaning": "Another version was published since the report was opened."
+  },
+  {
+    "reason": "SALES_REPORT_NO_TABLE",
+    "code": "SALES_REPORT_FILE_ONLY",
+    "meaning": "The report has no on-screen table."
+  },
+  {
+    "reason": "SALES_REPORT_INPUT_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Filters, dates or opened row do not fit the report."
+  },
+  {
+    "reason": "SALES_REPORT_STATEMENT_TIMEOUT",
+    "code": "SALES_REPORT_TOO_LARGE",
+    "meaning": "The report query passed the database time limit."
+  },
+  {
+    "reason": "SALES_REPORT_DOWNLOAD_OFF",
+    "code": "SALES_REPORT_NO_FILE",
+    "meaning": "The report setup does not offer a direct file."
+  },
+  {
+    "reason": "SALES_REPORT_BACKGROUND_OFF",
+    "code": "SALES_REPORT_NO_FILE",
+    "meaning": "The report setup does not offer a background file."
+  },
+  {
+    "reason": "SALES_REPORT_FILE_ROW_LIMIT",
+    "code": "SALES_REPORT_FILE_TOO_LONG",
+    "meaning": "The direct file has more rows than allowed."
+  },
+  {
+    "reason": "SALES_REPORT_EXPORT_OPEN",
+    "code": "SALES_REPORT_EXPORT_BUSY",
+    "meaning": "The employee already has a background file being prepared."
+  },
+  {
+    "reason": "SALES_REPORT_EXPORT_UNKNOWN",
+    "code": "SALES_REPORT_EXPORT_NOT_FOUND",
+    "meaning": "Background file unknown or asked for by someone else."
+  },
+  {
+    "reason": "SALES_REPORT_EXPORT_RIGHT_LOST",
+    "code": "SALES_REPORT_EXPORT_NOT_FOUND",
+    "meaning": "The employee may no longer open the report of this file."
+  },
+  {
+    "reason": "SALES_REPORT_EXPORT_UNFINISHED",
+    "code": "SALES_REPORT_EXPORT_NOT_READY",
+    "meaning": "Background file is not ready or failed."
+  },
+  {
+    "reason": "SALES_REPORT_EXPORT_GONE",
+    "code": "SALES_REPORT_EXPORT_EXPIRED",
+    "meaning": "Background file passed its time limit."
+  },
+  {
     "reason": "SALES_TEAM_LIST_FORBIDDEN",
     "code": "SALES_TEAM_FORBIDDEN",
     "meaning": "Caller lacks sales.team.read permission."

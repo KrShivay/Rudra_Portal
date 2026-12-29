@@ -11,6 +11,7 @@ import dev.rd.kit.location.tracking.TrackingController
 import dev.rd.kit.location.tracking.UploadOutcome
 import dev.rd.kit.location.tracking.parseTrailUploadOutcome
 import dev.rd.kit.location.tracking.toServerPayload
+import dev.rd.session.SessionAuthException
 import dev.rd.session.SessionJson
 import dev.rd.session.SessionTransport
 import java.util.concurrent.atomic.AtomicInteger
@@ -105,7 +106,11 @@ class DefaultSalesAttendanceGateway(
 ) : SalesAttendanceGateway {
 
     override suspend fun fetchDay(): FieldAttendanceDayDto? {
-        val headers = authHeadersProvider() ?: return null
+        val headers = try {
+            authHeadersProvider()
+        } catch (_: SessionAuthException) {
+            return null
+        } ?: return null
         val response = runCatching {
             transportProvider().get(
                 pathOrUrl = "/field/attendance/v1/day",
@@ -120,7 +125,11 @@ class DefaultSalesAttendanceGateway(
     }
 
     override suspend fun mintSdkSession(): FieldSdkSessionDto? {
-        val headers = authHeadersProvider() ?: return null
+        val headers = try {
+            authHeadersProvider()
+        } catch (_: SessionAuthException) {
+            return null
+        } ?: return null
         val response = runCatching {
             transportProvider().postJson(
                 pathOrUrl = "/field/attendance/v1/sdk-session",

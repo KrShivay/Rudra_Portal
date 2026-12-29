@@ -1,6 +1,6 @@
 # Local deploy load tests
 
-**Known broken:** the login step (`load/auth.mjs`) still expects the old arithmetic captcha. The BFF now sends a 5-digit image captcha, so smoke, peak and soak cannot sign in. The fix is queued as LOAD-1.
+**Sign-in (LOAD-1):** `load/sse-holders.mjs` signs in on the Mac host using the same test-only Redis inbox path as `e2e/support/helpers.ts` (`load/test-inbox.mjs` keeps one reader open for the AUTH-3 image captcha answers; no BFF bypass). Every request carries a fresh `X-Geo` header (`precise,real`), and `terms` is accepted via `/portal/profile/v1/me/profile/terms` when `termsAccepted` is `false` (TNC-1). `load/run.sh` writes the active session cookies to a temporary `0600` file (`k6-sessions.json`, removed on cleanup) so k6 reuses the exact same agent sessions without solving captchas inside Docker and without evicting SSE holder sessions under AUTH-4 single-session mode.
 
 Use Node 22 and the local deploy with PostgreSQL, Redis, the BFF worker, the Core simulator, and nginx running. Run from the repository root with Colima's Docker context selected. The runner uses `grafana/k6:1.0.0` in the VM's host network and opens the SSE connections from Node on the Mac. Stop other suites that reset simulator scenarios or fixtures before starting a run.
 
@@ -40,7 +40,7 @@ pnpm load:soak
 LOAD_SEED_ALLOW=local pnpm load:cleanup
 ```
 
-Seeding reads the deployed `bff.env`, `migrator.env` and `core-sim.env`. It requires the local BFF migrator role and the migrated simulator runtime role. The seed checks that the BFF and simulator database URLs point to loopback and the `bff` and `coresim` databases. The fixtures use deterministic UUIDs and the reserved mobiles `9999100001` through `9999105000`. They have working password, PIN and TPIN credentials, all entitlements, funded simulator wallets, a verified DMT sender and beneficiary, and an eligible settlement account. The accounts and settlement eligibility are provisioned up front so onboarding and the payout cooldown are outside the workload. AePS uses the simulator's fictional biometric capture.
+Seeding reads the deployed `bff.env`, `migrator.env` and `core-sim.env`. It requires the local BFF migrator role and the migrated simulator runtime role. The seed checks that the BFF and simulator database URLs point to loopback and the `bff` and `coresim` databases. The fixtures use deterministic UUIDs and the reserved mobiles `9999700001` through `9999705000` (outside the `99991xxxxx` onboarding test range). They have working password, PIN and TPIN credentials, all entitlements, funded simulator wallets, a verified DMT sender and beneficiary, and an eligible settlement account. The accounts and settlement eligibility are provisioned up front so onboarding and the payout cooldown are outside the workload. AePS uses the simulator's fictional biometric capture.
 
 You can rerun the seed to complete partial provisioning. Existing fixture balances, transactions and credentials are preserved. Each seed adds a simulator success rule per load agent with a deterministic response delay between 100 and 400 ms for money creates. Run the seed again if another local suite has cleared simulator scenarios. Cleanup covers the full reserved cohort regardless of `--count`, revokes its sessions and removes its BFF and simulator rows. Audit records remain, and short-lived caches and rate counters expire normally.
 
@@ -52,7 +52,7 @@ You can rerun the seed to complete partial provisioning. Existing fixture balanc
 | Peak    | 3 minutes to 5,000  | 30 seconds to 100 | 500/min        | 15 minutes     |
 | Soak    | 3 minutes to 5,000  | 30 seconds to 100 | 500/min        | 30 minutes     |
 
-The runner starts k6 after all SSE streams have delivered their first bytes. Money starts after the browse ramp. Each k6 VU and SSE holder signs in once using the password and then PIN, solving the captcha (see the note above). The clients reuse the rotated session cookie.
+The runner starts k6 after all SSE streams have delivered their first bytes. Money starts after the browse ramp. `load/sse-holders.mjs` signs in each agent once on the host using password, the AUTH-3 image captcha answer from the local test inbox, PIN, and TNC-1 terms acceptance if needed. `load/run.sh` passes the active session cookies to k6 in a temporary `0600` file (deleted on exit) so each agent keeps a single active session under AUTH-4.
 
 Browsing loops through home, dashboard summary when deployed, wallet, statement, the first report page, and recharge, BBPS and AePS catalogues. Each loop ends with 8–12 seconds of think time. The money scenario schedules an even mix of recharge, BBPS payment after bill fetch, DMT transfer after quote, settlement payout after quote and AePS withdrawal. Every create sends a new idempotency key and the TPIN. At peak this is 100 arrivals/min per service. Money uses up to 128 VUs, with 64 preallocated.
 
@@ -64,4 +64,4 @@ Each run writes a UTC-timestamped directory under `load/results/`. The runner re
 - `sse-summary.json` gives peak and minimum connected counts after readiness, failures, unexpected disconnects, reconnect attempts and successful reconnects. Shutdown closes streams and leaves the final connected count at zero. Look at `minConnectedAfterReady` and the disconnect counters for steady-state coverage. After k6 finishes, `load/sse-check.mjs` fails the run if the holders never reached readiness, `minConnectedAfterReady` fell below 99 % of the target, any SSE response was a 5xx, or any login failed. `SSE_DROP_TOLERANCE` (0–1, default 0.01) changes the allowed drop. A k6 threshold failure keeps its own exit code.
 - The optional [ops stack](../deploy/ops/) can show BFF, worker, Redis and Postgres behavior. For the soak, compare memory, pool usage and open connections through the steady window and after shutdown to check for sustained growth. k6 and SSE results alone cannot establish the memory target.
 
-The static checks are `node --check` on the load scripts, `bash -n load/run.sh load/seed.sh`, `node --test load/seed-guard.test.mjs`, BFF typecheck and lint, and Prettier over `load/**/*.{js,mjs,ts,json,md}`.
+The static checks are `node --check` on the load scripts, `bash -n load/run.sh load/seed.sh`, `node --test load/*.test.mjs`, BFF typecheck and lint, and Prettier over `load/**/*.{js,mjs,ts,json,md}`.

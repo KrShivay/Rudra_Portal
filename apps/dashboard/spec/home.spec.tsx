@@ -100,6 +100,7 @@ it("shows mobile shortcuts and opens a receipt from the filtered recent list", a
     expect(openServices).toHaveBeenCalledOnce();
 
     const hero = screen.getByRole("region", { name: "Today at a glance" });
+    expect(getComputedStyle(hero).color).toBe("var(--rd-p-navigation-active-text)");
     expect(within(hero).getByText("Fictional Agent")).toBeVisible();
     expect(within(hero).getByRole("link", { name: "Add money" })).toHaveAttribute(
       "href",

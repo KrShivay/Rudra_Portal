@@ -3,7 +3,7 @@ import { useForm, type FieldErrors } from "react-hook-form";
 import { useStore } from "react-redux";
 import { useSearchParams } from "react-router-dom";
 import ArrowForwardOutlined from "@mui/icons-material/ArrowForwardOutlined";
-import { Box, TextField } from "@mui/material";
+import { Box, DialogActions, DialogContent, DialogTitle, TextField } from "@mui/material";
 import {
   createTransaction,
   useGetDthCustomerInfoMutation,
@@ -31,6 +31,7 @@ import {
   formColumnSx,
   Button,
   Chip,
+  Dialog,
   EmptyState,
   focusFirstError,
   formatDate,
@@ -53,6 +54,7 @@ import {
 } from "@rd/ui";
 import { PlansDialog, type Plan } from "./PlansDialog";
 import { RechargeAccess } from "./RechargeAccess";
+import { rechargeMessages } from "./messages";
 import {
   amountLabel,
   kinds,
@@ -79,6 +81,13 @@ const paymentFields = {
   "details.email": "email",
   amount: "amount",
 } as const;
+const kindIcons = {
+  prepaid: "smartphone",
+  postpaid: "receipt",
+  dth: "device",
+  ott: "hub",
+} as const satisfies Record<Kind, Parameters<typeof ServiceIcon>[0]["name"]>;
+
 const actionLayout = {
   flexDirection: { xs: "column", sm: "row" },
   "& > .MuiButton-root": { width: { xs: "100%", sm: "auto" } },
@@ -95,8 +104,10 @@ function RechargeForm({
 }) {
   const store = useStore() as ReturnType<typeof createApiStore>;
   const { language } = useLanguage();
+  const msg = rechargeMessages[language];
   const { notify } = useToast();
   const [step, setStep] = useState(0);
+  const [pendingKind, setPendingKind] = useState<Kind>();
   const [focusTick, setFocusTick] = useState(0);
   const formRef = useRef<HTMLDivElement>(null);
   const [lookupNumber, setLookupNumber] = useState("");
@@ -399,8 +410,7 @@ function RechargeForm({
 
   const unresolved = outcome?.status === "pending" || unknownSubmission;
 
-  function startNew() {
-    if (unresolved) return;
+  function applyKind(nextKind: Kind) {
     money.reset();
     rejection.current = undefined;
     preselectedKey.current = undefined;
@@ -409,9 +419,29 @@ function RechargeForm({
     setStep(0);
     setLookupNumber("");
     setPlan(undefined);
+    setShowPlans(false);
     setResultClosed(false);
+    setPendingKind(undefined);
+    dthInfo.reset();
     resetDraft();
-    onKindChange("prepaid");
+    onKindChange(nextKind);
+  }
+
+  function requestKindChange(nextKind: Kind) {
+    if (nextKind === kind || sent || unresolved || money.pending || money.dialogProps.open) return;
+    const hasDraft = Boolean(
+      draft.number || draft.operatorCode || draft.circleCode || draft.email || draft.amount || plan,
+    );
+    if (hasDraft) {
+      setPendingKind(nextKind);
+      return;
+    }
+    applyKind(nextKind);
+  }
+
+  function startNew() {
+    if (unresolved) return;
+    applyKind("prepaid");
   }
 
   const catalogueMissing =
@@ -525,15 +555,22 @@ function RechargeForm({
                           : ["number", "operatorCode"],
                     ),
                   content: (
-                    <Box ref={formRef} data-testid="recharge-step-number">
+                    <Box
+                      ref={formRef}
+                      data-testid="recharge-step-number"
+                      sx={{ display: "flex", flexDirection: "column", gap: 2, width: "100%" }}
+                    >
                       <SegmentedTabs
                         testId="recharge-kind-tabs"
                         label="Recharge type"
                         value={kind}
-                        onChange={onKindChange}
+                        onChange={requestKindChange}
+                        wrap
+                        prominent
                         tabs={(Object.keys(kinds) as Kind[]).map((value) => ({
                           value,
                           label: kinds[value],
+                          icon: <ServiceIcon name={kindIcons[value]} />,
                         }))}
                       />
                       {catalogueMissing ? (
@@ -971,6 +1008,29 @@ function RechargeForm({
                 onClose={() => setReceiptId(undefined)}
               />
             )}
+            <Dialog
+              testId="recharge-switch-dialog"
+              open={Boolean(pendingKind)}
+              aria-labelledby="recharge-switch-title"
+              onClose={() => setPendingKind(undefined)}
+            >
+              <DialogTitle id="recharge-switch-title">{msg.switchKindTitle}</DialogTitle>
+              <DialogContent>
+                <Typography>{msg.switchKindMessage}</Typography>
+              </DialogContent>
+              <DialogActions>
+                <Button testId="recharge-switch-cancel" onClick={() => setPendingKind(undefined)}>
+                  {msg.cancel}
+                </Button>
+                <Button
+                  testId="recharge-switch-confirm"
+                  variant="contained"
+                  onClick={() => pendingKind && applyKind(pendingKind)}
+                >
+                  {msg.discardAndSwitch}
+                </Button>
+              </DialogActions>
+            </Dialog>
             {leaveGuard}
           </Paper>
         </>

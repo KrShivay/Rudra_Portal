@@ -153,6 +153,8 @@ export const permissionLabelsHindi: Record<string, string> = {
   "perm.admin.employees.manage": "सेल्स कर्मचारियों का विवरण सँभालें",
   "perm.admin.overdue.read": "ओवरड्यू लोन अपलोड बैच देखें",
   "perm.admin.overdue.manage": "ओवरड्यू लोन अपलोड सँभालें",
+  "perm.admin.report-config.read": "सेल्स रिपोर्ट की सेटिंग देखें",
+  "perm.admin.report-config.manage": "सेल्स रिपोर्ट सँभालें",
   "perm.admin.hierarchy.read": "सेल्स का पदक्रम देखें",
   "perm.admin.hierarchy.manage": "सेल्स का पदक्रम सँभालें",
   "perm.kyc.cases.read": "KYC मामले देखें",
@@ -174,6 +176,8 @@ export const permissionLabelsHindi: Record<string, string> = {
   "perm.sales.joiners.read": "जॉइनर देखें",
   "perm.sales.visits.read": "विज़िट देखें",
   "perm.sales.visits.create": "विज़िट दर्ज करें",
+  "perm.sales.dsr.read": "दैनिक बिक्री गतिविधि रिपोर्ट देखें",
+  "perm.sales.reports.read": "रिपोर्ट देखें",
   "perm.sales.overdue.read": "बकाया ऋण देखें",
   "perm.sales.overdue.capture": "बकाया कॉल और विज़िट दर्ज करें",
 };

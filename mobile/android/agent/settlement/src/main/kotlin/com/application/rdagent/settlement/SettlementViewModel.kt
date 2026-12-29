@@ -235,6 +235,9 @@ class SettlementViewModel(
                     selectedAccountId = autoSelected,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingAccounts = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -266,6 +269,9 @@ class SettlementViewModel(
                     todayError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingToday = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -713,6 +719,9 @@ class SettlementViewModel(
                 responseSerializer = AppListSettlementBanksResponse.serializer(),
             )
             _state.update { it.copy(directoryBanks = resp.items, loadingDirectoryBanks = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingDirectoryBanks = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -741,6 +750,9 @@ class SettlementViewModel(
                 responseSerializer = AppListSettlementBankStatesResponse.serializer(),
             )
             _state.update { it.copy(directoryStates = resp.items, loadingDirectoryStates = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingDirectoryStates = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -768,6 +780,9 @@ class SettlementViewModel(
                 responseSerializer = AppListSettlementBankDistrictsResponse.serializer(),
             )
             _state.update { it.copy(directoryDistricts = resp.items, loadingDirectoryDistricts = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingDirectoryDistricts = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -794,6 +809,9 @@ class SettlementViewModel(
                 responseSerializer = AppListSettlementBankBranchesResponse.serializer(),
             )
             _state.update { it.copy(directoryBranches = resp.items, loadingDirectoryBranches = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingDirectoryBranches = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -1435,6 +1453,9 @@ class SettlementViewModel(
                 responseSerializer = AppGetTransactionResponse.serializer(),
             )
             _state.update { it.copy(receiptTxn = txn, loadingReceipt = false, receiptError = null) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingReceipt = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()

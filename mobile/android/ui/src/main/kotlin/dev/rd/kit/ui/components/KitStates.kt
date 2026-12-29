@@ -158,13 +158,15 @@ fun KitErrorState(
                 color = colors.textPrimary,
                 textAlign = TextAlign.Center,
             )
-            Text(
-                text = message,
-                style = KitTheme.type.small,
-                color = colors.textSecondary,
-                modifier = Modifier.fillMaxWidth(),
-                textAlign = TextAlign.Start,
-            )
+            if (message.isNotBlank()) {
+                Text(
+                    text = message,
+                    style = KitTheme.type.small,
+                    color = colors.textSecondary,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Start,
+                )
+            }
             if (action != null) {
                 action()
             } else if (!retryLabel.isNullOrBlank() && onRetry != null) {

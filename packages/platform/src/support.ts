@@ -10,10 +10,12 @@ export function useSupportIdentity(): SupportIdentity | undefined {
   if (session.status !== "active") return undefined;
 
   const mobile = session.agent.mobile;
+  const fullMobile = typeof mobile === "string" && /^(?:\+?91)?[6-9]\d{9}$/.test(mobile);
   const lastFour = typeof mobile === "string" ? mobile.match(/\d(\d{4})$/)?.[1] : undefined;
   return {
     agentCode: session.agent.agentCode,
     ...(lastFour ? { maskedMobile: `••••${lastFour}` } : {}),
+    ...(fullMobile ? { mobile } : {}),
   };
 }
 
@@ -31,6 +33,7 @@ export function useOutcomeSupport() {
   const build = useSupportBuild();
   const agentCode = identity?.agentCode;
   const maskedMobile = identity?.maskedMobile;
+  const mobile = identity?.mobile;
   const hours = brand?.support?.hours ?? portalBrand.support.hours;
   return useCallback(
     (occurredAt?: number | string | null, requestId?: string): OutcomeSupport => {
@@ -39,12 +42,12 @@ export function useOutcomeSupport() {
       return {
         version: build.version,
         build: build.build,
-        identity: agentCode ? { agentCode, maskedMobile } : undefined,
+        identity: agentCode ? { agentCode, maskedMobile, mobile } : undefined,
         occurredAt: Number.isFinite(parsed) ? parsed : Date.now(),
         ...(requestId ? { requestId } : {}),
         ...(hours ? { hours } : {}),
       };
     },
-    [build.version, build.build, agentCode, maskedMobile, hours],
+    [build.version, build.build, agentCode, maskedMobile, mobile, hours],
   );
 }

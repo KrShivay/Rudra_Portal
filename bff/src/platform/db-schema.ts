@@ -19,6 +19,7 @@ import {
   smallint,
   integer,
   primaryKey,
+  unique,
   uniqueIndex,
   index,
   boolean,
@@ -398,6 +399,7 @@ export const dmtReceipts = pgTable("dmt_receipts", {
 export const dmtBeneficiaryAccounts = pgTable("dmt_beneficiary_accounts", {
   beneficiaryId: uuid("beneficiary_id").primaryKey(),
   accountNumberEnc: text("account_number_enc").notNull(),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
 });
 
 export const settlementSlips = pgTable(
@@ -826,6 +828,7 @@ const contentColumns = () => ({
     .notNull()
     .references(() => backofficeUsers.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
 });
 
 export const banners = adminSchema.table(
@@ -873,6 +876,7 @@ export const serviceIncidents = pgTable(
       .notNull()
       .references(() => backofficeUsers.id),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
     check("service_incidents_status_check", sql`${table.status} in ('degraded','down')`),
@@ -899,6 +903,7 @@ export const downloads = adminSchema.table(
     data: bytea().notNull(),
     active: boolean().notNull().default(false),
     sortOrder: integer("sort_order").notNull().default(0),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (t) => [
     check(
@@ -1044,6 +1049,7 @@ export const onboardingDocuments = pgTable(
     type: text().notNull(),
     sha256: text().notNull(),
     dataEnc: text("data_enc").notNull(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [primaryKey({ columns: [table.applicationId, table.type, table.sha256] })],
 );
@@ -1711,6 +1717,7 @@ export const salesLeads = salesSchema.table(
       .where(
         sql`${table.status} in ('new', 'onboarding_in_progress', 'kyc_submitted', 'rejected')`,
       ),
+    index("sales_leads_fix_idx").on(table.locationFixAt),
     uniqueIndex("sales_leads_creator_idem_idx").on(table.createdByEmployeeId, table.idempotencyKey),
     index("sales_leads_owner_status_idx").on(
       table.ownerEmployeeId,
@@ -1779,6 +1786,7 @@ export const salesLeadEvents = salesSchema.table(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
+    index("sales_lead_events_time_idx").on(table.createdAt),
     index("sales_lead_events_lead_time_idx").on(
       table.leadId,
       table.createdAt.asc(),
@@ -1869,6 +1877,9 @@ export const salesVisits = salesSchema.table(
       table.subjectId,
       table.createdAt.desc(),
       table.id.desc(),
+    ),
+    index("sales_visits_work_time_idx").on(
+      sql`coalesce(${table.locationFixAt}, ${table.createdAt})`,
     ),
     index("sales_visits_employee_created_idx").on(table.employeeId, table.createdAt.desc()),
     check(
@@ -2086,4 +2097,98 @@ export const backofficeRoleResponsibilities = adminSchema.table(
       .references(() => backofficeResponsibilities.id),
   },
   (table) => [primaryKey({ columns: [table.roleId, table.responsibilityId] })],
+);
+
+export const salesReportDefinitions = salesSchema.table(
+  "report_definitions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    status: text({ enum: ["active", "archived"] })
+      .notNull()
+      .default("active"),
+    // The composite key to report_versions(report_id, id) lives in the migration.
+    publishedVersionId: uuid("published_version_id"),
+    version: integer().notNull().default(1),
+    createdBy: uuid("created_by").references(() => backofficeUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("sales_report_definitions_status_check", sql`${table.status} in ('active', 'archived')`),
+  ],
+);
+
+/** Never changed after insert; publishing moves the pointer on the definition. */
+export const salesReportVersions = salesSchema.table(
+  "report_versions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => salesReportDefinitions.id),
+    versionNo: integer("version_no").notNull(),
+    nameEn: text("name_en").notNull(),
+    nameHi: text("name_hi").notNull(),
+    groupEn: text("group_en").notNull(),
+    groupHi: text("group_hi").notNull(),
+    sort: integer().notNull().default(0),
+    roleIds: uuid("role_ids").array().notNull().default([]),
+    config: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdBy: uuid("created_by").references(() => backofficeUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("sales_report_versions_no_check", sql`${table.versionNo} > 0`),
+    unique("sales_report_versions_report_id_key").on(table.reportId, table.id),
+    unique("sales_report_versions_report_no_key").on(table.reportId, table.versionNo),
+  ],
+);
+
+/** Background report files. Expiry clears `requestEnc` and `dataEnc`; the row stays. */
+export const salesReportExports = salesSchema.table(
+  "report_exports",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    // The composite key to report_versions(report_id, id) lives in the migration.
+    reportId: uuid("report_id").notNull(),
+    versionId: uuid("version_id").notNull(),
+    language: text({ enum: ["en", "hi"] }).notNull(),
+    status: text({ enum: ["queued", "running", "ready", "failed", "expired"] })
+      .notNull()
+      .default("queued"),
+    requestEnc: text("request_enc"),
+    dataEnc: text("data_enc"),
+    rowCount: integer("row_count"),
+    capped: boolean().notNull().default(false),
+    failure: text({ enum: ["too_large", "not_allowed", "error"] }),
+    attempts: integer().notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+    expiresAt: timestamp("expires_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("sales_report_exports_open_idx")
+      .on(table.employeeId)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    index("sales_report_exports_employee_idx").on(table.employeeId, table.createdAt.desc()),
+    index("sales_report_exports_work_idx")
+      .on(table.createdAt)
+      .where(sql`${table.status} in ('queued', 'running')`),
+    index("sales_report_exports_expiry_idx")
+      .on(table.expiresAt)
+      .where(sql`${table.status} = 'ready'`),
+    check("sales_report_exports_language_check", sql`${table.language} in ('en', 'hi')`),
+    check(
+      "sales_report_exports_status_check",
+      sql`${table.status} in ('queued', 'running', 'ready', 'failed', 'expired')`,
+    ),
+    check(
+      "sales_report_exports_failure_check",
+      sql`${table.failure} is null or ${table.failure} in ('too_large', 'not_allowed', 'error')`,
+    ),
+  ],
 );

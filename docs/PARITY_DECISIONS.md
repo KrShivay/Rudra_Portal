@@ -159,15 +159,11 @@ Amount suggestions:
 
 ### Open questions for the Java team
 
-These are not yet in [CORE_CONTRACT.md](CORE_CONTRACT.md#questions-for-the-java-team):
-
-- Does any partner need a customer OTP on a DMT transfer?
-- Does any partner bank need merchant business details (ATO) during AePS daily authentication?
-- Are Yes Bank or Airtel AePS registration and mATM/POS device binding still needed, and will Core send them as dynamic registration flows?
+See the [consolidated list](CORE_CONTRACT.md#open-questions-for-java).
 
 ## Android agent app
 
-Legacy app (read only): `~/Documents/gitlabs/androidcico`. The web decisions above apply to the app too. App product decisions are in [P10_AGENT_APP.md](P10_AGENT_APP.md#2-owner-decisions). Dated 14 Dec 2026 unless said.
+Legacy app (read only): `~/Documents/gitlabs/androidcico`. The web decisions above apply to the app too. App product decisions are in [AGENT_APP.md](AGENT_APP.md#2-owner-decisions). Dated 14 Dec 2026 unless said.
 
 - SIM binding flow on the simulated provider: disclosure, permissions, SIM pick, silent SMS, polling.
 - Forgot and reset password, change password, change TPIN. No TPIN disable.
@@ -201,7 +197,7 @@ Legacy app (read only): `~/Documents/gitlabs/androidcico`. The web decisions abo
 
 ## Onboarding and KYC
 
-Legacy (read only): onboarding SDK `~/Documents/gitlabs/android-mobi`, KYC portal `~/Documents/gitlabs/EPA_PORTALS/PORTALS/kycportal`. Ownership, roles and first-release scope are in the project plan. Approved step order: [p8-onboarding-flow.md](p8-onboarding-flow.md). Dated 14 Dec 2026 unless said.
+Legacy (read only): onboarding SDK `~/Documents/gitlabs/android-mobi`, KYC portal `~/Documents/gitlabs/EPA_PORTALS/PORTALS/kycportal`. Ownership, roles and first-release scope are in [KYC_ONBOARDING.md](KYC_ONBOARDING.md). Approved step order: [ONBOARDING_FLOW.md](ONBOARDING_FLOW.md). Dated 14 Dec 2026 unless said.
 
 ### Onboarding SDK
 

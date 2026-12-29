@@ -82,7 +82,7 @@ object PgModule : AgentModule {
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
-                if (state.config == null && !state.loadingInitial) {
+                if (state.config == null) {
                     vm.loadInitial()
                 }
             }
@@ -419,7 +419,7 @@ object PgModule : AgentModule {
             val strings = rememberPgStrings()
 
             LaunchedEffect(vm) {
-                if (state.reportCatalogue.isEmpty() && !state.reportsLoading) {
+                if (state.reportCatalogue.isEmpty()) {
                     vm.loadReportCatalogue(strings)
                 }
             }
@@ -691,7 +691,7 @@ object PgModule : AgentModule {
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
-                if (state.transferConfig == null && !state.loadingConfig) vm.loadIntraInitial()
+                if (state.transferConfig == null) vm.loadIntraInitial()
             }
             LaunchedEffect(navEvent) {
                 if (navEvent == PgTransferNavEvent.OpenIntraReceipt) {
@@ -745,7 +745,7 @@ object PgModule : AgentModule {
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
-                if (state.transferConfig == null && !state.loadingInitial) vm.loadInterInitial()
+                if (state.transferConfig == null) vm.loadInterInitial()
             }
             LaunchedEffect(navEvent) {
                 if (navEvent == PgTransferNavEvent.OpenInterReceipt) {
@@ -799,7 +799,7 @@ object PgModule : AgentModule {
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
-                if (state.transferConfig == null && !state.loadingInitial) vm.loadAddFundsInitial()
+                if (state.transferConfig == null) vm.loadAddFundsInitial()
             }
             LaunchedEffect(navEvent) {
                 val ev = navEvent
@@ -864,7 +864,7 @@ object PgModule : AgentModule {
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
-                if (state.accounts.isEmpty() && !state.loadingAccounts) vm.loadCreditAccounts()
+                if (state.accounts.isEmpty()) vm.loadCreditAccounts()
             }
 
             AgentLeaveGuard(host.navigator, pgBusyPolicy(state.submitting || resuming(host), false, false, strings))

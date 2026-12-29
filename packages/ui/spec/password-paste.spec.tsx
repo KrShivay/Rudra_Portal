@@ -101,3 +101,20 @@ it.each([
 ])("applies the new password rule to %s", (value, valid) => {
   expect(isValidNewPassword(value)).toBe(valid);
 });
+
+it("preserves an explicit FormHelperTextProps data-testid on error", () => {
+  render(
+    <ThemeProvider>
+      <SensitiveInput
+        label="Confirm account"
+        testId="confirm-account"
+        value="123"
+        error
+        helperText="Mismatch"
+        FormHelperTextProps={{ ...({ "data-testid": "custom-confirm-error" } as object) }}
+        onChange={() => {}}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByTestId("custom-confirm-error")).toHaveTextContent("Mismatch");
+});

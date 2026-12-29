@@ -12,6 +12,7 @@ import com.application.rdsales.api.generated.FieldAuthOtpVerifyResponse
 import com.application.rdsales.api.generated.FieldAuthRefreshResponse
 import com.application.rdsales.api.generated.FieldJoinersSearchRequest
 import com.application.rdsales.api.generated.FieldMeResponse
+import com.application.rdsales.api.generated.FieldReportsRunRequest
 import com.application.rdsales.api.generated.FieldVisitsCreateRequest
 import dev.rd.kit.core.http.GeoFix
 import dev.rd.kit.core.http.RawHttpResponse
@@ -82,6 +83,8 @@ class FakeFieldTransport(
                             "sales.team.read",
                             "sales.overdue.read",
                             "sales.overdue.capture",
+                            "sales.dsr.read",
+                            "sales.reports.read",
                         ),
                         maskedMobile = "******4321",
                     ),
@@ -123,8 +126,41 @@ class FakeFieldTransport(
             pathOrUrl.startsWith("/field/overdue/v1/$DEBUG_OVERDUE_ID/history") -> ok(
                 """{"limit":20,"nextCursor":null,"items":[${visitsByKey.filterKeys { it.startsWith("overdue/") }.values.reversed().joinToString(",")}],"figureHistory":[{"asOfDate":"2026-12-28","overdueAmountPaise":1250050,"dpd":12,"listed":true},{"asOfDate":"2026-12-21","overdueAmountPaise":900000,"dpd":5,"listed":true}]}""",
             )
+            pathOrUrl.startsWith("/field/dsr/v1/") -> ok(debugDsr(pathOrUrl))
+            pathOrUrl == "/field/reports/v1/" -> ok(
+                """{"items":[{"id":"$DEBUG_REPORT_ID","versionId":"$DEBUG_REPORT_VERSION_ID","name":"Collection Summary","group":"Collections"},{"id":"$DEBUG_REPORT_LEADS_ID","versionId":"$DEBUG_REPORT_LEADS_VERSION_ID","name":"Lead Funnel","group":"Leads"}]}""",
+            )
+            pathOrUrl == "/field/reports/v1/exports" -> ok(
+                """{"items":[{"id":"$DEBUG_EXPORT_ID","reportId":"$DEBUG_REPORT_ID","name":"Collection Summary","status":"ready","failure":null,"rowCount":1,"capped":false,"createdAt":"2026-12-29T06:00:00Z","expiresAt":"2026-12-30T06:00:00Z"}]}""",
+            )
+            pathOrUrl.startsWith("/field/reports/v1/exports/") && pathOrUrl.endsWith("/file") ->
+                okCsv("\uFEFFEmployee,Amount (₹),Date\r\nAsha Verma,1250.50,2026-12-29")
+            pathOrUrl == "/field/reports/v1/$DEBUG_REPORT_ID" -> ok(DEBUG_REPORT_DETAIL)
+            pathOrUrl == "/field/reports/v1/$DEBUG_REPORT_LEADS_ID" -> ok(DEBUG_REPORT_LEADS_DETAIL)
             else -> problem(404, "NOT_FOUND", "Unknown debug route: $pathOrUrl")
         }
+    }
+
+    /** The same made-up day for everyone, repeated for each date that was asked for. */
+    private fun debugDsr(path: String): String {
+        fun param(name: String) = path.substringAfter("$name=", "").substringBefore('&')
+        fun person(id: String, code: String, name: String) =
+            """"employeeId":"$id","employeeCode":"$code","name":"$name","status":"active","totals":$DEBUG_DSR_TOTALS"""
+        val me = "11111111-1111-4111-8111-111111111111"
+        val mate = "22222222-2222-4222-8222-222222222222"
+        val range = """"fromDate":"${param("fromDate")}","toDate":"${param("toDate")}""""
+        if (path.contains("/activities?")) {
+            val date = param("date")
+            return """{"date":"$date","nextCursor":null,"items":[{"time":"${date}T09:30:00.000000Z","kind":"overdue_call","label":"Overdue call","outcomeLabel":"Payment made","subjectHidden":true,"distanceM":null},{"time":"${date}T06:10:00.000000Z","kind":"lead_visit","label":"Lead visit","outcomeLabel":"Interested","subjectHidden":false,"subjectId":"$mate","subjectName":"Gupta General Store","distanceM":41.6},{"time":"${date}T04:05:00.000000Z","kind":"punch_in","label":"Punch in","outcomeLabel":null,"subjectHidden":false,"distanceM":null}]}"""
+        }
+        if (path.startsWith("/field/dsr/v1/?")) {
+            return """{$range,"nextCursor":null,"items":[{${person(me, "EMP001", "Asha Verma")}},{${person(mate, "EMP002", "Ravi Kumar")}}]}"""
+        }
+        val last = java.time.LocalDate.parse(param("toDate"))
+        val days = generateSequence(java.time.LocalDate.parse(param("fromDate"))) { it.plusDays(1) }.takeWhile { it <= last }
+            .joinToString(",") { """{"date":"$it","totals":$DEBUG_DSR_TOTALS}""" }
+        val who = if (path.contains(mate)) person(mate, "EMP002", "Ravi Kumar") else person(me, "EMP001", "Asha Verma")
+        return """{$who,$range,"days":[$days]}"""
     }
 
     override suspend fun postJson(
@@ -254,6 +290,44 @@ class FakeFieldTransport(
                     )
                 }
             }
+            pathOrUrl == "/field/reports/v1/$DEBUG_REPORT_ID/lookup" -> ok(
+                """{"items":[{"value":"emp-1","label":"Asha Verma"},{"value":"emp-2","label":"Ravi Kumar"}]}""",
+            )
+            pathOrUrl.startsWith("/field/reports/v1/") && pathOrUrl.endsWith("/run") -> {
+                val req = SessionJson.decodeFromString(FieldReportsRunRequest.serializer(), jsonBody)
+                val badFilter = req.filters.orEmpty().firstOrNull {
+                    it.key !in setOf("status", "employee", "min_amount")
+                }
+                when {
+                    pathOrUrl.contains(DEBUG_REPORT_ID) && req.date == null -> RawHttpResponse(
+                        status = 422,
+                        body = """{"status":422,"code":"VALIDATION_ERROR","detail":"Invalid report input","requestId":"debug-req","fieldErrors":{"date":"Choose a date range."}}""".toByteArray(Charsets.UTF_8),
+                        etag = null,
+                        requestId = "debug-req",
+                        durationMs = 0L,
+                    )
+                    badFilter != null -> RawHttpResponse(
+                        status = 422,
+                        body = """{"status":422,"code":"VALIDATION_ERROR","detail":"Invalid report input","requestId":"debug-req","fieldErrors":{"filters.${badFilter.key}":"Invalid filter."}}""".toByteArray(Charsets.UTF_8),
+                        etag = null,
+                        requestId = "debug-req",
+                        durationMs = 0L,
+                    )
+                    req.path.orEmpty().isEmpty() ->
+                        ok("""{"items":[{"cells":["Asha Verma","125050","2026-12-29"],"key":"[\"emp-1\"]"}],"nextCursor":null,"capped":false}""")
+                    else ->
+                        ok("""{"items":[{"cells":["Gupta General Store","50000"],"key":null}],"nextCursor":null,"capped":false}""")
+                }
+            }
+            pathOrUrl.startsWith("/field/reports/v1/") && pathOrUrl.endsWith("/download") ->
+                okCsv("\uFEFFEmployee,Amount (₹),Date\r\nAsha Verma,1250.50,2026-12-29")
+            pathOrUrl.startsWith("/field/reports/v1/") && pathOrUrl.endsWith("/exports") -> RawHttpResponse(
+                status = 202,
+                body = """{"id":"${UUID.randomUUID()}","reportId":"$DEBUG_REPORT_ID","name":"Collection Summary","status":"queued","failure":null,"rowCount":null,"capped":false,"createdAt":"2026-12-29T06:00:00Z","expiresAt":null}""".toByteArray(Charsets.UTF_8),
+                etag = null,
+                requestId = "debug-req",
+                durationMs = 0L,
+            )
             else -> problem(404, "NOT_FOUND", "Unknown debug route: $pathOrUrl")
         }
     }
@@ -302,6 +376,14 @@ class FakeFieldTransport(
         durationMs = 0L,
     )
 
+    private fun okCsv(csv: String) = RawHttpResponse(
+        status = 200,
+        body = csv.toByteArray(Charsets.UTF_8),
+        etag = null,
+        requestId = "debug-req",
+        durationMs = 0L,
+    )
+
     private fun problem(status: Int, code: String, detail: String) = RawHttpResponse(
         status = status,
         body = """{"status":$status,"code":"$code","detail":"$detail","requestId":"debug-req"}""".toByteArray(Charsets.UTF_8),
@@ -318,7 +400,20 @@ class FakeFieldTransport(
         const val DEBUG_VISIT_ID = "88888888-8888-4888-8888-888888888888"
 
         const val DEBUG_OVERDUE_ID = "99999999-9999-4999-8999-999999999999"
+        const val DEBUG_REPORT_ID = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        const val DEBUG_REPORT_VERSION_ID = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        const val DEBUG_REPORT_LEADS_ID = "cccccccc-cccc-4ccc-8ccc-cccccccccccc"
+        const val DEBUG_REPORT_LEADS_VERSION_ID = "dddddddd-dddd-4ddd-8ddd-dddddddddddd"
+        const val DEBUG_EXPORT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee"
 
+        private const val DEBUG_REPORT_DETAIL =
+            """{"id":"$DEBUG_REPORT_ID","versionId":"$DEBUG_REPORT_VERSION_ID","name":"Collection Summary","group":"Collections","levels":[{"columns":[{"label":"Employee","type":"text"},{"label":"Amount","type":"money"},{"label":"Date","type":"date"}]},{"columns":[{"label":"Shop","type":"text"},{"label":"Collected","type":"money"}]}],"filters":[{"key":"status","label":"Status","kind":"select","valueType":"text","required":false,"options":[{"value":"paid","label":"Paid"},{"value":"pending","label":"Pending"}]},{"key":"employee","label":"Employee","kind":"lookup","valueType":"text","required":false,"options":[]},{"key":"min_amount","label":"Amount","kind":"number","valueType":"money","required":false,"options":[]}],"date":{"label":"Collection date","mode":"range","required":true,"maxDays":31,"start":{"from":"2026-12-01","to":"2026-12-29"}},"output":{"table":true,"download":true,"background":true}}"""
+
+        private const val DEBUG_REPORT_LEADS_DETAIL =
+            """{"id":"$DEBUG_REPORT_LEADS_ID","versionId":"$DEBUG_REPORT_LEADS_VERSION_ID","name":"Lead Funnel","group":"Leads","levels":[{"columns":[{"label":"Stage","type":"text"},{"label":"Count","type":"number"}]}],"filters":[],"date":null,"output":{"table":true,"download":false,"background":false}}"""
+
+        private const val DEBUG_DSR_TOTALS =
+            """{"daysPresent":1,"firstInAt":"2026-12-29T04:05:00.000Z","lastOutAt":null,"leadsCreated":2,"leadsMovedToOnboarding":1,"kycSubmitted":1,"approved":0,"rejected":0,"leadVisits":1,"agentVisits":1,"overdueCalls":1,"overdueVisits":0,"customerReportedPaymentCount":1,"customerReportedPaymentPaise":125050}"""
         private const val DEBUG_OVERDUE_SUMMARY =
             """"id":"$DEBUG_OVERDUE_ID","loanId":"LN-1001","customerName":"Seema Devi","customerMobileMasked":"******5566","shopName":"Seema Telecom","customerType":"agent","ownerEmployeeId":"$DEBUG_EMPLOYEE_ID","ownerName":"Asha Verma","ownerEmployeeCode":"EMP001","dpd":12,"overdueAmountPaise":1250050,"ediPaise":50000,"disbursalDate":"2026-08-05","asOfDate":"2026-12-28","listed":true"""
 

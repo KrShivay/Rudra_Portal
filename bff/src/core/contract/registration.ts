@@ -57,7 +57,11 @@ export function unsupportedRegistrationFieldTypes(fields: unknown): string[] {
   if (!Array.isArray(fields)) return ["<invalid>"];
   const unsupported: string[] = [];
   for (const field of fields) {
-    if (!field || typeof field !== "object" || typeof (field as { type?: unknown }).type !== "string") {
+    if (
+      !field ||
+      typeof field !== "object" ||
+      typeof (field as { type?: unknown }).type !== "string"
+    ) {
       unsupported.push("<invalid>");
     } else if (!supportedRegistrationFieldTypes.has((field as { type: string }).type as never)) {
       unsupported.push((field as { type: string }).type);

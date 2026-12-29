@@ -50,39 +50,46 @@ it("labels and describes the alert, focuses Close, and keeps it open until dismi
 });
 
 it.each([
-  [undefined, []],
-  [{ agentCode: "10000042", maskedMobile: "••••1234" }, ["Agent code 10000042", "Mobile ••••1234"]],
-  [{ agentCode: "staff@backoffice.example", label: "Staff" }, ["Staff staff@backoffice.example"]],
+  [undefined, [], ""],
+  [
+    { agentCode: "10000042", maskedMobile: "••••1234", mobile: "9999001234" },
+    ["Agent code 10000042", "Mobile ••••1234"],
+    "Agent code10000042Mobile9999001234",
+  ],
+  [
+    { agentCode: "staff@backoffice.example", label: "Staff" },
+    ["Staff staff@backoffice.example"],
+    "Staffstaff@backoffice.example",
+  ],
 ] as const)(
-  "collapses diagnostics and copies the full support lines for identity %j",
-  async (identity, accountLines) => {
+  "shows who and when at once, collapses the rest and copies a masked mobile for identity %j",
+  async (identity, accountLines, summary) => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     const original = Object.getOwnPropertyDescriptor(navigator, "clipboard");
     Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
     try {
       renderOutcome({ support: { ...support, identity } });
       const footer = within(screen.getByTestId("support-details"));
-      const toggle = footer.getByRole("button", { name: "Details" });
-      const lines = [
-        ...accountLines,
-        "04 Dec 2026, 12:31:05 IST",
-        "App 2.3.0 · Build 20261204T070000Z",
-        "Ref req-42-abcd-1234",
-      ];
+      const toggle = footer.getByRole("button", { name: "Show details" });
+      const when = "04 Dec 2026, 12:31:05 IST";
+      const lines = ["App 2.3.0 · Build 20261204T070000Z", "Ref req-42-abcd-1234"];
       expect(toggle).toHaveAttribute("aria-expanded", "false");
-      expect(
-        footer.getByText(identity ? `Ref ${identity.agentCode} · req-42-a` : "Ref req-42-a"),
-      ).toBeVisible();
+      expect(screen.getByTestId("support-details-summary")).toHaveTextContent(
+        `${summary}Date and time${when}`,
+      );
+      expect(footer.getByText("Ref req-42-a")).toBeVisible();
       for (const line of lines) expect(footer.queryByText(line)).toBeNull();
       await act(async () =>
         fireEvent.click(footer.getByRole("button", { name: "Copy support details" })),
       );
-      expect(writeText).toHaveBeenCalledWith(lines.join("\n"));
+      expect(writeText).toHaveBeenCalledWith([...accountLines, when, ...lines].join("\n"));
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute("aria-expanded", "true");
+      expect(toggle).toHaveTextContent("Hide details");
       for (const line of lines) expect(footer.getByText(line)).toBeVisible();
       fireEvent.click(toggle);
       expect(toggle).toHaveAttribute("aria-expanded", "false");
+      expect(toggle).toHaveTextContent("Show details");
       expect(footer.queryByText("Ref req-42-abcd-1234")).toBeNull();
     } finally {
       if (original) Object.defineProperty(navigator, "clipboard", original);
@@ -97,10 +104,12 @@ it("localizes the agent-only summary and details in Hindi", async () => {
     support: { ...support, requestId: undefined, identity: { agentCode: "10000042" } },
   });
   const footer = within(screen.getByTestId("support-details"));
-  expect(await footer.findByText("संदर्भ 10000042")).toBeVisible();
+  expect(await footer.findByText("एजेंट कोड")).toBeVisible();
+  expect(footer.getByText("10000042")).toBeVisible();
+  expect(footer.getByText("दिनांक और समय")).toBeVisible();
   expect(footer.getByRole("button", { name: "सहायता विवरण कॉपी करें" })).toBeVisible();
-  fireEvent.click(footer.getByRole("button", { name: "विवरण" }));
-  expect(footer.getByText("एजेंट कोड 10000042")).toBeVisible();
+  fireEvent.click(footer.getByRole("button", { name: "विवरण दिखाएँ" }));
+  expect(footer.getByRole("button", { name: "विवरण छिपाएँ" })).toBeVisible();
 });
 
 it("enables an explicit Retry action when the deadline passes", () => {

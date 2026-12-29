@@ -6,11 +6,11 @@ import { loadSimulatorConfig } from "../src/core/simulator/config.js";
 import { createSimulatorStore, type SimulatorStore } from "../src/core/simulator/store.js";
 
 it("serves a payout-ready load seed account through the settlement contract", async () => {
-  const agentId = "110ad000-0000-4000-8000-000000000001";
-  const accountId = "110ad002-0000-4000-8000-000000000001";
+  const agentId = "110ad700-0000-4000-8000-000000000001";
+  const accountId = "110ad702-0000-4000-8000-000000000001";
   const now = Date.parse("2026-11-21T06:00:00Z");
   const row = settlementAccountRow(
-    { id: agentId, accountId, accountHash: "unused", number: "919999100001" },
+    { id: agentId, accountId, accountHash: "unused", number: "919999700001" },
     now,
   );
   const config = loadSimulatorConfig({

@@ -179,6 +179,9 @@ class NetworkViewModel(
                     canSend = profile.role == "distributor",
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingProfile = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -208,6 +211,9 @@ class NetworkViewModel(
                     membersError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingMembers = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -897,6 +903,9 @@ class NetworkViewModel(
                     historyError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingHistory = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -934,6 +943,9 @@ class NetworkViewModel(
                     receiptError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingReceipt = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()

@@ -589,6 +589,36 @@ class CreditViewModelTest {
         assertEquals(writes[0], writes[3])
     }
 
+    @Test
+    fun startEditResetsLoadingWhenCancelledAndLoadDetailLoadsOnDestination() = runTest {
+        var cancelEdit = true
+        val host = FakeCreditHost(
+            getHandler = { path ->
+                if (path == "/app/credit/v1/requests/req-1") {
+                    if (cancelEdit) {
+                        cancelEdit = false
+                        throw kotlinx.coroutines.CancellationException("left screen")
+                    }
+                    ok(creditResponseJson(id = "req-1"))
+                } else {
+                    ok(accountsJson())
+                }
+            },
+        )
+        val vm = CreditViewModel(host, clock = fixedClock)
+        runCatching { vm.startEdit("req-1") }
+        assertFalse(vm.state.value.loadingEdit)
+
+        vm.openDetail("req-1")
+        assertEquals(CreditNavEvent.OpenDetail, vm.lastNavEvent.value)
+        assertEquals("req-1", vm.state.value.detailId)
+        assertNull(vm.state.value.detail)
+
+        vm.loadDetail("req-1")
+        assertEquals("req-1", vm.state.value.detail?.id)
+        assertFalse(vm.state.value.loadingDetail)
+    }
+
     private fun unknownOutcomeHost(writes: MutableList<Pair<String, String?>>) = FakeCreditHost(
         getHandler = { ok(accountsJson()) },
         postHandler = { path, body, key ->

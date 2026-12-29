@@ -91,11 +91,14 @@ it.each([false, true])(
     const choose = (code: "en" | "hi") => {
       const item = mobile ? `shell-language-${code}` : `shell-language-select-${code}`;
       if (!screen.queryByTestId(item)) {
-        fireEvent.click(
-          mobile
-            ? screen.getByRole("button", { name: /^(Account|खाता)$/ })
-            : screen.getByTestId("shell-language-select"),
-        );
+        if (mobile) {
+          if (!screen.queryByTestId("shell-account-language-trigger")) {
+            fireEvent.click(screen.getByTestId("shell-account-menu-trigger"));
+          }
+          fireEvent.click(screen.getByTestId("shell-account-language-trigger"));
+        } else {
+          fireEvent.click(screen.getByTestId("shell-language-select"));
+        }
       }
       fireEvent.click(screen.getByTestId(item));
     };
@@ -187,4 +190,11 @@ it("lists a server locale in the switcher and renders its pack with no rebuild",
     fireEvent.click(screen.getByTestId("shell-language-select"));
     fireEvent.click(screen.getByTestId("shell-language-select-en"));
   }
+});
+
+it("UX-4.51 renders a script-neutral globe icon on the portal language switcher", () => {
+  show(false);
+  const switcher = screen.getByTestId("shell-language-select");
+  expect(switcher.querySelector('[data-testid="LanguageOutlinedIcon"]')).toBeInTheDocument();
+  expect(switcher.querySelector('[data-testid="TranslateOutlinedIcon"]')).toBeNull();
 });

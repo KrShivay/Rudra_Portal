@@ -23,7 +23,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeSettlementHost(
+internal class FakeSettlementHost(
     private val getHandler: (String) -> RawHttpResponse = { ok("{}") },
     private val postHandler: (String, String, String?) -> RawHttpResponse = { _, _, _ -> ok("{}") },
     private val uploadHandler: (String, ByteArray, String) -> RawHttpResponse = { _, _, _ -> ok("""{"slipId":"slip-1"}""") },

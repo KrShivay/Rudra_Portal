@@ -1,11 +1,11 @@
 import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createMemoryRouter, RouterProvider } from "react-router-dom";
 import { http, HttpResponse } from "msw";
 import { setupServer } from "msw/node";
 import { createHandlers } from "@rd/api-client/mocks";
 import { ApiStoreProvider, ConfigProvider, SessionProvider } from "@rd/platform";
-import { ThemeProvider, ToastProvider } from "@rd/ui";
+import { setLanguage, ThemeProvider, ToastProvider } from "@rd/ui";
 import { routes } from "../src/routes";
 
 vi.mock("use-sync-external-store/shim/with-selector", async () => {
@@ -70,7 +70,14 @@ it("shows step-0 guidance before RMN entry and stretches the sender card (issues
   await open();
   const guide = await screen.findByRole("region", { name: "Money transfer guide" });
   expect(guide).toHaveTextContent("Before you start");
-  expect(guide).toHaveTextContent("Sender lookup");
+  expect(
+    within(guide)
+      .getAllByRole("term")
+      .map((term) => term.textContent),
+  ).toEqual(["Sender lookup", "Monthly limit", "Transfer modes"]);
+  act(() => setLanguage("hi"));
+  expect(guide).toHaveTextContent("शुरू करने से पहले");
+  act(() => setLanguage("en"));
   const mobileInput = screen.getByLabelText("Customer mobile number", {
     exact: false,
     selector: "input",
@@ -82,6 +89,9 @@ it("shows step-0 guidance before RMN entry and stretches the sender card (issues
   const card = await screen.findByRole("region", { name: "Sender details" });
   expect(getComputedStyle(card).width).toBe("100%");
   expect(within(card).getByText("Active")).toBeVisible();
+  // Identity, status and the next actions sit together.
+  expect(within(card).getByRole("button", { name: "Change mobile number" })).toBeVisible();
+  expect(within(card).getByRole("button", { name: "Complete Aadhaar KYC" })).toBeVisible();
 });
 
 it("shows empty-state Add beneficiary action and flex:1 search, and guards Add/Delete dialogs (issues 4, 5, R36)", async () => {

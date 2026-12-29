@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { getGeoFix, setGeoFix } from "@rd/api-client";
+import { portalBaseQuery } from "../../api-client/src/base-api";
 import {
   LocationGate,
   detectLocationBrowser,
@@ -279,6 +280,182 @@ describe("LocationGate", () => {
         await vi.advanceTimersByTimeAsync(100_000);
       });
       expect(screen.getByTestId("protected-child")).toBeTruthy();
+    });
+
+    it("pauses the watch to renew, because Chrome times out a fresh request beside one", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      setup();
+      const watches = new Set<number>();
+      let nextId = 0;
+      let renewals = 0;
+      Object.defineProperty(navigator, "geolocation", {
+        value: {
+          watchPosition: (ok: PositionCallback) => {
+            watches.add(++nextId);
+            if (nextId === 1) ok(position(Date.now()));
+            return nextId;
+          },
+          clearWatch: (id: number) => watches.delete(id),
+          getCurrentPosition: (ok: PositionCallback, failed: PositionErrorCallback) => {
+            if (watches.size) return failed({ code: 3 } as GeolocationPositionError);
+            renewals++;
+            ok(position(Date.now()));
+          },
+        },
+        configurable: true,
+      });
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(900_000);
+      });
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+      expect(renewals).toBeGreaterThan(5);
+      expect(watches.size).toBe(1);
+    });
+
+    it("renews once before blocking when the computer slept past the allowed age", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now())));
+      const sleep = async () => {
+        vi.setSystemTime(Date.now() + 600_000);
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(10_000);
+        });
+      };
+      await sleep();
+      const child = screen.getByTestId("protected-child");
+      expect(getGeoFix()).toBeNull();
+      act(() => geo.renewOk()(position(Date.now())));
+      expect(screen.getByTestId("protected-child")).toBe(child);
+      expect(getGeoFix()?.fixAt).toBe(Date.now());
+
+      // A failed renewal still blocks on the next check.
+      await sleep();
+      act(() => geo.renewFail()({ code: 3 } as GeolocationPositionError));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(screen.getByTestId("location-gate-status-unavailable")).toBeTruthy();
+    });
+
+    it("holds the first request after a sleep until the fix is renewed", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      const sent: (string | null)[] = [];
+      vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+        sent.push((input as Request).headers.get("X-Geo"));
+        return Response.json({});
+      });
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now())));
+      const child = screen.getByTestId("protected-child");
+      // Focus refreshes run before the gate's own timer does.
+      vi.setSystemTime(Date.now() + 600_000);
+      const request = () =>
+        portalBaseQuery(
+          "/portal/home/v1",
+          {
+            signal: new AbortController().signal,
+            extra: { apiUrl: "https://api.example.test", onUnauthorized: () => undefined },
+            dispatch: vi.fn(),
+            endpoint: "getHome",
+            type: "query",
+          } as unknown as Parameters<typeof portalBaseQuery>[1],
+          {},
+        );
+      const waiting = Array.from({ length: 5 }, request);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(sent).toEqual([]);
+      expect(geo.getCurrentPosition).toHaveBeenCalledTimes(1);
+      const renewedAt = Date.now();
+      act(() => geo.renewOk()(position(renewedAt)));
+      await act(async () => {
+        await Promise.all(waiting);
+      });
+      expect(sent).toEqual(Array(5).fill(`1,2,10,${renewedAt},precise`));
+      expect(screen.getByTestId("protected-child")).toBe(child);
+    });
+
+    it("keeps an open form while its tab is hidden and tries again on return", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now())));
+      const child = screen.getByTestId("protected-child");
+      for (let minute = 0; minute < 10; minute += 1) {
+        await act(async () => {
+          await vi.advanceTimersByTimeAsync(60_000);
+        });
+        act(() => geo.renewFail()({ code: 3 } as GeolocationPositionError));
+      }
+      expect(screen.getByTestId("protected-child")).toBe(child);
+      const calls = geo.getCurrentPosition.mock.calls.length;
+      visibility.mockReturnValue("visible");
+      act(() => void document.dispatchEvent(new Event("visibilitychange")));
+      expect(geo.getCurrentPosition).toHaveBeenCalledTimes(calls + 1);
+      act(() => geo.renewOk()(position(Date.now())));
+      expect(screen.getByTestId("protected-child")).toBe(child);
+      expect(getGeoFix()?.fixAt).toBe(Date.now());
+    });
+
+    it("restores the fix when the clock is set back during a renewal", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      const start = Date.now();
+      act(() => geo.watch()(position(start)));
+      vi.setSystemTime(start + 600_000);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(getGeoFix()).toBeNull();
+      vi.setSystemTime(start + 20_000);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10_000);
+      });
+      expect(getGeoFix()?.fixAt).toBe(start);
+      expect(screen.getByTestId("protected-child")).toBeTruthy();
+    });
+
+    it("blocks when the renewal after a sleep never answers", async () => {
+      vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout"] });
+      const geo = setup();
+      render(
+        <LocationGate messages={messages}>
+          <ProtectedChild />
+        </LocationGate>,
+      );
+      act(() => geo.watch()(position(Date.now())));
+      vi.setSystemTime(Date.now() + 600_000);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(screen.getByTestId("location-gate-status-unavailable")).toBeTruthy();
     });
 
     it("recovers after permission is revoked and granted again", async () => {

@@ -1,8 +1,9 @@
 import { usePlatformMessages } from "./i18n";
 import { useEffect, useRef, useState } from "react";
-import { subscribeApiErrors } from "@rd/api-client";
+import { getGeoFix, subscribeApiErrors } from "@rd/api-client";
 import { ApiOutcomeDialog, useLanguage, type OutcomeSupport } from "@rd/ui";
 import { describeApiError, isInlineApiError } from "./errors";
+import { isLocationError } from "./session";
 import { useSupportBuild, useSupportIdentity } from "./support";
 
 type Outcome = {
@@ -20,6 +21,7 @@ export function ApiErrorToasts() {
   const identity = useSupportIdentity();
   const agentCode = identity?.agentCode;
   const maskedMobile = identity?.maskedMobile;
+  const mobile = identity?.mobile;
   const nextId = useRef(0);
   const [queue, setQueue] = useState<Outcome[]>([]);
 
@@ -27,6 +29,8 @@ export function ApiErrorToasts() {
     () =>
       subscribeApiErrors((error, context) => {
         if (isInlineApiError(error, context)) return;
+        // Without a fix the location gate is on screen and already asks for it.
+        if (isLocationError(error) && !getGeoFix()) return;
         const occurredAt = Date.now();
         const { message, retryAfter, requestId } = describeApiError(error, language);
         const outcome = {
@@ -38,13 +42,13 @@ export function ApiErrorToasts() {
             version,
             build,
             requestId,
-            identity: agentCode ? { agentCode, maskedMobile } : undefined,
+            identity: agentCode ? { agentCode, maskedMobile, mobile } : undefined,
           },
         };
         // Keep the open dialog and the latest waiting failure.
         setQueue((current) => [...current.slice(0, 1), outcome]);
       }),
-    [agentCode, maskedMobile, version, build, language],
+    [agentCode, maskedMobile, mobile, version, build, language],
   );
 
   const active = queue[0];

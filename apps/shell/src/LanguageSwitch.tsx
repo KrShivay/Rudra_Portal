@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Button, Menu, MenuItem } from "@mui/material";
-import TranslateOutlined from "@mui/icons-material/TranslateOutlined";
+import LanguageOutlined from "@mui/icons-material/LanguageOutlined";
 import { useLanguage } from "@rd/ui";
 import { useLocale } from "@rd/platform";
 import { languageSwitchMessages } from "./messages";
@@ -56,7 +56,7 @@ export function LanguageSwitch({ testId }: { testId: string }) {
         aria-expanded={Boolean(anchor)}
         aria-controls={anchor ? id : undefined}
         data-testid={testId}
-        startIcon={<TranslateOutlined fontSize="small" />}
+        startIcon={<LanguageOutlined fontSize="small" />}
         onClick={(event) => setAnchor(event.currentTarget)}
         sx={{
           minWidth: 0,

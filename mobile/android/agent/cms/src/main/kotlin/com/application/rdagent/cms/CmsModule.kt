@@ -61,7 +61,7 @@ object CmsModule : AgentModule {
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
-                if (state.billers.isEmpty() && !state.billersLoading) {
+                if (state.billers.isEmpty()) {
                     vm.loadBillers()
                 }
             }

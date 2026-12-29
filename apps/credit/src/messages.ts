@@ -43,6 +43,12 @@ export const creditMessages = {
     depositDateRange: (days: number) =>
       `Choose a deposit date from the last ${days} days through today (IST).`,
     utrInvalid: "Enter 6–22 letters or digits for the UTR or reference.",
+    depositMode: "Deposit mode",
+    switchTitle: "Discard deposit details?",
+    switchModeMessage: "Changing the deposit mode clears your entered UTR / reference.",
+    switchAccountMessage:
+      "Changing the company account clears your selected payment mode and entered UTR / reference.",
+    discardAndChange: "Discard and change",
   },
   hi: {
     branchRequired: "शाखा का नाम अधिकतम 55 अंग्रेज़ी अक्षरों और रिक्त स्थानों में दर्ज करें।",
@@ -88,5 +94,10 @@ export const creditMessages = {
     depositDateRequired: "जमा तिथि चुनें।",
     depositDateRange: (days: number) => `पिछले ${days} दिनों से आज (IST) तक की जमा तिथि चुनें।`,
     utrInvalid: "UTR या संदर्भ के लिए 6–22 अक्षर या अंक दर्ज करें।",
+    depositMode: "जमा का माध्यम",
+    switchTitle: "जमा विवरण हटाएं?",
+    switchModeMessage: "जमा का माध्यम बदलने से दर्ज UTR / संदर्भ मिट जाएगा।",
+    switchAccountMessage: "कंपनी खाता बदलने से चुना हुआ भुगतान मोड और दर्ज UTR / संदर्भ मिट जाएगा।",
+    discardAndChange: "हटाएं और बदलें",
   },
 } as const;

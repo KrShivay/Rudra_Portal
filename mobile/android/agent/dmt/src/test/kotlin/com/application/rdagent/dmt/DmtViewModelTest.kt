@@ -29,6 +29,7 @@ import dev.rd.kit.biometric.RdDeviceRegistry
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -219,6 +220,7 @@ class DmtViewModelTest {
         vm.updateMobileInput("9876543210")
         vm.lookupSender()
         vm.proceedToBeneficiaries()
+        vm.loadBeneficiaries()
         assertEquals("Beneficiaries unavailable", vm.state.value.beneficiariesError)
 
         failList = false
@@ -498,6 +500,7 @@ class DmtViewModelTest {
         vm.updateMobileInput("9876543210")
         vm.lookupSender()
         vm.proceedToBeneficiaries()
+        vm.loadBeneficiaries()
         vm.selectBeneficiary(vm.state.value.beneficiaries.first())
         vm.validateBeneficiarySelection()
         vm.updateAmountInput("12000")
@@ -521,6 +524,7 @@ class DmtViewModelTest {
         vm.updateMobileInput("9876543210")
         vm.lookupSender()
         vm.proceedToBeneficiaries()
+        vm.loadBeneficiaries()
         vm.selectBeneficiary(vm.state.value.beneficiaries.first())
         vm.validateBeneficiarySelection()
         vm.updateAmountInput("1000")
@@ -737,6 +741,92 @@ class DmtViewModelTest {
         vm.resumePending()
         assertFalse(vm.state.value.pending?.checking == true)
         assertNull(vm.state.value.availablePendingRecord)
+    }
+
+    @Test
+    fun loadBeneficiariesResetsLoadingWhenCancelled() = runTest {
+        val host = FakeDmtHost(
+            postHandler = { route, _, _ ->
+                if (route.contains("beneficiaries")) throw kotlinx.coroutines.CancellationException("left screen")
+                if (route.contains("lookup")) {
+                    ok(activeSenderJson)
+                } else {
+                    ok("{}")
+                }
+            },
+        )
+        val vm = DmtViewModel(host)
+        vm.updateMobileInput("9876543210")
+        vm.lookupSender()
+        runCatching { vm.loadBeneficiaries() }
+        assertFalse(vm.state.value.loadingBeneficiaries)
+    }
+
+    @Test
+    fun secondSenderNeverShowsFirstSendersBeneficiaries() = runTest {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var blockFirst = true
+        val host = FakeDmtHost(
+            postHandler = { route, body, _ ->
+                when {
+                    route == "/app/dmt/v1/senders/beneficiaries/lookup" && body.contains("9876543210") -> {
+                        if (blockFirst) {
+                            started.countDown()
+                            release.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                        }
+                        ok(beneListJson.replace("bene-1", "b-first"))
+                    }
+                    route == "/app/dmt/v1/senders/beneficiaries/lookup" && body.contains("9876543211") ->
+                        ok(beneListJson.replace("bene-1", "b-second"))
+                    route.contains("lookup") && body.contains("9876543210") -> ok(activeSenderJson)
+                    route.contains("lookup") && body.contains("9876543211") ->
+                        ok(activeSenderJson.replace("9876543210", "9876543211"))
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = DmtViewModel(host)
+        vm.updateMobileInput("9876543210")
+        vm.lookupSender()
+        val staleLoad = launch(kotlinx.coroutines.Dispatchers.IO) { vm.loadBeneficiaries() }
+        started.await(2, java.util.concurrent.TimeUnit.SECONDS)
+
+        vm.updateMobileInput("9876543211")
+        vm.lookupSender()
+        vm.proceedToBeneficiaries()
+        assertEquals(DmtNavEvent.OpenBeneficiaries, vm.lastNavEvent.value)
+        vm.loadBeneficiaries()
+        assertEquals(listOf("b-second"), vm.state.value.beneficiaries.map { it.id })
+
+        release.countDown()
+        staleLoad.join()
+        assertEquals(listOf("b-second"), vm.state.value.beneficiaries.map { it.id })
+    }
+
+    @Test
+    fun beneficiariesScreenNeverOpensOnThePreviousSendersList() = runTest {
+        val host = FakeDmtHost(
+            postHandler = { route, body, _ ->
+                when {
+                    route == "/app/dmt/v1/senders/beneficiaries/lookup" -> ok(beneListJson)
+                    route.contains("lookup") && body.contains("9876543211") ->
+                        ok(activeSenderJson.replace("9876543210", "9876543211"))
+                    route.contains("lookup") -> ok(activeSenderJson)
+                    else -> ok("{}")
+                }
+            },
+        )
+        val vm = DmtViewModel(host)
+        vm.updateMobileInput("9876543210")
+        vm.lookupSender()
+        vm.loadBeneficiaries()
+        assertTrue(vm.state.value.beneficiaries.isNotEmpty())
+
+        vm.updateMobileInput("9876543211")
+        vm.lookupSender()
+        vm.proceedToBeneficiaries()
+        assertTrue(vm.state.value.beneficiaries.isEmpty())
     }
 
     private fun withoutTpin(body: String) =

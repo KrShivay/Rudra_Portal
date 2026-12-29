@@ -1443,5 +1443,85 @@
     "reason": "OVERDUE_BATCH_NOT_FOUND",
     "code": "NOT_FOUND",
     "meaning": "Requested overdue upload batch was not found."
+  },
+  {
+    "reason": "REPORT_CONFIG_ROLE_UNKNOWN",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Sales report was shared with a role that is not an active sales role."
+  },
+  {
+    "reason": "REPORT_CONFIG_ROLE_WITHOUT_ACCESS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Sales report was shared with a role that may not read its data."
+  },
+  {
+    "reason": "REPORT_CONFIG_CHANGE_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Sales report to change was not found."
+  },
+  {
+    "reason": "REPORT_CONFIG_STALE_VERSION",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Sales report was changed by someone else since it was opened."
+  },
+  {
+    "reason": "REPORT_CONFIG_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested sales report was not found."
+  },
+  {
+    "reason": "REPORT_CONFIG_VERSION_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested sales report version was not found."
+  },
+  {
+    "reason": "REPORT_CONFIG_PUBLISH_ARCHIVED",
+    "code": "CONFLICT",
+    "meaning": "An archived sales report cannot be published."
+  },
+  {
+    "reason": "REPORT_CONFIG_PUBLISH_VERSION_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Version to publish does not belong to this sales report."
+  },
+  {
+    "reason": "REPORT_CONFIG_ALREADY_PUBLISHED",
+    "code": "CONFLICT",
+    "meaning": "This sales report version is already the published one."
+  },
+  {
+    "reason": "REPORT_CONFIG_PUBLISH_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Saved sales report setup no longer follows the current rules."
+  },
+  {
+    "reason": "REPORT_CONFIG_PUBLISH_WITHOUT_ROLES",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Sales report cannot be published without a role."
+  },
+  {
+    "reason": "REPORT_CONFIG_STATUS_UNCHANGED",
+    "code": "CONFLICT",
+    "meaning": "Sales report already has the requested status."
+  },
+  {
+    "reason": "REPORT_CONFIG_PREVIEW_EMPLOYEE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Preview employee is unknown or inactive."
+  },
+  {
+    "reason": "REPORT_CONFIG_PREVIEW_WITHOUT_ACCESS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Preview employee's role may not read the data of this report."
+  },
+  {
+    "reason": "REPORT_CONFIG_PREVIEW_INPUT",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Preview filters or dates are invalid."
+  },
+  {
+    "reason": "REPORT_CONFIG_PREVIEW_TIMEOUT",
+    "code": "REPORT_TOO_LARGE",
+    "meaning": "Preview query took too long."
   }
 ]

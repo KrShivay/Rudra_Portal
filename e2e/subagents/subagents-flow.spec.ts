@@ -87,7 +87,7 @@ test("a distributor lists, searches, creates, deactivates and edits sub-agents",
   await form.getByTestId("subagent-create-pin-code").fill("41");
   await form.getByTestId("subagent-create-submit").click();
   await expect(form.getByText("Enter a 10-digit mobile number")).toBeVisible();
-  await expect(form.getByText("Enter a 6-digit PIN code")).toBeVisible();
+  await expect(form.getByText("Enter a 6 digit PIN code.")).toBeVisible();
   await fillForm(page, "9811100001", "411001");
   await form.getByTestId("subagent-create-submit").click();
   await enterTpin(page, wrongTpin);
@@ -137,7 +137,10 @@ test("a distributor lists, searches, creates, deactivates and edits sub-agents",
   const limit = main(page).getByTestId("subagent-limit");
   await limit.fill("100001");
   await expect(main(page).getByText(/Cannot be more than your own limit/)).toBeVisible();
-  await expect(main(page).getByTestId("subagent-services-save")).toBeDisabled();
+  // Save stays available on an invalid limit and moves to the field instead of asking for the TPIN.
+  await main(page).getByTestId("subagent-services-save").click();
+  await expect(limit).toBeFocused();
+  await expect(tpinDialog(page)).toBeHidden();
   await limit.fill("40000");
   await main(page).getByTestId("subagent-services-save").click();
   await enterTpin(page, tpin);
@@ -163,7 +166,7 @@ test("a distributor lists, searches, creates, deactivates and edits sub-agents",
 test("other roles do not see sub-agents", async ({ page, credentials }) => {
   await signInAgent(page, credentials, fixtures.ready);
   const account = await openAccountMenu(page);
-  await expect(account.getByRole("menuitem", { name: "Profile", exact: true })).toBeVisible();
+  await expect(account.getByTestId("shell-account-profile")).toBeVisible();
   await expect(account.getByRole("menuitem", { name: "Sub-agents", exact: true })).toHaveCount(0);
 
   await page.goto("/subagents");

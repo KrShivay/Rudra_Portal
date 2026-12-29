@@ -12,6 +12,7 @@ import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
 import com.application.rdagent.common.net.call
 import com.application.rdagent.dashboard.SupportMapping.toSnapshot
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -57,6 +58,8 @@ class SupportViewModel(
             description = if (isKnownGeneralService) "Service: $rawSvc. Reference: $ref." else "",
         )
     }
+
+    private var ticketsRequest = 0
 
     fun refreshServices() {
         _state.update { it.copy(availableServices = enabledLookupServices()) }
@@ -124,8 +127,8 @@ class SupportViewModel(
     }
 
     suspend fun loadTickets(page: Int = _state.value.page) {
-        if (_state.value.loadingList) return
         val targetPage = page.coerceAtLeast(1)
+        val request = ++ticketsRequest
         _state.update {
             it.copy(
                 page = targetPage,
@@ -143,6 +146,7 @@ class SupportViewModel(
                 responseSerializer = AppListSupportTicketsResponse.serializer(),
                 pathOverride = "${base.path}?page=$targetPage",
             )
+            if (request != ticketsRequest) return
             _state.update {
                 it.copy(
                     loadingList = false,
@@ -152,7 +156,12 @@ class SupportViewModel(
                 )
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == ticketsRequest) { _state.update { it.copy(loadingList = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != ticketsRequest) return
             _state.update {
                 it.copy(
                     loadingList = false,
@@ -310,6 +319,10 @@ class SupportViewModel(
                 )
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                _state.update { it.copy(loadingDetail = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update {
                 it.copy(

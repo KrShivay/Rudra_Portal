@@ -49,7 +49,6 @@ export function ApiOutcomeDialog({
         ...(testId
           ? actions.map((action, index) => ({ ...action, id: action.id ?? `action-${index}` }))
           : actions),
-        { id: "close", label: msg.close, onClick: onClose },
         ...(onRetry && remaining > 0
           ? [{ id: "retry", label: retryLabel, onClick: onRetry, disabled: true }]
           : []),

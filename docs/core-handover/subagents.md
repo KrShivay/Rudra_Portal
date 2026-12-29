@@ -212,6 +212,7 @@ Create a sub-agent under the managing agent
 | header | `X-Request-ID`    | Yes      | string                                   | —            |
 | header | `traceparent`     | No       | string                                   | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                             | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `mobile`          | Yes      | string, pattern `^[6-9][0-9]{9}$`        | —            |
 | Body   | `firstName`       | Yes      | string, min length `1`, max length `50`  | —            |
 | Body   | `lastName`        | Yes      | string, min length `1`, max length `50`  | —            |
@@ -649,6 +650,7 @@ Activate or deactivate a sub-agent; repeating the same status is a no-op
 | path   | `subAgentId`   | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID` | Yes      | string                                   | —            |
 | header | `traceparent`  | No       | string                                   | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `status`       | Yes      | `"active"`, `"inactive"`                 | —            |
 | Body   | `reason`       | No       | string, min length `1`, max length `200` | —            |
 
@@ -824,6 +826,7 @@ Switch services on or off for a sub-agent and optionally set its limit
 | path   | `subAgentId`   | Yes      | string, uuid                                       | —            |
 | header | `X-Request-ID` | Yes      | string                                             | —            |
 | header | `traceparent`  | No       | string                                             | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                  | —            |
 | Body   | `services`     | Yes      | array, items object, min items `1`, max items `10` | —            |
 | Body   | `limit`        | No       | integer, min `0`, max `100000000`                  | —            |
 

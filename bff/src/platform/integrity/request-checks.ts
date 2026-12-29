@@ -13,10 +13,7 @@ interface RequestCheckContext {
 const checkStore = new AsyncLocalStorage<RequestCheckContext>();
 const rawBodyHashes = new WeakMap<FastifyRequest, string>();
 
-export function runWithRequestChecks<T>(
-  fn: () => T,
-  options?: { deferSessionGeo?: boolean },
-): T {
+export function runWithRequestChecks<T>(fn: () => T, options?: { deferSessionGeo?: boolean }): T {
   return checkStore.run({ deferSessionGeo: options?.deferSessionGeo }, fn);
 }
 

@@ -3,6 +3,8 @@ package com.application.rdsales
 import android.content.Context
 import android.os.Build
 import androidx.work.ExistingWorkPolicy
+import dev.rd.kit.core.FieldKit
+import dev.rd.kit.core.KitConfig
 import dev.rd.kit.core.store.SecureStore
 import dev.rd.kit.location.AddressResolver
 import dev.rd.kit.location.LocationFixCoordinator
@@ -66,6 +68,9 @@ object SalesGraph {
     lateinit var disclosureStore: TrackingDisclosureStore
         private set
 
+    lateinit var consentStore: EmployeeConsentStore
+        private set
+
     lateinit var attendanceApi: SalesAttendanceApi
         private set
 
@@ -97,6 +102,12 @@ object SalesGraph {
         private set
 
     lateinit var overdueApi: SalesOverdueApi
+        private set
+
+    lateinit var dsrApi: SalesDsrApi
+        private set
+
+    lateinit var reportsApi: SalesReportsApi
         private set
 
     lateinit var overdueOptionsCache: SalesOverdueOptionsCache
@@ -131,6 +142,18 @@ object SalesGraph {
             ?.let { runCatching { KitAppearance.valueOf(it) }.getOrNull() }
             ?: KitAppearance.System
         mutableLanguage.value = normalizeLanguage(prefs.getString(KEY_LANGUAGE, null))
+        if (!FieldKit.isInitialized) {
+            FieldKit.init(
+                context = app,
+                config = KitConfig(
+                    baseUrl = BuildConfig.DEFAULT_BASE_URL,
+                    localeProvider = { language.value },
+                    secureScreens = !backendFactory.allowScreenshotsAvailable || !backendFactory.allowScreenshotsFlow(app).value,
+                    debugHostAddress = backendFactory.onboardingDebugHostAddress,
+                ),
+            )
+            FieldKit.strings.registerPack(salesCameraStringsHi)
+        }
         secureStore = SecureStore(File(app.filesDir, "sales-session"))
         tokenStore = TokenStore(secureStore, keyPrefix = "sales")
         deviceKeys = AndroidKeystoreDeviceKeys(aliasPrefix = "rdsales")
@@ -163,6 +186,7 @@ object SalesGraph {
             mediaStore = SalesEncryptedMediaStore(secureStore)
             pendingPunchStore = PendingPunchStore(secureStore, mediaStore)
             disclosureStore = TrackingDisclosureStore(secureStore)
+            consentStore = EmployeeConsentStore(secureStore)
             attendanceApi = DefaultSalesAttendanceApi(transportProvider = { transport })
             leadsApi = DefaultSalesLeadsApi(transportProvider = { transport })
             leadDraftStore = SalesLeadDraftStore(secureStore)
@@ -181,7 +205,9 @@ object SalesGraph {
             visitQueueStore = SalesVisitQueueStore(secureStore, mediaStore)
             visitOptionsCache = SalesVisitOptionsCache(secureStore)
             overdueApi = DefaultSalesOverdueApi(transportProvider = { transport })
-            overdueOptionsCache = SalesOverdueOptionsCache(secureStore)
+            dsrApi = DefaultSalesDsrApi(transportProvider = { transport })
+            reportsApi = DefaultSalesReportsApi(transportProvider = { transport })
+        overdueOptionsCache = SalesOverdueOptionsCache(secureStore)
             visitQueueSender = SalesVisitQueueSender(
                 queueStore = visitQueueStore,
                 mediaStore = mediaStore,
@@ -236,6 +262,9 @@ object SalesGraph {
     fun setLanguage(lang: String) {
         val normalized = normalizeLanguage(lang)
         mutableLanguage.value = normalized
+        if (FieldKit.isInitialized) {
+            FieldKit.strings.setLocale(normalized)
+        }
         if (::appContext.isInitialized) {
             appContext.getSharedPreferences(UI_PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putString(KEY_LANGUAGE, normalized).apply()

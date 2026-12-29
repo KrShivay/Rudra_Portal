@@ -61,9 +61,17 @@ async function fresh(
   request: import("@playwright/test").APIRequestContext,
   options: { last?: number; agentType?: "agent" | "distributor" } = {},
 ) {
-  const applicant = new Applicant(request, newMobile(options.last), options.agentType);
-  await applicant.signIn();
-  return applicant;
+  // The local database is never reset, so a random number may belong to an earlier run's PAN.
+  for (let attempt = 1; ; attempt++) {
+    const applicant = new Applicant(request, newMobile(options.last), options.agentType);
+    try {
+      await applicant.signIn();
+      return applicant;
+    } catch (error) {
+      if (attempt === 5 || !String(error).includes("ONBOARDING_ENTRY_RESERVED_PAN_MISMATCH"))
+        throw error;
+    }
+  }
 }
 
 async function completeAndSubmit(a: Applicant) {
@@ -169,7 +177,7 @@ test("an approved applicant signs in with the SMS password and sets up both fact
     required: ["password_change", "pin_setup", "tpin_setup"],
   });
   const post = (path: string, data: object) =>
-    request.post(`/v1${path}`, { headers: headers(), data });
+    request.post(`/portal/auth/v1${path}`, { headers: headers(), data });
   expect((await post("/pin/setup", { pin: "246810" })).status()).toBe(403);
   expect(
     (

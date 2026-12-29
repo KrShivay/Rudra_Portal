@@ -77,7 +77,7 @@ class LocalDeployOnboardingTest {
 
     @Test
     fun newAgentSubmitsAndReturnsPending() {
-        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}1"
+        val mobile = newMobile()
         val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}A"
         val email = "android-$mobile@example.test"
         val applicant = "Ravi Fictional"
@@ -139,7 +139,10 @@ class LocalDeployOnboardingTest {
         step("APPLICATION_RECEIVED").assertTextEquals("Application received").assertIsDisplayed()
         next()
         awaitTag("demo-result").assertTextEquals(compose.activity.getString(R.string.demo_status_pending))
-        compose.onNodeWithTag("demo-dev-settings").performClick()
+        // The panel is still open when this run switched on the local deploy; a click would close it.
+        if (compose.onAllNodes(hasTestTag("demo-raw-result")).fetchSemanticsNodes().isEmpty()) {
+            compose.onNodeWithTag("demo-dev-settings").performClick()
+        }
         val pending = hasTestTag("demo-raw-result") and hasText("Pending (", substring = true)
         val result = awaitNode("Pending result in demo", pending).fetchSemanticsNode().config[SemanticsProperties.Text]
         assertTrue("Demo receives Pending with the application reference",
@@ -148,7 +151,7 @@ class LocalDeployOnboardingTest {
 
     @Test
     fun hostedWalletCompletesInsideWebViewWithoutManualSwitching() {
-        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}2"
+        val mobile = newMobile()
         val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}B"
         val email = "android-$mobile@example.test"
         val applicant = "Ravi Fictional"
@@ -170,7 +173,7 @@ class LocalDeployOnboardingTest {
 
     @Test
     fun openInBrowserTrueUsesAuthTabInsteadOfWebView() {
-        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}3"
+        val mobile = newMobile()
         val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}C"
         val email = "android-$mobile@example.test"
         val applicant = "Ravi Fictional"
@@ -209,6 +212,13 @@ class LocalDeployOnboardingTest {
             runCatching { setHostedMode(kind = "wallet", openInBrowser = false, remaining = 0) }
         }
     }
+
+    /**
+     * Wide on purpose: a number from an earlier run is refused with a new PAN.
+     * A last digit of 7 or 8 makes the simulator fail or cancel eSign.
+     */
+    private fun newMobile() =
+        "99991${Random.nextInt(10_000).toString().padStart(4, '0')}${Random.nextInt(1, 7)}"
 
     private fun advanceToAadhaarMethod(mobile: String, pan: String, email: String, applicant: String) {
         ensureLocalDeployChecked()
@@ -266,7 +276,7 @@ class LocalDeployOnboardingTest {
 
     @Test
     fun sameMobileAndPanReopenApplication() {
-        val mobile = "99991${Random.nextInt(10_000).toString().padStart(4, '0')}1"
+        val mobile = newMobile()
         val pan = "ABCDE${Random.nextInt(10_000).toString().padStart(4, '0')}A"
 
         ensureLocalDeployChecked()

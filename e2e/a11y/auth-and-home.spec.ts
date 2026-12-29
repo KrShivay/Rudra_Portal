@@ -87,11 +87,6 @@ test("reports invoice dialog", async ({ page, credentials }) => {
   await signInAgent(page, credentials, fixtures.ready);
   await page.goto("/reports");
   await expect(page.getByRole("heading", { name: "Reports", exact: true })).toBeVisible();
-  if (test.info().project.name.startsWith("mobile-")) {
-    const details = page.getByText("Details").first();
-    await expect(details).toBeVisible();
-    await details.click();
-  }
   const invoiceButton = page.getByRole("button", { name: "Invoice" }).first();
   await expect(invoiceButton).toBeVisible();
   await invoiceButton.click();

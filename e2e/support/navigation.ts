@@ -15,3 +15,10 @@ export async function openAccountMenu(page: Page) {
   await page.getByTestId("shell-account-menu-trigger").click();
   return page.getByTestId("shell-account-menu");
 }
+
+/** Account menu, then its Security view (PIN, TPIN and password). */
+export async function openSecurityMenu(page: Page) {
+  const menu = await openAccountMenu(page);
+  await menu.getByTestId("shell-account-security-trigger").click();
+  return menu;
+}

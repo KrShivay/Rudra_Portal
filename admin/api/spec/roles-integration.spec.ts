@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { hashPassword } from "@rd/server-kit/password";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
@@ -44,6 +44,16 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
   let scopedUserId: string;
   let scopedCookie: string;
   const origin = "https://admin.local";
+  const migrations = new URL("../../../bff/drizzle/", import.meta.url);
+  // The sales schema (0065 onwards) references admin.backoffice_roles.
+  const salesMigrations = readdirSync(new URL("down/", migrations))
+    .filter((name) => name >= "0065")
+    .sort();
+  const runMigration = (name: string) =>
+    database.db.execute(sql.raw(readFileSync(new URL(name, migrations), "utf8")));
+  const rollBackSales = async () => {
+    for (const name of [...salesMigrations].reverse()) await runMigration("down/" + name);
+  };
 
   beforeAll(async () => {
     pg = await new PostgreSqlContainer("postgres:16").start();
@@ -93,35 +103,10 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
     scopedUserId = scopedUser!.id;
 
     // Re-run 0056 down + up after test users exist so backfill is exercised meaningfully.
-    // Roll back 0065 first because sales.employees references admin.backoffice_roles.
-    const down0065 = readFileSync(
-      fileURLToPath(
-        new URL("../../../bff/drizzle/down/0065_sales_schema_and_permissions.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    const up0065 = readFileSync(
-      fileURLToPath(
-        new URL("../../../bff/drizzle/0065_sales_schema_and_permissions.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    const downSql = readFileSync(
-      fileURLToPath(
-        new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    const upSql = readFileSync(
-      fileURLToPath(
-        new URL("../../../bff/drizzle/0056_roles_responsibilities.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    await database.db.execute(sql.raw(down0065));
-    await database.db.execute(sql.raw(downSql));
-    await database.db.execute(sql.raw(upSql));
-    await database.db.execute(sql.raw(up0065));
+    await rollBackSales();
+    await runMigration("down/0056_roles_responsibilities.sql");
+    await runMigration("0056_roles_responsibilities.sql");
+    for (const name of salesMigrations) await runMigration(name);
 
     redis = createRedis(config);
     await redis.connect();
@@ -351,21 +336,9 @@ describe.skipIf(!available)("Admin Roles & Responsibilities Integration (Postgre
       after: { id: customRoleId, name: "Options editor" },
     });
 
-    // 10. Down migration cleanly drops the 5 tables (after rolling back dependent 0065)
-    const down0065 = readFileSync(
-      fileURLToPath(
-        new URL("../../../bff/drizzle/down/0065_sales_schema_and_permissions.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    const downSql = readFileSync(
-      fileURLToPath(
-        new URL("../../../bff/drizzle/down/0056_roles_responsibilities.sql", import.meta.url),
-      ),
-      "utf8",
-    );
-    await database.db.execute(sql.raw(down0065));
-    await database.db.execute(sql.raw(downSql));
+    // 10. Down migration cleanly drops the 5 tables (after rolling back the dependent sales schema)
+    await rollBackSales();
+    await runMigration("down/0056_roles_responsibilities.sql");
     const checkTables = await database.db.execute(sql`
       SELECT count(*)::int AS cnt
       FROM information_schema.tables

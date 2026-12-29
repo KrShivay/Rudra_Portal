@@ -1,11 +1,10 @@
 # Authenticated active scan of the owner's LOCAL deploy (*.v2.localhost) only.
-# Cookies and CSRF headers come from environment variables that security/run.sh
-# fills from security/results/session.json.
+# security/zap/x-geo-sender.js adds the cookies and CSRF headers from environment
+# variables that security/run.sh fills from security/results/session.json. run.sh keeps
+# only the blocks marked for one API: a session left idle for 15 minutes signs out.
 env:
   vars:
     RUDRA_ZAP_PORT: "8443"
-    RUDRA_ZAP_BFF_COOKIE: unset
-    RUDRA_ZAP_ADMIN_COOKIE: unset
   contexts:
     # Excluded paths are never attacked. The OpenAPI import runs before the
     # session cookies are added, so those routes only see anonymous requests.
@@ -24,6 +23,8 @@ env:
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/(?:password|pin|tpin)/.*'
         # Password and PIN recovery and reset.
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/recovery/.*'
+        # Session revocation would end active fixture sessions.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/me/sessions/revoke$'
         # Push-token registration and deletion.
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/push/v1/push-tokens$'
         # Money writes: POST creates recharge, BBPS, DMT, settlement and AePS transactions.
@@ -32,19 +33,33 @@ env:
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/transactions/v1/transactions/events$'
         # DMT writes: sender registration, verification, KYC, beneficiaries, quote.
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/senders$'
-        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/senders/[^/]+/(?:verify|kyc|beneficiaries).*'
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/senders/(?:verify$|kyc/.*|beneficiaries(?:/lookup)?$)'
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/beneficiaries/.*'
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/dmt/v1/quote$'
-        # Settlement writes: account creation and deletion, quote.
+        # Settlement writes: account creation and deletion, quote, slips.
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/settlement/v1/accounts.*'
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/settlement/v1/quote$'
-        # AePS authentication write.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/settlement/v1/slips$'
+        # AePS authentication, intent and proof writes.
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/aeps/v1/authenticate$'
-        # Credit writes: slips, requests and cancellation.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/aeps/v1/intents.*'
+        # Credit writes: slips, requests, edit (shares GET /requests/{id}) and cancellation.
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/slips$'
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/requests$'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/requests/[^/]+$'
         - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/credit/v1/requests/[^/]+/cancel$'
+        # CMS, PG, network, UPI, device, insurance, subagent, KYC and profile/terms writes.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/cms/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/pg/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/network/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/upi/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/devices/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/insurance/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/subagents/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/kyc/v1/.*'
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/portal/profile/v1/me/profile/(?:details|iibf|terms)$'
+        # Other surfaces: this scan signs in to the portal only.
+        - 'https://api\.v2\.localhost:${RUDRA_ZAP_PORT}/(?:app|sales|field|sdk|partner)/.*'
     - name: admin-api
       urls:
         - https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/
@@ -65,11 +80,42 @@ env:
         # /admin/agents/v1/{id} stay in scope.
         - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/agents/v1$'
         - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/agents/v1/[^/]+/.+'
-        # Credit decisions, credit accounts and slip issuance.
+        # Credit decisions, credit accounts and slip issuance/viewing.
         - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/credit/v1/accounts.*'
         - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/credit/v1/requests/[^/]+/(?:decision|slip-url)$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/credit/v1/slips/view$'
         # Banner and notice content writes.
         - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/(?:banners|notices)/v1.*'
+        # Staff employees, roles, settings, incidents/downloads (DELETE), services, hierarchy, IIBF and KYC decisions.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/employees/v1.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/roles/v1.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/settings/v1.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/incidents/v1/.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/downloads/v1.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/services/v1/.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/hierarchy/v1/.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/iibf/v1/certificates/[^/]+/decision$'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/kyc/cases/v1/.*'
+        # Published configuration, translations, option lists, attendance corrections, loan imports and support replies.
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/(?:i18n|lead-options|onboarding-config|sdk-config)/v1.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/report-config/v1/reports.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/attendance/v1/.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/overdue/v1/import/.*'
+        - 'https://admin-api\.v2\.localhost:${RUDRA_ZAP_PORT}/admin/support/v1/tickets/[^/]+/.+'
+    # only sales
+    - name: sales
+      urls:
+        - https://sales.v2.localhost:${RUDRA_ZAP_PORT}/sales/
+      includePaths:
+        - 'https://sales\.v2\.localhost:${RUDRA_ZAP_PORT}/sales/.*'
+      excludePaths:
+        # Sign-in and sign-out.
+        - 'https://sales\.v2\.localhost:${RUDRA_ZAP_PORT}/sales/auth/v1/.*'
+        # Moving, closing and reopening leads.
+        - 'https://sales\.v2\.localhost:${RUDRA_ZAP_PORT}/sales/leads/v1/(?:remap|[^/]+/(?:remap|reopen|not-interested))$'
+        # The portal and staff surfaces have their own runs.
+        - 'https://sales\.v2\.localhost:${RUDRA_ZAP_PORT}/(?!sales/).*'
+    # end sales
   parameters:
     failOnError: true
     failOnWarning: false
@@ -91,74 +137,147 @@ jobs:
       apiFile: /zap/contracts/admin-api/openapi.json
       targetUrl: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}
       context: admin-api
-  - type: replacer
+  # only sales
+  - type: openapi
     parameters:
-      deleteAllRules: true
-    rules:
-      # Replacer URL regexes use unescaped dots so ZAP also accepts them as URLs.
-      - description: Agent session cookie
-        url: "https://api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
-        matchType: req_header
-        matchString: Cookie
-        matchRegex: false
-        replacementString: ${RUDRA_ZAP_BFF_COOKIE}
-      - description: Agent CSRF origin
-        url: "https://api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
-        matchType: req_header
-        matchString: Origin
-        matchRegex: false
-        replacementString: https://portal.v2.localhost:${RUDRA_ZAP_PORT}
-      - description: Agent CSRF marker
-        url: "https://api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
-        matchType: req_header
-        matchString: X-Requested-With
-        matchRegex: false
-        replacementString: portal
-      - description: Staff session cookie
-        url: "https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
-        matchType: req_header
-        matchString: Cookie
-        matchRegex: false
-        replacementString: ${RUDRA_ZAP_ADMIN_COOKIE}
-      - description: Staff CSRF origin
-        url: "https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
-        matchType: req_header
-        matchString: Origin
-        matchRegex: false
-        replacementString: https://admin.v2.localhost:${RUDRA_ZAP_PORT}
-      - description: Staff CSRF marker
-        url: "https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/.*"
-        matchType: req_header
-        matchString: X-Requested-With
-        matchRegex: false
-        replacementString: admin
+      apiFile: /zap/contracts/bff-api/openapi.json
+      targetUrl: https://sales.v2.localhost:${RUDRA_ZAP_PORT}
+      context: sales
+  # end sales
+  # Loaded after the anonymous OpenAPI imports; signs in every later request.
+  - type: script
+    parameters:
+      action: add
+      type: httpsender
+      engine: "ECMAScript : Graal.js"
+      name: rudra-x-geo
+      file: /zap/scripts/x-geo-sender.js
+  # Proves the scan is signed in; run.sh fails on any other status.
+  - type: requestor
+    name: signed-in-before
+    requests:
+      # only api
+      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/me
+        method: GET
+        responseCode: 200
+      # end api
+      # only admin
+      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/me
+        method: GET
+        responseCode: 200
+      # end admin
+      # only sales
+      - url: https://sales.v2.localhost:${RUDRA_ZAP_PORT}/sales/me/v1/
+        method: GET
+        responseCode: 200
+      # end sales
   # Conservative policy: two threads, delay between requests, bounded time.
+  # only api
   - type: activeScan
     name: active-api
     parameters:
       context: api
       threadPerHost: 2
-      delayInMs: 250
-      maxRuleDurationInMins: 3
-      maxScanDurationInMins: 15
+      delayInMs: 100
+      maxRuleDurationInMins: 10
+      maxScanDurationInMins: 60
       handleAntiCSRFTokens: false
       addQueryParam: false
     policyDefinition:
       defaultStrength: low
       defaultThreshold: medium
+      rules:
+        # Timing checks for databases this stack does not use.
+        - id: 40019
+          name: SQL Injection - MySQL
+          threshold: "off"
+        - id: 40020
+          name: SQL Injection - Hypersonic
+          threshold: "off"
+        - id: 40021
+          name: SQL Injection - Oracle
+          threshold: "off"
+        - id: 40027
+          name: SQL Injection - MsSQL
+          threshold: "off"
+  # end api
+  # only admin
   - type: activeScan
     name: active-admin-api
     parameters:
       context: admin-api
       threadPerHost: 2
-      delayInMs: 250
-      maxRuleDurationInMins: 3
-      maxScanDurationInMins: 15
+      delayInMs: 100
+      maxRuleDurationInMins: 10
+      maxScanDurationInMins: 60
       handleAntiCSRFTokens: false
       addQueryParam: false
     policyDefinition:
       defaultStrength: low
       defaultThreshold: medium
+      rules:
+        # Timing checks for databases this stack does not use.
+        - id: 40019
+          name: SQL Injection - MySQL
+          threshold: "off"
+        - id: 40020
+          name: SQL Injection - Hypersonic
+          threshold: "off"
+        - id: 40021
+          name: SQL Injection - Oracle
+          threshold: "off"
+        - id: 40027
+          name: SQL Injection - MsSQL
+          threshold: "off"
+  # end admin
+  # only sales
+  - type: activeScan
+    name: active-sales
+    parameters:
+      context: sales
+      threadPerHost: 2
+      delayInMs: 100
+      maxRuleDurationInMins: 10
+      maxScanDurationInMins: 60
+      handleAntiCSRFTokens: false
+      addQueryParam: false
+    policyDefinition:
+      defaultStrength: low
+      defaultThreshold: medium
+      rules:
+        # Timing checks for databases this stack does not use.
+        - id: 40019
+          name: SQL Injection - MySQL
+          threshold: "off"
+        - id: 40020
+          name: SQL Injection - Hypersonic
+          threshold: "off"
+        - id: 40021
+          name: SQL Injection - Oracle
+          threshold: "off"
+        - id: 40027
+          name: SQL Injection - MsSQL
+          threshold: "off"
+  # end sales
+  # The session must still be alive at the end.
+  - type: requestor
+    name: signed-in-after
+    requests:
+      # only api
+      - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/me
+        method: GET
+        responseCode: 200
+      # end api
+      # only admin
+      - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/admin/auth/v1/me
+        method: GET
+        responseCode: 200
+      # end admin
+      # only sales
+      - url: https://sales.v2.localhost:${RUDRA_ZAP_PORT}/sales/me/v1/
+        method: GET
+        responseCode: 200
+      # end sales
   - type: passiveScan-wait
     parameters:
       maxDuration: 5

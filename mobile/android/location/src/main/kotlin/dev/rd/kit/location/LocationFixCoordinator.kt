@@ -173,7 +173,7 @@ class LocationFixCoordinator(
         return when {
             current == null || !isFixFresh(current) -> ensureFreshFix(context, forceRefresh = false)
             (clock() - current.fixAtEpochMs).coerceAtLeast(0L) >= refreshIntervalMs ->
-                ensureFreshFix(context, forceRefresh = true)
+                renewInBackground(context)
             else -> {
                 if (mutableState.value.status != LocationGateStatus.READY) {
                     mutableState.value = LocationGateState(LocationGateStatus.READY, current)
@@ -181,6 +181,28 @@ class LocationFixCoordinator(
                 mutableState.value
             }
         }
+    }
+
+    /**
+     * Renews a fix that is still valid. The fix stays in [state] meanwhile, so the open screen
+     * is not replaced; a failed renewal is tried again until the fix is older than [maxAgeMs].
+     */
+    private suspend fun renewInBackground(context: Context): LocationGateState = mutex.withLock {
+        val acquired = runCatching { activeFixFetcher(context, true) }
+            .getOrDefault(FixAcquireResult.Unavailable)
+        val base = statusEvaluator(context)
+        val renewed = (acquired as? FixAcquireResult.Success)?.fix?.takeIf(::isFixFresh)
+        val next = when {
+            base != LocationGateStatus.READY -> LocationGateState(base, null)
+            renewed != null -> LocationGateState(LocationGateStatus.READY, renewed)
+            acquired is FixAcquireResult.PermissionDenied ->
+                LocationGateState(LocationGateStatus.PERMISSION_REQUIRED, null)
+            acquired is FixAcquireResult.ServicesOff -> LocationGateState(LocationGateStatus.GPS_DISABLED, null)
+            mutableState.value.fix?.let(::isFixFresh) == true -> mutableState.value
+            else -> LocationGateState(LocationGateStatus.FIX_UNAVAILABLE, null)
+        }
+        mutableState.value = next
+        next
     }
 
     /**

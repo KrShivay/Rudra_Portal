@@ -1,6 +1,11 @@
 import { expect, test, type Locator, type Page } from "@playwright/test";
 import { join } from "node:path";
-import { openAccountMenu, openServicesMenu, primaryNavigation } from "../support/navigation";
+import {
+  openAccountMenu,
+  openSecurityMenu,
+  openServicesMenu,
+  primaryNavigation,
+} from "../support/navigation";
 
 async function signIn(
   page: Page,
@@ -82,6 +87,11 @@ test("dashboard home", async ({ page }) => {
   await expect(page.getByRole("img", { name: /^Volume, last 7 days/ })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Service mix, last 7 days" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Settlement/ })).toBeEnabled();
+  // The main button on the dark wallet band stays light in both themes.
+  await expect(page.getByTestId(mobile ? "home-add-money" : "home-new-transaction")).toHaveCSS(
+    "background-color",
+    "rgb(255, 255, 255)",
+  );
   await capture(page, "home", true);
   if (mobile) {
     const services = page.getByRole("region", { name: "Start a transaction" });
@@ -142,14 +152,14 @@ test("profile menu", async ({ page }) => {
     ).toBeVisible();
     await openAccountMenu(page);
   }
-  await expect(page.getByRole("menuitem", { name: "Change TPIN" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Sign out" })).toBeInViewport();
   await capture(page, "profile-menu");
 });
 
 test("profile", async ({ page }) => {
   await openHome(page);
   await openAccountMenu(page);
-  await page.getByRole("menuitem", { name: "Profile", exact: true }).click();
+  await page.getByTestId("shell-account-profile").click();
   await expect(page.getByRole("heading", { name: "Fictional Agent" })).toBeVisible();
   await expect(page.getByText("••••••0001")).toBeVisible();
   await capture(page, "profile");
@@ -176,7 +186,7 @@ test("statement empty", async ({ page }) => {
 
 test("change TPIN step 2", async ({ page }) => {
   await openHome(page);
-  await openAccountMenu(page);
+  await openSecurityMenu(page);
   await page.getByRole("menuitem", { name: "Change TPIN" }).click();
   await page.getByRole("button", { name: "Send OTP", exact: true }).click();
   await expect(page.getByLabel("OTP", { exact: true })).toBeFocused();
@@ -191,7 +201,7 @@ const passwordFields: [string, string | RegExp, string][] = [
 for (const [name, field, screen] of passwordFields) {
   test(screen, async ({ page }) => {
     await openHome(page);
-    await openAccountMenu(page);
+    await openSecurityMenu(page);
     await page.getByRole("menuitem", { name }).click();
     await expect(page.getByRole("heading", { name, exact: true })).toBeVisible();
     await expect(page.getByLabel(field, { exact: true })).toBeVisible();
@@ -280,7 +290,7 @@ test("forgot password step 3", async ({ page }) => {
   await expect(page.getByTestId("recovery-captcha-image")).toBeVisible();
   await page.getByRole("textbox", { name: /^Security answer/ }).fill("12345");
   await enterRecoveryProof(page);
-  await expect(page.getByLabel("Current sign-in PIN", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Transaction PIN (TPIN)" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Reset password" })).toBeVisible();
   await capture(page, "forgot-password-step-3");
 });

@@ -47,19 +47,19 @@ Media type `application/json` using schema `GetDmtConfigResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -134,19 +134,19 @@ Media type `application/json` using schema `ListDmtBanksResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -217,7 +217,7 @@ Media type `application/json` using schema `GetDmtChunkResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404 `NOT_FOUND`
 
@@ -238,7 +238,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -373,6 +373,7 @@ Register a sender; Core sends an OTP to the customer
 | ------ | -------------- | -------- | ---------------------------------------------------------------------------- | ------------ |
 | header | `X-Request-ID` | Yes      | string                                                                       | —            |
 | header | `traceparent`  | No       | string                                                                       | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                            | —            |
 | Body   | `agentId`      | Yes      | string, uuid                                                                 | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9][0-9]{9}$`                                            | —            |
 | Body   | `name`         | Yes      | string, min length `1`, max length `80`                                      | —            |
@@ -481,6 +482,7 @@ Confirm the customer OTP and activate the sender
 | path   | `mobile`       | Yes      | string, pattern `^[6-9][0-9]{9}$`       | —            |
 | header | `X-Request-ID` | Yes      | string                                  | —            |
 | header | `traceparent`  | No       | string                                  | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                       | —            |
 | Body   | `otpRef`       | Yes      | string, min length `1`, max length `64` | —            |
 | Body   | `otp`          | Yes      | string, pattern `^[0-9]{6}$`            | —            |
 
@@ -593,6 +595,7 @@ Start Aadhaar e-KYC by OTP (consent required)
 | path   | `mobile`       | Yes      | string, pattern `^[6-9][0-9]{9}$` | —            |
 | header | `X-Request-ID` | Yes      | string                            | —            |
 | header | `traceparent`  | No       | string                            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                 | —            |
 | Body   | `aadhaar`      | Yes      | string, pattern `^[0-9]{12}$`     | —            |
 | Body   | `consent`      | Yes      | `true`                            | —            |
 
@@ -711,6 +714,7 @@ Confirm the Aadhaar OTP and mark the sender KYC verified
 | path   | `mobile`       | Yes      | string, pattern `^[6-9][0-9]{9}$`       | —            |
 | header | `X-Request-ID` | Yes      | string                                  | —            |
 | header | `traceparent`  | No       | string                                  | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                       | —            |
 | Body   | `kycRef`       | Yes      | string, min length `1`, max length `64` | —            |
 | Body   | `otp`          | Yes      | string, pattern `^[0-9]{6}$`            | —            |
 
@@ -823,6 +827,7 @@ Aadhaar e-KYC with a biometric PID block (consent required)
 | path   | `mobile`             | Yes      | string, pattern `^[6-9][0-9]{9}$`          | —            |
 | header | `X-Request-ID`       | Yes      | string                                     | —            |
 | header | `traceparent`        | No       | string                                     | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `aadhaar`            | Yes      | string, pattern `^[0-9]{12}$`              | —            |
 | Body   | `consent`            | Yes      | `true`                                     | —            |
 | Body   | `pidData`            | Yes      | string, min length `1`, max length `20000` | —            |
@@ -1067,6 +1072,7 @@ Add a beneficiary to a sender
 | path   | `mobile`          | Yes      | string, pattern `^[6-9][0-9]{9}$`        | —            |
 | header | `X-Request-ID`    | Yes      | string                                   | —            |
 | header | `traceparent`     | No       | string                                   | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `name`            | Yes      | string, min length `1`, max length `80`  | —            |
 | Body   | `accountNumber`   | Yes      | string, pattern `^[0-9]{9,18}$`          | —            |
 | Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$` | —            |
@@ -1225,11 +1231,12 @@ Delete a beneficiary
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `id`           | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `id`           | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
 
 ### Request example
 
@@ -1390,16 +1397,17 @@ Customer fee quote for a verification or a transfer (valid 5 minutes)
 
 ### Request schema
 
-| In     | Field          | Required | Schema                                    | Applies when          |
-| ------ | -------------- | -------- | ----------------------------------------- | --------------------- |
-| header | `X-Request-ID` | Yes      | string                                    | —                     |
-| header | `traceparent`  | No       | string                                    | —                     |
-| Body   | `kind`         | Yes      | `"verify"`                                | `kind` = `"verify"`   |
-| Body   | `senderMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`         | `kind` = `"verify"`   |
-| Body   | `kind`         | Yes      | `"transfer"`                              | `kind` = `"transfer"` |
-| Body   | `senderMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`         | `kind` = `"transfer"` |
-| Body   | `amount`       | Yes      | integer, max `99000000`, greater than `0` | `kind` = `"transfer"` |
-| Body   | `mode`         | Yes      | `"imps"`, `"neft"`                        | `kind` = `"transfer"` |
+| In     | Field          | Required | Schema                                                                                      | Applies when          |
+| ------ | -------------- | -------- | ------------------------------------------------------------------------------------------- | --------------------- |
+| header | `X-Request-ID` | Yes      | string                                                                                      | —                     |
+| header | `traceparent`  | No       | string                                                                                      | —                     |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                                           | —                     |
+| Body   | `kind`         | Yes      | `"verify"`                                                                                  | `kind` = `"verify"`   |
+| Body   | `senderMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`                                                           | `kind` = `"verify"`   |
+| Body   | `kind`         | Yes      | `"transfer"`                                                                                | `kind` = `"transfer"` |
+| Body   | `senderMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`                                                           | `kind` = `"transfer"` |
+| Body   | `amount`       | Yes      | integer, min `10000`, max `99000000`, Transfer amount in paise; minimum ₹100 (10,000 paise) | `kind` = `"transfer"` |
+| Body   | `mode`         | Yes      | `"imps"`, `"neft"`                                                                          | `kind` = `"transfer"` |
 
 ### Request example
 

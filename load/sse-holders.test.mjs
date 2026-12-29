@@ -11,8 +11,18 @@ import { sessionCookie } from "./auth.mjs";
 import profiles from "./profiles.json" with { type: "json" };
 
 const eventsPath = "/portal/transactions/v1/transactions/events";
+const captchaId = "00000000-0000-4000-8000-000000000001";
 const responses = {
-  "/portal/auth/v1/captcha": [200, {}, '{"id":"fixture","challenge":"1 + 1"}'],
+  "/portal/auth/v1/captcha": [
+    200,
+    {},
+    JSON.stringify({
+      id: captchaId,
+      image: "data:image/svg+xml;base64,PHN2Zz4=",
+      length: 5,
+      expiresIn: 120,
+    }),
+  ],
   "/portal/auth/v1/login": [
     403,
     { "Set-Cookie": `${sessionCookie}=pending` },
@@ -23,6 +33,7 @@ const responses = {
     { "Set-Cookie": `${sessionCookie}=active` },
     '{"state":"active"}',
   ],
+  "/portal/auth/v1/me": [200, {}, '{"termsAccepted":true}'],
   [eventsPath]: [200, { "Content-Type": "text/event-stream" }, ": heartbeat\n\n"],
 };
 
@@ -53,6 +64,14 @@ test(
     }
 
     const preload = `
+    import { registerHooks } from "node:module";
+    registerHooks({
+      resolve(specifier, context, next) {
+        if (specifier === "./test-inbox.mjs")
+          return { url: "data:text/javascript,export async function readCaptchaAnswer() { return '01234'; } export async function closeTestInbox() {}", shortCircuit: true };
+        return next(specifier, context);
+      },
+    });
     const fetch = globalThis.fetch;
     const origin = ${JSON.stringify(origin)};
     const responses = ${JSON.stringify(responses)};

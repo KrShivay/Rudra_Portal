@@ -57,6 +57,8 @@ async function main() {
     { createOnboardingProvisioning, createOnboardingProvisioningWorker },
     { createOnboardingRepository },
     { createOnboardingRetentionWorker },
+    { createReportExports },
+    { createReportFilesWorker },
   ] = await Promise.all([
     import("bullmq"),
     import("ioredis"),
@@ -87,6 +89,8 @@ async function main() {
     import("./modules/onboarding/provisioning.js"),
     import("./modules/onboarding/repository.js"),
     import("./modules/onboarding/retention.js"),
+    import("./modules/sales/report-files.js"),
+    import("./modules/sales/report-files-worker.js"),
   ]);
   assertTestAuthHost(config);
   const logger = createLogger(config);
@@ -337,11 +341,28 @@ async function main() {
       logger,
       metrics.observe,
     );
+    const reportFiles = await createReportFilesWorker(
+      connection,
+      config,
+      createReportExports(database.db, keyring),
+      logger,
+      metrics.observe,
+    );
     installShutdown(() => {
       outboxSub.disconnect();
       return closeWorker({
         metrics,
-        workers: [retention, provisioning, maintenance, status, email, sms, push, worker],
+        workers: [
+          reportFiles,
+          retention,
+          provisioning,
+          maintenance,
+          status,
+          email,
+          sms,
+          push,
+          worker,
+        ],
         events,
         core,
         database,
@@ -360,6 +381,7 @@ async function main() {
       status.waitUntilReady(),
       provisioning.worker.waitUntilReady(),
       retention.worker.waitUntilReady(),
+      reportFiles.worker.waitUntilReady(),
     ]);
     logger.info("Outbox worker ready");
   } catch (error) {

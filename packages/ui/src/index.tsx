@@ -149,6 +149,7 @@ export {
   ServicePaymentHeader,
   ServicePaymentLayout,
   PaymentAmountField,
+  AmountBreakdown,
   PaymentBreakdown,
   PaymentDetails,
   PaymentOverview,

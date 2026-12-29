@@ -34,7 +34,7 @@ export function KpiTile({
         borderColor: cssVar(band ? "fx-band-tile-border" : "fx-border"),
         borderRadius: cssVar("fx-radius-card"),
         bgcolor: cssVar(band ? "fx-band" : "fx-surface"),
-        color: cssVar(band ? "fx-primary-foreground" : "fx-foreground"),
+        color: band ? "var(--rd-p-navigation-active-text)" : cssVar("fx-foreground"),
         boxShadow: cssVar(band ? "fx-elevation-none" : "fx-elevation-xs"),
         ...(band && {
           backgroundImage: `linear-gradient(${cssVar("fx-band-tile")}, ${cssVar("fx-band-tile")})`,

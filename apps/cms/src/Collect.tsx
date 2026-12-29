@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TextField } from "@mui/material";
 import { Link } from "react-router-dom";
 import {
@@ -22,6 +22,7 @@ import {
 } from "@rd/platform";
 import {
   Alert,
+  AmountBreakdown,
   Box,
   Button,
   formatDate,
@@ -73,7 +74,7 @@ function amountInPaise(value: string) {
   return Math.round(Number(value) * 100);
 }
 
-export function Collect() {
+export function Collect({ active = true }: { active?: boolean }) {
   const { language } = useLanguage();
   const msg = cmsMessages[language];
   const { formRef, errorFor, helperFor, validate, showErrors, clearError, clearAll } =
@@ -86,6 +87,13 @@ export function Collect() {
   const [amountInput, setAmountInput] = useState("");
   const [quote, setQuote] = useState<QuoteCmsPaymentApiResponse>();
   const [tpin, setTpin] = useState("");
+  const [tpinKey, setTpinKey] = useState(0);
+  // The form stays mounted behind the other tabs; the TPIN must not.
+  useEffect(() => {
+    if (active) return;
+    setTpin("");
+    setTpinKey((key) => key + 1);
+  }, [active]);
   const [error, setError] = useState("");
   const [uncertain, setUncertain] = useState(false);
   const [payment, setPayment] = useState<Payment>();
@@ -286,9 +294,12 @@ export function Collect() {
                     name={reference.billerName}
                     avatar={<ServiceIcon name="payments" />}
                     detail={
-                      <Box component="span" sx={monoSx}>
-                        {reference.reference}
-                      </Box>
+                      <>
+                        {reference.customerName && <Box>{reference.customerName}</Box>}
+                        <Box component="span" sx={monoSx}>
+                          {reference.reference}
+                        </Box>
+                      </>
                     }
                     onChange={() => {
                       if (uncertain) return;
@@ -463,16 +474,17 @@ export function Collect() {
                   validate: validateTpin,
                   content: quote && reference && (
                     <Stack data-testid="cms-collect-review" ref={formRef} spacing={2}>
-                      <KeyValueList
+                      <AmountBreakdown
+                        testId="cms-collect-breakdown"
+                        label="Payment breakdown"
                         rows={[
-                          { label: "Biller", value: reference.billerName },
-                          { label: "Customer reference", value: reference.reference },
-                          { label: "Collected amount", value: money(quote.amount) },
-                          { label: "Service fee", value: money(quote.fee) },
-                          { label: "Total wallet debit", value: money(quote.total) },
+                          { label: "Collected amount", value: quote.amount },
+                          { label: "Service fee", value: quote.fee },
+                          { label: "Total wallet debit", value: quote.total, emphasized: true },
                         ]}
                       />
                       <SensitiveInput
+                        key={tpinKey}
                         testId="cms-collect-tpin"
                         FormHelperTextProps={{
                           ...{ "data-testid": "cms-collect-tpin-error" },

@@ -44,6 +44,9 @@ export function ImpsFlow({
   const guard = useTransferGuard(Boolean(mobile || looking.isLoading) && !receipt);
   const vendor = service === "VENDOR_TRANSFER";
   const sender = { service, mobile };
+  const last4 = (beneficiary: Beneficiary) => beneficiary.accountNumber.slice(-4);
+  const beneficiaryLabel = (beneficiary: Beneficiary) =>
+    `${beneficiary.nickname}, ${beneficiary.bankName}, ${msg.bankEnding(last4(beneficiary))}`;
 
   async function find() {
     try {
@@ -225,12 +228,14 @@ export function ImpsFlow({
                             <Button
                               testId={`pg-imps-pay-${beneficiary.id}`}
                               variant="contained"
+                              aria-label={`${msg.imps} — ${beneficiaryLabel(beneficiary)}`}
                               onClick={() => setStage(beneficiary)}
                             >
                               {msg.imps}
                             </Button>
                             <Button
                               testId={`pg-imps-deactivate-${beneficiary.id}`}
+                              aria-label={`${msg.deactivate} — ${beneficiaryLabel(beneficiary)}`}
                               onClick={() => setRemoving(beneficiary)}
                             >
                               {msg.deactivate}
@@ -291,7 +296,15 @@ export function ImpsFlow({
           }}
         >
           <DialogTitle id={deactivateTitle}>{msg.confirmDeactivate}</DialogTitle>
-          <DialogContent>{removing.nickname}</DialogContent>
+          <DialogContent>
+            <KeyValueList
+              rows={[
+                { label: msg.nickname, value: removing.nickname },
+                { label: msg.bank, value: removing.bankName },
+                { label: msg.accountNumber, value: `•••• ${last4(removing)}` },
+              ]}
+            />
+          </DialogContent>
           <DialogActions>
             <Button
               testId="pg-imps-deactivate-back"

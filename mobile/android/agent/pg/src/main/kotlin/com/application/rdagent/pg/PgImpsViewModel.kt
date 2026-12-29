@@ -86,6 +86,9 @@ class PgImpsViewModel(
                 )
             }
             refreshRecentTransfers()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingConfig = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update {
@@ -111,6 +114,9 @@ class PgImpsViewModel(
             )
             onWalletBalanceUpdated(wallet.balance)
             _state.update { it.copy(walletBalancePaise = wallet.balance, walletLoading = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(walletLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(walletLoading = false) }
@@ -128,6 +134,9 @@ class PgImpsViewModel(
                 pathOverride = "${route.path}?service=${service.apiValue}",
             )
             _state.update { it.copy(recentTransfers = res.items, loadingRecent = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingRecent = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(loadingRecent = false) }

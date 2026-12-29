@@ -98,3 +98,46 @@ it("caps the ordinary form column and puts wrapping labels above their inputs", 
   );
   expect(input.closest("section")).toHaveStyle({ maxWidth: "560px", width: "100%" });
 });
+
+it("UX-4.49 supports opt-in prominent wrapped tabs with icons without changing default tabs", () => {
+  const change = vi.fn();
+  const tabs = [
+    { value: "prepaid", label: "Prepaid", icon: <span data-testid="icon-prepaid" /> },
+    { value: "postpaid", label: "Postpaid", icon: <span data-testid="icon-postpaid" /> },
+  ];
+  const { rerender } = render(
+    <ThemeProvider>
+      <SegmentedTabs
+        testId="recharge-tabs"
+        label="Recharge type"
+        value="prepaid"
+        onChange={change}
+        tabs={tabs}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByTestId("recharge-tabs")).not.toHaveClass("rd-segmented-tabs--prominent");
+  rerender(
+    <ThemeProvider>
+      <SegmentedTabs
+        testId="recharge-tabs"
+        prominent
+        wrap
+        label="Recharge type"
+        value="prepaid"
+        onChange={change}
+        tabs={tabs}
+      />
+    </ThemeProvider>,
+  );
+  expect(screen.getByTestId("recharge-tabs")).toHaveClass("rd-segmented-tabs--prominent");
+  // Computed styles: the theme's own segmented tab rules must not win.
+  expect(screen.getByTestId("recharge-tabs-tab-prepaid")).toHaveStyle({
+    backgroundColor: "var(--rd-fx-brand-soft)",
+    minHeight: "44px",
+  });
+  expect(screen.getByTestId("icon-prepaid")).toBeInTheDocument();
+  expect(screen.getByTestId("icon-postpaid")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("tab", { name: "Postpaid" }));
+  expect(change).toHaveBeenCalledWith("postpaid");
+});

@@ -374,7 +374,18 @@ test("offers a new quote on expiry and lets Back retain the payout inputs", asyn
   await reviewPayout("250");
   const timer = page.getByTestId("settlement-payout-quote-timer");
   await expect(timer).toContainText("Quote expires in");
-  // The simulator's quote TTL is five minutes. Advance only the browser clock.
+  // The simulator's quote TTL is five minutes. Advance only the browser clock. The jump also outdates
+  // the location, and the server refuses one from the future, so answer after the clock is back.
+  await page.evaluate(() => {
+    navigator.geolocation.getCurrentPosition = (ok) => {
+      const answer = () =>
+        ok({
+          coords: { latitude: 12.9716, longitude: 77.5946, accuracy: 10 },
+          timestamp: Date.now(),
+        } as GeolocationPosition);
+      window.addEventListener("e2e-locate", answer, { once: true });
+    };
+  });
   await page.clock.fastForward(301_000);
   await expect(timer).toHaveText("Quote expired");
   await expect(page.getByTestId("settlement-quote-refresh")).toBeEnabled();
@@ -388,6 +399,7 @@ test("offers a new quote on expiry and lets Back retain the payout inputs", asyn
 
   await page.getByTestId("settlement-quote-back").click();
   await page.clock.setSystemTime(Date.now());
+  await page.evaluate(() => window.dispatchEvent(new Event("e2e-locate")));
   await expect(amountField(page)).toHaveValue("250");
   await expect(page.getByTestId("settlement-payout-mode-tab-imps")).toHaveAttribute(
     "aria-selected",

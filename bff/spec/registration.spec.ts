@@ -276,6 +276,7 @@ describe("Registration", () => {
               entitlements: [],
               required: [],
               moneyBlockedUntil: null,
+              termsAccepted: true,
             })),
           } as never,
           3600,
@@ -298,6 +299,7 @@ describe("Registration", () => {
               biometricEnabled: false,
               entitlements: [],
               moneyBlockedUntil: null,
+              termsAccepted: true,
             })),
           } as never,
           async (request) => {

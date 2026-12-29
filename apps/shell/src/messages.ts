@@ -53,6 +53,17 @@ const chromeHindi: Readonly<Record<string, string>> = {
   Held: "होल्ड पर",
   "Sign out": "साइन आउट करें",
   "Help & support": "सहायता और सपोर्ट",
+  "Agent code": "एजेंट कोड",
+  "View profile": "प्रोफ़ाइल देखें",
+  "Legal & grievance": "कानूनी और शिकायत",
+  "Terms of use": "उपयोग की शर्तें",
+  "Privacy policy": "गोपनीयता नीति",
+  "Grievance officer": "शिकायत अधिकारी",
+  Appearance: "दिखावट",
+  Light: "लाइट",
+  Dark: "डार्क",
+  System: "सिस्टम",
+  Back: "वापस",
 };
 
 function chromeText(english: string, language: Language) {

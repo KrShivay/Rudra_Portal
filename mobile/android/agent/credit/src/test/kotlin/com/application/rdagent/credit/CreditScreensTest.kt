@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppGetCreditAccountsResponseAccountsItem
@@ -107,7 +108,7 @@ class CreditScreensTest {
         rule.onNodeWithTag("credit-home-list").performScrollToNode(hasTestTag("credit-amount-field"))
         rule.onNodeWithTag("credit-amount-field").assertIsDisplayed()
         rule.onNodeWithText("0/10").assertDoesNotExist()
-        rule.onNodeWithTag("credit-date-field").assertIsDisplayed()
+        rule.onNodeWithTag("credit-date-field").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("12 Dec 2026").assertIsDisplayed()
         rule.onNodeWithText("2026-12-12").assertDoesNotExist()
         rule.onNodeWithTag("credit-branch-name-field").assertExists()

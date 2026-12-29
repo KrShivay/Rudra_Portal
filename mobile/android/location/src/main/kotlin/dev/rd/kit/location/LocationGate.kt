@@ -247,7 +247,8 @@ fun KitLocationGate(
 
     LaunchedEffect(context, coordinator, resumeTick) {
         coordinator.ensureFreshFix(context)
-        val pollMs = coordinator.refreshIntervalMs.coerceAtLeast(1_000L)
+        // Several tries fit between the renewal age and the maximum age.
+        val pollMs = (coordinator.refreshIntervalMs / 4).coerceAtLeast(1_000L)
         while (isActive) {
             delay(pollMs)
             coordinator.refreshIfNeeded(context)

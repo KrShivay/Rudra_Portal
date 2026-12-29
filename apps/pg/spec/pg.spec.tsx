@@ -691,7 +691,7 @@ async function verifyImpsOtp(otp = "123456") {
 }
 
 async function payImps(merchant = false) {
-  fireEvent.click(await screen.findByRole("button", { name: "IMPS" }));
+  fireEvent.click(await screen.findByRole("button", { name: /^IMPS\b/ }));
   fill("Amount (₹)", "123.45");
   if (merchant) await choose("OTP recipient", "Merchant");
   fireEvent.click(button("Get quote"));
@@ -821,7 +821,7 @@ it("maps penny-drop field errors, verifies a beneficiary and shows a decline rec
   const added = await screen.findByText("Decline test");
   fireEvent.click(
     within(added.closest("section") ?? added.parentElement!.parentElement!).getByRole("button", {
-      name: "IMPS",
+      name: /^IMPS\b/,
     }),
   );
   fill("Amount (₹)", "100");
@@ -840,7 +840,7 @@ it("maps penny-drop field errors, verifies a beneficiary and shows a decline rec
   expect(screen.queryByRole("button", { name: "View receipt" })).not.toBeInTheDocument();
   fireEvent.click(
     within(screen.getByRole("region", { name: "Decline test" })).getByRole("button", {
-      name: "Deactivate",
+      name: /^Deactivate\b/,
     }),
   );
   const deactivate = await screen.findByRole("dialog", { name: "Deactivate this beneficiary?" });
@@ -1546,4 +1546,94 @@ it("renders card bank and bill fetch statuses in Hindi", async () => {
   fireEvent.click(screen.getByRole("option", { name: "Cedar Card" }));
   fireEvent.change(screen.getByTestId("pg-collect-last-four"), { target: { value: "1234" } });
   expect(await screen.findByText("बिल मिल गया।")).toBeVisible();
+});
+
+it("UX-4.41 labels IMPS beneficiary actions and deactivate confirmation with bank and masked ending", async () => {
+  const senderProfile = {
+    status: "found",
+    name: "Asha Sender",
+    mobile: "9876543210",
+    dailyLimit: 2500000,
+    remainingDailyLimit: 2500000,
+    profile: { documentType: "aadhaar", idLast4: "1234" },
+    beneficiaries: [
+      {
+        id: "ben-1",
+        nickname: "Supplier",
+        holderName: "Alpha Traders",
+        bankName: "State Bank of India",
+        accountNumber: "123456781111",
+        ifsc: "SBIN0000001",
+        status: "active",
+      },
+      {
+        id: "ben-2",
+        nickname: "Supplier",
+        holderName: "Beta Traders",
+        bankName: "HDFC Bank",
+        accountNumber: "987654322222",
+        ifsc: "HDFC0000001",
+        status: "active",
+      },
+    ],
+  };
+
+  await open("/pg?tab=dmp", [
+    http.post(pgUrl + "/imps/senders/lookup", () => HttpResponse.json(senderProfile)),
+  ]);
+
+  await screen.findByLabelText("Sender mobile");
+  fill("Sender mobile", "9876543210");
+  fireEvent.click(screen.getByTestId("pg-imps-find"));
+  await screen.findByTestId("pg-imps-beneficiary-row-ben-1");
+
+  expect(screen.getByTestId("pg-imps-pay-ben-1")).toHaveAccessibleName(
+    "IMPS — Supplier, State Bank of India, Bank account ending in 1111",
+  );
+  expect(screen.getByTestId("pg-imps-deactivate-ben-2")).toHaveAccessibleName(
+    "Deactivate — Supplier, HDFC Bank, Bank account ending in 2222",
+  );
+
+  fireEvent.click(screen.getByTestId("pg-imps-deactivate-ben-2"));
+  const dialog = await screen.findByTestId("pg-imps-deactivate-dialog");
+  expect(within(dialog).getByText("Supplier")).toBeVisible();
+  expect(within(dialog).getByText("HDFC Bank")).toBeVisible();
+  expect(within(dialog).getByText("•••• 2222")).toBeVisible();
+
+  fireEvent.click(screen.getByTestId("pg-imps-deactivate-back"));
+  await waitFor(() => expect(screen.queryByTestId("pg-imps-deactivate-dialog")).toBeNull());
+});
+
+it("UX-4.46 shows OTP validity and replaces Continue with Resend OTP when expired", async () => {
+  await open("/pg", [
+    http.post(pgUrl + "/customers/lookup", () =>
+      HttpResponse.json({
+        id: "cust-1",
+        mobile: "9876543210",
+        status: "otp_required",
+        kycStatus: "pending",
+        email: null,
+        accounts: [],
+      }),
+    ),
+    http.post(pgUrl + "/customers/cust-1/otp", () =>
+      HttpResponse.json({
+        otpRef: "otp-ref-1",
+        expiresAt: new Date(Date.now() - 1000).toISOString(),
+        resendAvailableAt: new Date(Date.now() - 1000).toISOString(),
+        message: "OTP sent",
+      }),
+    ),
+  ]);
+
+  await screen.findByLabelText("Customer mobile");
+  fill("Customer mobile", "9876543210");
+  fireEvent.click(button("Look up customer"));
+  fireEvent.click(await screen.findByTestId("pg-customer-otp-submit"));
+
+  const otpInput = await screen.findByTestId("pg-customer-otp");
+  expect(otpInput).toBeDisabled();
+  expect(screen.getByText("The OTP has expired. Request a new code.")).toBeVisible();
+  expect(screen.queryByTestId("pg-customer-otp-submit")).toBeNull();
+  expect(screen.getByTestId("pg-customer-otp-resend")).toBeEnabled();
 });

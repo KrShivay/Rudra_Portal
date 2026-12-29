@@ -419,17 +419,19 @@ function MoneyTransfer({
         </Button>
       </>
     ) : (
-      <>
-        <SenderCard sender={sender} />
-        <Stack direction={{ xs: "column", sm: "row" }} spacing={1}>
-          {changeMobile}
-          {sender.kyc === "none" && (
-            <Button testId="dmt-kyc-open" onClick={() => setKyc(true)}>
-              Complete Aadhaar KYC
-            </Button>
-          )}
-        </Stack>
-      </>
+      <SenderCard
+        sender={sender}
+        actions={
+          <>
+            {sender.kyc === "none" && (
+              <Button testId="dmt-kyc-open" variant="outlined" onClick={() => setKyc(true)}>
+                Complete Aadhaar KYC
+              </Button>
+            )}
+            {changeMobile}
+          </>
+        }
+      />
     )
   ) : notFound || sender?.status === "otp_pending" ? (
     <>
@@ -499,6 +501,7 @@ function MoneyTransfer({
       >
         <StepperForm
           testId="dmt-transfer-form"
+          fill
           activeStep={step}
           onStepChange={setStep}
           onSubmit={confirm}

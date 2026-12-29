@@ -122,7 +122,7 @@ test("AePS agent authentication, scrollable tabs and bank search", async ({ page
   await openAeps(page);
   await capture(page, "auth-gate");
   await authenticate(page);
-  await expect(main(page).getByRole("tablist")).toBeVisible();
+  await expect(main(page).getByRole("tablist", { name: "AePS services" })).toBeVisible();
   await capture(page, "tabs");
   const bank = main(page).getByRole("combobox", { name: "Bank" });
   await bank.fill("bank");
@@ -185,7 +185,7 @@ test("AePS Today and invoice", async ({ page }) => {
     .getByRole(test.info().project.name.startsWith("mobile") ? "listitem" : "row")
     .nth(test.info().project.name.startsWith("mobile") ? 0 : 1);
   if (test.info().project.name.startsWith("mobile")) {
-    await firstRow.getByText("Details", { exact: true }).click();
+    await firstRow.getByText("Show fields", { exact: true }).click();
   }
   const action = firstRow.getByRole("button", { name: "Invoice" });
   await expect(action).toBeVisible();

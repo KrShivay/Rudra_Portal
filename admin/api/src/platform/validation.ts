@@ -42,6 +42,9 @@ const codeCatalogue = Object.fromEntries(
   codes.map(([key, code]) => [key, { en: code, hi: code }]),
 ) as typeof validationMessages;
 
+/** `unknown_column` becomes FIELD_REPORT_UNKNOWN_COLUMN. */
+export const reportFieldCode = (problem: string) => `FIELD_REPORT_${problem.toUpperCase()}`;
+
 export function schemaFieldErrors(issues: readonly Issue[]) {
   const fields = new Map<string, string>();
   for (const issue of issues) {
@@ -63,6 +66,11 @@ export function schemaFieldErrors(issues: readonly Issue[]) {
     if (fields.has(path)) continue;
     if (issue.message?.startsWith("FIELD_PASSWORD_")) {
       fields.set(path, issue.message);
+      continue;
+    }
+    // The report rules name their problem; the text never holds submitted values.
+    if (path.startsWith("config") && /^[a-z]+(_[a-z]+)+$/.test(issue.message ?? "")) {
+      fields.set(path, reportFieldCode(issue.message!));
       continue;
     }
     // The common classifier selects a code without exposing its issue text or parameters.

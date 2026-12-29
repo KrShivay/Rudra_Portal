@@ -60,4 +60,45 @@ describe.skipIf(!available)("SSE Redis delivery", () => {
       await container.stop();
     }
   }, 30000);
+
+  it("opens every stream that arrives while the subscriber is still connecting", async () => {
+    const container = await new GenericContainer("redis:7").withExposedPorts(6379).start();
+    const config = {
+      ...testConfig(),
+      REDIS_URL: `redis://${container.getHost()}:${container.getMappedPort(6379)}`,
+    };
+    const opened: Promise<string>[] = [];
+    try {
+      for (let hubIndex = 0; hubIndex < 10; hubIndex += 1) {
+        const hub = createSseHub(config);
+        for (let agent = 0; agent < 50; agent += 1) {
+          const stream = Object.assign(new EventEmitter(), {
+            headersSent: true,
+            destroyed: false,
+            write: vi.fn(),
+            end: vi.fn(),
+          });
+          opened.push(
+            hub
+              .open(
+                `agent-${agent}`,
+                "session",
+                stream as unknown as ServerResponse,
+                async () => null,
+              )
+              .then(
+                () => "open",
+                (error: Error) => error.message,
+              ),
+          );
+          await new Promise((done) => setTimeout(done, 0.2));
+        }
+        await Promise.all(opened);
+        await hub.close();
+      }
+      expect([...new Set(await Promise.all(opened))]).toEqual(["open"]);
+    } finally {
+      await container.stop();
+    }
+  }, 60000);
 });

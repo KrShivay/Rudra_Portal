@@ -149,7 +149,7 @@ it("shows a single dialog and keeps the most recent waiting error and its origin
     const next = screen.getByRole("alertdialog");
     expect(next).toHaveAccessibleDescription("Third failure.");
     expect(within(next).getByText("Ref third")).toBeVisible();
-    fireEvent.click(within(next).getByRole("button", { name: "Details" }));
+    fireEvent.click(within(next).getByRole("button", { name: "Show details" }));
     expect(within(next).getByText("04 Dec 2026, 12:31:05 IST")).toBeVisible();
     expect(within(next).getByRole("button", { name: "Close" })).toHaveFocus();
     fireEvent.keyDown(next, { key: "Escape" });

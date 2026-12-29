@@ -361,6 +361,28 @@ describe.skipIf(!available)(
       });
       expect(badAddr.statusCode).toBe(422);
 
+      // A sequence number the column cannot hold is refused, not a server error
+      const bigSeq = await app.inject({
+        method: "POST",
+        url: "/sdk/location/v1/trail",
+        headers: { authorization: `Bearer ${sdk1.token}`, "x-geo": geoHeader() },
+        payload: {
+          points: [
+            {
+              deviceId: "ignored",
+              seq: 2_147_483_648,
+              lat: 19.076,
+              lon: 72.877,
+              accuracyM: 10,
+              fixTime: new Date(p1In + 30 * 60_000).toISOString(),
+              provider: "gps",
+              isMock: false,
+            },
+          ],
+        },
+      });
+      expect(bigSeq.statusCode).toBe(422);
+
       // Mixed batch:
       // seq 1: inside Period 1 (10:30 IST) with address -> accepted
       // seq 2: 90s before Period 1 check-in (within 2m skew) without address -> accepted

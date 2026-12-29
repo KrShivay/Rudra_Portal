@@ -74,8 +74,7 @@ export function registerPortalI18nRoutes(
     {
       schema: {
         operationId: "listPortalI18nLocales",
-        description:
-          "Public, location-exempt list of enabled portal locales for the tenant.",
+        description: "Public, location-exempt list of enabled portal locales for the tenant.",
         security: [],
         response: {
           200: z.array(portalLocaleDescriptorSchema),
@@ -86,7 +85,9 @@ export function registerPortalI18nRoutes(
     },
     async (request, reply) => {
       const brand = await deps.configStore.getPublishedBrand(deps.tenant);
-      const { locales, etag } = await deps.i18nStore.getEnabledLocales(brand.config.locales.enabled);
+      const { locales, etag } = await deps.i18nStore.getEnabledLocales(
+        brand.config.locales.enabled,
+      );
       return sendPortalWithEtag(request, reply, etag, locales);
     },
   );

@@ -60,6 +60,7 @@ class CmsViewModel(
     private var pickupRecord: PendingMoneyRecord? = null
 
     private var reportsRequest = 0
+    private var todayRequest = 0
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -124,6 +125,9 @@ class CmsViewModel(
                     billersError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(billersLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -546,6 +550,9 @@ class CmsViewModel(
                     reportsError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(reportsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -565,7 +572,8 @@ class CmsViewModel(
     suspend fun loadToday(loadMore: Boolean = false) {
         val current = _state.value
         val cursor = if (loadMore) current.todayNextCursor else null
-        if (current.todayLoading || (loadMore && cursor == null)) return
+        if (loadMore && (cursor == null || current.todayLoading)) return
+        val request = ++todayRequest
         _state.update { it.copy(todayLoading = true, todayError = null) }
         val today = formatMillisToIstIsoDate(clock())
         val params = buildList {
@@ -580,6 +588,7 @@ class CmsViewModel(
                 responseSerializer = AppListCmsPaymentsResponse.serializer(),
                 pathOverride = "${AppRoutes.appListCmsPayments().path}?$params",
             )
+            if (request != todayRequest) return
             _state.update {
                 it.copy(
                     todayItems = if (loadMore) it.todayItems + res.items else res.items,
@@ -587,12 +596,18 @@ class CmsViewModel(
                     todayLoading = false,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == todayRequest) {
+                _state.update { it.copy(todayLoading = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = CmsNavEvent.SessionExpired
                 return
             }
+            if (request != todayRequest) return
             _state.update { it.copy(todayLoading = false, todayError = error.message) }
         }
     }

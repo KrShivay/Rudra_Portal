@@ -160,9 +160,10 @@ it("searches billers, pays the exact fetched amount, and opens a printable recei
   fill("Account number", "1234567890");
   fireEvent.click(button("Fetch bill"));
   expect(await heading("Bill details")).toBeVisible();
-  expect(main().getByText("Asha Rao")).toBeVisible();
-  expect(main().getByText("BILL-7890")).toBeVisible();
-  expect(main().getByText("Due date")).toBeVisible();
+  const overview = within(main().getByTestId("bbps-overview"));
+  expect(overview.getByText("Asha Rao")).toBeVisible();
+  expect(overview.getByText("BILL-7890")).toBeVisible();
+  expect(overview.getByText("Due date")).toBeVisible();
   expect(main().queryByText(/Quote valid until/)).toBeNull();
   expect(main().queryByText("Collect from customer")).toBeNull();
   expect(main().queryByLabelText("Amount (₹)", { exact: false })).toBeNull();
@@ -261,7 +262,8 @@ it("shows masked card details from the fetched card bill", async () => {
   fireEvent.click(await billerOption(/^Cedar Card/));
   fill("Card account reference", "1234567890");
   fireEvent.click(button("Fetch bill"));
-  expect(await main().findByText("VISA · ••••7890")).toBeVisible();
+  expect(await main().findByTestId("bbps-bill-details")).toHaveTextContent("VISA · ••••7890");
+  expect(within(main().getByTestId("bbps-overview")).getByText("VISA · ••••7890")).toBeVisible();
 });
 
 it("keeps required params and partial-amount validation inline, and clears a quote when params change", async () => {
@@ -912,4 +914,61 @@ it("hides collection row on failed BBPS receipt while keeping amount and message
   expect(within(dialog).queryByText("Collected from customer")).toBeNull();
   expect(within(dialog).queryByText("Collect from customer")).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Print" })).toBeNull();
+});
+
+it("shows compact bill details before Review payment and clears stale details when account changes or re-fetching", async () => {
+  let fetchCount = 0;
+  let resolveSecond!: () => void;
+  const secondHold = new Promise<void>((resolve) => {
+    resolveSecond = resolve;
+  });
+  await open({
+    handlers: [
+      http.post(`${apiUrl}/portal/bbps/v1/bills/fetch`, async () => {
+        fetchCount += 1;
+        if (fetchCount === 1) {
+          return HttpResponse.json({
+            fetchRef: "fetch-1",
+            customerName: "First Customer",
+            billNumber: "BILL-101",
+            dueDate: "2026-12-31",
+            amount: 45000,
+            expiresAt: new Date(Date.now() + 600_000).toISOString(),
+          });
+        }
+        await secondHold;
+        return HttpResponse.json({
+          fetchRef: "fetch-2",
+          customerName: "Second Customer",
+          amount: 82000,
+          expiresAt: new Date(Date.now() + 600_000).toISOString(),
+        });
+      }),
+    ],
+  });
+  await choose("Electricity", /^Cedar Power/);
+  fill("Account number", "1234567890");
+  fireEvent.click(main().getByRole("button", { name: "Fetch bill" }));
+
+  const details = await main().findByTestId("bbps-bill-details");
+  expect(details).toHaveTextContent("First Customer");
+  expect(details).toHaveTextContent("BILL-101");
+  expect(details).toHaveTextContent("₹450.00");
+
+  // Starting a second fetch must immediately clear the old bill details.
+  fireEvent.click(main().getByTestId("bbps-fetch-again-button"));
+  await waitFor(() => expect(main().queryByTestId("bbps-bill-details")).toBeNull());
+  expect(main().queryByTestId("bbps-bill-summary")).toBeNull();
+
+  resolveSecond();
+  const nextDetails = await main().findByTestId("bbps-bill-details");
+  expect(nextDetails).toHaveTextContent("Second Customer");
+  expect(nextDetails).toHaveTextContent("₹820.00");
+  expect(nextDetails).not.toHaveTextContent("First Customer");
+  expect(nextDetails).not.toHaveTextContent("BILL-101");
+
+  // Changing the account parameter must immediately clear the fetched bill.
+  fill("Account number", "9999999999");
+  await waitFor(() => expect(main().queryByTestId("bbps-bill-details")).toBeNull());
+  expect(main().queryByTestId("bbps-bill-summary")).toBeNull();
 });

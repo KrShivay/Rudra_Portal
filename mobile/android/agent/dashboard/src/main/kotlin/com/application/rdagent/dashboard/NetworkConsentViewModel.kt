@@ -181,6 +181,9 @@ class NetworkConsentViewModel(
                 responseSerializer = AppGetNetworkConsentResponse.serializer(),
             )
             _state.update { it.copy(loading = false, consent = response, loadError = null) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()

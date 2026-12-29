@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildPortalSeedFromCatalogues } from "../scripts/generate-portal-i18n-seed.js";
 import { PORTAL_SEED_EN, PORTAL_SEED_HI } from "../src/modules/sdk/i18n/portal-seed.js";
-import {
-  buildAllSeedPacks,
-  SEED_CHROME_EN,
-  SEED_CHROME_HI,
-} from "../src/modules/sdk/i18n/seed.js";
+import { buildAllSeedPacks, SEED_CHROME_EN, SEED_CHROME_HI } from "../src/modules/sdk/i18n/seed.js";
 
 const EXPECTED_ATTENDANCE_KEYS = [
   "sdk.attendance.error.mocked",

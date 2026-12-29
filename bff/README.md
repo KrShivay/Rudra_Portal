@@ -287,11 +287,11 @@ A successful payment appears in the wallet statement as “LIC premium”.
 See [Core draft.16](../docs/CORE_CONTRACT.md#insurance-renewals-and-lic-premiums)
 for errors and simulator inputs.
 
-## Onboarding applicant API (`/sdk/onboarding/v1`, P8 A2 and A5)
+## Onboarding applicant API (`/sdk/onboarding/v1`)
 
 Serves the Android onboarding SDK before an agent exists, on top of the Core
 draft.29 onboarding operations ([CORE_CONTRACT](../docs/CORE_CONTRACT.md#agent-onboarding-and-re-kyc),
-approved [flow](../docs/p8-onboarding-flow.md)). Code: `src/modules/onboarding`
+approved [flow](../docs/ONBOARDING_FLOW.md)). Code: `src/modules/onboarding`
 (`auth.ts` identity and tokens, `flow.ts` step rules and views, `routes.ts`).
 Migrations 0033 and 0037 define `onboarding_bindings`, `onboarding_documents` and
 the nullable keyed PAN lookup. Migration 0038 adds `onboarding_request_context`.

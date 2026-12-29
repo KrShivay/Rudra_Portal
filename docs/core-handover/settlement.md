@@ -104,6 +104,7 @@ Add a verified settlement account with the configured payout cooldown
 | ------ | ----------------- | -------- | --------------------------------------------------------------- | ------------ |
 | header | `X-Request-ID`    | Yes      | string                                                          | —            |
 | header | `traceparent`     | No       | string                                                          | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                               | —            |
 | Body   | `accountNumber`   | Yes      | string, pattern `^[A-Za-z0-9]{6,25}$`                           | —            |
 | Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`                        | —            |
 | Body   | `agentId`         | Yes      | string, uuid                                                    | —            |
@@ -256,6 +257,7 @@ Check a verified settlement name and return the OTP flag
 | ------ | ----------------- | -------- | --------------------------------------------------------------- | ------------ |
 | header | `X-Request-ID`    | Yes      | string                                                          | —            |
 | header | `traceparent`     | No       | string                                                          | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                               | —            |
 | Body   | `accountNumber`   | Yes      | string, pattern `^[A-Za-z0-9]{6,25}$`                           | —            |
 | Body   | `ifsc`            | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`                        | —            |
 | Body   | `agentId`         | Yes      | string, uuid                                                    | —            |
@@ -359,6 +361,7 @@ Create a settlement account pending review, keyed by slipId for retries
 | ------ | --------------- | -------- | ------------------------------------------------------------------- | ------------ |
 | header | `X-Request-ID`  | Yes      | string                                                              | —            |
 | header | `traceparent`   | No       | string                                                              | —            |
+| header | `X-Agent-Geo`   | No       | JSON `CaptureGeo`                                                   | —            |
 | Body   | `accountNumber` | Yes      | string, pattern `^[A-Za-z0-9]{6,25}$`                               | —            |
 | Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}0[A-Z0-9]{6}$`                            | —            |
 | Body   | `agentId`       | Yes      | string, uuid                                                        | —            |
@@ -827,12 +830,13 @@ Delete an agent's settlement account
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `id`           | Yes      | string, uuid | —            |
-| query  | `agentId`      | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `id`           | Yes      | string, uuid      | —            |
+| query  | `agentId`      | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
 
 ### Request example
 
@@ -921,6 +925,7 @@ Quote a settlement verification or payout with fee and GST (valid 5 minutes)
 | ------ | -------------- | -------- | ------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | header | `X-Request-ID` | Yes      | string                                                                                                              | —                   |
 | header | `traceparent`  | No       | string                                                                                                              | —                   |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                                                                   | —                   |
 | Body   | `agentId`      | Yes      | string, uuid                                                                                                        | `kind` = `"verify"` |
 | Body   | `kind`         | Yes      | `"verify"`                                                                                                          | `kind` = `"verify"` |
 | Body   | `agentId`      | Yes      | string, uuid                                                                                                        | `kind` = `"payout"` |

@@ -127,7 +127,8 @@ it("quotes a payout, preserves the draft on Back, and shows the full UTR and acc
   expect(review).toHaveTextContent("Bank receives₹200.00");
   expect(review).toHaveTextContent("Fees and GST₹7.08");
   expect(review).toHaveTextContent("Total debited from wallet₹207.08");
-  expect(screen.getByText("After this payout")).toBeVisible();
+  // The debit is visible, so the projected balance must stay hidden until asked for.
+  expect(screen.getByText(/After this payout/)).not.toHaveTextContent(/\d/);
   expect(screen.queryByText("Available balance")).toBeNull();
   fireEvent.click(button("Back"));
   expect(await screen.findByLabelText("Amount (₹)")).toHaveValue("200");
@@ -484,7 +485,7 @@ it("starts new account fields empty, verifies with TPIN, and requires explicit c
     target: { value: "Fictional Agent" },
   });
   fireEvent.click(result.getByRole("button", { name: "Confirm & add" }));
-  expect(await screen.findByText(new RegExp(newAccount))).toBeVisible();
+  expect(await screen.findByText(/XXXXXXXX9012|123456789012/)).toBeVisible();
   expect(adds()).toHaveLength(1);
   server.events.removeListener("request:start", added);
   expect(await screen.findByRole("button", { name: "Add account" })).toBeDisabled();
@@ -731,7 +732,7 @@ it("asks before sending a name mismatch OTP, shows attempts and verifies the acc
   expect(input).toHaveFocus();
   fireEvent.change(input, { target: { value: "123456" } });
   fireEvent.click(prompt.getByRole("button", { name: "Verify OTP" }));
-  expect(await screen.findByText(new RegExp(newAccount))).toBeVisible();
+  expect(await screen.findByText(/XXXXXXXX9012|123456789012/)).toBeVisible();
 });
 
 it.each([
@@ -780,3 +781,342 @@ it.each([
     expect(screen.queryByRole("option", { name: new RegExp(number) })).toBeNull();
   },
 );
+
+it("shows earliest availability and Manage accounts when all accounts are waiting, and recovers automatically", async () => {
+  const later = new Date(Date.now() + 7_200_000).toISOString();
+  const sooner = new Date(Date.now() + 3_600_000).toISOString();
+  const waitingLater: ListSettlementAccountsApiResponse["items"][number] = {
+    ...readyAccount,
+    id: "10000000-0000-4000-8000-000000000002",
+    accountNumber: cooling,
+    payoutAllowedAt: later,
+  };
+  const waitingSooner: ListSettlementAccountsApiResponse["items"][number] = {
+    ...readyAccount,
+    id: "10000000-0000-4000-8000-000000000003",
+    accountNumber: newAccount,
+    payoutAllowedAt: sooner,
+  };
+
+  // Multiple waiting accounts with different times: shows earliest usable time and Manage accounts.
+  await open("payout", [accountsOverride([waitingLater, waitingSooner])]);
+  const waitingAlert = await screen.findByTestId("settlement-payout-all-waiting");
+  expect(waitingAlert).toBeVisible();
+  expect(waitingAlert).toHaveTextContent(/Earliest available from .* IST/);
+  expect(within(waitingAlert).getByTestId("settlement-payout-waiting-manage")).toHaveTextContent(
+    "Manage accounts",
+  );
+
+  // Clicking Manage accounts opens the Accounts tab.
+  fireEvent.click(within(waitingAlert).getByTestId("settlement-payout-waiting-manage"));
+  expect(await screen.findByRole("button", { name: "Add account" })).toBeVisible();
+});
+
+it("recovers automatically when a waiting account becomes available and hides the notice for mixed lists", async () => {
+  const soon = new Date(Date.now() + 1000).toISOString();
+  const almostReady: ListSettlementAccountsApiResponse["items"][number] = {
+    ...readyAccount,
+    payoutAllowedAt: soon,
+  };
+  await open("payout", [accountsOverride([almostReady])]);
+  expect(await screen.findByTestId("settlement-payout-all-waiting")).toBeVisible();
+  fireEvent.click(button("Next"));
+  expect(await screen.findByText("Select an available account.")).toBeVisible();
+
+  // Wait for the waiting period to end and verify automatic recovery.
+  await waitFor(() => expect(screen.queryByTestId("settlement-payout-all-waiting")).toBeNull(), {
+    timeout: 3000,
+  });
+  expect(screen.queryByText("Select an available account.")).toBeNull();
+  fireEvent.click(button("Next"));
+  expect(await screen.findByLabelText("Amount (₹)")).toBeVisible();
+});
+
+it("does not show the all-waiting notice when at least one account is ready in a mixed list", async () => {
+  const later = new Date(Date.now() + 3_600_000).toISOString();
+  const waiting: ListSettlementAccountsApiResponse["items"][number] = {
+    ...readyAccount,
+    id: "10000000-0000-4000-8000-000000000002",
+    accountNumber: cooling,
+    payoutAllowedAt: later,
+  };
+  await open("payout", [accountsOverride([waiting, readyAccount])]);
+  await screen.findByRole("combobox", { name: "Settlement account" });
+  expect(screen.queryByTestId("settlement-payout-all-waiting")).toBeNull();
+});
+
+it("shows remaining OTP sends, keeps a valid final code usable, and guides recovery on expiry or exhausted attempts", async () => {
+  let sends = 0;
+  let forceExhausted = false;
+  await open("accounts", [
+    http.post(accountsPath, async ({ request }) => {
+      const body = (await request.json()) as {
+        sendOtp?: boolean;
+        otp?: { challengeId: string; code: string };
+      };
+      if (body.otp) {
+        if (forceExhausted) {
+          return HttpResponse.json(
+            { code: "OTP_INVALID", detail: "Incorrect OTP.", attemptsLeft: 0 },
+            { status: 422 },
+          );
+        }
+        if (body.otp.code === "123456") {
+          return HttpResponse.json({
+            ...readyAccount,
+            id: "10000000-0000-4000-8000-000000000099",
+            accountNumber: newAccount,
+            accountMasked: "XXXXXXXX9012",
+          });
+        }
+      }
+      if (body.sendOtp) {
+        sends += 1;
+        return HttpResponse.json({
+          otpSent: true,
+          challengeId: `chal-${sends}`,
+          message: "Enter the OTP sent to",
+          mobileMasked: "******0001",
+          expiresIn: sends === 1 ? 60 : 1,
+          resendIn: 0,
+          sendsLeft: sends === 1 ? 1 : 0,
+        });
+      }
+      return HttpResponse.json({
+        otpSent: false,
+        message: "Account holder names differ.",
+        mobileMasked: "******0001",
+      });
+    }),
+  ]);
+  await reviewAccount();
+  fireEvent.click(button("Continue to TPIN"));
+  await enterTpin();
+  const result = within(await screen.findByRole("dialog", { name: "Verification successful" }));
+  fireEvent.change(result.getByLabelText("Account holder name"), {
+    target: { value: "Another Name" },
+  });
+  fireEvent.click(result.getByRole("button", { name: "Confirm & add" }));
+
+  const prompt = within(await screen.findByRole("dialog", { name: "Verify account holder name" }));
+  fireEvent.click(prompt.getByRole("button", { name: "Send SMS OTP" }));
+  expect(await prompt.findByTestId("settlement-add-otp-sends")).toHaveTextContent(
+    "Resends left: 1",
+  );
+
+  // Use the last resend: sendsLeft becomes 0, but code is still valid (expiresIn: 1s).
+  fireEvent.click(prompt.getByRole("button", { name: "Resend OTP" }));
+  expect(await prompt.findByTestId("settlement-add-otp-sends")).toHaveTextContent(
+    "Resends left: 0",
+  );
+  expect(prompt.getByRole("button", { name: "Resend OTP" })).toBeDisabled();
+  const verifyBtn = prompt.getByRole("button", { name: "Verify OTP" });
+  expect(verifyBtn).toBeEnabled();
+
+  // Wait for the last OTP to expire with 0 sends left: Verify & Resend disabled, recovery guidance shown.
+  await waitFor(() => expect(verifyBtn).toBeDisabled(), { timeout: 2500 });
+  const exhausted = prompt.getByTestId("settlement-add-otp-exhausted");
+  expect(exhausted).toBeVisible();
+  expect(exhausted).toHaveTextContent(/Cancel/i);
+  expect(exhausted).toHaveTextContent(/Manual add/i);
+
+  // Re-open OTP dialog with sendsLeft: 0 and expiresIn: 60 to test exhausted attempts vs still-valid final code.
+  fireEvent.click(prompt.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Verify account holder name" })).toBeNull(),
+  );
+
+  sends = 0;
+  forceExhausted = true;
+  fireEvent.click(button("Confirm & add"));
+  const prompt2 = within(await screen.findByRole("dialog", { name: "Verify account holder name" }));
+  fireEvent.click(prompt2.getByRole("button", { name: "Send SMS OTP" }));
+  const input2 = await prompt2.findByLabelText("SMS OTP");
+  fireEvent.change(input2, { target: { value: "000000" } });
+  fireEvent.click(prompt2.getByRole("button", { name: "Verify OTP" }));
+  expect(await prompt2.findByText(/Attempts left: 0/)).toBeVisible();
+  expect(prompt2.getByTestId("settlement-add-otp-exhausted")).toBeVisible();
+  expect(prompt2.getByRole("button", { name: "Verify OTP" })).toBeDisabled();
+
+  // Resend with sendsLeft: 0 and long expiry: still-valid final code stays usable and succeeds.
+  forceExhausted = false;
+  fireEvent.click(prompt2.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Verify account holder name" })).toBeNull(),
+  );
+  sends = 0;
+  // Override sendOtp to return sendsLeft: 0 and expiresIn: 60 directly on first send.
+  let added = false;
+  const addedAccount = {
+    ...readyAccount,
+    id: "10000000-0000-4000-8000-000000000099",
+    accountNumber: newAccount,
+    accountMasked: "XXXXXXXX9012",
+  };
+  server.use(
+    http.get(accountsPath, () =>
+      HttpResponse.json<ListSettlementAccountsApiResponse>({
+        items: added ? [addedAccount, readyAccount] : [readyAccount],
+        limits: {
+          minPaise: 10_000,
+          impsMaxPaise: 50_000_000,
+          neftMaxPaise: 100_000_000,
+          dailyMaxPaise: 100_000_000,
+          dailyUsedPaise: 0,
+          maxAccounts: 3,
+          payoutWaitHours: 24,
+        },
+      }),
+    ),
+    http.post(accountsPath, async ({ request }) => {
+      const body = (await request.json()) as {
+        sendOtp?: boolean;
+        otp?: { challengeId: string; code: string };
+      };
+      if (body.otp?.code === "123456") {
+        added = true;
+        return HttpResponse.json(addedAccount);
+      }
+      if (body.sendOtp) {
+        return HttpResponse.json({
+          otpSent: true,
+          challengeId: "chal-final",
+          message: "Enter the OTP sent to",
+          mobileMasked: "******0001",
+          expiresIn: 60,
+          resendIn: 0,
+          sendsLeft: 0,
+        });
+      }
+      return HttpResponse.json({
+        otpSent: false,
+        message: "Account holder names differ.",
+        mobileMasked: "******0001",
+      });
+    }),
+  );
+  fireEvent.click(button("Confirm & add"));
+  const prompt3 = within(await screen.findByRole("dialog", { name: "Verify account holder name" }));
+  fireEvent.click(prompt3.getByRole("button", { name: "Send SMS OTP" }));
+  expect(await prompt3.findByTestId("settlement-add-otp-sends")).toHaveTextContent(
+    "Resends left: 0",
+  );
+  expect(prompt3.getByRole("button", { name: "Resend OTP" })).toBeDisabled();
+  const input3 = prompt3.getByLabelText("SMS OTP");
+  expect(input3).toBeEnabled();
+  expect(prompt3.getByRole("button", { name: "Verify OTP" })).toBeEnabled();
+  fireEvent.change(input3, { target: { value: "123456" } });
+  fireEvent.click(prompt3.getByRole("button", { name: "Verify OTP" }));
+  expect(await screen.findByText(/XXXXXXXX9012|123456789012/)).toBeVisible();
+});
+
+it("shows selection order hints in Find IFSC and resets later choices when an earlier one changes", async () => {
+  await open("accounts");
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  fireEvent.click(button("Find IFSC by bank"));
+  const directory = within(await screen.findByRole("dialog", { name: "Find IFSC by bank" }));
+
+  expect(directory.getByTestId("settlement-directory-order")).toHaveTextContent(
+    /Select Bank, State, District, and Branch in order/i,
+  );
+  expect(directory.getByTestId("settlement-directory-order")).toHaveTextContent(
+    /Changing an earlier selection clears later choices/i,
+  );
+  expect(directory.getByText("Choose a bank first.")).toBeVisible();
+  expect(directory.getByText("Choose a state first.")).toBeVisible();
+  expect(directory.getByText("Choose a district first.")).toBeVisible();
+  expect(directory.getByRole("button", { name: "Use IFSC" })).toBeDisabled();
+
+  for (const [label, option] of [
+    ["Bank", "Fictional Bank"],
+    ["State", "Maharashtra"],
+    ["District", "Pune"],
+    ["Branch", "Main Branch"],
+  ]) {
+    const select = directory.getByRole("combobox", { name: label });
+    const item = await within(select).findByRole("option", { name: option });
+    fireEvent.change(select, { target: { value: (item as HTMLOptionElement).value } });
+  }
+  expect(directory.getByRole("button", { name: "Use IFSC" })).toBeEnabled();
+
+  // Changing Bank after selecting a branch resets State, District, Branch, and Use IFSC.
+  const bankSelect = directory.getByRole("combobox", { name: "Bank" });
+  fireEvent.change(bankSelect, { target: { value: "" } });
+  expect(directory.getByRole("combobox", { name: "State" })).toHaveValue("");
+  expect(directory.getByRole("combobox", { name: "District" })).toHaveValue("");
+  expect(directory.getByRole("combobox", { name: "Branch" })).toHaveValue("");
+  expect(directory.getByRole("button", { name: "Use IFSC" })).toBeDisabled();
+  expect(directory.getByText("Choose a bank first.")).toBeVisible();
+});
+
+it("explains add methods, preserves compatible fields, warns before discarding manual edits, and clears stale verification state", async () => {
+  await open("accounts");
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+
+  expect(screen.getByTestId("settlement-add-method-heading")).toHaveTextContent(
+    "Account addition method",
+  );
+  expect(screen.getByTestId("settlement-add-method-guide")).toHaveTextContent(
+    /verification fee|small fee/i,
+  );
+
+  fill("IFSC", "FICT0000001");
+  fill("Account number", newAccount);
+  fill("Confirm account number", newAccount);
+  await screen.findByText("Fictional Bank · Main Branch");
+
+  // Quick -> Manual preserves compatible fields (IFSC, account number, confirm) and updates guidance.
+  fireEvent.click(screen.getByRole("tab", { name: "Manual add" }));
+  expect(screen.getByTestId("settlement-add-method-guide")).toHaveTextContent(/cancelled cheque/i);
+  expect(screen.getByLabelText("IFSC")).toHaveValue("FICT0000001");
+  expect(screen.getByLabelText("Account number")).toHaveValue(newAccount);
+  expect(screen.getByLabelText("Confirm account number")).toHaveValue(newAccount);
+
+  // Enter manual-only fields, then attempt Manual -> Quick: warns before discarding.
+  fill("Account holder name", "Manual Holder");
+  fireEvent.change(screen.getByLabelText("Cancelled cheque"), {
+    target: { files: [new File(["%PDF-"], "cheque.pdf", { type: "application/pdf" })] },
+  });
+  fireEvent.click(screen.getByRole("tab", { name: "Quick add" }));
+  const warn = within(await screen.findByTestId("settlement-add-switch-dialog"));
+  fireEvent.click(warn.getByTestId("settlement-add-switch-cancel"));
+  await waitFor(() => expect(screen.queryByTestId("settlement-add-switch-dialog")).toBeNull());
+  expect(screen.getByLabelText("Account holder name")).toHaveValue("Manual Holder");
+  expect(screen.getByLabelText("Account number")).toHaveValue(newAccount);
+
+  // Confirm discard: switches to Quick add, keeps compatible fields, clears manual-only state.
+  fireEvent.click(screen.getByRole("tab", { name: "Quick add" }));
+  const warn2 = within(await screen.findByTestId("settlement-add-switch-dialog"));
+  fireEvent.click(warn2.getByTestId("settlement-add-switch-confirm"));
+  await waitFor(() => expect(screen.queryByTestId("settlement-add-switch-dialog")).toBeNull());
+  expect(screen.getByLabelText("IFSC")).toHaveValue("FICT0000001");
+  expect(screen.getByLabelText("Account number")).toHaveValue(newAccount);
+  expect(screen.getByLabelText("Confirm account number")).toHaveValue(newAccount);
+
+  // Switching back to Manual add confirms manual-only holderName & cheque were cleared.
+  fireEvent.click(screen.getByRole("tab", { name: "Manual add" }));
+  expect(screen.getByLabelText("Account holder name")).toHaveValue("");
+
+  // Stale verification state from Account A never carries over to Account B.
+  fireEvent.click(screen.getByRole("tab", { name: "Quick add" }));
+  fireEvent.click(button("Next"));
+  const reviewA = await screen.findByRole("region", { name: "Review verification" });
+  expect(reviewA).toHaveTextContent(newAccount);
+  fireEvent.click(screen.getByTestId("settlement-add-review-back"));
+  fill("Account number", "987654321098");
+  fill("Confirm account number", "987654321098");
+  fireEvent.click(button("Next"));
+  const reviewB = await screen.findByRole("region", { name: "Review verification" });
+  expect(reviewB).toHaveTextContent("987654321098");
+  expect(reviewB).not.toHaveTextContent(newAccount);
+
+  fireEvent.click(button("Continue to TPIN"));
+  await enterTpin();
+  const result = within(await screen.findByRole("dialog", { name: "Verification successful" }));
+  fireEvent.click(result.getByRole("button", { name: "Cancel" }));
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog", { name: "Verification successful" })).toBeNull(),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Add account" }));
+  expect(screen.queryByTestId("settlement-add-review-name")).toBeNull();
+});

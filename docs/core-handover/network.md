@@ -6,7 +6,7 @@
 
 ## `POST /v1/agents/{agentId}/network/members/search`
 
-List FOS members and their credit consent
+List direct members, their available balances and consent
 
 ### Request schema
 
@@ -15,6 +15,7 @@ List FOS members and their credit consent
 | path   | `agentId`      | Yes      | string, uuid                              | —            |
 | header | `X-Request-ID` | Yes      | string                                    | —            |
 | header | `traceparent`  | No       | string                                    | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                         | —            |
 | Body   | `search`       | No       | string, max length `100`                  | —            |
 | Body   | `cursor`       | No       | string, uuid                              | —            |
 | Body   | `limit`        | Yes      | integer, min `1`, max `100`, default `25` | —            |
@@ -41,7 +42,7 @@ The Core contract defines no idempotency key for this operation. Default timeout
 
 #### HTTP 200
 
-Simulator — Seed the agent as a distributor with sub-agents.
+Simulator — Seed a distributor and a member with 45,000 paise available and credit consent only.
 
 Media type `application/json` using schema `NetworkMembers`.
 
@@ -53,7 +54,9 @@ Media type `application/json` using schema `NetworkMembers`.
       "name": "Asha Fictional",
       "mobile": "9000000010",
       "status": "active",
-      "consented": true
+      "consented": true,
+      "balance": 45000,
+      "reversible": false
     }
   ],
   "nextCursor": null
@@ -126,6 +129,7 @@ Confirm an agent in another network by ID or mobile
 | path   | `agentId`      | Yes      | string, uuid                                   | —            |
 | header | `X-Request-ID` | Yes      | string                                         | —            |
 | header | `traceparent`  | No       | string                                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                              | —            |
 | Body   | `identifier`   | Yes      | string, uuid or string, pattern `^[6-9]\d{9}$` | —            |
 
 ### Request example
@@ -241,14 +245,15 @@ Quote a wallet transfer
 
 ### Request schema
 
-| In     | Field          | Required | Schema                            | Applies when |
-| ------ | -------------- | -------- | --------------------------------- | ------------ |
-| path   | `agentId`      | Yes      | string, uuid                      | —            |
-| header | `X-Request-ID` | Yes      | string                            | —            |
-| header | `traceparent`  | No       | string                            | —            |
-| Body   | `kind`         | Yes      | `"credit"`, `"inter_network"`     | —            |
-| Body   | `recipientId`  | Yes      | string, uuid                      | —            |
-| Body   | `amount`       | Yes      | integer, min `1`, max `100000000` | —            |
+| In     | Field          | Required | Schema                                      | Applies when |
+| ------ | -------------- | -------- | ------------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                                | —            |
+| header | `X-Request-ID` | Yes      | string                                      | —            |
+| header | `traceparent`  | No       | string                                      | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                           | —            |
+| Body   | `kind`         | Yes      | `"credit"`, `"inter_network"`, `"reversal"` | —            |
+| Body   | `recipientId`  | Yes      | string, uuid                                | —            |
+| Body   | `amount`       | Yes      | integer, min `1`, max `100000000`           | —            |
 
 ### Request example
 
@@ -456,6 +461,7 @@ Create or replay a wallet transfer
 | header | `X-Request-ID`    | Yes      | string                            | —            |
 | header | `traceparent`     | No       | string                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                 | —            |
 | Body   | `quoteId`         | Yes      | string, uuid                      | —            |
 | Body   | `expectedTotal`   | Yes      | integer, min `1`, max `200000000` | —            |
 | Body   | `remarks`         | No       | string, max length `140`          | —            |
@@ -772,7 +778,7 @@ List wallet transfers for an inclusive IST date range
 | path   | `agentId`      | Yes      | string, uuid                                      | —            |
 | query  | `from`         | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
 | query  | `to`           | Yes      | string, date, Calendar date in Asia/Kolkata (IST) | —            |
-| query  | `kind`         | No       | `"credit"`, `"inter_network"`                     | —            |
+| query  | `kind`         | No       | `"credit"`, `"inter_network"`, `"reversal"`       | —            |
 | query  | `direction`    | No       | `"sent"`, `"received"`                            | —            |
 | query  | `cursor`       | No       | string, uuid                                      | —            |
 | query  | `limit`        | No       | integer, min `1`, max `100`, default `25`         | —            |
@@ -838,6 +844,193 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/network/reversals`
+
+Create or replay a wallet reversal from a direct member
+
+### Request schema
+
+| In     | Field             | Required | Schema                            | Applies when |
+| ------ | ----------------- | -------- | --------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                      | —            |
+| header | `X-Request-ID`    | Yes      | string                            | —            |
+| header | `traceparent`     | No       | string                            | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                 | —            |
+| Body   | `quoteId`         | Yes      | string, uuid                      | —            |
+| Body   | `expectedTotal`   | Yes      | integer, min `1`, max `200000000` | —            |
+| Body   | `remarks`         | No       | string, max length `140`          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                      | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/network/reversals
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "quoteId": "84ed72b4-6688-4051-a43e-40079582d7b6",
+  "expectedTotal": 30000
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay returns the current transaction. Following a timeout, look up by `clientRef`. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same key and request.
+
+Media type `application/json` using schema `NetworkTransfer`.
+
+```json
+{
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "kind": "reversal",
+  "direction": "received",
+  "counterparty": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010"
+  },
+  "amount": 30000,
+  "fee": 0,
+  "total": 30000,
+  "remarks": null,
+  "status": "success",
+  "reason": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 201
+
+Simulator — Quote a reversal for a funded direct member with current reversal consent.
+
+Media type `application/json` using schema `NetworkTransfer`.
+
+```json
+{
+  "id": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "kind": "reversal",
+  "direction": "received",
+  "counterparty": {
+    "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "name": "Asha Fictional",
+    "mobile": "9000000010"
+  },
+  "amount": 30000,
+  "fee": 0,
+  "total": 30000,
+  "remarks": null,
+  "status": "success",
+  "reason": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 403 `NETWORK_NOT_SENDER`
+
+Simulator — Use an agent without a manager record.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "NETWORK_NOT_SENDER",
+  "reason": "SIM_NETWORK_SENDER_MANAGER_RECORD_MISSING",
+  "detail": "Your account can't send network transfers.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `NETWORK_NOT_DIRECT_MEMBER`
+
+Simulator — Move the member outside the distributor's network after quoting.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "NETWORK_NOT_DIRECT_MEMBER",
+  "reason": "SIM_NETWORK_REVERSAL_MEMBER_OUTSIDE_SCOPE",
+  "detail": "Select a member of your direct network.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `NETWORK_REVERSAL_NOT_CONSENTED`
+
+Simulator — Withdraw reversal consent after quoting.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "NETWORK_REVERSAL_NOT_CONSENTED",
+  "reason": "SIM_NETWORK_REVERSAL_CONSENT_MISSING",
+  "detail": "This member has not accepted reversal consent.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Use an unknown quote ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "reason": "SIM_NETWORK_SUBMISSION_QUOTE_MISMATCH_OR_USED",
+  "detail": "Get a new quote and check the amount and fees before continuing.",
   "requestId": "java-handover-001"
 }
 ```
@@ -1083,7 +1276,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 ## `GET /v1/agents/{agentId}/network/consent`
 
-Read agent consent for credits from its current manager
+Read credit and reversal consent for the current manager
 
 ### Request schema
 
@@ -1115,6 +1308,12 @@ Media type `application/json` using schema `NetworkConsent`.
 
 ```json
 {
+  "reversal": {
+    "accepted": false,
+    "termsVersion": "reversal-1",
+    "updatedAt": null,
+    "terms": "Allow your current distributor to pull funds from your wallet. You can withdraw consent for future reversals at any time."
+  },
   "accepted": true,
   "managerId": "42953e99-d24f-4878-a13e-832729b77916",
   "termsVersion": "1",
@@ -1172,6 +1371,7 @@ Accept or withdraw network credit consent
 | path   | `agentId`      | Yes      | string, uuid                            | —            |
 | header | `X-Request-ID` | Yes      | string                                  | —            |
 | header | `traceparent`  | No       | string                                  | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                       | —            |
 | Body   | `accepted`     | Yes      | boolean                                 | —            |
 | Body   | `termsVersion` | Yes      | string, min length `1`, max length `32` | —            |
 | Body   | `managerId`    | Yes      | string, uuid                            | —            |
@@ -1205,6 +1405,12 @@ Media type `application/json` using schema `NetworkConsent`.
 
 ```json
 {
+  "reversal": {
+    "accepted": false,
+    "termsVersion": "reversal-1",
+    "updatedAt": null,
+    "terms": "Allow your current distributor to pull funds from your wallet. You can withdraw consent for future reversals at any time."
+  },
   "accepted": true,
   "managerId": "42953e99-d24f-4878-a13e-832729b77916",
   "termsVersion": "1",
@@ -1243,6 +1449,122 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `PUT /v1/agents/{agentId}/network/reversal-consent`
+
+Accept or withdraw network reversal consent after BFF authorization
+
+### Request schema
+
+| In     | Field          | Required | Schema                                  | Applies when |
+| ------ | -------------- | -------- | --------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                            | —            |
+| header | `X-Request-ID` | Yes      | string                                  | —            |
+| header | `traceparent`  | No       | string                                  | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                       | —            |
+| Body   | `accepted`     | Yes      | boolean                                 | —            |
+| Body   | `termsVersion` | Yes      | string, min length `1`, max length `32` | —            |
+| Body   | `managerId`    | Yes      | string, uuid                            | —            |
+
+### Request example
+
+```http
+PUT /v1/agents/913468a4-b24c-44e7-9b25-7b7cf592d5fe/network/reversal-consent
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "accepted": true,
+  "termsVersion": "reversal-1",
+  "managerId": "42953e99-d24f-4878-a13e-832729b77916"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Accept reversal terms as a member with credit consent.
+
+Media type `application/json` using schema `NetworkConsent`.
+
+```json
+{
+  "reversal": {
+    "accepted": true,
+    "termsVersion": "reversal-1",
+    "updatedAt": "2026-11-21T09:00:00.000Z",
+    "terms": "Allow your current distributor to pull funds from your wallet. You can withdraw consent for future reversals at any time."
+  },
+  "accepted": true,
+  "managerId": "42953e99-d24f-4878-a13e-832729b77916",
+  "termsVersion": "1",
+  "terms": "Allow your current distributor to send credit to your wallet. You can withdraw consent for future credits at any time.",
+  "updatedAt": "2026-11-21T09:00:00.000Z"
+}
+```
+
+#### HTTP 409 `NETWORK_CONSENT_CHANGED`
+
+Simulator — Use the credit consent version.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "NETWORK_CONSENT_CHANGED",
+  "reason": "SIM_NETWORK_CONSENT_TERMS_MISMATCH",
+  "detail": "Review the updated network consent terms.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
   "requestId": "java-handover-001"
 }
 ```

@@ -298,6 +298,8 @@ it("logs reasons and request IDs at the response severity without error text", a
       reason: "UNHANDLED_EXCEPTION",
       requestId: response.headers["x-request-id"],
       route: "/test-errors/:id",
+      errorName: "Error",
+      errorCode: "FAKE_CODE",
     });
     expect(failures[1]).toMatchObject({
       level: 50,

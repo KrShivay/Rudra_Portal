@@ -39,7 +39,19 @@ for (const [name, path, heading] of standardServices) {
   test(`${name} first form step`, async ({ page, credentials }) => {
     await signInAgent(page, credentials, fixtures.ready);
     await page.goto(path);
-    await expect(main(page).getByRole("heading", { name: heading }).first()).toBeVisible();
+    // On AePS the daily sign-in dialog opens by itself and hides the page from the role tree,
+    // so wait for the settled page: either the dialog or the "authenticated" mark.
+    if (name === "aeps")
+      await expect(
+        page.getByTestId("aeps-auth-dialog").or(page.getByTestId("aeps-authenticated")),
+      ).toBeVisible();
+    await expect(
+      main(page)
+        .getByRole("heading", { name: heading, includeHidden: name === "aeps" })
+        .first(),
+    ).toBeVisible();
+    // The circle list loads after the heading; its field is disabled, and exempt from contrast, until then.
+    if (name === "recharge") await expect(page.getByTestId("recharge-circle-select")).toBeEnabled();
     await assertTheme(page);
     await expectNoA11yViolations(page);
   });
@@ -85,6 +97,8 @@ test("pg TPIN review step", async ({ page, credentials }) => {
   const panel = page.getByTestId("pg-collect-panel");
   await panel.getByTestId("pg-collect-mobile").fill("9876543210");
   await panel.getByTestId("pg-collect-bin").fill("400000");
+  await panel.getByTestId("pg-collect-biller").click();
+  await page.getByTestId("pg-collect-biller-other").click();
   await panel.getByTestId("pg-collect-last-four").fill("1234");
   await panel.getByTestId("pg-collect-category").click();
   await page.getByTestId("pg-collect-category-travel").click();

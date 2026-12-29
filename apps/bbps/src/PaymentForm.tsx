@@ -129,6 +129,7 @@ export function PaymentForm({ active }: { active: boolean }) {
   const [receiptId, setReceiptId] = useState<string>();
   const [fetchBill, fetching] = useFetchBbpsBillMutation();
   const [focusTick, setFocusTick] = useState(0);
+  const fetchSeq = useRef(0);
   const { control, clearErrors, getValues, reset, setError, setValue, trigger, watch } =
     useForm<Values>({
       defaultValues: emptyValues,
@@ -259,8 +260,20 @@ export function PaymentForm({ active }: { active: boolean }) {
 
   const unresolved = (hasResult && status === "pending") || unknownSubmission;
 
+  function clearFetchedBill(clearAmount: boolean) {
+    fetchSeq.current += 1;
+    setBill(undefined);
+    setQuote(undefined);
+    setReview(undefined);
+    resetPayer(emptyPayer);
+    setPayerNotice(undefined);
+    setQuoteNotice(undefined);
+    if (clearAmount) setValue("amount", "");
+  }
+
   function newTransaction() {
     if (unresolved) return;
+    fetchSeq.current += 1;
     lastFailure.current = undefined;
     setUnknownSubmission(false);
     resetMoney();
@@ -280,6 +293,7 @@ export function PaymentForm({ active }: { active: boolean }) {
 
   function selectBiller(selected: Biller) {
     if (selected.id !== biller?.id) {
+      fetchSeq.current += 1;
       reset({ params: selected.params.map(() => ""), amount: "" });
       setBill(undefined);
       setQuoteNotice(undefined);
@@ -318,20 +332,21 @@ export function PaymentForm({ active }: { active: boolean }) {
       setFocusTick((t) => t + 1);
       return;
     }
-    setQuoteNotice(undefined);
-    setBill(undefined);
-    setValue("amount", "");
+    clearFetchedBill(true);
     clearErrors("amount");
+    const requestId = fetchSeq.current;
     try {
       const fetched = await fetchBill({
         body: { billerId: selected.id, params: getParams(selected) },
       }).unwrap();
+      if (fetchSeq.current !== requestId) return;
       if (Date.parse(fetched.expiresAt) <= Date.now()) {
         setQuoteNotice(expiredQuote);
         return;
       }
       setBill(fetched);
     } catch (error) {
+      if (fetchSeq.current !== requestId) return;
       const feedback = fieldFeedback(error, selected);
       if (feedback?.name === "quote") setQuoteNotice(feedback.message);
       else if (feedback && feedback.name !== "paymentQuote" && feedback.name !== "payer") {
@@ -492,6 +507,29 @@ export function PaymentForm({ active }: { active: boolean }) {
         ...(hint ? [{ label: "Allowed amount", value: hint }] : []),
       ]
     : [];
+  const billRows = bill
+    ? [
+        ...(bill.customerName ? [{ label: "Customer name", value: bill.customerName }] : []),
+        ...(bill.billNumber ? [{ label: "Bill number", value: bill.billNumber }] : []),
+        ...(bill.card
+          ? [
+              {
+                label: "Card",
+                value: `${bill.card.network.toUpperCase()} · ••••${bill.card.last4}`,
+              },
+            ]
+          : []),
+        ...(bill.dueDate
+          ? [
+              {
+                label: "Due date",
+                value: <time dateTime={bill.dueDate}>{formatDate(bill.dueDate)}</time>,
+              },
+            ]
+          : []),
+        { label: "Amount due", value: amountLabel(bill.amount) },
+      ]
+    : [];
   return (
     <ServicePaymentLayout
       testId="bbps-layout"
@@ -513,34 +551,7 @@ export function PaymentForm({ active }: { active: boolean }) {
             loading={wallet.isLoading}
           >
             {biller && <PaymentDetails title="Biller details" rows={billerRows} />}
-            {biller && bill && (
-              <PaymentDetails
-                title="Bill details"
-                rows={[
-                  ...(bill.customerName
-                    ? [{ label: "Customer name", value: bill.customerName }]
-                    : []),
-                  ...(bill.billNumber ? [{ label: "Bill number", value: bill.billNumber }] : []),
-                  ...(bill.card
-                    ? [
-                        {
-                          label: "Card",
-                          value: `${bill.card.network.toUpperCase()} · ••••${bill.card.last4}`,
-                        },
-                      ]
-                    : []),
-                  ...(bill.dueDate
-                    ? [
-                        {
-                          label: "Due date",
-                          value: <time dateTime={bill.dueDate}>{formatDate(bill.dueDate)}</time>,
-                        },
-                      ]
-                    : []),
-                  { label: "Amount due", value: amountLabel(bill.amount) },
-                ]}
-              />
-            )}
+            {biller && bill && <PaymentDetails title="Bill details" rows={billRows} />}
           </PaymentOverview>
         )
       }
@@ -711,9 +722,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                                       onChange={(selected) => {
                                         onChange(selected?.key ?? "");
                                         clearErrors([field.name, "amount"]);
-                                        setBill(undefined);
-                                        setQuoteNotice(undefined);
-                                        if (biller.fetchRequired) setValue("amount", "");
+                                        clearFetchedBill(biller.fetchRequired);
                                       }}
                                       error={Boolean(fieldState.error)}
                                       helperText={fieldState.error?.message ?? hint}
@@ -738,9 +747,7 @@ export function PaymentForm({ active }: { active: boolean }) {
                                     onChange={(event) => {
                                       onChange(event);
                                       clearErrors([field.name, "amount"]);
-                                      setBill(undefined);
-                                      setQuoteNotice(undefined);
-                                      if (biller.fetchRequired) setValue("amount", "");
+                                      clearFetchedBill(biller.fetchRequired);
                                     }}
                                   />
                                 )
@@ -785,37 +792,40 @@ export function PaymentForm({ active }: { active: boolean }) {
                             />
                           )}
                           {bill && (
-                            <Stack
-                              direction="row"
-                              flexWrap="wrap"
-                              alignItems="center"
-                              gap={1}
-                              data-testid="bbps-bill-summary"
-                            >
-                              {(exact || useFetchedAmount) && (
-                                <Chip
-                                  data-testid="bbps-bill-amount-chip"
-                                  label={`Bill amount · ${amountLabel(bill.amount)}`}
-                                  variant="outlined"
-                                  color={exact || amount === bill.amount ? "primary" : "default"}
-                                  aria-pressed={exact ? undefined : amount === bill.amount}
-                                  onClick={
-                                    exact
-                                      ? undefined
-                                      : () => {
-                                          setValue("amount", fetchedAmount);
-                                          clearErrors("amount");
-                                        }
-                                  }
-                                />
-                              )}
-                              <Button
-                                onClick={() => void fetchCurrentBill(biller)}
-                                disabled={busy}
-                                testId="bbps-fetch-again-button"
+                            <Stack gap={1} data-testid="bbps-bill-summary">
+                              <Paper
+                                variant="outlined"
+                                data-testid="bbps-bill-details"
+                                sx={{ p: 1.5, display: { lg: "none" } }}
                               >
-                                Fetch again
-                              </Button>
+                                <KeyValueList rows={billRows} />
+                              </Paper>
+                              <Stack direction="row" flexWrap="wrap" alignItems="center" gap={1}>
+                                {(exact || useFetchedAmount) && (
+                                  <Chip
+                                    data-testid="bbps-bill-amount-chip"
+                                    label={`Bill amount · ${amountLabel(bill.amount)}`}
+                                    variant="outlined"
+                                    color={exact || amount === bill.amount ? "primary" : "default"}
+                                    aria-pressed={exact ? undefined : amount === bill.amount}
+                                    onClick={
+                                      exact
+                                        ? undefined
+                                        : () => {
+                                            setValue("amount", fetchedAmount);
+                                            clearErrors("amount");
+                                          }
+                                    }
+                                  />
+                                )}
+                                <Button
+                                  onClick={() => void fetchCurrentBill(biller)}
+                                  disabled={busy}
+                                  testId="bbps-fetch-again-button"
+                                >
+                                  Fetch again
+                                </Button>
+                              </Stack>
                             </Stack>
                           )}
                           {exact && wallet.currentData && <WalletBalance skip={!active} />}

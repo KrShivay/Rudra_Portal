@@ -2,6 +2,9 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { useForm, type FieldErrors } from "react-hook-form";
 import { Link } from "react-router-dom";
 import {
+  DialogActions,
+  DialogContent,
+  DialogTitle,
   FormControl,
   FormControlLabel,
   FormHelperText,
@@ -29,6 +32,7 @@ import {
   BankMark,
   Box,
   Button,
+  Dialog,
   focusFirstError,
   formatDate,
   monoSx,
@@ -144,6 +148,9 @@ export function RequestForm({
   const tpinPrompt = useCreditTpin();
   const support = useOutcomeSupport();
   const [step, setStep] = useState(0);
+  const [pendingChange, setPendingChange] = useState<
+    { kind: "mode"; mode: Draft["mode"] } | { kind: "account"; accountId: string }
+  >();
   const [submitted, setSubmitted] = useState<CreditRequest>();
   const [unknownSubmission, setUnknownSubmission] = useState(false);
   const [resultOpen, setResultOpen] = useState(false);
@@ -225,9 +232,40 @@ export function RequestForm({
     clearErrors(field);
   }
 
-  function chooseMode(mode: Draft["mode"]) {
+  function applyMode(mode: Draft["mode"]) {
     update("mode", mode);
     update("utr", "");
+  }
+
+  function applyAccount(accountId: string) {
+    update("accountId", accountId);
+    update("mode", "");
+    update("utr", "");
+  }
+
+  function requestModeChange(mode: Draft["mode"]) {
+    if (busy || mode === draft.mode) return;
+    if (draft.utr.trim()) {
+      setPendingChange({ kind: "mode", mode });
+      return;
+    }
+    applyMode(mode);
+  }
+
+  function requestAccountChange(accountId: string) {
+    if (busy || accountId === draft.accountId) return;
+    if (draft.mode || draft.utr.trim()) {
+      setPendingChange({ kind: "account", accountId });
+      return;
+    }
+    applyAccount(accountId);
+  }
+
+  function confirmChange() {
+    if (!pendingChange) return;
+    if (pendingChange.kind === "mode") applyMode(pendingChange.mode);
+    else applyAccount(pendingChange.accountId);
+    setPendingChange(undefined);
   }
 
   function changeSlip(file?: File) {
@@ -336,10 +374,7 @@ export function RequestForm({
             aria-label="Company account"
             aria-describedby={errors.accountId ? "credit-account-error" : undefined}
             value={draft.accountId}
-            onChange={(_, value) => {
-              update("accountId", value);
-              chooseMode("");
-            }}
+            onChange={(_, value) => requestAccountChange(value)}
             sx={{
               ...formColumnSx,
               gap: 1.5,
@@ -437,7 +472,7 @@ export function RequestForm({
               revealOptions
               label="Payment mode"
               value={(draft.mode || false) as Draft["mode"]}
-              onChange={(value) => chooseMode(value)}
+              onChange={(value) => requestModeChange(value)}
               tabs={(account?.modes ?? []).map((mode) => ({
                 value: mode,
                 label: modeLabels[mode],
@@ -762,6 +797,29 @@ export function RequestForm({
                 onClose={() => setResultOpen(false)}
               />
             )}
+            <Dialog
+              testId="credit-switch-dialog"
+              open={Boolean(pendingChange)}
+              aria-labelledby="credit-switch-title"
+              onClose={() => setPendingChange(undefined)}
+            >
+              <DialogTitle id="credit-switch-title">{msg.switchTitle}</DialogTitle>
+              <DialogContent>
+                <Typography>
+                  {pendingChange?.kind === "account"
+                    ? msg.switchAccountMessage
+                    : msg.switchModeMessage}
+                </Typography>
+              </DialogContent>
+              <DialogActions>
+                <Button testId="credit-switch-cancel" onClick={() => setPendingChange(undefined)}>
+                  {msg.cancel}
+                </Button>
+                <Button testId="credit-switch-confirm" variant="contained" onClick={confirmChange}>
+                  {msg.discardAndChange}
+                </Button>
+              </DialogActions>
+            </Dialog>
             {leaveGuard}
           </Paper>
         </>

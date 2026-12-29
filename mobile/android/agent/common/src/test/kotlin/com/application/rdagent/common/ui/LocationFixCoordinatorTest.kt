@@ -95,6 +95,41 @@ class LocationFixCoordinatorTest {
     }
 
     @Test
+    fun renewalKeepsTheOpenScreenWhileTheFixIsStillValid() = runTest {
+        var now = 1_000_000L
+        val first = GeoFix(12.9716, 77.5946, 15, now, "precise", mock = false)
+        var nextResult: FixAcquireResult = FixAcquireResult.Success(first)
+        lateinit var coordinator: LocationFixCoordinator
+        val seenDuringFetch = mutableListOf<LocationGateState>()
+        coordinator = LocationFixCoordinator(
+            maxAgeMs = 240_000L,
+            refreshIntervalMs = 120_000L,
+            clock = { now },
+            statusEvaluator = { LocationGateStatus.READY },
+            cachedFixProvider = { null },
+            activeFixFetcher = { _, _ ->
+                seenDuringFetch += coordinator.state.value
+                nextResult
+            },
+            scope = this,
+        )
+        coordinator.ensureFreshFix(app())
+        seenDuringFetch.clear()
+
+        // The renewal fails: the gate stays open on the old fix, which is still valid.
+        now += 130_000L
+        nextResult = FixAcquireResult.Unavailable
+        coordinator.refreshIfNeeded(app())
+        assertEquals(listOf(LocationGateState(LocationGateStatus.READY, first)), seenDuringFetch)
+        assertEquals(LocationGateState(LocationGateStatus.READY, first), coordinator.state.value)
+
+        // Past the maximum age it blocks as before.
+        now += 120_000L
+        coordinator.refreshIfNeeded(app())
+        assertEquals(LocationGateStatus.FIX_UNAVAILABLE, coordinator.state.value.status)
+    }
+
+    @Test
     fun revocationBlocksAndRecoveryOpens() = runTest {
         var now = 1_000_000L
         var status = LocationGateStatus.READY

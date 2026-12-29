@@ -187,6 +187,8 @@ class BbpsViewModel(
 
 
     private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+    private var consentRequest = 0
+    private var categoriesRequest = 0
 
     private fun strings(): BbpsMessageSet = BbpsStrings.forLang(host.language.value)
 
@@ -205,13 +207,13 @@ class BbpsViewModel(
 
     suspend fun loadConsent(force: Boolean = false) {
         val current = _state.value
-        if (!force && current.consentLoading) return
         if (!force && current.consentStatus == BbpsConsentStatus.ACCEPTED) {
-            if (current.categories.isEmpty() && !current.categoriesLoading) {
+            if (current.categories.isEmpty()) {
                 loadCategories()
             }
             return
         }
+        val request = ++consentRequest
         _state.update {
             it.copy(
                 consentLoading = true,
@@ -225,6 +227,7 @@ class BbpsViewModel(
                 route = AppRoutes.appGetBbpsConsent(),
                 responseSerializer = AppGetBbpsConsentResponse.serializer(),
             )
+            if (request != consentRequest) return
             val status = when (res.status) {
                 AppGetBbpsConsentResponseStatus.ACCEPTED -> BbpsConsentStatus.ACCEPTED
                 AppGetBbpsConsentResponseStatus.PENDING -> BbpsConsentStatus.PENDING
@@ -241,12 +244,18 @@ class BbpsViewModel(
             if (status == BbpsConsentStatus.ACCEPTED && _state.value.categories.isEmpty()) {
                 loadCategories()
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == consentRequest) {
+                _state.update { it.copy(consentLoading = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = BbpsNavEvent.SessionExpired
                 return
             }
+            if (request != consentRequest) return
             _state.update { it.copy(consentLoading = false, consentError = error.message) }
         }
     }
@@ -313,12 +322,14 @@ class BbpsViewModel(
     }
 
     suspend fun loadCategories() {
+        val request = ++categoriesRequest
         _state.update { it.copy(categoriesLoading = true, categoriesError = null) }
         try {
             val response = host.call(
                 route = AppRoutes.appListBbpsCategories(),
                 responseSerializer = AppListBbpsCategoriesResponse.serializer(),
             )
+            if (request != categoriesRequest) return
             _state.update {
                 it.copy(
                     categories = response.items,
@@ -326,12 +337,18 @@ class BbpsViewModel(
                     categoriesError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == categoriesRequest) {
+                _state.update { it.copy(categoriesLoading = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = BbpsNavEvent.SessionExpired
                 return
             }
+            if (request != categoriesRequest) return
             _state.update { it.copy(categoriesLoading = false, categoriesError = error.message) }
         }
     }
@@ -380,6 +397,9 @@ class BbpsViewModel(
                     billersError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(billersLoadingMore = false, billersLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -847,6 +867,9 @@ class BbpsViewModel(
                     todayError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(todayLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -865,6 +888,9 @@ class BbpsViewModel(
                 responseSerializer = AppGetTransactionResponse.serializer(),
             )
             _state.update { it.copy(receiptTxn = txn, receiptLoading = false, receiptError = null) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(receiptLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -917,6 +943,9 @@ class BbpsViewModel(
                     complaintReasonsError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(complaintReasonsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -1032,6 +1061,9 @@ class BbpsViewModel(
                     complaintsError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(complaintsLoadingMore = false, complaintsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()

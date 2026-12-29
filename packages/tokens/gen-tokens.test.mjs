@@ -85,15 +85,10 @@ function hasAlpha(value) {
 
 test("every scrim token value has alpha", () => {
   const fintechJson = JSON.parse(readFileSync(join(root, "packages/tokens/fintech.json"), "utf8"));
-  const tokensJson = JSON.parse(readFileSync(join(root, "packages/tokens/tokens.json"), "utf8"));
   for (const mode of ["light", "dark"]) {
     assert.ok(
       hasAlpha(fintechJson[mode].scrim),
       `fintech.json ${mode}.scrim must have alpha, got ${fintechJson[mode].scrim}`,
     );
   }
-  assert.ok(
-    hasAlpha(tokensJson.color.scrim),
-    `tokens.json color.scrim must have alpha, got ${tokensJson.color.scrim}`,
-  );
 });

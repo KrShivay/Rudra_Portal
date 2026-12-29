@@ -519,6 +519,41 @@
       "when": 1798150000000,
       "tag": "0073_sales_overdue_capture",
       "breakpoints": true
+    },
+    {
+      "idx": 74,
+      "version": "7",
+      "when": 1798160000000,
+      "tag": "0074_sales_dsr",
+      "breakpoints": true
+    },
+    {
+      "idx": 75,
+      "version": "7",
+      "when": 1798170000000,
+      "tag": "0075_sales_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 76,
+      "version": "7",
+      "when": 1798170060000,
+      "tag": "0076_sales_report_config",
+      "breakpoints": true
+    },
+    {
+      "idx": 77,
+      "version": "7",
+      "when": 1798170120000,
+      "tag": "0077_sales_report_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 78,
+      "version": "7",
+      "when": 1798174000000,
+      "tag": "0078_removed_at",
+      "breakpoints": true
     }
   ]
 }

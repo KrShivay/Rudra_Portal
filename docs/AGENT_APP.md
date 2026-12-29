@@ -1,4 +1,4 @@
-# P10 Android agent app
+# Android agent app
 
 The native Android app for agents: what it is, the owner's decisions and the rules for building it. Work status is in the project plan. Parity decisions against the legacy app are in [PARITY_DECISIONS.md](PARITY_DECISIONS.md#android-agent-app).
 
@@ -141,6 +141,8 @@ Play Data safety entry when a build ships with a DSN:
 
 In-app Privacy wording (`LegalContent.kt`, Diagnostics bullet): diagnostic logs and crash reports, redacted, with no personal data and no PINs or OTPs, may be sent to the error-tracking service when enabled. The legal screens are English only; the approved Hindi line for when they get a language pack:
 "डायग्नोस्टिक लॉग और क्रैश रिपोर्ट, जब सक्षम हों, हमारी एरर-ट्रैकिंग सेवा को भेजी जा सकती हैं। ये छिपाकर (रिडैक्ट करके) भेजी जाती हैं: इनमें कोई निजी जानकारी नहीं होती, और PIN, OTP, पासवर्ड या टोकन कभी शामिल नहीं होते।"
+
+Known limit: if the agent closes a resumed penny-drop dialog without saving, the account must be verified, and charged, again.
 
 ## 5. Building a module
 

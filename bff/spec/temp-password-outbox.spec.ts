@@ -2,11 +2,21 @@ import { randomUUID } from "node:crypto";
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from "@testcontainers/postgresql";
 import { eq } from "drizzle-orm";
 import { migrate } from "drizzle-orm/postgres-js/migrator";
-import { GenericContainer, getContainerRuntimeClient, type StartedTestContainer } from "testcontainers";
+import {
+  GenericContainer,
+  getContainerRuntimeClient,
+  type StartedTestContainer,
+} from "testcontainers";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createTempPasswordOutboxProcessor, adminTempPasswordTopic } from "../src/modules/notifications/temp-password-outbox.js";
-import { renderTemporaryPasswordEmail, renderTemporaryPasswordSms } from "../src/modules/notifications/templates.js";
+import {
+  createTempPasswordOutboxProcessor,
+  adminTempPasswordTopic,
+} from "../src/modules/notifications/temp-password-outbox.js";
+import {
+  renderTemporaryPasswordEmail,
+  renderTemporaryPasswordSms,
+} from "../src/modules/notifications/templates.js";
 import { createTestInbox } from "../src/modules/test-auth/test-auth.js";
 import { createDatabase, type Database } from "../src/platform/db.js";
 import { outbox } from "../src/platform/db-schema.js";
@@ -26,18 +36,34 @@ try {
 describe("temporary password EN/HI templates", () => {
   it("renders password, expiry, first sign-in change, and support line in EN and HI", () => {
     const expiresAt = "2026-12-24T12:00:00.000Z";
-    const enEmail = renderTemporaryPasswordEmail({ locale: "en", password: "Temp!Password123", expiresAt });
+    const enEmail = renderTemporaryPasswordEmail({
+      locale: "en",
+      password: "Temp!Password123",
+      expiresAt,
+    });
     expect(enEmail.text).toContain("Temp!Password123");
     expect(enEmail.text).toContain("Change it at first sign-in");
     expect(enEmail.text).toContain("support");
-    const hiEmail = renderTemporaryPasswordEmail({ locale: "hi", password: "Temp!Password123", expiresAt });
+    const hiEmail = renderTemporaryPasswordEmail({
+      locale: "hi",
+      password: "Temp!Password123",
+      expiresAt,
+    });
     expect(hiEmail.text).toContain("Temp!Password123");
     expect(hiEmail.text).toContain("पहली बार साइन इन");
     expect(hiEmail.text).toContain("सहायता");
-    const enSms = renderTemporaryPasswordSms({ locale: "en", password: "Temp!Password123", expiresAt });
+    const enSms = renderTemporaryPasswordSms({
+      locale: "en",
+      password: "Temp!Password123",
+      expiresAt,
+    });
     expect(enSms).toContain("Temp!Password123");
     expect(enSms).toContain("Change it at first sign-in");
-    const hiSms = renderTemporaryPasswordSms({ locale: "hi", password: "Temp!Password123", expiresAt });
+    const hiSms = renderTemporaryPasswordSms({
+      locale: "hi",
+      password: "Temp!Password123",
+      expiresAt,
+    });
     expect(hiSms).toContain("Temp!Password123");
     expect(hiSms).toContain("पहली बार साइन इन");
   });

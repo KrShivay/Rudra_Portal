@@ -10,6 +10,11 @@ export const rechargeMessages = {
     planRequired: "Choose a plan.",
     amountInvalid: "Enter an amount from ₹0.01 to ₹10,00,000 with up to two decimal places.",
     amountOutOfRange: "Enter an amount within the allowed range for this operator.",
+    switchKindTitle: "Switch recharge type?",
+    switchKindMessage:
+      "Switching the recharge type clears your entered details, selected plan, and any quote or TPIN.",
+    cancel: "Cancel",
+    discardAndSwitch: "Discard and switch",
   },
   hi: {
     dthInvalid: "6 से 16 अक्षरों या अंकों की सब्सक्राइबर आईडी दर्ज करें।",
@@ -22,5 +27,10 @@ export const rechargeMessages = {
     planRequired: "एक प्लान चुनें।",
     amountInvalid: "₹0.01 से ₹10,00,000 के बीच राशि दर्ज करें।",
     amountOutOfRange: "इस ऑपरेटर के लिए अनुमत सीमा के भीतर राशि दर्ज करें।",
+    switchKindTitle: "रीचार्ज का प्रकार बदलें?",
+    switchKindMessage:
+      "रीचार्ज का प्रकार बदलने से आपके दर्ज विवरण, चुना हुआ प्लान, कोट और TPIN मिट जाएंगे।",
+    cancel: "रद्द करें",
+    discardAndSwitch: "हटाएं और बदलें",
   },
 } as const;

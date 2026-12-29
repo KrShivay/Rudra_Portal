@@ -57,6 +57,7 @@ import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.formatRupees
+import com.application.rdagent.common.ui.rememberAgentStrings
 import dev.rd.kit.biometric.BiometricCaptureStep
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -183,6 +184,7 @@ fun DmtSenderScreen(
                     currentStep = 1,
                     totalSteps = 4,
                     upNext = dmtStrings.stageBeneficiary,
+                    stepCountLabel = rememberAgentStrings().stepProgressFormat(1, 4),
                 )
             }
 
@@ -875,6 +877,7 @@ fun DmtBeneficiariesScreen(
                     currentStep = 2,
                     totalSteps = 4,
                     upNext = dmtStrings.stageAmount,
+                    stepCountLabel = rememberAgentStrings().stepProgressFormat(2, 4),
                 )
             }
 

@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Navigate, useSearchParams, useLocation } from "react-router-dom";
 import {
   useGetUpiCollectionQuery,
@@ -41,8 +41,8 @@ function rules(limits: Limits) {
   return [
     ["Minimum", amountLabel(limits.minAmount)],
     ["Maximum", amountLabel(limits.maxAmount)],
-    ["Daily remaining", amountLabel(remaining)],
-    ["QR valid for", `${Math.round(limits.qrValiditySeconds / 60)} min`],
+    ["Daily remaining", amountLabel(remaining), "highlight"],
+    ["QR valid for", `${Math.round(limits.qrValiditySeconds / 60)} min`, "other"],
   ] as const;
 }
 
@@ -75,6 +75,11 @@ function Upi() {
       : collection.currentData;
   const panelId = useId();
   const [active, setActive] = useState<Collection>();
+  const prevTab = useRef(tab);
+  useEffect(() => {
+    if (prevTab.current === "withdraw" && tab !== "withdraw") setActive(undefined);
+    prevTab.current = tab;
+  }, [tab]);
   const limits = useGetUpiLimitsQuery(undefined, {
     skip: redirectToReports,
     refetchOnMountOrArgChange: true,
@@ -102,6 +107,7 @@ function Upi() {
   const activityQuery = tab === "dynamic" ? merchantRecent : recent;
   const activity = {
     href: "/upi?tab=history",
+    onViewAll: () => selectTab("history"),
     items: activityQuery.currentData?.items.map(({ id, amount, createdAt, status }) => ({
       id,
       amount,

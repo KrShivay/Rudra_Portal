@@ -186,6 +186,9 @@ class AepsViewModel(
                     limits = limitsRes.toAepsLimits(),
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingInit = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
             _state.update { it.copy(loadingInit = false, initError = error.message) }

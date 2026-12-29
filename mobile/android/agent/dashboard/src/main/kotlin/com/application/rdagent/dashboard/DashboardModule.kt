@@ -54,7 +54,7 @@ object DashboardModule : AgentModule {
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
-                if (state.items.isEmpty() && !state.loading && state.error == null) {
+                if (state.items.isEmpty() && state.error == null) {
                     vm.loadInitial()
                 }
             }
@@ -477,7 +477,7 @@ fun DashboardReportsRoute(
     var previewReceipt by remember { mutableStateOf<ReceiptModel?>(null) }
 
     LaunchedEffect(vm) {
-        if (state.rows.isEmpty() && !state.loading && state.error == null) {
+        if (state.rows.isEmpty() && state.error == null) {
             vm.loadInitial()
         }
     }

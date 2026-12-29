@@ -22,7 +22,8 @@ the simulator. Every request carries `X-Request-ID`, echoed
 in `problem.requestId`; propagate `traceparent` when supplied. Create also requires an
 `Idempotency-Key` UUID equal to the body's `clientRef`. Avoid logging transaction details.
 
-Amounts are integer paise, currency is INR, and timestamps are ISO 8601 UTC with `Z`.
+Amounts are integer paise in INR. The CMS pickup field `rupees` counts whole rupees.
+Timestamps are ISO 8601 UTC with `Z`.
 Core IDs are opaque strings of at most 64 characters; `clientRef` and `agentId` are UUIDs.
 The BFF generates `clientRef`. Pagination cursors are opaque strings up to 200 characters.
 Statement pages default to 50 entries, maximum 100; the `from`/`to` window is at most
@@ -33,7 +34,7 @@ the cap by up to the fee and GST from its quote. Service and agent limits are se
 business rules. Money must fit JavaScript's safe integer range.
 
 API values are English. Send codes for enumerated choices, Latin-script free text and
-English geocoding. Localized labels and hints belong in the client UI.
+English geocoding. Registration and KYC catalogue responses can carry localized labels for rendering.
 
 ## Changelog
 
@@ -44,6 +45,7 @@ English geocoding. Localized labels and hints belong in the client UI.
 - `1.0.0-draft.50` adds optional `previousDecision` on unchanged entries in `changes.documents` and `changes.previousField` (the field named by the source review's case rejection) (`GET /v1/kyc/reviews/{reviewId}`), requires a rejected document or `field` on `POST /v1/kyc/reviews/{reviewId}/decision` rejections, protects `OTHER` from retirement (`KYC_REASON_PROTECTED`), and adds specific 422 error codes (`KYC_REASON_UNKNOWN`, `KYC_REASON_RETIRED`, `KYC_REASON_SCOPE_INVALID`) for invalid decision reasons.
 - `1.0.0-draft.49` adds an optional `changes` diff block (`sourceReviewId`, `documents` with `added | replaced | unchanged`, `removedDocumentTypes`, and changed `fields` paths without values) on `GET /v1/kyc/reviews/{reviewId}` for onboarding resubmissions, re-KYC, and staff profile corrections.
 - `1.0.0-draft.48` adds per-document rejection remarks, Core-resolved EN/HI reason labels on decisions and documents, and an editable, versioned KYC review reason catalogue (`POST /v1/kyc/reasons`, `PUT /v1/kyc/reasons/{code}`, `retire`, `restore`) with open reason codes.
+- `1.0.0-draft.47` initially changed only the version. Subsequent registration schema edits under draft.47 added `timeNotFutureIfToday`, option flags and `hasFlag`.
 - `1.0.0-draft.46` adds server-driven registration and allowlisted redirects.
 - `1.0.0-draft.45` adds optional device-location metadata on agent writes.
 - `1.0.0-draft.44` adds device subscription status and distributor dispatch to active sub-agents.
@@ -51,7 +53,7 @@ English geocoding. Localized labels and hints belong in the client UI.
 - `1.0.0-draft.43` adds CMS employee lookup and employee OTP cash pickup authorization, settlement, and history.
 - `1.0.0-draft.42` adds direct-member network reversals, available member balances and separate, versioned reversal consent.
 - `1.0.0-draft.41` sets the DMT transfer minimum to ₹100: `POST /v1/dmt/quote` with `kind: transfer` requires `amount` ≥ 10,000 paise (owner, 18 Dec 2026; was any positive amount).
-- `1.0.0-draft.40` adds an optional `context` (`counterpartyId`, `remainingPaise`) to the `pull` action of the PG Inter FT report, so the portal no longer reads display columns (question 100).
+- `1.0.0-draft.40` adds an optional `context` (`counterpartyId`, `remainingPaise`) to the `pull` action of the PG Inter FT report, so the portal no longer reads display columns.
 
 - `1.0.0-draft.39` adds DMT split quotes, chunk outcomes, registration configuration and banks. It adds AePS Cash Deposit, configurable amounts and intent proofs, plus merchant Dynamic QR alongside QR cash withdrawal. See [Money parity](core-handover/money-parity.md).
 
@@ -356,6 +358,7 @@ used or mismatched reference returns 422 `VERIFICATION_INVALID`. Failed and pend
 verifications return no reference. An add without a reference immediately saves a new
 beneficiary as unverified.
 
+Transfer quotes require a principal of at least 10,000 paise.
 The BFF gets the customer fee from `POST /v1/dmt/quote`
 (`{ senderMobile, kind: verify }` or `{ senderMobile, kind: transfer, amount, mode }`) and
 shows it before the TPIN. `amount` is the transfer amount (0 for `verify`), `total = amount + fee`,
@@ -901,13 +904,7 @@ receipt read. A missing receipt can still be followed by the original write
 completing. A retry uses the same payload and key. Keep shipping details and the
 lookup mobile out of logs and audit metadata.
 
-**Questions for the Java team**
-
-Does dispatch transfer stock, ownership or both? Who fulfils shipping, and
-which events, tracking details and reversal rules will Core expose? Can a paid
-order be allocated before physical delivery? Which directory states qualify a
-recipient? Confirm when subscriptions start, who renews them, how they are billed
-(see question 36), and whether dispatch moves the subscription or serial assignment.
+See [Open questions for Java](#open-questions-for-java) for production decisions.
 
 ## Registration and session redirects (draft 46)
 
@@ -1107,14 +1104,21 @@ Deciding returns the updated summary.
 
 The officer supplies a case outcome, one decision for each exact document ID, and a
 final `remark` of 1–500 characters after trimming. Approval requires every document
-approved. Each rejected document requires a catalogue `reasonCode` (from the closed
-`GET /v1/kyc/reasons` enum: `DOCUMENT_UNREADABLE`, `KYC_DOCUMENT_MISMATCH`,
-`DOCUMENT_EXPIRED`, `INFORMATION_MISMATCH`, or `OTHER` with the remark) and may
-include an optional `field` key (e.g. `personal.dob`, `bank.ifsc`). Case rejection
-requires a case reason (and optional `field`) or at least one rejected document with a reason. Approved
-documents must have unique types, including in a rejected case. Invalid decisions or
-unknown reason codes return `422 VALIDATION_ERROR`. Missing reviews and file references
+approved. Each rejected document needs an active catalogue `reasonCode` and
+may carry a `remark` of 1–300 characters and a `field` key. A rejected case needs
+at least one rejected document or a case `field`. If all documents are approved,
+a rejected case needs both a case reason and a field. Approved documents must
+have unique types, including in a rejected case. Unknown, retired or wrong-scope
+reasons return 422 with `KYC_REASON_UNKNOWN`, `KYC_REASON_RETIRED` or
+`KYC_REASON_SCOPE_INVALID`. Missing reviews and file references
 return `404 KYC_REVIEW_NOT_FOUND` and `404 KYC_DOCUMENT_NOT_FOUND` respectively.
+
+Core maintains the reason catalogue at `/v1/kyc/reasons`. GET lists active
+reasons by default. Use `includeRetired=true` for historical entries. POST adds
+a reason, PUT on `/{code}` edits labels or scope, and POST on `/{code}/retire`
+or `/{code}/restore` changes status. Supply the current `expectedVersion` for
+changes. Core protects `OTHER` from retirement and resolves bilingual labels
+for decisions. See the [catalogue examples](core-handover/kyc-reviews.md).
 
 The final decision, all document outcomes and the agent's KYC status commit together.
 Approval sets `verified` with a verification timestamp. Rejection sets `rejected` with a
@@ -1161,8 +1165,8 @@ An exact replay returns the original result even after a later decision. A chang
 body with the same key returns `409 IDEMPOTENCY_CONFLICT`. An open review for the
 agent returns `409 KYC_REVIEW_OPEN`. An old completed review or stale version
 returns `409 KYC_REVIEW_VERSION_MISMATCH`. Missing reviews return
-`404 KYC_REVIEW_NOT_FOUND`. Invalid fields, reason, documents and key mismatches
-return `422 VALIDATION_ERROR`.
+`404 KYC_REVIEW_NOT_FOUND`. Invalid fields, documents and key mismatches return
+`422 VALIDATION_ERROR`. Unknown and retired reasons use the catalogue errors above.
 
 ## Agent onboarding and re-KYC
 
@@ -1170,7 +1174,7 @@ Draft `1.0.0-draft.20` adds the Core application record, applicant-submitted
 evidence and partner outcomes. The BFF owns applicant identity, mobile and email
 OTP, resumable sessions, file intake and step orchestration. Core trusts the
 authenticated BFF to act for the applicant identified by the opaque application
-ID. The service API uses the approved [P8 flow](p8-onboarding-flow.md).
+ID. The service API uses the approved [onboarding flow](ONBOARDING_FLOW.md).
 
 Paths in the table are relative to `/v1/onboarding`. In application-scoped paths,
 `{id}` is the `applicationId`.
@@ -1293,7 +1297,7 @@ registered evidence. Core returns `status: submitted`, `reviewId` and
 `reviewStatus: pending`. Subsequent reads follow the review's final outcome.
 
 A re-KYC create request includes `sourceReviewId` and at least one unique section
-or document target with a reason from the draft.19/draft.25 closed catalogue (`OTHER`
+or document target with a reason from the Core review catalogue (`OTHER`
 may carry a free `remark`) and an optional `field` key (e.g. `personal.dob`, `bank.ifsc`).
 Each application document also exposes `reviewStatus` (`uploaded`, `accepted`, or
 `rejected`) and, when rejected, `reasonCode`. Submit creates a
@@ -1422,6 +1426,9 @@ are the first six and last four digits for payment and 6–8 BIN digits for a st
 lookup. The customer enters full payment credentials on the provider's hosted page.
 Keep OTPs, bank and card details, and hosted URLs out of logs and audits.
 
+- **Card bill fetch** uses `GET /billers` and `POST /bills/fetch`. Keep the
+  bill snapshot in Core. Pass `billerId` and `fetchRef` together on the payment
+  OTP and card session, or omit both for Other.
 - **Settle Now** looks up the customer by mobile. The customer verifies a mobile OTP,
   completes hosted DigiLocker and supplies an email. The customer selects a bank account
   verified against that customer. The agent quotes using the Core category and fee
@@ -1440,7 +1447,7 @@ Keep OTPs, bank and card details, and hosted URLs out of logs and audits.
 - **Reporting** uses successful records only. Core supplies the ordered report
   catalogue, filter definitions, headers, data rows and optional action names.
   PG destination fields are agent-scoped and captured on the payment or payout.
-  See question 99 for the remaining Java confirmation.
+  See [Open questions for Java](#open-questions-for-java) for older records.
 - **Inter FT pull** uses the `pull` action in
   `GET /v1/agents/{agentId}/pg/reports/inter-ft`. The action's `reference` is the
   original push transfer ID. When present, `context` requires `counterpartyId`
@@ -1449,7 +1456,6 @@ Keep OTPs, bank and card details, and hosted URLs out of logs and audits.
   the context on actionable pushes with positive remaining principal. The portal
   disables pull for older rows that omit it. Display headers and cells are for reading
   only. Core rechecks the remaining principal and the counterparty's funds at submit.
-  See question 100.
 
 New sessions and settlements return 201. Core replays the same agent and
 `clientRef` with the same intent as 200, or returns `409 IDEMPOTENCY_CONFLICT`
@@ -1522,9 +1528,10 @@ numbers succeed when the wallet can fund the debit.
 ## Versioning
 
 Within v1, Core may add optional response fields at any time; the BFF ignores fields it
-does not know. Enumerations are closed: service codes, transaction states, reason codes,
+does not know. KYC review reasons come from the editable catalogue. Closed enumerations include
+service codes, transaction states, transaction reason codes,
 error codes, statement direction and currency. The BFF rejects values it does not know, so
-a new reason code, error code or service code ships only after the BFF has been updated to
+a new transaction reason code, error code or service code ships only after the BFF has been updated to
 accept it (agree the value first, then the BFF release, then Core). A new transaction state
 or transition, a removed or renamed field, or a changed meaning is breaking and requires
 `/v2`.
@@ -1560,11 +1567,7 @@ When initialization times out, the BFF finds the authorization via its stored
 Core client reference. The simulator uses `clientRef` as the deposition ID.
 Provider SMS failure must reach the API with a localized, actionable error.
 
-**Questions for the Java team**
-
-Confirm configured production limits and fees, the employee directory and SMS
-delivery failure codes, and support lookup by the BFF client reference. Confirm
-whether a wallet hold is required while the employee OTP is outstanding.
+See [Open questions for Java](#open-questions-for-java) for production decisions.
 
 ### Biller collections
 
@@ -1689,183 +1692,55 @@ A balance below the total fails with `INSUFFICIENT_BALANCE` for a transfer or
 | `NETWORK_CONSENT_CHANGED`        |  409 | Consent for a manager or terms version that is no longer current.    |
 | `VALIDATION_ERROR`               |  422 | Omit a required field or supply an invalid date range.               |
 
-## Questions for the Java team
+## Open questions for Java
 
-Can Java Core populate `problem.reason` with a stable identifier at each throw site?
+Each entry gives the production decision still needed and the current portal or simulator behaviour. Simulator values are test fixtures. Q numbers refer to the earlier review so existing references still work. Related questions share one entry.
 
-1. Which certificate authorities, identities and rotation process will we use for mTLS?
-2. Are callbacks or webhooks available in addition to the change feed?
-3. Can Core guarantee feed retention, commit ordering and at-least-once delivery?
-4. How will deadline enforcement handle clock skew and concurrent creates?
-5. Does draft.12 cover the required charges and commission fields, including
-   effective-dated plans, slabs, GST and TDS?
-6. Who creates and manages agent wallets (plan item 25)?
-7. What reversal notification latency can Core guarantee?
-8. Who owns per-transaction and daily limits, and how are they configured?
-9. What language should statement narration use?
-10. Is the 93-day maximum statement window acceptable?
-11. Can Core reject unknown agents with 404?
-12. Can the BFF service identity call the decision endpoint on behalf of an authorized
-    back-office administrator for approvals and rejections, and on behalf of the agent for cancellation?
-13. How will Core post and audit the separate adjustment for a wrongly approved credit?
-14. Should recharge plan-amount mismatch use a dedicated reason code in place of `PARTNER_DECLINED`?
+### Transport, operations and sandbox
 
-15. Should BBPS amount-rule violations use a dedicated `AMOUNT_NOT_ALLOWED` reason code in place of `PARTNER_DECLINED`?
+- **Transport (Q1)** — Which certificate authorities, service identities and rotation procedure will Java use? The BFF reads the configured CA, certificate and key for mTLS.
+- **Errors** — Which operations need extra statuses or codes, including 500, validation failures and 503 with `Retry-After`? Which errors will carry the optional stable `problem.reason`? We handle the shared problem codes, accept an absent reason, mark unobserved statuses and use a stub for unavailable responses outside simulator triggers.
+- **Replay (Q4)** — How will Java enforce deadlines under clock skew and races, and which fields enter the replay fingerprint? We reconcile uncertain creates by reference. The simulator excludes the deadline and ignores AePS capture and Aadhaar in replay comparisons.
+- **Feeds (Q2, Q7, Q56)** — Are callbacks available and what reversal latency can Java guarantee? We poll the transaction feed every five seconds by default and read UPI collection status separately.
+- **Wallets (Q6, Q8)** — How are wallets provisioned and who configures daily and per-transaction limits? We use simulator wallets and enforce the returned service limits.
+- **Statements (Q9, Q11)** — Which narration language should we expect, and will unknown agents consistently return 404? We use Core narration, the draft 93-day window and the documented missing-resource errors.
+- **Integrity (Q101)** — Should Java store the integrity check summary? The BFF leaves `x-agent-integrity` unsent. The simulator ignores it. Agent location uses its own header.
+- **Sandbox (Q97)** — How will Java seed wallets and expose sandbox-only controls for hosted PG, onboarding wallet and eSign outcomes, UPI payments, sub-agent activation, distributor setup and device fulfilment? We use local simulator controls and skip fixture-only cases against an external URL.
 
-16. BC: what are the real monthly limits per sender (with and without KYC), any
-    per-transfer or per-beneficiary limits, and how is `used` counted?
-17. BC: what is the real customer fee schedule for IMPS and NEFT and for penny-drop
-    verification, and is it per amount slab?
-18. BC: which e-KYC provider and Aadhaar flow does Core use, how long do OTPs live, and
-    how many wrong OTP tries are allowed before a sender or KYC request is locked?
-19. BC: can Core accept the PID block exactly as the RD-service device returns it, and
-    which `deviceInfo` fields are mandatory for the provider?
-20. BC: is a `verify` quote needed (a `quoteRef` on verify details), and can Core guarantee
-    that an unknown, expired or used `quoteRef` never creates a transaction?
-21. AePS: what is the authoritative source for the bank IIN list and how often does it change?
-22. AePS: does the partner's agent authentication expire at IST midnight, and can it be revoked earlier?
-23. AePS: what are the minimum, maximum and daily cash-withdrawal limits?
-24. AePS: what is the commission schedule, and how will Core post and reverse commission?
-25. BC: can Core issue a single-use, 30-minute reference for verification by account and
-    atomically consume it with a verified add or upgrade? Can it return 422
-    `VERIFICATION_INVALID` for unknown, expired, used or mismatched references?
-26. What are the real settlement fees for penny drop, IMPS and NEFT? How does Core
-    calculate, round, post and reverse GST?
-27. What are the real settlement limits per payout, per mode and per agent per IST day?
-28. Can two agents register the same bank account?
-29. How long is the cooldown before a newly added account can receive payouts?
-30. Which provider performs penny-drop verification?
-31. Can one original transaction have multiple or partial refunds? Which reference
-    is stable across pending, posting and reversal, and which event sets `requestedAt`?
-32. How should earnings account for a commission clawback posted in a later IST
-    period, and does Core report posting date or payment completion date?
-33. Devices: who owns the catalogue, pricing, GST and deposit rules, and can stock or
-    availability change between the catalogue read and the booking?
-34. Devices: may an agent cancel a booked order before dispatch, and how does Core
-    return the money (`cancelled` then `refunded`)?
-35. Devices: which courier and tracking provider feeds dispatch and delivery, and what
-    delivery address validation (serviceable PIN codes) does Core apply?
-36. Devices: is a booked order a normal wallet debit, or is the subscription billed separately?
-37. KYC: which identity provider and partner banks does Core call, and does one eKYC
-    cover every partner or must each partner bank be completed separately?
-38. KYC: what is the real re-KYC period, and does Core move the status to `rekyc_due`
-    on its own?
-39. KYC: how does Core decide that an agent manages partners (role, hierarchy), and what
-    does a distributor do to continue a partner's KYC (the portal only lists them)?
-40. KYC: what are the real OTP limits, expiry and cooldown, and are they per session
-    or per Aadhaar number?
-41. KYC record: how long does Core keep onboarding documents, who may view them, and
-    must each view be logged on the Core side as well?
-42. KYC record: which document types and captured-data sections exist per partner bank,
-    and can Core add types without a contract change (the portals render any type)?
-43. KYC record: which values does Core mask (Aadhaar, PAN, bank account, mobile) and how,
-    and is the maximum of 5 MiB per file acceptable for scans and photos?
-44. Sub-agents: is `limit` (legacy `increaseLimit`) a per-transaction limit, a daily limit,
-    or an increment on the current one? The draft caps it at the manager's own limit.
-45. Sub-agents: a new sub-agent starts `pending` with no services and limit 0. Which
-    onboarding step activates it, and does Core own that transition?
-46. Sub-agents: which services may a manager delegate? The draft assumes the manager's own
-    enabled services.
-47. Sub-agents: should Core derive "manager" from the agent's role or hierarchy? The
-    simulator keeps an explicit manager record.
-48. Sub-agents: what are the real state list and PIN-to-state validation rules?
-49. Sub-agents: are sub-agent mobile numbers unique across the platform or per manager?
-    The simulator treats them as globally unique.
-50. Sub-agents: does Core notify the sub-agent (SMS) on create, status or service changes?
-51. UPI QR: which limits apply (per transaction, per customer, daily per agent) and are the
-    simulator's Rs 100 to Rs 5,000 in Rs 100 steps and Rs 50,000 per day right?
-52. UPI QR: who pays the fee and how is it split between the customer, the platform and the
-    agent? The draft adds the fee to the QR amount and pays commission on top of the credit.
-53. UPI QR: a payment arriving after the QR expired: does Core refund the customer
-    (`late_refunded`) or credit the agent (`late_credited`), and after how long?
-54. UPI QR: a payment that arrives for a cancelled QR: refund automatically? Which status?
-55. UPI QR: how long is a QR valid (the legacy flow shows 60 seconds plus a 30 second wait)
-    and can the validity differ per agent?
-56. UPI QR: does Core expose a webhook or the change feed for collection status, or should the
-    BFF keep polling `getUpiCollection` every few seconds?
-57. UPI QR: is a customer consent record (text version, timestamp) stored by Core, and does
-    the legacy one-time agent consent still apply?
-58. UPI QR: are collections reported with the other services in the agent statement, refunds
-    and commission reports, and under which service code?
-59. PG: which licensed gateway partners, customer categories and payment methods are
-    available, and which BIN prefixes, card networks and types can be priced?
-60. PG: what are the per-transaction and daily limits, effective-dated fees, tax
-    treatment and rounding rules for card and net banking collections?
-61. PG: how do direct bank settlements and wallet credits post, when are they final,
-    and how should late payments, refunds and chargebacks appear in statements?
-62. PG: what beneficiary limit, account verification, cooling-off period, OTP destination,
-    resend limits and activation rules should Core enforce?
-63. PG: which hosted origin and signed callback or return parameters are available,
-    what is session validity, and how does Core reconcile a customer closing the tab?
-64. PG: which legal invoice and reconciliation identifiers are required, and what
-    beneficiary data may invoices and reports show?
-65. Insurance renewals: which provider owns the agent’s renewal report, and which products, due dates and statuses does it return?
-66. LIC: what input fields are required to verify the policyholder, and does any provider require a customer OTP?
-67. LIC: what are the quote lifetime, fees, taxes, rounding and agent limits for premium payments?
-68. LIC: how is the premium cycle identified for duplicate prevention across agents, and how does Core resolve late success or reversals?
-69. LIC: which provider references and statement fields are required for invoices and reconciliation?
-70. CMS: which billers launch first, and what field definitions and validation rules should Core publish for each?
-71. CMS: which billers require customer OTP, and how should Core issue and verify it alongside agent TPIN?
-72. CMS: how are fixed due cycles and repeatable collections uniquely identified for duplicate prevention across agents?
-73. CMS: what are the real amount limits, fee and tax rules, quote lifetime and settlement schedules per biller?
-74. CMS: how does Core handle late outcomes, reversals and reconciliation, and which references must appear on invoices and statements?
-75. CMS: does the hosted Fingpay flow require device or biometric authentication, and is it part of the AePS scope or a separate partner integration?
-76. Network transfers: which agent roles may send credit or inter-network transfers, and how does Core define a distributor's network membership and manager hierarchy?
-77. Network transfers: what are the real limits, fees and taxes, quote lifetime and daily caps for credit and inter-network transfers, and who bears the fee?
-78. Network credit consent: what is the legally required wording, versioning and audit evidence, and may a sender credit an agent that has not consented in any case?
-79. Network transfers: how does Core post the sender debit and receiver credit atomically, handle pending, late outcomes and reversals, and which references must appear on invoices and statements?
-    For member reversals, confirm the production fee, per-transaction and daily limits, and the final versioned consent wording.
-80. Inter-network lookup: which receiver details may Core disclose to the sender before confirming, and what abuse or velocity limits apply to lookups?
-81. DMT: does Core split amounts above the per-transfer cap into several transfers under one TPIN, and how are the parts, their UTRs and partial outcomes reported?
-82. DMT: may the portal show the agent's commission per transfer before and after success, and from which Core field?
-83. KYC reviews: which onboarding and re-KYC events create a review, and how does Core
-    coordinate an open review with agent eKYC sessions or concurrent submissions?
-84. KYC reviews: which reason codes and document type keys should Core publish, and
-    which document types are required for each submission?
-85. KYC reviews: what access, retention and audit rules apply to review snapshots,
-    file reads and staff actor references, and how long should write replays last?
-86. Onboarding: when does Core allocate an agent ID, and how should it deduplicate
-    applicant mobile and PAN across active applications, existing agents and re-KYC?
-87. Onboarding evidence: which document types, sections, declarations and signing
-    requirements apply to agents, distributors and re-KYC, including imported reviews?
-88. Partner checks: which PAN and bank name-match algorithms, score thresholds and
-    consent wording should Core use, and which postal, IFSC and GSTIN directories
-    are authoritative?
-89. Onboarding hosted flows: which exact wallet and eSign origins and callback
-    authentication apply per environment, what are the attempt lifetimes, and how
-    should Core handle partner expiry, late callbacks and cancellation?
-90. Onboarding agreements and files: how are terms versions, issued and signed PDF
-    bytes, retention, encryption, access audit and evidence deletion governed?
-91. Onboarding OTP, OCR and writes: what are the partner attempt limits, retry windows,
-    response fields and idempotency receipt retention periods?
-92. Staff profile corrections: which captured field keys should Core use for imported
-    records, and how should staff correct records that predate review history?
-93. Correction evidence and audit: what retention and access rules apply to the source
-    snapshot, replacement files, reason text and idempotency receipts?
-94. Correction policy: confirm the reason catalogue and which partner services or
-    entitlements should observe `in_progress` until the new review is decided.
-95. KYC decision feed: confirm cursor retention, how an expired cursor is recovered,
-    whether pre-feed decisions need a backfill, and which Core directory supplies
-    the stable distributor UUID and agent type for each review.
-96. Re-KYC agreements: which Core records identify reusable agreements for imported
-    or staff-created reviews, and how does Core link the original consent metadata
-    and exclude rejected or superseded versions?
-97. Sandbox test hooks: would Core consider an optional sandbox-only test-hook
-    convention (for example `/v1/sandbox/...` mirroring our `/_sim/*` controls,
-    disabled outside sandbox) so conformance and integration suites can trigger
-    non-`/v1` state transitions without manual intervention? Four flows lack a
-    public `/v1` trigger:
-    - Hosted browser flows (`createPgSession`, `startOnboardingWallet`, `startOnboardingEsign`): completing, failing, or cancelling a pending `redirectUrl` attempt.
-    - UPI customer payment triggers: settling, failing, expiring, or late-paying a pending `createUpiCollection` QR.
-    - Sub-agent activation & distributor setup: promoting an agent to distributor/manager and activating a `pending` `createSubAgent` record.
-    - Device fulfilment transitions: advancing a `createDeviceBooking` order through `dispatched`, `delivered`, `cancelled`, and `refunded`.
-98. Standalone `by-client-ref` lookups (`draft.32`): Java Core must implement `GET /v1/agents/{agentId}/cms/payments/by-client-ref/{clientRef}`, `GET /v1/agents/{agentId}/insurance/lic/payments/by-client-ref/{clientRef}`, `GET /v1/agents/{agentId}/pg/payments/by-client-ref/{clientRef}`, and `GET /v1/agents/{agentId}/network/transfers/by-client-ref/{clientRef}` (returning 200 with the resource or 404 with the service's `*_NOT_FOUND` code) so the BFF background reconciler can resolve `OUTCOME_UNKNOWN` timeouts safely without re-POSTing.
-99. PG destination accounts (owner, 14 Dec 2026): the portal added full destination account number, verified holder name, bank name, IFSC and account type to the PG contract and simulator in draft.36. Java confirmation is still needed that Core can supply these agent-scoped fields for accounts, payouts and their reports. Pre-draft records may lack some destination fields.
-100. PG Inter FT pull: confirm that Java Core can return the optional `pull` action context with the same `counterpartyId` accepted by the transfer endpoint and `remainingPaise` after prior pulls, with the original push transfer ID as `reference`.
-101. Play Integrity and location check audit (`PI-1`): BFF defines optional header `x-agent-integrity` (`coreHeaders.agentIntegrity`) for money writes. Does Java Core want to store this integrity/location check summary or ignore it? (Simulator currently accepts and ignores it.)
-102. KYC review reason catalogue (`ONB-2` slice D, `draft.48`): Core owns the editable KYC review reason catalogue (`code`, `labelEn`, `labelHi`, `status`, `scope`, `version`) with add, label/scope edit, retire and restore operations, and resolves EN/HI labels on decisions and documents. Confirm that Java Core will own this catalogue as the source of truth (refusing unknown or retired codes on new decisions with 422 while preserving labels on historical decisions) and whether any additional reason scopes or audit fields are needed.
-103. KYC review `changes` diff block (`ONB-2` slice E, `draft.49`): Core computes and stores `changes` (`sourceReviewId`, `documents`, `removedDocumentTypes`, `fields` paths only) at review creation time against the direct source review for onboarding resubmissions, re-KYC, and staff profile corrections (omitted on initial reviews). Confirm that document equality is decided by SHA-256 content hash of the decoded file bytes (not filename or `documentId`), so an unchanged re-upload is marked `unchanged`. Compare real values, never masked ones: two bank accounts can share their last four digits. The simulator keeps only masked values, so it lists a masked field as changed whenever the applicant entered that section again.
-104. KYC review follow-ups (`ONB-2` slice G, `draft.50`): confirm that Java Core (a) includes `previousDecision` on each `unchanged` entry in `changes.documents` (outcome, reasonCode, reasonLabel, remark, field when rejected) and `changes.previousField`, (b) refuses to retire `OTHER` with 422 `KYC_REASON_PROTECTED`, (c) returns 422 `KYC_REASON_UNKNOWN` / `KYC_REASON_RETIRED` / `KYC_REASON_SCOPE_INVALID` when a decision or correction names an unknown, retired, or wrong-scope reason, and (d) refuses a rejection with no rejected document and no case `field`.
-105. PG credit-card bill fetch (`PG-1`, `draft.51`): confirm (a) which bill snapshot fields the payment gateway actually requires Core to forward from `fetchRef` at session creation, (b) the `fetchRef` TTL and whether `createPgSession` should reject expired references with 409 `PG_BILL_FETCH_EXPIRED` while preserving idempotent replays after expiry, (c) whether any amount restriction applies against the fetched bill amount, and (d) that omitting both `billerId` and `fetchRef` ("Other") remains supported without a fetch reference.
-106. Assisted onboarding (`SALES-13`, `draft.52`): confirm that Java Core accepts optional opaque `assistedByRef` (UUID generated by the BFF) on `POST /v1/onboarding/applications`, stores it immutably on the application, and returns it on `OnboardingApplication` and `KycReviewDetail` (and preserves it on re-KYC reviews if needed) without expecting employee name, code, mobile or lead ID.
-107. Assisted correction (`SALES-17`, `draft.53`): confirm that Java Core accepts optional opaque `assistedByRef` on `POST /v1/onboarding/applications/rekyc`, stores it on the new correction application (replacing the source application's `assistedByRef` when provided, or preserving the source application's `assistedByRef` when omitted), and returns it on `OnboardingApplication` and `KycReviewDetail`.
+### Payments, balances and reconciliation
+
+- **Credit (Q12–13)** — Which service identity may act for staff and agents, and how are mistaken approvals adjusted and audited? We authorize decisions in the portal and treat corrections as separate adjustments.
+- **Refunds (Q31)** — Are partial or multiple refunds possible, which reference survives each state and when does the request clock start? We read Core refund IDs and timestamps. The simulator derives refunds from payments and reversal credits.
+- **Commission (Q5, Q32)** — Which effective dates, slabs, GST, TDS and rounding rules apply, and how are later clawbacks dated? We read the plan and gross earnings. The simulator removes reversed earnings from the original completion period.
+- **Recharge and BBPS (Q14–15)** — Do plan mismatches, invalid bill amounts, expired quotes or missing payer details need distinct reasons? We use existing decline codes and BFF field errors.
+- **BBPS billing** — Which production fees, payer thresholds, documents, ledger accounts and fee refund rules apply per biller? We use fixture thresholds and supported identity documents. The simulator holds, debits and reverses the full quoted total.
+- **BBPS cards** — Which billers accept a safe reference and who supplies extra cardholder details? We leave enrichment to Core and expose only the network and last four digits for the card.
+- **DMT (Q16–19)** — Which sender fields, monthly usage rules, KYC tiers, beneficiary limits, verification and transfer fees apply? Which e-KYC provider, PID format, device metadata and OTP limits apply? Does any partner need a customer OTP on a transfer? We use the sender configuration, quoted fees, RD capture and simulator KYC rules.
+- **DMT batches (Q81)** — What production split caps and per-part charges apply, and how should late chunk reversals and refund references reconcile? We use ordered quoted chunks under one client reference and report successful parts once the batch settles. The transaction lookup lasts for the life of the transaction.
+- **AePS (Q21–24)** — Which bank directory and refresh cycle, authentication cutoff and revocation rules, withdrawal limits and commission postings apply? Does any partner bank need merchant business details (ATO) during daily authentication? Are Yes Bank or Airtel registration and mATM/POS device binding still needed, and will Core send them as registration flows? We use Core bank, authentication and limit reads and simulator daily authentication.
+- **AePS deposits and proofs** — Who bears deposit liability? Which banks require amount steps, OTP or agent biometrics, how long are proofs valid, what binds them to a provider, what resend limits apply and which declines permit UPI handoff? We follow the bank limits, intent flags, expiry and explicit handoff returned by Core.
+- **Settlement (Q26–30)** — Which penny-drop provider, fees, GST posting and reversal rules, daily limits, account sharing policy and production wait apply? We use quoted totals, draft mode caps, agent-scoped accounts and `payoutAllowedAt`. The simulator defaults to a 24-hour wait.
+- **UPI cash (Q51–55, Q57–58)** — Which production limits, fee split, QR lifetime, consent records and reporting codes apply? How are payments after expiry or cancellation resolved? We require customer consent, use the quoted payable and expiry and poll status. The simulator charges the customer, credits payable plus commission on success and distinguishes late credits from refunds.
+- **Merchant QR** — What confirms payment, how quickly is it visible, who pays the fee, where does settlement post and can a replaced QR still be paid? Will Java support lookup by client reference? We poll by ID, reuse the original reference after uncertainty and credit principal on simulated success. The simulator uses the client reference as the QR ID and adds its flat fee to the customer payable.
+- **PG collections (Q59–61)** — Which gateways, categories, methods, BIN rules, caps, fees, taxes and rounding apply? When are bank and wallet settlements final and how are late payments, chargebacks and refunds posted? We use Core configuration, quotes, payment status and reports.
+- **PG beneficiaries and checkout (Q62–64, Q99)** — Which production verification, activation, OTP and cooling rules, hosted origins, signed returns, expiry and invoice identifiers apply? Can older reports supply full destination details? We use hosted checkout, confirm by payment read and display available agent-scoped destination fields.
+- **PG card bills (Q105)** — Which snapshot fields must reach the gateway, what lifetime applies and must the payment match the bill amount? The simulator keeps the snapshot server-side, normally expires it after five minutes and checks the reference binding without comparing the billed amount. It returns 409 `PG_BILL_FETCH_EXPIRED` for expired references on new sessions and replays existing sessions first.
+- **Renewals and LIC (Q65–69)** — Which products, statuses, dates, verification fields and OTPs does the provider require? What defines a premium cycle across agents, quote validity, pricing, tax, limits and late settlement references? We use fixture renewals, policy fetch, quote, payment and reference reads.
+- **CMS billers (Q70–75)** — Which billers, input rules, customer OTPs, due-cycle keys, fees, caps, quote lifetimes, settlement times and reversal references apply? Does hosted Fingpay need separate biometric integration? We use simulator biller definitions, quotes and status reads. The BFF checks agent TPIN.
+- **CMS pickup** — Which employee directory, SMS failure codes, fees and limits apply? Is a hold required during OTP and can Java look up the authorization by client reference? The simulator uses fixture employees, zero fee and the client reference as ID. It checks funds and debits at verification.
+- **Network (Q76–80)** — Which roles, hierarchy, lookup disclosure and rate limits, transfer and reversal caps, taxes, fees, quote validity and reconciliation references apply? What consent text and evidence are required? We use manager-scoped membership, separate versioned credit and reversal consent and quoted totals. The simulator holds pending funds and charges zero for reversals.
+
+### Devices, identity and onboarding
+
+- **Devices (Q33–36)** — How do stock, pricing, GST, deposits, cancellation, refunds, serviceable PINs and courier tracking work in production? Who bills and renews subscriptions and when do they begin? We read the catalogue, charge the booking total and display Core fulfilment and subscription status.
+- **Dispatch** — When can a paid order be allocated, what ownership, serial and subscription rights move, and who ships, tracks or reverses it? The simulator records stock against eligible purchases for active direct sub-agents without another debit.
+- **Agent KYC (Q37–40)** — Which providers and banks share verification, what OTP restrictions and re-KYC period apply, and how do distributors continue partner cases? We display Core status and list partners. The simulator schedules re-KYC one year after approval.
+- **Evidence (Q41–43, Q85, Q90, Q93)** — Which roles may read files and snapshots, and what masking, encryption, audit, retention, signing and file-size rules apply to documents, terms, staff actions and replay receipts? We use scoped reads, masked values and the draft file limits. Corrections preserve the source review.
+- **Sub-agents (Q45, Q47–48, Q50)** — How are managers and activation determined, which postal directory applies and who sends notifications? We use seeded managers, leave pending activation to Core and use the Core state list. The simulator rejects PINs ending in 000.
+- **Applications (Q83, Q86)** — How should agent ID allocation, mobile and PAN duplicates, concurrent eKYC and competing submissions be coordinated? The simulator assigns an agent UUID on application creation and allows one pending review per agent. We use versioned writes.
+- **Onboarding checks (Q87–89, Q91)** — Which documents, declarations, partner directories, name thresholds, consent, OCR results and attempt limits apply by agent type? Which hosted origins, callback authentication, retry windows and late-result rules apply? We use simulator checks, hosted attempts, status reads and the same key for uncertain writes.
+- **Imported records (Q92, Q96)** — How are legacy fields, missing review history and reusable agreement evidence mapped? We use the source review, explicit correction sections and the signed agreement from the source or a prior approved application.
+- **Review policy (Q84, Q94, Q102, Q104)** — Which document keys and reasons are required? Are extra scopes or audit fields needed, and which services pause during correction? How should scope apply to staff corrections? We read the editable Core catalogue and follow Core review status. The simulator checks that a staff correction reason is active without restricting its scope.
+- **Review comparison (Q103)** — Will Java compare decoded document bytes by SHA-256 and compare original field values before masking? We use the direct source review. The simulator flags a re-entered masked section conservatively and returns changed paths without values.
+- **KYC feed (Q95)** — How are expired cursors and historical decisions recovered, and which directory supplies distributor UUIDs and agent types? We consume the separate decision feed using its opaque cursor.
+- **Sales overdue loans** — Will Core eventually supply overdue loans and replace the CSV workflow? Rudra owns imports, overdue history, calls and visits for now. Assisted onboarding sends only an opaque employee reference to Core.

@@ -14,14 +14,16 @@ describe("onboarding-config formSteps", () => {
     for (const step of Object.values(formSteps)) {
       expect(() => formStepSchema.parse(step)).not.toThrow();
     }
-    expect(formSteps.personal?.pages[0]?.fields.some((f) => f.key === "dob" && f.type === "date")).toBe(
-      true,
-    );
+    expect(
+      formSteps.personal?.pages[0]?.fields.some((f) => f.key === "dob" && f.type === "date"),
+    ).toBe(true);
     expect(
       formSteps.address?.pages[0]?.fields.some((f) => f.key === "pincode" && f.type === "pincode"),
     ).toBe(true);
     expect(
-      formSteps.bank?.pages[0]?.fields.some((f) => f.key === "accountNumber" && f.sensitive === true),
+      formSteps.bank?.pages[0]?.fields.some(
+        (f) => f.key === "accountNumber" && f.sensitive === true,
+      ),
     ).toBe(true);
   });
 

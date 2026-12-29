@@ -272,7 +272,7 @@ test("moves a withdrawal from pending to failed", async () => {
 
 test("lists today's transactions and opens an invoice from the report", async () => {
   await result(page, "Cash withdrawal failed").getByTestId("payment-receipt-close").click();
-  const today = main(page).getByTestId("aeps-navigation-tab-today");
+  const today = main(page).getByTestId("aeps-history-navigation-tab-today");
   const [response] = await Promise.all([
     page.waitForResponse((res) => {
       const url = new URL(res.url());

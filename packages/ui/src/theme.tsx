@@ -235,6 +235,10 @@ export function createTheme(brandColors?: Partial<PaletteModeColors>, mode: Pale
           }),
         },
       },
+      // Guidance under a disabled field still has to be readable.
+      MuiFormHelperText: {
+        styleOverrides: { root: { "&.Mui-disabled": { color: "var(--rd-fx-muted)" } } },
+      },
       MuiInputLabel: {
         styleOverrides: {
           root: {

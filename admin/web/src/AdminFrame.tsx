@@ -56,7 +56,14 @@ import {
 const m = bundledMessages;
 const hindiMessages = { ...bundledMessages, ...salesNavigationHindi };
 import { onboardingConfigPath } from "./onboarding-config/access";
-import { employeesPath, hierarchyPath, leadOptionsPath, overduePath } from "./sales/access";
+import { mayLeave } from "./leave";
+import {
+  employeesPath,
+  hierarchyPath,
+  leadOptionsPath,
+  overduePath,
+  reportsPath,
+} from "./sales/access";
 import { can, rolesPath } from "./roles/access";
 import { rolesMessages } from "./roles/messages";
 import { sdkConfigPath } from "./sdk-config/access";
@@ -272,6 +279,13 @@ export function AdminFrame({
       permission: "admin.hierarchy.read",
     },
     {
+      path: reportsPath,
+      label: m.salesReports,
+      icon: AssignmentOutlined,
+      group: "Sales",
+      permission: "admin.report-config.read",
+    },
+    {
       path: overduePath,
       label: m.salesOverdue,
       icon: ManageSearchOutlined,
@@ -320,6 +334,7 @@ export function AdminFrame({
 
   function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!mayLeave()) return;
     const value = String(new FormData(event.currentTarget).get("lookup")).trim();
     if (lookup === "mobile") {
       const normalized = /^[A-Za-z]{5}[0-9]{4}[A-Za-z]$/.test(value) ? value.toUpperCase() : value;
@@ -520,7 +535,9 @@ export function AdminFrame({
             ? {
                 name: profile.name,
                 role: m.roles[profile.role],
-                onSignOut: signOut,
+                onSignOut: () => {
+                  if (mayLeave()) signOut();
+                },
                 signingOut,
                 signOutLabel: m.logout,
               }
@@ -528,7 +545,7 @@ export function AdminFrame({
         }
         onNavigate={(href, event) => {
           event.preventDefault();
-          navigate(href);
+          if (mayLeave()) navigate(href);
         }}
       >
         {children}
@@ -542,7 +559,9 @@ export function AdminFrame({
             id: path,
             label,
             group: group === "Sales" ? m.salesGroup : group,
-            onSelect: () => navigate(path),
+            onSelect: () => {
+              if (mayLeave()) navigate(path);
+            },
           })),
           ...(can(activeProfile, "admin.agents.read")
             ? [

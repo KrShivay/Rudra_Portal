@@ -12,6 +12,7 @@ import com.application.rdsales.api.generated.FieldOverdueOptionsResponse
 import com.application.rdsales.api.generated.FieldOverdueSearchRequest
 import com.application.rdsales.api.generated.FieldOverdueSearchResponse
 import com.application.rdsales.api.generated.FieldOverdueSearchResponseItemsItem
+import com.application.rdsales.api.generated.FieldRoute
 import com.application.rdsales.api.generated.FieldRoutes
 import dev.rd.kit.core.http.GeoFix
 import dev.rd.kit.core.http.formatGeoHeader
@@ -285,14 +286,12 @@ class DefaultSalesOverdueApi(
                 alternateMobile = draft.alternateMobile.trim().ifEmpty { null },
             )
         }
-
-        private fun withQuery(
-            route: com.application.rdsales.api.generated.FieldRoute,
-            params: List<Pair<String, String?>>,
-        ) = route.copy(
-            path = route.path + "?" + params.mapNotNull { (name, value) ->
-                value?.let { "$name=${URLEncoder.encode(it, "UTF-8")}" }
-            }.joinToString("&"),
-        )
     }
 }
+
+/** Adds the values that are set to the route, encoded. */
+internal fun withQuery(route: FieldRoute, params: List<Pair<String, String?>>) = route.copy(
+    path = route.path + "?" + params.mapNotNull { (name, value) ->
+        value?.let { "$name=${URLEncoder.encode(it, "UTF-8")}" }
+    }.joinToString("&"),
+)

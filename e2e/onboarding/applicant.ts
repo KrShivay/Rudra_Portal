@@ -6,9 +6,11 @@ import { readOtp } from "../support/helpers";
 // Fictional values the simulator accepts (see bff/src/core/simulator/onboarding-checks.ts).
 export const pan = "ABCDE0123A";
 const letter = () => String.fromCharCode(65 + randomInt(0, 26));
+// The simulator reads a PAN ending in F as inactive and in M as a name mismatch.
+const lastLetter = () => "ABCDEGHIJKLNOPQRSTUVWXYZ"[randomInt(0, 24)];
 // Random letters widen the range: the local deploy database is never reset between runs.
 export const newPan = () =>
-  `ABC${letter()}${letter()}${String(randomInt(0, 10000)).padStart(4, "0")}${letter()}`;
+  `ABC${letter()}${letter()}${String(randomInt(0, 10000)).padStart(4, "0")}${lastLetter()}`;
 export const person = { name: "Ravi Fictional", dob: "1990-01-01", education: "Graduate" };
 export const aadhaar = { number: "234567890124", otp: "123456" };
 export const gstin = "29ABCDE0123A1Z5";
@@ -18,8 +20,9 @@ export const accounts = { success: "120000004561", mismatch: "120000004564" };
 
 // Applicant mobiles 99991xxxxx are the fictional test-inbox range. The last digit steers the
 // simulator eSign: 8 cancels the first attempt, 7 fails it, anything else succeeds.
-export const newMobile = (last = 1) =>
-  `99991${String(randomInt(0, 10000)).padStart(4, "0")}${last}`;
+// A random one by default: a number from an earlier run is refused with a new PAN.
+export const newMobile = (last = randomInt(1, 7)) =>
+  `99991${String(randomInt(5000, 10000)).padStart(4, "0")}${last}`;
 
 function crc32(data: Buffer) {
   let crc = ~0;

@@ -52,8 +52,4 @@ All amounts are integer paise. Both BFF surfaces use the same handlers. The port
 - Use the existing UPI status polling and standalone reconciliation model. The simulator auto-pays after eight seconds by default. The existing UPI scenario and pay fixtures also operate on merchant QRs. The merchant report and combined UPI report include successful rows. Combined rows carry `kind: "dynamic_qr"` so clients can select the matching status and invoice route.
 - QR cash withdrawal now rejects creates and replays without a fresh TPIN at the BFF. Core cash-withdrawal requests and responses retain their existing shape.
 
-## Open Java questions
-
-- Confirm production DMT sender fields, split rules, fee per tranche, partner limits, idempotency retention, chunk ordering, refund references and reconciliation when some chunks reverse after partial success.
-- Confirm Cash Deposit liability, available bank step policy, which transactions need OTP and agent biometric proof, eKYC evidence expiry and provider identity binding, OTP resend limits, and which bank declines are eligible for UPI handoff.
-- Confirm the merchant QR fee payer, settlement ledger accounts, verified payment event, polling latency, late payment policy and whether the provider can invalidate an old unpaid QR when a replacement is issued. Confirm Core supports reconciliation by merchant QR client reference.
+See [Open questions for Java](../CORE_CONTRACT.md#open-questions-for-java) for DMT, AePS and merchant QR production decisions and current behaviour.

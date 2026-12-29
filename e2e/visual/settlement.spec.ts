@@ -163,7 +163,7 @@ test("Settlement Today with payout and verification rows", async ({ page }) => {
   if (test.info().project.name.startsWith("mobile")) {
     await expect(report.getByRole("listitem")).toHaveCount(2);
     for (const item of await report.getByRole("listitem").all()) {
-      await item.getByText("Details", { exact: true }).click();
+      await item.getByText("Show fields", { exact: true }).click();
     }
   }
   await expect(report.getByText("Account verification", { exact: true })).toBeVisible();

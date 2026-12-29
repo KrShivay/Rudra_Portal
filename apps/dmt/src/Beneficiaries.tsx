@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   Alert,
   DialogActions,
@@ -519,23 +519,22 @@ function Row({
   onDelete: () => void;
   onSelect: () => void;
 }) {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
+  const detailsId = useId();
   return (
     <Paper
       component="li"
       data-testid={`dmt-beneficiary-row-${item.id}`}
       variant="outlined"
-      sx={{ px: 1, py: 0.5 }}
+      sx={{ px: 1, py: 0.5, ...(selected && { borderColor: "primary.main" }) }}
     >
-      <Stack
-        direction={{ xs: "column", sm: "row" }}
-        justifyContent="space-between"
-        alignItems={{ sm: "center" }}
-      >
+      <Stack>
         <Stack
           component="label"
           direction="row"
           alignItems="center"
-          sx={{ minWidth: 0, cursor: "pointer" }}
+          sx={{ minWidth: 0, width: "100%", py: 0.5, cursor: "pointer" }}
         >
           <Radio
             data-testid="dmt-beneficiary-radio"
@@ -545,33 +544,66 @@ function Row({
             inputProps={
               {
                 "aria-label": item.name,
+                // Two accounts can share a name; the details tell them apart.
+                "aria-describedby": detailsId,
                 "data-testid": `dmt-beneficiary-select-${item.id}`,
               } as import("react").InputHTMLAttributes<HTMLInputElement>
             }
           />
-          <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0 }}>
+          <Stack direction="row" alignItems="center" gap={1.25} sx={{ minWidth: 0, flex: 1 }}>
             <BankMark name={item.bankName} code={item.ifsc} size="medium" />
-            <Stack sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+            <Stack sx={{ minWidth: 0, flex: 1, overflowWrap: "anywhere" }}>
               <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
                 <Typography fontWeight={600}>{item.name}</Typography>
                 <VerificationChip verified={item.verified} />
               </Stack>
-              <Typography variant="body2" color="text.secondary">
-                {item.bankName} · {account} · {item.ifsc}
-              </Typography>
+              <Box id={detailsId}>
+                <Typography variant="body2" color="text.secondary">
+                  {item.bankName}
+                </Typography>
+                <Box
+                  sx={{
+                    display: "grid",
+                    gridTemplateColumns: {
+                      xs: "minmax(0, 1fr)",
+                      sm: "minmax(0, 3fr) minmax(0, 2fr)",
+                    },
+                    columnGap: 2,
+                  }}
+                >
+                  <Typography variant="body2">
+                    {msg.account}{" "}
+                    <Box component="span" sx={monoSx}>
+                      {account}
+                    </Box>
+                  </Typography>
+                  <Typography variant="body2">
+                    {msg.ifsc}{" "}
+                    <Box component="span" sx={monoSx}>
+                      {item.ifsc}
+                    </Box>
+                  </Typography>
+                </Box>
+              </Box>
               {item.verifiedName && (
                 <Typography variant="body2">Account holder {item.verifiedName}</Typography>
               )}
             </Stack>
           </Stack>
         </Stack>
-        <Stack direction="row" flexWrap="wrap" gap={0.5} sx={{ pl: { xs: 4, sm: 0 } }}>
+        <Stack
+          direction="row"
+          flexWrap="wrap"
+          gap={0.5}
+          sx={{ borderTop: 1, borderColor: "divider", pt: 0.5 }}
+        >
           {!item.verified && (
             <Button
               size="small"
               testId={`dmt-beneficiary-verify-${item.id}`}
               onClick={onVerify}
               aria-label={`Verify account ${item.name}`}
+              aria-describedby={detailsId}
             >
               Verify account
             </Button>
@@ -582,6 +614,8 @@ function Row({
             testId={`dmt-beneficiary-delete-${item.id}`}
             onClick={onDelete}
             aria-label={`Delete ${item.name}`}
+            aria-describedby={detailsId}
+            sx={{ ml: "auto" }}
           >
             Delete
           </Button>

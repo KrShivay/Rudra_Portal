@@ -1,8 +1,8 @@
 import React from "react";
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setLanguage } from "@rd/ui";
+import { setLanguage, ThemeProvider } from "@rd/ui";
 import { Component as RegistrationPage } from "../src/RegistrationPage";
 import { useStore } from "react-redux";
 import { isAllowedRegistrationTarget } from "../src/redirect";
@@ -526,5 +526,37 @@ describe("isAllowedRegistrationTarget", () => {
     expect(isAllowedRegistrationTarget("/registration/example%2fbank")).toBe(false);
     expect(isAllowedRegistrationTarget("https://evil.example/registration")).toBe(false);
     expect(isAllowedRegistrationTarget("rd://registration/example_bank")).toBe(false);
+  });
+});
+
+describe("OtpStepView UX-4.45", () => {
+  it("shows expiry once, makes expired OTP read-only, and highlights Resend", async () => {
+    const { OtpStepView } = await import("../src/RegistrationSteps");
+    const onSubmit = vi.fn();
+    render(
+      <ThemeProvider>
+        <OtpStepView
+          option="example_bank"
+          step={{
+            stepId: "otp-1",
+            kind: "otp",
+            challengeId: "ch-1",
+            expiresAt: new Date(Date.now() - 1000).toISOString(),
+            resendAfter: new Date(Date.now() - 1000).toISOString(),
+          }}
+          busy={false}
+          onSubmit={onSubmit}
+        />
+      </ThemeProvider>,
+    );
+
+    const expiredMessages = screen.getAllByText(/expired/i);
+    expect(expiredMessages).toHaveLength(1);
+    const input = screen.getByTestId("registration-example_bank-otp") as HTMLInputElement;
+    expect(input).toHaveAttribute("readonly");
+    expect(screen.getByTestId("registration-example_bank-submit")).toBeDisabled();
+    const resend = screen.getByTestId("registration-example_bank-resend");
+    expect(resend).toBeEnabled();
+    expect(resend.className).toContain("MuiButton-contained");
   });
 });

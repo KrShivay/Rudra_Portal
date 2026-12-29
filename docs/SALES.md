@@ -1,6 +1,6 @@
 # Sales app, Sales web and lead-to-agent flow
 
-Requirements from the owner, 24 December 2026. Status: **data design and phase 1 approved by the owner on 28 December 2026; nothing built yet**. This file is the source for the requirements. The build plan is the SALES card, the queue is the project plan and the working rules are in the project rules.
+Requirements from the owner, 24 December 2026. Data design approved by the owner on 28 December 2026; built by 29 December. This file is the source for the requirements. What the code does today is in [Sales behaviour](SALES_BEHAVIOUR.md), the open queue is the project plan and the working rules are in the project rules.
 
 How to read it: sections 1–12 are owner decisions; section 15 is the data design proposed by Claude and approved by the owner on 28 December 2026. **Assumption** marks a gap filled by Claude; the owner can overrule any of them. Open questions are in section 14.
 
@@ -132,30 +132,9 @@ Reports are **driven by configuration on the backend**, and admin gets a **dedic
 
 Every report is limited by the server to the viewer's hierarchy plus tail mapping. A report chooses from approved data sets; raw SQL is never entered in the UI. A new data set needs a developer; a new report on an existing data set does not.
 
-## 13. Where the code stands and build order
+## 13. End-to-end acceptance check
 
-| Area                                                                                          | Today (checked in code, 28 December 2026)                                                                                                                                 |
-| --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Sales app, Sales web, employees, hierarchy, mapping, leads, DSR, dynamic reports, overdue CSV | Missing                                                                                                                                                                   |
-| Onboarding SDK                                                                                | Built for an applicant only: no lead ID, no employee session, not embedded in an app                                                                                      |
-| KYC portal                                                                                    | Built, with a rejection reason per document and correction of only the rejected items. Missing: free-text remark per document, editable reasons, marking of changed items |
-| KYC and onboarding data                                                                       | Stored in the Core simulator, not in Rudra's own database                                                                                                                 |
-| Credentials on approval                                                                       | SMS only, with a fake sender. No email on this path                                                                                                                       |
-| Default services on approval                                                                  | None granted. The `network` service for wallet transfers exists                                                                                                           |
-| Service switch for all agents, block agent                                                    | Missing                                                                                                                                                                   |
-| Attendance                                                                                    | Backend, admin screen and library exist. Not linked to an employee record, and only one punch in and out per day                                                          |
-| Location trail                                                                                | Upload exists, coordinates only. Only the demo app starts it, nobody can view it, and it does not stop at punch-out or 8:00 pm                                            |
-| Forms library                                                                                 | Sample journeys for shop visit, loan call and loan visit                                                                                                                  |
-
-Proposed build order:
-
-1. Employees, login, roles, hierarchy, tail mapping, CSV import.
-2. Sales app: login, attendance, location, create and view lead.
-3. Assisted onboarding linked to the lead → KYC → correction of rejected items → approval, services, joiner list.
-4. Overdue CSV, call and visit capture, DSR.
-5. Dynamic reports with their admin configuration screen, and Sales web.
-
-End-to-end acceptance check: an employee signs in, creates a lead and completes onboarding; the officer rejects one document; the same employee corrects only that; the officer sees it marked and approves; the agent appears as a joiner, signs in and gets the default services; the employee's DSR shows the work; their manager and a manager with tail mapping see it, and an unrelated manager does not.
+An employee signs in, creates a lead and completes onboarding; the officer rejects one document; the same employee corrects only that; the officer sees it marked and approves; the agent appears as a joiner, signs in and gets the default services; the employee's DSR shows the work; their manager and a manager with tail mapping see it, and an unrelated manager does not.
 
 ## 14. Open questions
 

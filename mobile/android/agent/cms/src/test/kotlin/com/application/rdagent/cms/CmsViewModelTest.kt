@@ -15,6 +15,7 @@ import dev.rd.kit.core.http.RawHttpResponse
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -573,5 +574,47 @@ class CmsViewModelTest {
 
         restarted.retryPickupDeposition()
         assertEquals(writes[0], writes[1])
+    }
+
+    @Test
+    fun loadTodayReloadsAfterCancellationAndIgnoresStaleResponse() = runTest {
+        var cancelFirst = true
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var callCount = 0
+        val host = FakeCmsHost(
+            getHandler = { path ->
+                if (path.startsWith("/app/cms/v1/payments")) {
+                    callCount++
+                    when (callCount) {
+                        1 -> if (cancelFirst) {
+                            cancelFirst = false
+                            throw kotlinx.coroutines.CancellationException("left screen")
+                        } else {
+                            ok("""{"items":[]}""")
+                        }
+                        2 -> {
+                            started.countDown()
+                            release.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                            ok("""{"items":[${paymentJson("success").replace("22222222-2222-4222-8222-222222222222", "old-1")}]}""")
+                        }
+                        else -> ok("""{"items":[${paymentJson("success").replace("22222222-2222-4222-8222-222222222222", "new-1")}]}""")
+                    }
+                } else {
+                    ok("""{"items":[]}""")
+                }
+            },
+        )
+        val vm = CmsViewModel(host)
+        runCatching { vm.loadToday() }
+        org.junit.Assert.assertFalse(vm.state.value.todayLoading)
+
+        val stale = launch(kotlinx.coroutines.Dispatchers.IO) { vm.loadToday() }
+        started.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        vm.loadToday()
+        assertEquals(listOf("new-1"), vm.state.value.todayItems.map { it.id })
+        release.countDown()
+        stale.join()
+        assertEquals(listOf("new-1"), vm.state.value.todayItems.map { it.id })
     }
 }

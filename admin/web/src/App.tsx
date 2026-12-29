@@ -34,7 +34,13 @@ import { languagesPath } from "./i18n/access";
 import { sdkConfigPath } from "./sdk-config/access";
 import { attendancePath } from "./attendance/access";
 import { can, firstPermittedPath, rolesPath } from "./roles/access";
-import { employeesPath, hierarchyPath, leadOptionsPath, overduePath } from "./sales/access";
+import {
+  employeesPath,
+  hierarchyPath,
+  leadOptionsPath,
+  overduePath,
+  reportsPath,
+} from "./sales/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
 // Group related lazy pages so their shared UI and messages compress together.
@@ -444,6 +450,24 @@ export function App({
                     }
                   />
                 )}
+                {can(profile, "admin.report-config.read") &&
+                  [reportsPath, reportsPath + "/new", reportsPath + "/:reportId"].map((path) => (
+                    <Route
+                      key={path}
+                      path={path}
+                      element={
+                        <Suspense
+                          fallback={
+                            <Typography role="status" data-testid="admin-reports-route-loading">
+                              {m.loading}
+                            </Typography>
+                          }
+                        >
+                          <SalesPages page="reports" profile={profile} />
+                        </Suspense>
+                      }
+                    />
+                  ))}
                 {can(profile, "admin.overdue.read") && (
                   <Route
                     path={overduePath}

@@ -43,6 +43,26 @@ object FieldRoutes {
     /** POST /field/auth/v1/refresh */
     fun fieldAuthRefresh(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/auth/v1/refresh", requiresAuth = false, requiresIntegrity = false)
 
+    /**
+     * GET /field/dsr/v1/{employeeId}/activities
+     * // query: date, limit, cursor
+     */
+    fun fieldDsrActivities(employeeId: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/dsr/v1/${pathSegment(employeeId)}/activities", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/dsr/v1/{employeeId}
+     * // query: fromDate, toDate
+     */
+    fun fieldDsrDetail(employeeId: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/dsr/v1/${pathSegment(employeeId)}", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/dsr/v1/
+     * // query: fromDate, toDate, employeeId, managerId, limit, cursor
+     */
+    fun fieldDsrList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/dsr/v1/", requiresAuth = true, requiresIntegrity = false)
+
     /** GET /field/joiners/v1/{agentId} */
     fun fieldJoinersDetail(agentId: String): FieldRoute =
         FieldRoute(FieldHttpMethod.GET, "/field/joiners/v1/${pathSegment(agentId)}", requiresAuth = true, requiresIntegrity = false)
@@ -138,6 +158,36 @@ object FieldRoutes {
 
     /** POST /field/overdue/v1/search */
     fun fieldOverdueSearch(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/overdue/v1/search", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/reports/v1/{id} */
+    fun fieldReportsDetail(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/reports/v1/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/reports/v1/{id}/download */
+    fun fieldReportsDownload(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/reports/v1/${pathSegment(id)}/download", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/reports/v1/{id}/exports */
+    fun fieldReportsExportCreate(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/reports/v1/${pathSegment(id)}/exports", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/reports/v1/exports/{id}/file */
+    fun fieldReportsExportFile(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/reports/v1/exports/${pathSegment(id)}/file", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/reports/v1/exports */
+    fun fieldReportsExportList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/reports/v1/exports", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/reports/v1/ */
+    fun fieldReportsList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/reports/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/reports/v1/{id}/lookup */
+    fun fieldReportsLookup(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/reports/v1/${pathSegment(id)}/lookup", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/reports/v1/{id}/run */
+    fun fieldReportsRun(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/reports/v1/${pathSegment(id)}/run", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /field/team/v1/

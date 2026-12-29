@@ -18,6 +18,10 @@ test("Sales keeps credentials and API requests on its own host", () => {
   assert.match(conf, /server_name \$\{SALES_DOMAIN\};/);
   assert.match(conf, /location \^~ \/sales\/ \{\s+include .*\/bff-proxy.conf;/);
   assert.doesNotMatch(conf, /proxy_cookie_domain|unsafe-eval/);
+  // Headers the server block adds must not also come through from the BFF.
+  for (const [, name] of conf.matchAll(/^ {4}add_header ([\w-]+) /gm))
+    if (name !== "Permissions-Policy") assert.match(conf, new RegExp(`proxy_hide_header ${name};`));
+  assert.match(conf, /proxy_hide_header Strict-Transport-Security;/);
   assert.match(read("api.conf"), /location \^~ \/sales\/ \{ return 404; \}/);
   const sandbox = read("../sandbox/web-entrypoint.sh")
     .split("server_name sales.localhost;")[1]

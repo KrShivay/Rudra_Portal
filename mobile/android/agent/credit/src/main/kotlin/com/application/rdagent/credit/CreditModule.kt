@@ -55,16 +55,16 @@ object CreditModule : AgentModule {
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
-                if (state.accounts.isEmpty() && !state.loadingAccounts) {
+                if (state.accounts.isEmpty()) {
                     vm.loadAccounts()
                 }
-                if (!state.depositBanksLoaded && !state.loadingDepositBanks) {
+                if (!state.depositBanksLoaded) {
                     vm.loadDepositBanks()
                 }
             }
 
             LaunchedEffect(state.tab) {
-                if (state.tab == CreditTab.TODAY && state.requests.isEmpty() && !state.loadingRequests) {
+                if (state.tab == CreditTab.TODAY && state.requests.isEmpty()) {
                     vm.loadRequests()
                 }
             }
@@ -96,7 +96,6 @@ object CreditModule : AgentModule {
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onOpenDepositBanks = {
-                    scope.launch { vm.loadDepositBanks() }
                     host.navigator.openService(id, CreditRoutes.DEPOSIT_BANKS)
                 },
                 onSelectTab = { tab ->
@@ -126,7 +125,7 @@ object CreditModule : AgentModule {
                 onDismissPendingBanner = vm::dismissAvailablePendingBanner,
                 onRetryRequests = { scope.launch { vm.loadRequests() } },
                 onFilterRequests = { filter -> scope.launch { vm.loadRequests(filter) } },
-                onOpenDetail = { reqId -> scope.launch { vm.openDetail(reqId) } },
+                onOpenDetail = { reqId -> vm.openDetail(reqId) },
                 onEditRequest = { reqId -> scope.launch { vm.startEdit(reqId) } },
                 onPromptCancelRequest = vm::promptCancelRequest,
                 onCancelRemarksChange = vm::updateCancelRemarks,
@@ -225,6 +224,13 @@ object CreditModule : AgentModule {
             val scope = rememberCoroutineScope()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
+            LaunchedEffect(vm, state.detailId) {
+                val reqId = state.detailId ?: state.detail?.id
+                if (reqId != null && state.detail == null) {
+                    vm.loadDetail(reqId)
+                }
+            }
+
             LaunchedEffect(navEvent) {
                 if (navEvent == CreditNavEvent.OpenHome) {
                     vm.consumeNavEvent()
@@ -239,7 +245,8 @@ object CreditModule : AgentModule {
                 agentCode = agentCode,
                 onBack = host.navigator::back,
                 onRetry = {
-                    state.detail?.id?.let { reqId -> scope.launch { vm.openDetail(reqId) } }
+                    val reqId = state.detailId ?: state.detail?.id
+                    if (reqId != null) scope.launch { vm.loadDetail(reqId) }
                 },
                 onEdit = { reqId -> scope.launch { vm.startEdit(reqId) } },
                 onPromptCancel = vm::promptCancelRequest,
@@ -257,7 +264,7 @@ object CreditModule : AgentModule {
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
             LaunchedEffect(vm) {
-                if (state.depositBanks.isEmpty() && !state.loadingDepositBanks) {
+                if (state.depositBanks.isEmpty()) {
                     vm.loadDepositBanks()
                 }
             }

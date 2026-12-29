@@ -21,10 +21,7 @@ const INDIA_LON_MAX = 98.0;
 
 function isInIndiaBounds(lat: number, lon: number): boolean {
   return (
-    lat >= INDIA_LAT_MIN &&
-    lat <= INDIA_LAT_MAX &&
-    lon >= INDIA_LON_MIN &&
-    lon <= INDIA_LON_MAX
+    lat >= INDIA_LAT_MIN && lat <= INDIA_LAT_MAX && lon >= INDIA_LON_MIN && lon <= INDIA_LON_MAX
   );
 }
 
@@ -180,7 +177,9 @@ async function loadAgentBaseline(
     db
       .select({ geo: standaloneTransactions.geo, createdAt: standaloneTransactions.createdAt })
       .from(standaloneTransactions)
-      .where(and(eq(standaloneTransactions.agentId, agentId), isNotNull(standaloneTransactions.geo)))
+      .where(
+        and(eq(standaloneTransactions.agentId, agentId), isNotNull(standaloneTransactions.geo)),
+      )
       .orderBy(desc(standaloneTransactions.createdAt))
       .limit(1),
   ]);

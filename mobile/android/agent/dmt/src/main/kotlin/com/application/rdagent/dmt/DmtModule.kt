@@ -133,6 +133,10 @@ object DmtModule : AgentModule {
             val scope = rememberCoroutineScope()
             val agentCode = (sessionState as? SessionState.Active)?.agentCode
 
+            LaunchedEffect(vm, state.sender?.mobile) {
+                vm.loadBeneficiaries()
+            }
+
             LaunchedEffect(state.addIfsc, state.showAddBeneficiary) {
                 if (state.showAddBeneficiary && DmtValidation.IFSC_REGEX.matches(state.addIfsc)) {
                     delay(250)

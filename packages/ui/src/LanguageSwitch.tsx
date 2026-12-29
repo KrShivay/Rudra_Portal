@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { Button, Menu, MenuItem } from "@mui/material";
-import TranslateOutlined from "@mui/icons-material/TranslateOutlined";
+import LanguageOutlined from "@mui/icons-material/LanguageOutlined";
 import { useLanguage } from "./language";
 import { useLocale } from "./locale";
 
@@ -16,11 +16,7 @@ export function LanguageSwitch({ testId = "language-switch" }: { testId?: string
   const id = useId();
   const labels = switchLabels[language];
   const shortName =
-    locale === "en"
-      ? labels.shortEn
-      : locale === "hi"
-        ? labels.shortHi
-        : locale.toUpperCase();
+    locale === "en" ? labels.shortEn : locale === "hi" ? labels.shortHi : locale.toUpperCase();
 
   return (
     <>
@@ -31,7 +27,7 @@ export function LanguageSwitch({ testId = "language-switch" }: { testId?: string
         aria-expanded={Boolean(anchor)}
         aria-controls={anchor ? id : undefined}
         data-testid={testId}
-        startIcon={<TranslateOutlined fontSize="small" />}
+        startIcon={<LanguageOutlined fontSize="small" />}
         onClick={(event) => setAnchor(event.currentTarget)}
         sx={{
           minWidth: 0,

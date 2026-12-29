@@ -17,11 +17,13 @@ Create an onboarding application (201 new, 200 idempotent replay)
 | header | `X-Request-ID`    | Yes      | string                                    | —            |
 | header | `traceparent`     | No       | string                                    | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                              | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                         | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                              | —            |
 | Body   | `mobile`          | Yes      | string, pattern `^[6-9][0-9]{9}$`         | —            |
 | Body   | `pan`             | Yes      | string, pattern `^[A-Z]{5}[0-9]{4}[A-Z]$` | —            |
 | Body   | `agentType`       | Yes      | `"agent"`, `"distributor"`                | —            |
 | Body   | `locale`          | Yes      | `"en"`, `"hi"`                            | —            |
+| Body   | `assistedByRef`   | No       | string, uuid                              | —            |
 
 ### Request example
 
@@ -186,9 +188,11 @@ Create a correction application from a final KYC review (201 new, 200 idempotent
 | header | `X-Request-ID`    | Yes      | string                                                       | —            |
 | header | `traceparent`     | No       | string                                                       | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                                 | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                            | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                                 | —            |
 | Body   | `sourceReviewId`  | Yes      | string, pattern `^[A-Za-z0-9_-]{8,64}$`                      | —            |
 | Body   | `corrections`     | Yes      | array, items object or object, min items `1`, max items `15` | —            |
+| Body   | `assistedByRef`   | No       | string, uuid                                                 | —            |
 
 ### Request example
 
@@ -504,6 +508,7 @@ Replace one application section
 | header | `X-Request-ID`            | Yes      | string                                                          | —            |
 | header | `traceparent`             | No       | string                                                          | —            |
 | header | `Idempotency-Key`         | Yes      | string, uuid                                                    | —            |
+| header | `X-Agent-Geo`             | No       | JSON `CaptureGeo`                                               | —            |
 | Body   | `clientRef`               | Yes      | string, uuid                                                    | —            |
 | Body   | `expectedVersion`         | Yes      | integer, max `9007199254740991`, greater than `0`               | —            |
 | Body   | `section`                 | Yes      | `"personal"`                                                    | —            |
@@ -687,6 +692,7 @@ Register verified document bytes
 | header | `X-Request-ID`    | Yes      | string                                                                                                                                                                                                   | —            |
 | header | `traceparent`     | No       | string                                                                                                                                                                                                   | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                                                                                                                                                                             | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                                                                                                                                                                        | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                                                                                                                                                                             | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0`                                                                                                                                                        | —            |
 | Body   | `contentType`     | Yes      | `"application/pdf"`, `"image/jpeg"`, `"image/png"`, `"image/webp"`                                                                                                                                       | —            |
@@ -871,6 +877,7 @@ Check PAN status and match the applicant name
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `name`            | Yes      | string, min length `1`, max length `100`          | —            |
@@ -1024,6 +1031,7 @@ Declare the name to use after a PAN mismatch
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `name`            | Yes      | string, min length `1`, max length `100`          | —            |
@@ -1181,6 +1189,7 @@ Start Aadhaar OTP eKYC
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `aadhaar`         | Yes      | string, pattern `^[0-9]{12}$`                     | —            |
@@ -1335,6 +1344,7 @@ Reissue the Aadhaar OTP
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `sessionRef`      | Yes      | string, uuid                                      | —            |
@@ -1508,6 +1518,7 @@ Verify Aadhaar OTP and read masked eKYC data
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `sessionRef`      | Yes      | string, uuid                                      | —            |
@@ -1685,6 +1696,7 @@ Create a hosted identity wallet session
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `consent`         | Yes      | `true`                                            | —            |
@@ -1998,6 +2010,7 @@ Verify the GSTIN saved in the business section
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 
@@ -2343,6 +2356,7 @@ Confirm bank fields and start penny drop
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `accountType`     | No       | `"savings"`, `"current"`                          | —            |
@@ -2667,6 +2681,7 @@ Record consent for the current penny drop name mismatch
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `attemptId`       | Yes      | string, uuid                                      | —            |
@@ -2826,6 +2841,7 @@ Read bank fields from a registered cheque or passbook
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `documentId`      | Yes      | string, pattern `^[A-Za-z0-9_-]{8,64}$`           | —            |
@@ -2992,6 +3008,7 @@ Accept the terms version for the current application
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `termsVersion`    | Yes      | string, pattern `^[a-zA-Z0-9._-]{1,64}$`          | —            |
@@ -3143,6 +3160,7 @@ Generate the PDF after the applicant consents
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 
@@ -3410,6 +3428,7 @@ Start hosted eSign of the current agreement
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion` | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `returnUrl`       | No       | string, uri, max length `2048`                    | —            |
@@ -3726,6 +3745,7 @@ Submit the application or re-KYC and atomically create a pending KYC review
 | header | `X-Request-ID`                       | Yes      | string                                            | —            |
 | header | `traceparent`                        | No       | string                                            | —            |
 | header | `Idempotency-Key`                    | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`                        | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`                          | Yes      | string, uuid                                      | —            |
 | Body   | `expectedVersion`                    | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `captureContext`                     | No       | object                                            | —            |
@@ -3735,7 +3755,7 @@ Submit the application or re-KYC and atomically create a pending KYC review
 | Body   | `captureContext.device.os`           | Yes      | string, max length `200` or null                  | —            |
 | Body   | `captureContext.device.appVersion`   | Yes      | string, max length `200` or null                  | —            |
 | Body   | `captureContext.device.installId`    | Yes      | string, uuid or null                              | —            |
-| Body   | `captureContext.geo`                 | Yes      | object or null                                    | —            |
+| Body   | `captureContext.geo`                 | Yes      | `CaptureGeo` or null                              | —            |
 | Body   | `captureContext.geo.latitude`        | Yes      | number, min `-90`, max `90`                       | —            |
 | Body   | `captureContext.geo.longitude`       | Yes      | number, min `-180`, max `180`                     | —            |
 | Body   | `captureContext.geo.accuracyM`       | Yes      | integer, min `0`, max `9007199254740991`          | —            |

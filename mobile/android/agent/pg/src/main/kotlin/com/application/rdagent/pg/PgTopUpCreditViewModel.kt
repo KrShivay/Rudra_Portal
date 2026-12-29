@@ -105,6 +105,9 @@ class PgTopUpCreditViewModel(
                     loadingInitial = false,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _addFundsState.update { it.copy(loadingInitial = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _addFundsState.update {
@@ -332,6 +335,9 @@ class PgTopUpCreditViewModel(
                     selectedMode = defaultMode,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _creditState.update { it.copy(loadingAccounts = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _creditState.update {
@@ -587,6 +593,9 @@ class PgTopUpCreditViewModel(
             )
             _creditState.update { it.copy(activeRequest = res, loadingStatus = false) }
             if (!res.state.name.equals("pending", ignoreCase = true)) clearFinishedRecord(targetId)
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _creditState.update { it.copy(loadingStatus = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _creditState.update {
@@ -607,6 +616,9 @@ class PgTopUpCreditViewModel(
             )
             _creditState.update { it.copy(activeRequest = res, loadingStatus = false) }
             _navEvent.value = PgTransferNavEvent.OpenCreditStatus
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _creditState.update { it.copy(loadingStatus = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _creditState.update {

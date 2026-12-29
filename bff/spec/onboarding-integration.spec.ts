@@ -1322,7 +1322,11 @@ describe.skipIf(!available)(
         expect(
           replaced.documents.filter((item: { type: string }) => item.type === "pan_card"),
         ).toHaveLength(1);
-        expect(await database.db.select().from(onboardingDocuments)).toHaveLength(1);
+        // The replaced file stays, marked removed.
+        const stored = await database.db.select().from(onboardingDocuments);
+        expect(stored).toHaveLength(2);
+        expect(stored.filter((item) => item.removedAt === null)).toHaveLength(1);
+        expect(stored.find((item) => item.sha256 === row!.sha256)!.removedAt).toBeInstanceOf(Date);
 
         // Another applicant can neither list nor read it.
         const other = await signIn(app, "9990000031", { pan: "ABCDE0131C" });

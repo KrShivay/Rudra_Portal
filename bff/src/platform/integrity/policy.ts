@@ -364,7 +364,8 @@ export function createIntegrityEnforcer(deps: {
     }
 
     if (header.startsWith("unavailable;")) {
-      const clientReason = header.slice("unavailable;".length).trim().slice(0, 64) || "CLIENT_UNAVAILABLE";
+      const clientReason =
+        header.slice("unavailable;".length).trim().slice(0, 64) || "CLIENT_UNAVAILABLE";
       const record: IntegrityAuditRecord = {
         result: "unavailable",
         mode: deps.verifier.mode,

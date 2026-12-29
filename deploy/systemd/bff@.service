@@ -12,7 +12,9 @@ Group=bff
 WorkingDirectory=/srv/rudra/bff/current
 EnvironmentFile=/etc/rudra-bff/bff.env
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/env PORT=%i HOST=127.0.0.1 LOG_FILE=/var/log/rudra/bff/bff-%i.log /usr/bin/node dist/server.js
+# Without a cap V8 lets garbage pile up past MAX_HEAP_USED_BYTES (512 MiB) and the
+# load guard then refuses every request. Keep this cap above that limit.
+ExecStart=/usr/bin/env PORT=%i HOST=127.0.0.1 LOG_FILE=/var/log/rudra/bff/bff-%i.log /usr/bin/node --max-old-space-size=640 dist/server.js
 Restart=on-failure
 RestartSec=3s
 KillSignal=SIGTERM

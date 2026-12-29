@@ -1,4 +1,4 @@
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { serviceCatalogue, serviceIncidents } from "../../platform/db-schema.js";
@@ -45,7 +45,13 @@ export function createIncidentRepository(db: Database["db"]) {
           },
         })
         .from(serviceCatalogue)
-        .leftJoin(serviceIncidents, eq(serviceCatalogue.code, serviceIncidents.serviceCode))
+        .leftJoin(
+          serviceIncidents,
+          and(
+            eq(serviceCatalogue.code, serviceIncidents.serviceCode),
+            isNull(serviceIncidents.removedAt),
+          ),
+        )
         .orderBy(asc(serviceCatalogue.sortOrder), asc(serviceCatalogue.code)),
 
     async upsert(context: AuditContext, serviceCode: string, values: IncidentUpsertValues) {
@@ -56,12 +62,13 @@ export function createIncidentRepository(db: Database["db"]) {
           .where(eq(serviceCatalogue.code, serviceCode as ServiceCode));
         if (!service) throw notFound("STAFF_INCIDENT_UPSERT_SERVICE_CODE_UNKNOWN");
         const [existing] = await tx
-          .select({ startsAt: serviceIncidents.startsAt })
+          .select({ startsAt: serviceIncidents.startsAt, removedAt: serviceIncidents.removedAt })
           .from(serviceIncidents)
           .where(eq(serviceIncidents.serviceCode, service.code))
           .for("update");
         const now = new Date();
-        const effectiveStart = values.startsAt ?? existing?.startsAt ?? now;
+        const effectiveStart =
+          values.startsAt ?? (existing?.removedAt ? now : existing?.startsAt) ?? now;
         checkRange(effectiveStart, values.endsAt);
         const [row] = await tx
           .insert(serviceIncidents)
@@ -79,10 +86,11 @@ export function createIncidentRepository(db: Database["db"]) {
             set: {
               status: values.status,
               message: values.message,
-              ...(values.startsAt ? { startsAt: values.startsAt } : {}),
+              startsAt: effectiveStart,
               endsAt: values.endsAt,
               updatedBy: context.actor!.id,
               updatedAt: now,
+              removedAt: null,
             },
           })
           .returning();
@@ -98,7 +106,12 @@ export function createIncidentRepository(db: Database["db"]) {
           .from(serviceCatalogue)
           .where(eq(serviceCatalogue.code, serviceCode as ServiceCode));
         if (!service) throw notFound("STAFF_INCIDENT_DELETE_SERVICE_CODE_UNKNOWN");
-        await tx.delete(serviceIncidents).where(eq(serviceIncidents.serviceCode, service.code));
+        await tx
+          .update(serviceIncidents)
+          .set({ removedAt: new Date(), updatedBy: context.actor!.id })
+          .where(
+            and(eq(serviceIncidents.serviceCode, service.code), isNull(serviceIncidents.removedAt)),
+          );
         await appendAudit(tx, context, "incident.delete", service.code);
       });
     },

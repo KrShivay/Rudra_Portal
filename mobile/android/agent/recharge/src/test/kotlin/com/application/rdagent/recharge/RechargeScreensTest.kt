@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.navigation.compose.composable
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -318,5 +319,38 @@ class RechargeScreensTest {
             cur = cur.parent
         }
         return false
+    }
+
+    @Test
+    fun plansReloadOnEveryVisit() {
+        var planCalls = 0
+        val host = FakeRechargeHost(getHandler = { path ->
+            val body = if (path.contains("plans")) {
+                planCalls++
+                """{"items":[{"id":"p$planCalls","category":"Topup","amount":1000,"validity":"28d","description":"Plan"}],"version":"v1"}"""
+            } else {
+                """{"items":[]}"""
+            }
+            dev.rd.kit.core.http.RawHttpResponse(200, body.toByteArray(), null, "req-1", 5)
+        })
+        val vm = RechargeModule.viewModelFor(host)
+        vm.selectOperator("OP1")
+        vm.selectCircle("C1")
+        lateinit var nav: androidx.navigation.NavHostController
+        rule.setContent {
+            nav = androidx.navigation.compose.rememberNavController()
+            KitTheme {
+                androidx.navigation.compose.NavHost(navController = nav, startDestination = "start") {
+                    composable("start") {}
+                    RechargeModule.register(this, host)
+                }
+            }
+        }
+        rule.runOnIdle { nav.navigate(RechargeRoutes.PLANS) }
+        rule.waitUntil(3_000L) { planCalls == 1 }
+        rule.runOnIdle { nav.popBackStack() }
+        rule.mainClock.advanceTimeBy(1_000L)
+        rule.runOnIdle { nav.navigate(RechargeRoutes.PLANS) }
+        rule.waitUntil(3_000L) { planCalls == 2 }
     }
 }

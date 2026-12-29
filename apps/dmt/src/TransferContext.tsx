@@ -1,9 +1,9 @@
 import { useListReportQuery } from "@rd/api-client";
 import { istToday } from "@rd/history";
+import { useLanguage } from "@rd/platform";
 import {
   Amount,
   Box,
-  KeyValueList,
   MaskedBalance,
   type MaskedBalanceProps,
   Paper,
@@ -14,6 +14,7 @@ import {
   formatDateTime,
 } from "@rd/ui";
 import { amountLabel, modeLabel, type Beneficiary, type Quote, type Sender } from "./dmt";
+import { dmtMessages } from "./messages";
 
 const panelSx = { p: "18px 20px", borderRadius: "var(--rd-fx-radius-card)" };
 
@@ -32,6 +33,8 @@ export function TransferContext({
   account?: string;
   quote?: Quote;
 }) {
+  const { language } = useLanguage();
+  const msg = dmtMessages[language];
   const transfer = quote?.amount ?? 0;
   const { monthly = 0, used = 0, available = 0 } = sender?.limits ?? {};
   const left = Math.max(0, available - transfer);
@@ -67,26 +70,26 @@ export function TransferContext({
           variant="outlined"
           sx={panelSx}
         >
-          <Stack spacing={1.25}>
-            <Typography component="h2" variant="subtitle2">
-              Before you start
+          <Stack spacing={2}>
+            <Typography component="h2" variant="h5">
+              {msg.guideTitle}
             </Typography>
-            <KeyValueList
-              rows={[
-                {
-                  label: "Sender lookup",
-                  value: "Enter the customer's 10-digit mobile number to check limits or register.",
-                },
-                {
-                  label: "Monthly limit",
-                  value: "Complete Aadhaar e-KYC for a higher monthly transfer limit.",
-                },
-                {
-                  label: "Transfer modes",
-                  value: "IMPS reaches in seconds; NEFT settles in about 30 minutes.",
-                },
-              ]}
-            />
+            <Stack component="dl" spacing={2} sx={{ m: 0, overflowWrap: "anywhere" }}>
+              {[
+                [msg.guideLookup, msg.guideLookupText],
+                [msg.guideLimit, msg.guideLimitText],
+                [msg.guideModes, msg.guideModesText],
+              ].map(([topic, text]) => (
+                <Box key={topic}>
+                  <Typography component="dt" variant="subtitle2">
+                    {topic}
+                  </Typography>
+                  <Typography component="dd" variant="body2" color="text.secondary" sx={{ m: 0 }}>
+                    {text}
+                  </Typography>
+                </Box>
+              ))}
+            </Stack>
           </Stack>
         </Paper>
       )}

@@ -3,6 +3,7 @@ package com.application.rdsales
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DateRange
@@ -112,6 +113,20 @@ fun SalesRoot(
                 icon = Icons.Filled.Warning,
                 testTag = "sales-menu-overdue",
             ),
+            SalesMenuDestination(
+                id = "sales.dsr.read",
+                titleEn = SalesStrings.forLang("en").dsr.menuTitle,
+                titleHi = SalesStrings.forLang("hi").dsr.menuTitle,
+                icon = Icons.AutoMirrored.Filled.List,
+                testTag = "sales-menu-dsr",
+            ),
+            SalesMenuDestination(
+                id = "sales.reports.read",
+                titleEn = SalesStrings.forLang("en").reports.menuTitle,
+                titleHi = SalesStrings.forLang("hi").reports.menuTitle,
+                icon = Icons.AutoMirrored.Filled.List,
+                testTag = "sales-menu-reports",
+            ),
         )
     }
 
@@ -133,6 +148,8 @@ fun SalesRoot(
     }
     val homeState by homeVm.state.collectAsState()
     var activeScreen by rememberSaveable { mutableStateOf("home") }
+    var showConsentFromProfile by rememberSaveable { mutableStateOf(false) }
+    var consentSeen by rememberSaveable { mutableStateOf(true) }
 
     LaunchedEffect(signInVm) {
         signInVm.bootstrap()
@@ -165,6 +182,7 @@ fun SalesRoot(
     LaunchedEffect(activeProfile?.employeeId) {
         val empId = activeProfile?.employeeId
         if (!empId.isNullOrBlank()) {
+            consentSeen = SalesGraph.consentStore.hasSeenCurrentVersion(empId)
             SalesGraph.resumePendingLeadUploads(empId)
         }
     }
@@ -184,6 +202,25 @@ fun SalesRoot(
                     val empId = profile?.employeeId?.takeIf { it.isNotBlank() }
                         ?: SalesGraph.activeEmployeeStore.get()?.takeIf { it.isNotBlank() }
                     when {
+                        empId != null && profile != null && !consentSeen -> {
+                            SalesConsentNoticeScreen(
+                                strings = strings.consent,
+                                requiresAcknowledgement = true,
+                                onAccept = {
+                                    SalesGraph.consentStore.markSeen(empId)
+                                    consentSeen = true
+                                },
+                                onBack = {},
+                            )
+                        }
+                        showConsentFromProfile -> {
+                            SalesConsentNoticeScreen(
+                                strings = strings.consent,
+                                requiresAcknowledgement = false,
+                                onAccept = { showConsentFromProfile = false },
+                                onBack = { showConsentFromProfile = false },
+                            )
+                        }
                         empId != null && activeScreen == "sales.attendance.self" -> {
                             val attVm = remember(owner, empId) {
                                 ViewModelProvider(
@@ -340,6 +377,63 @@ fun SalesRoot(
                                 },
                             )
                         }
+                        empId != null && profile != null && activeScreen == "sales.dsr.read" -> {
+                            val perms = profile.permissions
+                            val dsrVm = remember(owner, empId) {
+                                ViewModelProvider(
+                                    owner,
+                                    object : ViewModelProvider.Factory {
+                                        @Suppress("UNCHECKED_CAST")
+                                        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                                            return SalesDsrViewModel(
+                                                employeeId = empId,
+                                                permissions = perms,
+                                                api = SalesGraph.dsrApi,
+                                                authHeadersProvider = { SalesGraph.session.authHeaders() },
+                                                onSessionExpired = { SalesGraph.session.handleUnauthorized(it) },
+                                                langProvider = { SalesGraph.language.value },
+                                            ) as T
+                                        }
+                                    },
+                                ).get("sales_dsr_$empId", SalesDsrViewModel::class.java)
+                            }
+                            SalesDsrRoute(
+                                vm = dsrVm,
+                                strings = strings,
+                                onBack = {
+                                    dsrVm.resetScreen()
+                                    activeScreen = "home"
+                                },
+                            )
+                        }
+                        empId != null && profile != null && activeScreen == "sales.reports.read" -> {
+                            val perms = profile.permissions
+                            val reportsVm = remember(owner, empId) {
+                                ViewModelProvider(
+                                    owner,
+                                    object : ViewModelProvider.Factory {
+                                        @Suppress("UNCHECKED_CAST")
+                                        override fun <T : ViewModel> create(modelClass: Class<T>, extras: CreationExtras): T {
+                                            return SalesReportsViewModel(
+                                                permissions = perms,
+                                                api = SalesGraph.reportsApi,
+                                                authHeadersProvider = { SalesGraph.session.authHeaders() },
+                                                onSessionExpired = { SalesGraph.session.handleUnauthorized(it) },
+                                                langProvider = { SalesGraph.language.value },
+                                            ) as T
+                                        }
+                                    },
+                                ).get("sales_reports_$empId", SalesReportsViewModel::class.java)
+                            }
+                            SalesReportsRoute(
+                                vm = reportsVm,
+                                strings = strings,
+                                onBack = {
+                                    reportsVm.resetScreen()
+                                    activeScreen = "home"
+                                },
+                            )
+                        }
                         else -> SalesHomeShell(
                             state = homeState,
                             language = language,
@@ -348,13 +442,16 @@ fun SalesRoot(
                             onSelectLanguage = { SalesGraph.setLanguage(it) },
                             onSignOut = {
                                 activeScreen = "home"
+                                showConsentFromProfile = false
                                 homeVm.signOut()
                             },
                             onOpenDestination = { dest -> activeScreen = dest.id },
+                            onOpenConsentNotice = { showConsentFromProfile = true },
                         )
                     }
                 } else {
                     activeScreen = "home"
+                    showConsentFromProfile = false
                     SalesSignInScreen(
                         state = signInState,
                         strings = strings,

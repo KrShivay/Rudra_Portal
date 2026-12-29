@@ -36,6 +36,7 @@ export function OtpStepView({
   const { language } = useLanguage();
   const msg = registrationMessages[language];
   const [otp, setOtp] = useState("");
+  const otpInputRef = useRef<HTMLInputElement>(null);
   const resendDeadline = useMemo(() => Date.parse(step.resendAfter) || 0, [step.resendAfter]);
   const expiryDeadline = useMemo(() => Date.parse(step.expiresAt) || 0, [step.expiresAt]);
   const resendRemaining = useRemainingSeconds(resendDeadline);
@@ -44,7 +45,8 @@ export function OtpStepView({
 
   useEffect(() => {
     setOtp("");
-  }, [step.stepId, step.challengeId]);
+    otpInputRef.current?.focus();
+  }, [step.stepId, step.challengeId, step.expiresAt]);
 
   const canVerify = otp.length === 6 && !busy && !expired;
 
@@ -70,18 +72,24 @@ export function OtpStepView({
           digitTestId={`registration-${option}-otp`}
           label={msg.otpLabel}
           value={otp}
-          onChange={setOtp}
+          readOnly={busy || expired}
+          inputRef={otpInputRef}
+          onChange={(next) => {
+            if (!busy && !expired) setOtp(next);
+          }}
           error={inlineError}
           autoFocus
         />
       </Box>
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        sx={{ fontVariantNumeric: "tabular-nums" }}
-      >
-        {expired ? msg.otpExpired : msg.expiresIn(expiryRemaining)}
-      </Typography>
+      {!expired && (
+        <Typography
+          variant="body2"
+          color="text.secondary"
+          sx={{ fontVariantNumeric: "tabular-nums" }}
+        >
+          {msg.expiresIn(expiryRemaining)}
+        </Typography>
+      )}
       <Stack
         direction={{ xs: "column", sm: "row" }}
         spacing={2}
@@ -89,7 +97,7 @@ export function OtpStepView({
       >
         <Button
           type="submit"
-          variant="contained"
+          variant={expired ? "outlined" : "contained"}
           disabled={!canVerify}
           data-testid={`registration-${option}-submit`}
         >
@@ -97,7 +105,7 @@ export function OtpStepView({
         </Button>
         <Button
           type="button"
-          variant="outlined"
+          variant={expired ? "contained" : "outlined"}
           disabled={busy || resendRemaining > 0}
           data-testid={`registration-${option}-resend`}
           onClick={() => onSubmit({ action: "resend", challengeId: step.challengeId })}

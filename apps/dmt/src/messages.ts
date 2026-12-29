@@ -37,6 +37,14 @@ export const dmtMessages = {
     ifsc: "IFSC",
     mode: "Mode",
 
+    guideTitle: "Before you start",
+    guideLookup: "Sender lookup",
+    guideLookupText: "Enter the customer's 10-digit mobile number to check limits or register.",
+    guideLimit: "Monthly limit",
+    guideLimitText: "Complete Aadhaar e-KYC for a higher monthly transfer limit.",
+    guideModes: "Transfer modes",
+    guideModesText: "IMPS reaches in seconds; NEFT settles in about 30 minutes.",
+
     lookupMobileInvalid: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
     beneficiarySelectionRequired: "Select a beneficiary to continue.",
     senderNameRequired: "Enter the customer's name.",
@@ -83,6 +91,15 @@ export const dmtMessages = {
     account: "खाता नंबर",
     ifsc: "IFSC",
     mode: "मोड",
+
+    guideTitle: "शुरू करने से पहले",
+    guideLookup: "प्रेषक खोजें",
+    guideLookupText:
+      "सीमा देखने या पंजीकरण करने के लिए ग्राहक का 10 अंकों का मोबाइल नंबर दर्ज करें।",
+    guideLimit: "मासिक सीमा",
+    guideLimitText: "अधिक मासिक ट्रांसफ़र सीमा के लिए आधार ई-KYC पूरा करें।",
+    guideModes: "ट्रांसफ़र के तरीके",
+    guideModesText: "IMPS कुछ सेकंड में पहुँचता है; NEFT में लगभग 30 मिनट लगते हैं।",
 
     lookupMobileInvalid: "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।",
     beneficiarySelectionRequired: "आगे बढ़ने के लिए लाभार्थी चुनें।",

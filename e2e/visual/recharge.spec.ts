@@ -18,9 +18,6 @@ async function capture(page: Page, name: string, step?: number) {
   if (step && project.startsWith("mobile-")) {
     await expect(main(page).getByText(`Step ${step} of 3`, { exact: true })).toBeVisible();
   }
-  if (step && project.startsWith("desktop-")) {
-    await expect(main(page).getByRole("region", { name: "Service overview" })).toBeVisible();
-  }
   await page.screenshot({
     path: join(__dirname, "__screens__", project, `recharge-${name}.png`),
     animations: "disabled",
@@ -71,6 +68,15 @@ test.beforeEach(async ({ page }) => {
 });
 
 test("number, amount, plans, review, success, Today and invoice", async ({ page }) => {
+  const type = (name: string) => main(page).getByRole("tab", { name, exact: true });
+  const colour = (name: string) =>
+    type(name).evaluate((tab) => getComputedStyle(tab).backgroundColor);
+  expect(await colour("Prepaid")).not.toBe(await colour("Postpaid"));
+  expect((await type("OTT").boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The fields fill the form column; their width must not follow the tabs.
+  const field = (await main(page).getByTestId("recharge-number-field").boundingBox())!;
+  const mobile = test.info().project.name.startsWith("mobile-");
+  expect(field.width).toBeGreaterThanOrEqual(mobile ? 340 : 540);
   await capture(page, "number", 1);
   await enterNumber(page);
   await capture(page, "amount", 2);
@@ -95,7 +101,11 @@ test("number, amount, plans, review, success, Today and invoice", async ({ page 
   await main(page).getByRole("tab", { name: "Today" }).click();
   await expect(page).toHaveURL(/\/recharge\?tab=today$/);
   if (test.info().project.name.startsWith("mobile-")) {
-    await main(page).getByRole("listitem").first().getByText("Details", { exact: true }).click();
+    await main(page)
+      .getByRole("listitem")
+      .first()
+      .getByText("Show fields", { exact: true })
+      .click();
   }
   const invoiceButton = main(page)
     .getByTestId(/^recharge-today-invoice-/)

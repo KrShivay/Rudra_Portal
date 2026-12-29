@@ -114,7 +114,22 @@ export function Withdraw({
     },
   );
   const remaining = Math.max(0, limits.dailyMax - limits.dailyUsed);
-  const stepRupees = limits.step / 100;
+  const effectiveMax =
+    Math.floor(Math.min(remaining, limits.maxAmount) / limits.step) * limits.step;
+  const belowMinimum = remaining < limits.minAmount;
+  const limitNotice = belowMinimum
+    ? remaining === 0
+      ? msg.limitExhausted
+      : msg.limitBelowMin(amountLabel(remaining), amountLabel(limits.minAmount))
+    : undefined;
+  const amountHelp = belowMinimum
+    ? limitNotice
+    : msg.amountHint(
+        amountLabel(limits.minAmount),
+        amountLabel(effectiveMax),
+        amountLabel(limits.step),
+        amountLabel(remaining),
+      );
 
   const serverFieldMap = {
     customerMobile: "mobile",
@@ -218,6 +233,11 @@ export function Withdraw({
                 noValidate
                 onSubmit={(event) => event.preventDefault()}
               >
+                {limitNotice && (
+                  <Alert severity="warning" data-testid="upi-withdraw-limit-notice">
+                    {limitNotice}
+                  </Alert>
+                )}
                 <Box sx={formColumns}>
                   <TextField
                     data-testid="upi-withdraw-mobile-field"
@@ -257,7 +277,7 @@ export function Withdraw({
                     }}
                     inputProps={{ inputMode: "decimal" }}
                     error={errorFor("amount")}
-                    helperText={helperFor("amount", `Multiples of ₹${stepRupees}`)}
+                    helperText={helperFor("amount", amountHelp)}
                   />
                 </Box>
                 <QuickAmounts

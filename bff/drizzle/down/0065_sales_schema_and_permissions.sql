@@ -29,6 +29,11 @@ WHERE "permission" IN (
   'sales.leads.remap',
   'sales.attendance.self',
   'sales.attendance.team'
+)
+-- Later migrations add permissions to the two sales responsibilities and leave them on rollback.
+OR "responsibility_id" IN (
+  SELECT "id" FROM "admin"."backoffice_responsibilities"
+  WHERE "name" IN ('system:sales_executive', 'system:sales_manager')
 );
 --> statement-breakpoint
 DELETE FROM "admin"."backoffice_responsibilities"

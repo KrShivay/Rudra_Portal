@@ -1003,6 +1003,92 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: () => ({ url: `/admin/overdue/v1/import/template` }),
     }),
+    getAdminReportOptions: build.query<
+      GetAdminReportOptionsApiResponse,
+      GetAdminReportOptionsApiArg
+    >({
+      query: () => ({ url: `/admin/report-config/v1/options` }),
+    }),
+    previewAdminReportDefinition: build.mutation<
+      PreviewAdminReportDefinitionApiResponse,
+      PreviewAdminReportDefinitionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/preview/definition`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    previewAdminReportLookup: build.mutation<
+      PreviewAdminReportLookupApiResponse,
+      PreviewAdminReportLookupApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/preview/lookup`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    previewAdminReportRun: build.mutation<
+      PreviewAdminReportRunApiResponse,
+      PreviewAdminReportRunApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/preview/run`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    listAdminReports: build.query<ListAdminReportsApiResponse, ListAdminReportsApiArg>({
+      query: () => ({ url: `/admin/report-config/v1/reports` }),
+    }),
+    createAdminReport: build.mutation<CreateAdminReportApiResponse, CreateAdminReportApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/reports`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminReport: build.query<GetAdminReportApiResponse, GetAdminReportApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/reports/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    publishAdminReport: build.mutation<PublishAdminReportApiResponse, PublishAdminReportApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/reports/${encodeURIComponent(String(queryArg.id))}/publish`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    setAdminReportStatus: build.mutation<
+      SetAdminReportStatusApiResponse,
+      SetAdminReportStatusApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/reports/${encodeURIComponent(String(queryArg.id))}/status`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    saveAdminReportVersion: build.mutation<
+      SaveAdminReportVersionApiResponse,
+      SaveAdminReportVersionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/reports/${encodeURIComponent(String(queryArg.id))}/versions`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    getAdminReportVersion: build.query<
+      GetAdminReportVersionApiResponse,
+      GetAdminReportVersionApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/report-config/v1/reports/${encodeURIComponent(String(queryArg.id))}/versions/${encodeURIComponent(String(queryArg.versionId))}`,
+      }),
+    }),
     getAdminRolesV1Permissions: build.query<
       GetAdminRolesV1PermissionsApiResponse,
       GetAdminRolesV1PermissionsApiArg
@@ -5470,6 +5556,803 @@ export type PreviewAdminOverdueImportApiArg = {
 };
 export type DownloadAdminOverdueImportTemplateApiResponse = /** status 200 Default Response */ Blob;
 export type DownloadAdminOverdueImportTemplateApiArg = void;
+export type GetAdminReportOptionsApiResponse = /** status 200 Default Response */ {
+  datasets: {
+    columns: {
+      aggregates: string[];
+      filter: ("select" | "lookup" | "text" | "number") | null;
+      key: string;
+      label: {
+        en: string;
+        hi: string;
+      };
+      plain: boolean;
+      type: "text" | "number" | "money" | "date" | "datetime";
+    }[];
+    key: string;
+    label: {
+      en: string;
+      hi: string;
+    };
+  }[];
+  roles: {
+    datasets: string[];
+    id: string;
+    name: string;
+  }[];
+};
+export type GetAdminReportOptionsApiArg = void;
+export type PreviewAdminReportDefinitionApiResponse = /** status 200 Default Response */ {
+  date: {
+    label: string;
+    maxDays: number;
+    mode: "range" | "month";
+    required: boolean;
+    start: {
+      from?: string;
+      month?: string;
+      to?: string;
+    } | null;
+  } | null;
+  filters: {
+    key: string;
+    kind: "select" | "lookup" | "text" | "number";
+    label: string;
+    options: {
+      label: string;
+      value: string;
+    }[];
+    required: boolean;
+    valueType: "text" | "number" | "money" | "date" | "datetime";
+  }[];
+  levels: {
+    columns: {
+      label: string;
+      type: "text" | "number" | "money" | "date" | "datetime";
+    }[];
+  }[];
+  output: {
+    background: boolean;
+    download: boolean;
+    table: boolean;
+  };
+};
+export type PreviewAdminReportDefinitionApiArg = {
+  body: {
+    config: {
+      dataset: string;
+      date?: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start?: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters?: {
+        column: string;
+        required?: boolean;
+      }[];
+      fixedFilters?: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort?: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output?: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    };
+    employeeId: string;
+    language?: "en" | "hi";
+  };
+};
+export type PreviewAdminReportLookupApiResponse = /** status 200 Default Response */ {
+  items: {
+    label: string;
+    value: string;
+  }[];
+};
+export type PreviewAdminReportLookupApiArg = {
+  body: {
+    config: {
+      dataset: string;
+      date?: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start?: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters?: {
+        column: string;
+        required?: boolean;
+      }[];
+      fixedFilters?: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort?: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output?: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    };
+    employeeId: string;
+    filter: string;
+    search?: string;
+  };
+};
+export type PreviewAdminReportRunApiResponse = /** status 200 Default Response */ {
+  capped: boolean;
+  items: {
+    cells: (string | null)[];
+    key: string | null;
+  }[];
+  nextCursor: number | null;
+};
+export type PreviewAdminReportRunApiArg = {
+  body: {
+    config: {
+      dataset: string;
+      date?: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start?: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters?: {
+        column: string;
+        required?: boolean;
+      }[];
+      fixedFilters?: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort?: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output?: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    };
+    cursor?: number;
+    date?: {
+      from?: string;
+      month?: string;
+      to?: string;
+    };
+    employeeId: string;
+    filters?: {
+      key: string;
+      value: {
+        max?: number;
+        min?: number;
+        text?: string;
+        values?: string[];
+      };
+    }[];
+    language?: "en" | "hi";
+    limit?: number;
+    path?: string[];
+  };
+};
+export type ListAdminReportsApiResponse = /** status 200 Default Response */ {
+  items: {
+    createdAt: string;
+    id: string;
+    latest: {
+      createdAt: string;
+      groupEn: string;
+      groupHi: string;
+      id: string;
+      nameEn: string;
+      nameHi: string;
+      versionNo: number;
+    };
+    publishedVersionId: string | null;
+    publishedVersionNo: number | null;
+    status: "active" | "archived";
+    updatedAt: string;
+    version: number;
+  }[];
+};
+export type ListAdminReportsApiArg = void;
+export type CreateAdminReportApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  id: string;
+  latest: {
+    config: {
+      dataset: string;
+      date: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters: {
+        column: string;
+        required: boolean;
+      }[];
+      fixedFilters: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    } | null;
+    createdAt: string;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    roleIds: string[];
+    sort: number;
+    versionNo: number;
+  };
+  publishedVersionId: string | null;
+  status: "active" | "archived";
+  updatedAt: string;
+  version: number;
+  versions: {
+    createdAt: string;
+    createdByName: string | null;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    versionNo: number;
+  }[];
+};
+export type CreateAdminReportApiArg = {
+  body: {
+    config: {
+      dataset: string;
+      date?: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start?: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters?: {
+        column: string;
+        required?: boolean;
+      }[];
+      fixedFilters?: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort?: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output?: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    };
+    groupEn: string;
+    groupHi: string;
+    nameEn: string;
+    nameHi: string;
+    reason: string;
+    roleIds: string[];
+    sort?: number;
+  };
+};
+export type GetAdminReportApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  latest: {
+    config: {
+      dataset: string;
+      date: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters: {
+        column: string;
+        required: boolean;
+      }[];
+      fixedFilters: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    } | null;
+    createdAt: string;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    roleIds: string[];
+    sort: number;
+    versionNo: number;
+  };
+  publishedVersionId: string | null;
+  status: "active" | "archived";
+  updatedAt: string;
+  version: number;
+  versions: {
+    createdAt: string;
+    createdByName: string | null;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    versionNo: number;
+  }[];
+};
+export type GetAdminReportApiArg = {
+  id: string;
+};
+export type PublishAdminReportApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  latest: {
+    config: {
+      dataset: string;
+      date: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters: {
+        column: string;
+        required: boolean;
+      }[];
+      fixedFilters: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    } | null;
+    createdAt: string;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    roleIds: string[];
+    sort: number;
+    versionNo: number;
+  };
+  publishedVersionId: string | null;
+  status: "active" | "archived";
+  updatedAt: string;
+  version: number;
+  versions: {
+    createdAt: string;
+    createdByName: string | null;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    versionNo: number;
+  }[];
+};
+export type PublishAdminReportApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    reason: string;
+    versionId: string;
+  };
+};
+export type SetAdminReportStatusApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  latest: {
+    config: {
+      dataset: string;
+      date: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters: {
+        column: string;
+        required: boolean;
+      }[];
+      fixedFilters: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    } | null;
+    createdAt: string;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    roleIds: string[];
+    sort: number;
+    versionNo: number;
+  };
+  publishedVersionId: string | null;
+  status: "active" | "archived";
+  updatedAt: string;
+  version: number;
+  versions: {
+    createdAt: string;
+    createdByName: string | null;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    versionNo: number;
+  }[];
+};
+export type SetAdminReportStatusApiArg = {
+  id: string;
+  body: {
+    expectedVersion: number;
+    reason: string;
+    status: "active" | "archived";
+  };
+};
+export type SaveAdminReportVersionApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  latest: {
+    config: {
+      dataset: string;
+      date: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters: {
+        column: string;
+        required: boolean;
+      }[];
+      fixedFilters: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    } | null;
+    createdAt: string;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    roleIds: string[];
+    sort: number;
+    versionNo: number;
+  };
+  publishedVersionId: string | null;
+  status: "active" | "archived";
+  updatedAt: string;
+  version: number;
+  versions: {
+    createdAt: string;
+    createdByName: string | null;
+    groupEn: string;
+    groupHi: string;
+    id: string;
+    nameEn: string;
+    nameHi: string;
+    versionNo: number;
+  }[];
+};
+export type SaveAdminReportVersionApiArg = {
+  id: string;
+  body: {
+    config: {
+      dataset: string;
+      date?: {
+        column: string;
+        maxDays: number;
+        mode: "range" | "month";
+        required: boolean;
+        start?: ("today" | "last_7_days" | "this_month") | null;
+      } | null;
+      filters?: {
+        column: string;
+        required?: boolean;
+      }[];
+      fixedFilters?: {
+        column: string;
+        value: {
+          max?: number;
+          min?: number;
+          text?: string;
+          values?: string[];
+        };
+      }[];
+      levels: {
+        columns: {
+          aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+          column: string;
+          label?: {
+            en: string;
+            hi: string;
+          };
+        }[];
+        sort?: {
+          direction: "asc" | "desc";
+          index: number;
+        }[];
+      }[];
+      output?: {
+        background: boolean;
+        download: boolean;
+        table: boolean;
+      };
+    };
+    expectedVersion: number;
+    groupEn: string;
+    groupHi: string;
+    nameEn: string;
+    nameHi: string;
+    reason: string;
+    roleIds: string[];
+    sort?: number;
+  };
+};
+export type GetAdminReportVersionApiResponse = /** status 200 Default Response */ {
+  config: {
+    dataset: string;
+    date: {
+      column: string;
+      maxDays: number;
+      mode: "range" | "month";
+      required: boolean;
+      start: ("today" | "last_7_days" | "this_month") | null;
+    } | null;
+    filters: {
+      column: string;
+      required: boolean;
+    }[];
+    fixedFilters: {
+      column: string;
+      value: {
+        max?: number;
+        min?: number;
+        text?: string;
+        values?: string[];
+      };
+    }[];
+    levels: {
+      columns: {
+        aggregate?: "count" | "count_distinct" | "sum" | "avg" | "min" | "max";
+        column: string;
+        label?: {
+          en: string;
+          hi: string;
+        };
+      }[];
+      sort: {
+        direction: "asc" | "desc";
+        index: number;
+      }[];
+    }[];
+    output: {
+      background: boolean;
+      download: boolean;
+      table: boolean;
+    };
+  } | null;
+  createdAt: string;
+  groupEn: string;
+  groupHi: string;
+  id: string;
+  nameEn: string;
+  nameHi: string;
+  roleIds: string[];
+  sort: number;
+  versionNo: number;
+};
+export type GetAdminReportVersionApiArg = {
+  id: string;
+  versionId: string;
+};
 export type GetAdminRolesV1PermissionsApiResponse = /** status 200 Default Response */ {
   permissions: {
     code: string;
@@ -5535,6 +6418,8 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "admin.hierarchy.manage"
         | "admin.overdue.read"
         | "admin.overdue.manage"
+        | "admin.report-config.read"
+        | "admin.report-config.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -5554,6 +6439,8 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "sales.joiners.read"
         | "sales.visits.read"
         | "sales.visits.create"
+        | "sales.dsr.read"
+        | "sales.reports.read"
         | "sales.overdue.read"
         | "sales.overdue.capture";
       scopes: string[] | null;
@@ -5616,6 +6503,8 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "admin.hierarchy.manage"
       | "admin.overdue.read"
       | "admin.overdue.manage"
+      | "admin.report-config.read"
+      | "admin.report-config.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
       | "kyc.cases.decide"
@@ -5635,6 +6524,8 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "sales.joiners.read"
       | "sales.visits.read"
       | "sales.visits.create"
+      | "sales.dsr.read"
+      | "sales.reports.read"
       | "sales.overdue.read"
       | "sales.overdue.capture";
     scopes: string[] | null;
@@ -5693,6 +6584,8 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "admin.hierarchy.manage"
         | "admin.overdue.read"
         | "admin.overdue.manage"
+        | "admin.report-config.read"
+        | "admin.report-config.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -5712,6 +6605,8 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "sales.joiners.read"
         | "sales.visits.read"
         | "sales.visits.create"
+        | "sales.dsr.read"
+        | "sales.reports.read"
         | "sales.overdue.read"
         | "sales.overdue.capture";
       scopes: string[] | null;
@@ -5771,6 +6666,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "admin.hierarchy.manage"
       | "admin.overdue.read"
       | "admin.overdue.manage"
+      | "admin.report-config.read"
+      | "admin.report-config.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
       | "kyc.cases.decide"
@@ -5790,6 +6687,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "sales.joiners.read"
       | "sales.visits.read"
       | "sales.visits.create"
+      | "sales.dsr.read"
+      | "sales.reports.read"
       | "sales.overdue.read"
       | "sales.overdue.capture";
     scopes: string[] | null;
@@ -5849,6 +6748,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "admin.hierarchy.manage"
         | "admin.overdue.read"
         | "admin.overdue.manage"
+        | "admin.report-config.read"
+        | "admin.report-config.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -5868,6 +6769,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "sales.joiners.read"
         | "sales.visits.read"
         | "sales.visits.create"
+        | "sales.dsr.read"
+        | "sales.reports.read"
         | "sales.overdue.read"
         | "sales.overdue.capture";
       scopes: string[] | null;
@@ -6055,6 +6958,8 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "admin.hierarchy.manage"
     | "admin.overdue.read"
     | "admin.overdue.manage"
+    | "admin.report-config.read"
+    | "admin.report-config.manage"
     | "kyc.cases.read"
     | "kyc.cases.mine"
     | "kyc.cases.decide"
@@ -6074,6 +6979,8 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "sales.joiners.read"
     | "sales.visits.read"
     | "sales.visits.create"
+    | "sales.dsr.read"
+    | "sales.reports.read"
     | "sales.overdue.read"
     | "sales.overdue.capture";
   scope?: string;
@@ -15283,6 +16190,17 @@ export const {
   useCommitAdminOverdueImportMutation,
   usePreviewAdminOverdueImportMutation,
   useDownloadAdminOverdueImportTemplateQuery,
+  useGetAdminReportOptionsQuery,
+  usePreviewAdminReportDefinitionMutation,
+  usePreviewAdminReportLookupMutation,
+  usePreviewAdminReportRunMutation,
+  useListAdminReportsQuery,
+  useCreateAdminReportMutation,
+  useGetAdminReportQuery,
+  usePublishAdminReportMutation,
+  useSetAdminReportStatusMutation,
+  useSaveAdminReportVersionMutation,
+  useGetAdminReportVersionQuery,
   useGetAdminRolesV1PermissionsQuery,
   useGetAdminRolesV1ResponsibilitiesQuery,
   usePostAdminRolesV1ResponsibilitiesMutation,

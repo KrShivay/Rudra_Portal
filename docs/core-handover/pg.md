@@ -155,6 +155,199 @@ Media type `application/problem+json` using schema `Problem`.
 }
 ```
 
+## `GET /v1/agents/{agentId}/pg/billers`
+
+List credit card billers for PG bill fetch
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/billers
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the simulator card billers.
+
+Media type `application/json` using schema `PgBillers`.
+
+```json
+{
+  "items": [
+    {
+      "id": "cedar-card",
+      "name": "Cedar Card"
+    },
+    {
+      "id": "maple-card",
+      "name": "Maple Card"
+    }
+  ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/pg/bills/fetch`
+
+Fetch a credit card bill for PG checkout without returning bill details
+
+### Request schema
+
+| In     | Field            | Required | Schema                              | Applies when |
+| ------ | ---------------- | -------- | ----------------------------------- | ------------ |
+| path   | `agentId`        | Yes      | string, uuid                        | —            |
+| header | `X-Request-ID`   | Yes      | string                              | —            |
+| header | `traceparent`    | No       | string                              | —            |
+| header | `X-Agent-Geo`    | No       | JSON `CaptureGeo`                   | —            |
+| Body   | `billerId`       | Yes      | string, pattern `^[a-z0-9-]{1,64}$` | —            |
+| Body   | `customerMobile` | Yes      | string, pattern `^[6-9]\d{9}$`      | —            |
+| Body   | `last4`          | Yes      | string, pattern `^\d{4}$`           | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/pg/bills/fetch
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "billerId": "cedar-card",
+  "customerMobile": "9876543210",
+  "last4": "1234"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fetch a Cedar Card bill with ordinary fixture digits.
+
+Media type `application/json` using schema `PgBillFetch`.
+
+```json
+{
+  "fetchRef": "f19d310a-84da-40d3-9a37-3d76441ed271",
+  "expiresAt": "2026-11-21T09:05:00.000Z"
+}
+```
+
+#### HTTP 404 `BILL_NOT_FOUND`
+
+Simulator — Use last4 0000.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "BILL_NOT_FOUND",
+  "reason": "SIM_PG_BILL_FETCH_NOT_FOUND",
+  "detail": "We couldn't find a bill. Check the bill details and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `PG_BILLER_NOT_FOUND`
+
+Simulator — Use an unknown biller ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "PG_BILLER_NOT_FOUND",
+  "reason": "SIM_PG_BILLER_NOT_FOUND",
+  "detail": "Choose a valid credit card biller.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `POST /v1/agents/{agentId}/pg/bin`
 
 Look up card type and network
@@ -166,6 +359,7 @@ Look up card type and network
 | path   | `agentId`      | Yes      | string, uuid                | —            |
 | header | `X-Request-ID` | Yes      | string                      | —            |
 | header | `traceparent`  | No       | string                      | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`           | —            |
 | Body   | `bin`          | Yes      | string, pattern `^\d{6,8}$` | —            |
 
 ### Request example
@@ -249,6 +443,7 @@ Quote the fee and settlement amount
 | path   | `agentId`      | Yes      | string, uuid                                       | —            |
 | header | `X-Request-ID` | Yes      | string                                             | —            |
 | header | `traceparent`  | No       | string                                             | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                  | —            |
 | Body   | `amount`       | Yes      | integer, max `9007199254740991`, greater than `0`  | —            |
 | Body   | `category`     | No       | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | —            |
 | Body   | `method`       | Yes      | `"card"`                                           | —            |
@@ -350,12 +545,15 @@ Create or replay a hosted payment session
 | header | `X-Request-ID`    | Yes      | string                                             | —                                    |
 | header | `traceparent`     | No       | string                                             | —                                    |
 | header | `Idempotency-Key` | Yes      | string, uuid                                       | —                                    |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                  | —                                    |
 | Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`  | `mode` = `"settle_now"`              |
 | Body   | `category`        | Yes      | `"TRAVEL"`, `"UTILITY"`, `"FASTAG"`, `"EDUCATION"` | `mode` = `"settle_now"`              |
 | Body   | `expectedFee`     | Yes      | integer, min `0`, max `9007199254740991`           | `mode` = `"settle_now"`              |
 | Body   | `accountId`       | Yes      | string, uuid                                       | `mode` = `"settle_now"`              |
 | Body   | `bin`             | Yes      | string, pattern `^\d{6}$`                          | `mode` = `"settle_now"`              |
 | Body   | `last4`           | Yes      | string, pattern `^\d{4}$`                          | `mode` = `"settle_now"`              |
+| Body   | `billerId`        | No       | string, pattern `^[a-z0-9-]{1,64}$`                | `mode` = `"settle_now"`              |
+| Body   | `fetchRef`        | No       | string, uuid                                       | `mode` = `"settle_now"`              |
 | Body   | `mode`            | Yes      | `"settle_now"`                                     | `mode` = `"settle_now"`              |
 | Body   | `method`          | Yes      | `"card"`                                           | `mode` = `"settle_now"`              |
 | Body   | `customerId`      | Yes      | string, uuid                                       | `mode` = `"settle_now"`              |
@@ -371,6 +569,8 @@ Create or replay a hosted payment session
 | Body   | `method`          | Yes      | `"card"`                                           | `mode` = `"settle_later"` with `bin` |
 | Body   | `bin`             | Yes      | string, pattern `^\d{6}$`                          | `mode` = `"settle_later"` with `bin` |
 | Body   | `last4`           | Yes      | string, pattern `^\d{4}$`                          | `mode` = `"settle_later"` with `bin` |
+| Body   | `billerId`        | No       | string, pattern `^[a-z0-9-]{1,64}$`                | `mode` = `"settle_later"` with `bin` |
+| Body   | `fetchRef`        | No       | string, uuid                                       | `mode` = `"settle_later"` with `bin` |
 | Body   | `clientRef`       | Yes      | string, uuid                                       | `mode` = `"settle_later"` with `bin` |
 | Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                     | `mode` = `"settle_later"` with `bin` |
 | Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0`  | `mode` = `"settle_later"`            |
@@ -1223,12 +1423,13 @@ Confirm and activate the penny-drop beneficiary
 
 ### Request schema
 
-| In     | Field            | Required | Schema       | Applies when |
-| ------ | ---------------- | -------- | ------------ | ------------ |
-| path   | `agentId`        | Yes      | string, uuid | —            |
-| header | `X-Request-ID`   | Yes      | string       | —            |
-| header | `traceparent`    | No       | string       | —            |
-| Body   | `verificationId` | Yes      | string, uuid | —            |
+| In     | Field            | Required | Schema            | Applies when |
+| ------ | ---------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`        | Yes      | string, uuid      | —            |
+| header | `X-Request-ID`   | Yes      | string            | —            |
+| header | `traceparent`    | No       | string            | —            |
+| header | `X-Agent-Geo`    | No       | JSON `CaptureGeo` | —            |
+| Body   | `verificationId` | Yes      | string, uuid      | —            |
 
 ### Request example
 
@@ -1370,6 +1571,7 @@ Verify the beneficiary OTP and activate the account
 | path   | `id`           | Yes      | string, uuid              | —            |
 | header | `X-Request-ID` | Yes      | string                    | —            |
 | header | `traceparent`  | No       | string                    | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`         | —            |
 | Body   | `otp`          | Yes      | string, pattern `^\d{6}$` | —            |
 
 ### Request example
@@ -1509,6 +1711,7 @@ Activate or deactivate a verified beneficiary
 | path   | `id`           | Yes      | string, uuid             | —            |
 | header | `X-Request-ID` | Yes      | string                   | —            |
 | header | `traceparent`  | No       | string                   | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`        | —            |
 | Body   | `status`       | Yes      | `"active"`, `"inactive"` | —            |
 
 ### Request example
@@ -1630,6 +1833,7 @@ Look up the bank for an IFSC
 | path   | `agentId`      | Yes      | string, uuid                            | —            |
 | header | `X-Request-ID` | Yes      | string                                  | —            |
 | header | `traceparent`  | No       | string                                  | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                       | —            |
 | Body   | `ifsc`         | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$` | —            |
 
 ### Request example
@@ -1666,7 +1870,7 @@ Media type `application/json` using schema `PgIfscInfo`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_IFSC_NOT_FOUND`
 
@@ -1734,6 +1938,7 @@ Run simulated penny-drop and return verified beneficiary details
 | path   | `agentId`       | Yes      | string, uuid                            | —            |
 | header | `X-Request-ID`  | Yes      | string                                  | —            |
 | header | `traceparent`   | No       | string                                  | —            |
+| header | `X-Agent-Geo`   | No       | JSON `CaptureGeo`                       | —            |
 | Body   | `accountNumber` | Yes      | string, pattern `^[A-Za-z0-9]{6,40}$`   | —            |
 | Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$` | —            |
 | Body   | `accountType`   | Yes      | `"savings"`, `"current"`                | —            |
@@ -1779,7 +1984,7 @@ Media type `application/json` using schema `PgBankVerification`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_IFSC_NOT_FOUND`
 
@@ -1847,6 +2052,7 @@ Find or begin onboarding a customer by mobile
 | path   | `agentId`      | Yes      | string, uuid                   | —            |
 | header | `X-Request-ID` | Yes      | string                         | —            |
 | header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
 
 ### Request example
@@ -1952,6 +2158,7 @@ Send a customer onboarding or payment OTP
 | path   | `customerId`         | Yes      | string, uuid                                       | —            |
 | header | `X-Request-ID`       | Yes      | string                                             | —            |
 | header | `traceparent`        | No       | string                                             | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                                  | —            |
 | Body   | `purpose`            | Yes      | `"onboarding"`                                     | —            |
 | Body   | `purpose`            | Yes      | `"payment"`                                        | —            |
 | Body   | `intent`             | Yes      | object                                             | —            |
@@ -1961,6 +2168,8 @@ Send a customer onboarding or payment OTP
 | Body   | `intent.accountId`   | Yes      | string, uuid                                       | —            |
 | Body   | `intent.bin`         | Yes      | string, pattern `^\d{6}$`                          | —            |
 | Body   | `intent.last4`       | Yes      | string, pattern `^\d{4}$`                          | —            |
+| Body   | `intent.billerId`    | No       | string, pattern `^[a-z0-9-]{1,64}$`                | —            |
+| Body   | `intent.fetchRef`    | No       | string, uuid                                       | —            |
 
 ### Request example
 
@@ -2169,6 +2378,7 @@ Verify the scoped customer OTP challenge
 | path   | `customerId`   | Yes      | string, uuid              | —            |
 | header | `X-Request-ID` | Yes      | string                    | —            |
 | header | `traceparent`  | No       | string                    | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`         | —            |
 | Body   | `otp`          | Yes      | string, pattern `^\d{6}$` | —            |
 | Body   | `otpRef`       | Yes      | string, uuid              | —            |
 
@@ -2313,6 +2523,7 @@ Start the hosted DigiLocker flow
 | path   | `customerId`   | Yes      | string, uuid                   | —            |
 | header | `X-Request-ID` | Yes      | string                         | —            |
 | header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
 | Body   | `returnUrl`    | Yes      | string, uri, max length `2048` | —            |
 
 ### Request example
@@ -2532,6 +2743,7 @@ Update the verified customer email
 | path   | `customerId`   | Yes      | string, uuid                    | —            |
 | header | `X-Request-ID` | Yes      | string                          | —            |
 | header | `traceparent`  | No       | string                          | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`               | —            |
 | Body   | `email`        | Yes      | string, email, max length `254` | —            |
 
 ### Request example
@@ -2771,13 +2983,14 @@ Confirm and activate the customer’s verified bank account
 
 ### Request schema
 
-| In     | Field            | Required | Schema       | Applies when |
-| ------ | ---------------- | -------- | ------------ | ------------ |
-| path   | `agentId`        | Yes      | string, uuid | —            |
-| path   | `customerId`     | Yes      | string, uuid | —            |
-| header | `X-Request-ID`   | Yes      | string       | —            |
-| header | `traceparent`    | No       | string       | —            |
-| Body   | `verificationId` | Yes      | string, uuid | —            |
+| In     | Field            | Required | Schema            | Applies when |
+| ------ | ---------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`        | Yes      | string, uuid      | —            |
+| path   | `customerId`     | Yes      | string, uuid      | —            |
+| header | `X-Request-ID`   | Yes      | string            | —            |
+| header | `traceparent`    | No       | string            | —            |
+| header | `X-Agent-Geo`    | No       | JSON `CaptureGeo` | —            |
+| Body   | `verificationId` | Yes      | string, uuid      | —            |
 
 ### Request example
 
@@ -2953,6 +3166,7 @@ Run penny-drop for an account owned by this customer
 | path   | `customerId`    | Yes      | string, uuid                            | —            |
 | header | `X-Request-ID`  | Yes      | string                                  | —            |
 | header | `traceparent`   | No       | string                                  | —            |
+| header | `X-Agent-Geo`   | No       | JSON `CaptureGeo`                       | —            |
 | Body   | `accountNumber` | Yes      | string, pattern `^[A-Za-z0-9]{6,40}$`   | —            |
 | Body   | `ifsc`          | Yes      | string, pattern `^[A-Z]{4}[A-Z0-9]{7}$` | —            |
 | Body   | `accountType`   | Yes      | `"savings"`, `"current"`                | —            |
@@ -3173,6 +3387,7 @@ Quote the service fee and GST for a bank payout from the PG wallet
 | path   | `agentId`      | Yes      | string, uuid                                      | —            |
 | header | `X-Request-ID` | Yes      | string                                            | —            |
 | header | `traceparent`  | No       | string                                            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `accountId`    | Yes      | string, uuid                                      | —            |
 | Body   | `amount`       | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 
@@ -3315,6 +3530,7 @@ Create or replay a payout from the PG wallet
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `accountId`       | Yes      | string, uuid                                      | —            |
 | Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `expectedCharges` | Yes      | integer, min `0`, max `9007199254740991`          | —            |
@@ -4068,11 +4284,11 @@ Media type `application/json` using schema `GetPgTransferConfigResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -4093,7 +4309,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -4127,6 +4343,7 @@ Search for a PG sender or vendor
 | path   | `agentId`      | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID` | Yes      | string                                   | —            |
 | header | `traceparent`  | No       | string                                   | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
 | Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
 
@@ -4216,11 +4433,11 @@ Media type `application/json` using schema `LookupPgImpsSenderResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -4241,7 +4458,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -4275,6 +4492,7 @@ Find the state and district for a sender postal code
 | path   | `agentId`      | Yes      | string, uuid                   | —            |
 | header | `X-Request-ID` | Yes      | string                         | —            |
 | header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
 | Body   | `pincode`      | Yes      | string, pattern `^[1-9]\d{5}$` | —            |
 
 ### Request example
@@ -4313,11 +4531,11 @@ Media type `application/json` using schema `OnboardingPincode`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_PINCODE_NOT_FOUND`
 
@@ -4338,7 +4556,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -4372,6 +4590,7 @@ Register a PG sender or vendor
 | path   | `agentId`      | Yes      | string, uuid                                                                  | —            |
 | header | `X-Request-ID` | Yes      | string                                                                        | —            |
 | header | `traceparent`  | No       | string                                                                        | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                             | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`                                                | —            |
 | Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                                      | —            |
 | Body   | `firstName`    | Yes      | string, pattern `^[A-Za-z]+(?: [A-Za-z]+)*$`, min length `2`, max length `50` | —            |
@@ -4452,11 +4671,11 @@ Media type `application/json` using schema `LookupPgImpsSenderResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_IMPS_AGE`
 
@@ -4477,7 +4696,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -4511,6 +4730,7 @@ Send view or transfer OTP
 | path   | `agentId`         | Yes      | string, uuid                                                          | —                                                                         |
 | header | `X-Request-ID`    | Yes      | string                                                                | —                                                                         |
 | header | `traceparent`     | No       | string                                                                | —                                                                         |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                                     | —                                                                         |
 | Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                      |
 | Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                      |
 | Body   | `purpose`         | Yes      | `"view"`                                                              | `service` = `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                      |
@@ -4596,7 +4816,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `QUOTE_INVALID`
 
@@ -4751,6 +4971,7 @@ Verify PG sender or transfer OTP
 | path   | `agentId`      | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID` | Yes      | string                                   | —            |
 | header | `traceparent`  | No       | string                                   | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
 | Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
 | Body   | `otp`          | Yes      | string, pattern `^\d{6}$`                | —            |
@@ -4793,7 +5014,7 @@ Media type `application/json` using schema `VerifyPgImpsOtpResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409 `PG_OTP_EXPIRED`
 
@@ -4924,11 +5145,11 @@ Media type `application/json` using schema `ListPgImpsBanksResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -4949,7 +5170,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -4983,6 +5204,7 @@ Quote a PG beneficiary verification fee
 | path   | `agentId`      | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID` | Yes      | string                                   | —            |
 | header | `traceparent`  | No       | string                                   | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
 | Body   | `service`      | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
 
@@ -5039,7 +5261,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -5060,7 +5282,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -5095,6 +5317,7 @@ Charge and verify a PG beneficiary at the bank
 | header | `X-Request-ID`    | Yes      | string                                                                | —            |
 | header | `traceparent`     | No       | string                                                                | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                                          | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                                     | —            |
 | Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | —            |
 | Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | —            |
 | Body   | `bankName`        | Yes      | string, min length `1`, max length `100`                              | —            |
@@ -5294,7 +5517,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -5328,6 +5551,7 @@ Save the bank-verified beneficiary
 | path   | `agentId`        | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID`   | Yes      | string                                   | —            |
 | header | `traceparent`    | No       | string                                   | —            |
+| header | `X-Agent-Geo`    | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `mobile`         | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
 | Body   | `service`        | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
 | Body   | `verificationId` | Yes      | string, uuid                             | —            |
@@ -5373,7 +5597,7 @@ Media type `application/json` using schema `ConfirmPgImpsBeneficiaryResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409 `PG_VERIFICATION_EXPIRED`
 
@@ -5428,7 +5652,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -5462,6 +5686,7 @@ Deactivate a PG beneficiary
 | path   | `agentId`       | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID`  | Yes      | string                                   | —            |
 | header | `traceparent`   | No       | string                                   | —            |
+| header | `X-Agent-Geo`   | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `mobile`        | Yes      | string, pattern `^[6-9]\d{9}$`           | —            |
 | Body   | `service`       | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"` | —            |
 | Body   | `beneficiaryId` | Yes      | string, uuid                             | —            |
@@ -5524,7 +5749,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -5545,7 +5770,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -5579,6 +5804,7 @@ Quote a PG IMPS transfer
 | path   | `agentId`       | Yes      | string, uuid                                      | —            |
 | header | `X-Request-ID`  | Yes      | string                                            | —            |
 | header | `traceparent`   | No       | string                                            | —            |
+| header | `X-Agent-Geo`   | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `mobile`        | Yes      | string, pattern `^[6-9]\d{9}$`                    | —            |
 | Body   | `service`       | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`          | —            |
 | Body   | `beneficiaryId` | Yes      | string, uuid                                      | —            |
@@ -5642,7 +5868,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `AMOUNT_OUT_OF_RANGE`
 
@@ -5680,7 +5906,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -5715,6 +5941,7 @@ Submit PG IMPS and return its receipt
 | header | `X-Request-ID`    | Yes      | string                                                                | —            |
 | header | `traceparent`     | No       | string                                                                | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                                          | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                                     | —            |
 | Body   | `mobile`          | Yes      | string, pattern `^[6-9]\d{9}$`                                        | —            |
 | Body   | `service`         | Yes      | `"SENDER_TRANSFER"`, `"VENDOR_TRANSFER"`                              | —            |
 | Body   | `beneficiaryId`   | Yes      | string, uuid                                                          | —            |
@@ -6075,11 +6302,11 @@ Media type `application/json` using schema `ListPgImpsTransfersResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -6100,7 +6327,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6202,7 +6429,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -6223,7 +6450,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6257,6 +6484,7 @@ Find a PG agent by mobile
 | path   | `agentId`      | Yes      | string, uuid                   | —            |
 | header | `X-Request-ID` | Yes      | string                         | —            |
 | header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
 
 ### Request example
@@ -6295,11 +6523,11 @@ Media type `application/json` using schema `LookupPgIntraRecipientResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_RECIPIENT_INVALID`
 
@@ -6337,7 +6565,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6371,6 +6599,7 @@ Quote a PG Intra FT transfer
 | path   | `agentId`           | Yes      | string, uuid                                      | —            |
 | header | `X-Request-ID`      | Yes      | string                                            | —            |
 | header | `traceparent`       | No       | string                                            | —            |
+| header | `X-Agent-Geo`       | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `recipientId`       | Yes      | string, uuid                                      | —            |
 | Body   | `amount`            | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `customBasisPoints` | Yes      | integer, min `0`, max `10000`                     | —            |
@@ -6417,11 +6646,11 @@ Media type `application/json` using schema `QuotePgIntraTransferResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_SELF_TRANSFER`
 
@@ -6493,7 +6722,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6528,6 +6757,7 @@ Submit a PG Intra FT transfer
 | header | `X-Request-ID`        | Yes      | string                                            | —            |
 | header | `traceparent`         | No       | string                                            | —            |
 | header | `Idempotency-Key`     | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`         | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `recipientId`         | Yes      | string, uuid                                      | —            |
 | Body   | `amount`              | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `customBasisPoints`   | Yes      | integer, min `0`, max `10000`                     | —            |
@@ -6616,7 +6846,7 @@ Media type `application/json` using schema `CreatePgIntraTransferResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409 `IDEMPOTENCY_CONFLICT`
 
@@ -6688,7 +6918,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6760,11 +6990,11 @@ Media type `application/json` using schema `ListPgInterAgentsResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -6785,7 +7015,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6819,6 +7049,7 @@ Find a mapped PG agent by mobile
 | path   | `agentId`      | Yes      | string, uuid                   | —            |
 | header | `X-Request-ID` | Yes      | string                         | —            |
 | header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
 | Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
 
 ### Request example
@@ -6859,11 +7090,11 @@ Media type `application/json` using schema `SearchPgInterAgentResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `PG_RECIPIENT_INVALID`
 
@@ -6884,7 +7115,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -6919,6 +7150,7 @@ Push or pull funds between mapped PG agents
 | header | `X-Request-ID`       | Yes      | string                                            | —            |
 | header | `traceparent`        | No       | string                                            | —            |
 | header | `Idempotency-Key`    | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `counterpartyId`     | Yes      | string, uuid                                      | —            |
 | Body   | `amount`             | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `mode`               | Yes      | `"push"`, `"pull"`, `"pull_any"`                  | —            |
@@ -7000,7 +7232,7 @@ Media type `application/json` using schema `CreatePgInterTransferResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409 `IDEMPOTENCY_CONFLICT`
 
@@ -7089,7 +7321,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -7168,6 +7400,7 @@ Start a hosted PG wallet top-up
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `returnUrl`       | Yes      | string, uri, max length `2048`                    | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
@@ -7232,7 +7465,7 @@ Media type `application/json` using schema `CreatePgTopUpResult`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409 `IDEMPOTENCY_CONFLICT`
 
@@ -7270,7 +7503,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -7393,7 +7626,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -7414,7 +7647,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 429
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 

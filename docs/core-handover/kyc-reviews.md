@@ -524,6 +524,7 @@ Set the document type on an open KYC review
 | header | `X-Request-ID`    | Yes      | string                                     | —            |
 | header | `traceparent`     | No       | string                                     | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                               | —            |
 | Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$` | —            |
 | Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`   | —            |
@@ -711,11 +712,12 @@ Record a final KYC review and all document outcomes
 | header | `X-Request-ID`    | Yes      | string                                                                                                                                                            | —            |
 | header | `traceparent`     | No       | string                                                                                                                                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                                                                                                                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                                                                                                                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                                                                                                                                      | —            |
 | Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$`                                                                                                                        | —            |
 | Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`                                                                                                                          | —            |
 | Body   | `outcome`         | Yes      | `"approved"`, `"rejected"`                                                                                                                                        | —            |
-| Body   | `reasonCode`      | No       | `"DOCUMENT_UNREADABLE"`, `"KYC_DOCUMENT_MISMATCH"`, `"DOCUMENT_EXPIRED"`, `"INFORMATION_MISMATCH"`, `"OTHER"`                                                     | —            |
+| Body   | `reasonCode`      | No       | string, pattern `^[A-Z][A-Z0-9_]{1,63}$`                                                                                                                          | —            |
 | Body   | `field`           | No       | string, pattern `^[a-z][a-zA-Z0-9_]*\.[a-z][a-zA-Z0-9_]*$`, max length `64`, Stable field key from the onboarding section schema, e.g. personal.dob or bank.ifsc. | —            |
 | Body   | `remark`          | Yes      | string, min length `1`, max length `500`                                                                                                                          | —            |
 | Body   | `documents`       | Yes      | array, items object or object, max items `30`                                                                                                                     | —            |
@@ -947,6 +949,7 @@ Submit a staff correction on the latest completed review and open a new pending 
 | header | `X-Request-ID`       | Yes      | string                                                                                                                              | —            |
 | header | `traceparent`        | No       | string                                                                                                                              | —            |
 | header | `Idempotency-Key`    | Yes      | string, uuid                                                                                                                        | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                                                                                                                   | —            |
 | Body   | `clientRef`          | Yes      | string, uuid                                                                                                                        | —            |
 | Body   | `actorRef`           | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$`                                                                                          | —            |
 | Body   | `expectedVersion`    | Yes      | integer, min `1`, max `9007199254740991`                                                                                            | —            |
@@ -1149,10 +1152,11 @@ List KYC review rejection reason codes and labels
 
 ### Request schema
 
-| In     | Field          | Required | Schema | Applies when |
-| ------ | -------------- | -------- | ------ | ------------ |
-| header | `X-Request-ID` | Yes      | string | —            |
-| header | `traceparent`  | No       | string | —            |
+| In     | Field            | Required | Schema              | Applies when |
+| ------ | ---------------- | -------- | ------------------- | ------------ |
+| query  | `includeRetired` | No       | `"true"`, `"false"` | —            |
+| header | `X-Request-ID`   | Yes      | string              | —            |
+| header | `traceparent`    | No       | string              | —            |
 
 ### Request example
 
@@ -1170,7 +1174,7 @@ The Core contract defines no idempotency key for this operation. Default timeout
 
 #### HTTP 200
 
-Simulator — Read the simulator's fixed reason catalogue.
+Simulator — Read the simulator's seeded active reason catalogue.
 
 Media type `application/json` using schema `KycReviewReasons`.
 
@@ -1178,26 +1182,590 @@ Media type `application/json` using schema `KycReviewReasons`.
 {
   "items": [
     {
-      "code": "DOCUMENT_UNREADABLE",
-      "label": "Document is unreadable"
-    },
-    {
-      "code": "KYC_DOCUMENT_MISMATCH",
-      "label": "Document details do not match the agent record"
-    },
-    {
       "code": "DOCUMENT_EXPIRED",
-      "label": "Document has expired"
+      "label": "Document has expired",
+      "labelEn": "Document has expired",
+      "labelHi": "दस्तावेज़ की अवधि समाप्त हो गई है",
+      "status": "active",
+      "scope": "both",
+      "version": 1
+    },
+    {
+      "code": "DOCUMENT_UNREADABLE",
+      "label": "Document is unreadable",
+      "labelEn": "Document is unreadable",
+      "labelHi": "दस्तावेज़ पढ़ा नहीं जा सकता",
+      "status": "active",
+      "scope": "both",
+      "version": 1
     },
     {
       "code": "INFORMATION_MISMATCH",
-      "label": "Submitted information does not match"
+      "label": "Submitted information does not match",
+      "labelEn": "Submitted information does not match",
+      "labelHi": "दिया गया विवरण मेल नहीं खाता",
+      "status": "active",
+      "scope": "both",
+      "version": 1
+    },
+    {
+      "code": "KYC_DOCUMENT_MISMATCH",
+      "label": "Document details do not match the agent record",
+      "labelEn": "Document details do not match the agent record",
+      "labelHi": "दस्तावेज़ का विवरण एजेंट रिकॉर्ड से मेल नहीं खाता",
+      "status": "active",
+      "scope": "both",
+      "version": 1
     },
     {
       "code": "OTHER",
-      "label": "Other (see remark)"
+      "label": "Other (see remark)",
+      "labelEn": "Other (see remark)",
+      "labelHi": "अन्य (टिप्पणी देखें)",
+      "status": "active",
+      "scope": "both",
+      "version": 1
     }
   ]
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Send an invalid includeRetired value.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/kyc/reasons`
+
+Add a KYC review rejection reason to the catalogue
+
+### Request schema
+
+| In     | Field             | Required | Schema                                     | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------ | ------------ |
+| header | `X-Request-ID`    | Yes      | string                                     | —            |
+| header | `traceparent`     | No       | string                                     | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                               | —            |
+| Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$` | —            |
+| Body   | `code`            | Yes      | string, pattern `^[A-Z][A-Z0-9_]{1,63}$`   | —            |
+| Body   | `labelEn`         | Yes      | string, min length `1`, max length `200`   | —            |
+| Body   | `labelHi`         | Yes      | string, min length `1`, max length `200`   | —            |
+| Body   | `scope`           | Yes      | `"document"`, `"case"`, `"both"`           | —            |
+
+### Request example
+
+```http
+POST /v1/kyc/reasons
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+traceparent: 00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01
+Content-Type: application/json
+
+{
+  "code": "CUSTOM_GLARE_ON_ID",
+  "labelEn": "Flash glare on ID",
+  "labelHi": "आईडी पर चमक है",
+  "scope": "document",
+  "actorRef": "admin_1",
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same step or catalogue write with the same key and body to recover the original result. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 `CUSTOM_GLARE_ON_ID`
+
+Simulator — Create a new document reason.
+
+Media type `application/json` using schema `KycReviewReasonItem`.
+
+```json
+{
+  "code": "CUSTOM_GLARE_ON_ID",
+  "labelEn": "Flash glare on ID",
+  "labelHi": "आईडी पर चमक है",
+  "scope": "document",
+  "label": "Flash glare on ID",
+  "status": "active",
+  "version": 1
+}
+```
+
+#### HTTP 409 `KYC_REASON_CODE_EXISTS`
+
+Simulator — Repeat the code with a new key.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "KYC_REASON_CODE_EXISTS",
+  "reason": "SIM_KYC_REASON_CREATE_CODE_EXISTS",
+  "detail": "A rejection reason with this code already exists.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Omit labelEn.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `PUT /v1/kyc/reasons/{code}`
+
+Update labels or scope on a KYC review rejection reason
+
+### Request schema
+
+| In     | Field             | Required | Schema                                     | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------ | ------------ |
+| path   | `code`            | Yes      | string, pattern `^[A-Z][A-Z0-9_]{1,63}$`   | —            |
+| header | `X-Request-ID`    | Yes      | string                                     | —            |
+| header | `traceparent`     | No       | string                                     | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                               | —            |
+| Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$` | —            |
+| Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`   | —            |
+| Body   | `labelEn`         | Yes      | string, min length `1`, max length `200`   | —            |
+| Body   | `labelHi`         | Yes      | string, min length `1`, max length `200`   | —            |
+| Body   | `scope`           | No       | `"document"`, `"case"`, `"both"`           | —            |
+
+### Request example
+
+```http
+PUT /v1/kyc/reasons/CUSTOM_GLARE_ON_ID
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 913468a4-b24c-44e7-9b25-7b7cf592d5fe
+Content-Type: application/json
+
+{
+  "labelEn": "Strong glare on ID",
+  "labelHi": "आईडी पर तेज़ चमक",
+  "actorRef": "admin_1",
+  "clientRef": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "expectedVersion": 1
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same step or catalogue write with the same key and body to recover the original result. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 `CUSTOM_GLARE_ON_ID`
+
+Simulator — Edit the labels of the new reason.
+
+Media type `application/json` using schema `KycReviewReasonItem`.
+
+```json
+{
+  "code": "CUSTOM_GLARE_ON_ID",
+  "labelEn": "Strong glare on ID",
+  "labelHi": "आईडी पर तेज़ चमक",
+  "scope": "document",
+  "label": "Strong glare on ID",
+  "status": "active",
+  "version": 2
+}
+```
+
+#### HTTP 404 `KYC_REASON_NOT_FOUND`
+
+Simulator — Use an unknown reason code.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "KYC_REASON_NOT_FOUND",
+  "reason": "SIM_KYC_REASON_UPDATE_TARGET_UNKNOWN",
+  "detail": "We couldn't find that rejection reason.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `KYC_REASON_VERSION_MISMATCH`
+
+Simulator — Send a stale expectedVersion.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "KYC_REASON_VERSION_MISMATCH",
+  "reason": "SIM_KYC_REASON_UPDATE_VERSION_CHANGED",
+  "detail": "Refresh and try updating the rejection reason again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Omit expectedVersion.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/kyc/reasons/{code}/retire`
+
+Retire a KYC review rejection reason from new decisions
+
+### Request schema
+
+| In     | Field             | Required | Schema                                     | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------ | ------------ |
+| path   | `code`            | Yes      | string, pattern `^[A-Z][A-Z0-9_]{1,63}$`   | —            |
+| header | `X-Request-ID`    | Yes      | string                                     | —            |
+| header | `traceparent`     | No       | string                                     | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                               | —            |
+| Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$` | —            |
+| Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`   | —            |
+
+### Request example
+
+```http
+POST /v1/kyc/reasons/CUSTOM_GLARE_ON_ID/retire
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: ecab0cce-94ad-4294-a365-ed650504a574
+Content-Type: application/json
+
+{
+  "actorRef": "admin_1",
+  "clientRef": "ecab0cce-94ad-4294-a365-ed650504a574",
+  "expectedVersion": 2
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same step or catalogue write with the same key and body to recover the original result. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 `CUSTOM_GLARE_ON_ID`
+
+Simulator — Retire the edited reason.
+
+Media type `application/json` using schema `KycReviewReasonItem`.
+
+```json
+{
+  "code": "CUSTOM_GLARE_ON_ID",
+  "labelEn": "Strong glare on ID",
+  "labelHi": "आईडी पर तेज़ चमक",
+  "scope": "document",
+  "label": "Strong glare on ID",
+  "status": "retired",
+  "version": 3
+}
+```
+
+#### HTTP 404 `KYC_REASON_NOT_FOUND`
+
+Simulator — Use an unknown reason code.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "KYC_REASON_NOT_FOUND",
+  "reason": "SIM_KYC_REASON_STATUS_TARGET_UNKNOWN",
+  "detail": "We couldn't find that rejection reason.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `KYC_REASON_VERSION_MISMATCH`
+
+Simulator — Send a stale expectedVersion.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "KYC_REASON_VERSION_MISMATCH",
+  "reason": "SIM_KYC_REASON_STATUS_VERSION_CHANGED",
+  "detail": "Refresh and try updating the rejection reason again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Omit expectedVersion.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/kyc/reasons/{code}/restore`
+
+Restore a retired KYC review rejection reason
+
+### Request schema
+
+| In     | Field             | Required | Schema                                     | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------ | ------------ |
+| path   | `code`            | Yes      | string, pattern `^[A-Z][A-Z0-9_]{1,63}$`   | —            |
+| header | `X-Request-ID`    | Yes      | string                                     | —            |
+| header | `traceparent`     | No       | string                                     | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                          | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                               | —            |
+| Body   | `actorRef`        | Yes      | string, pattern `^[A-Za-z0-9._:-]{1,128}$` | —            |
+| Body   | `expectedVersion` | Yes      | integer, min `1`, max `9007199254740991`   | —            |
+
+### Request example
+
+```http
+POST /v1/kyc/reasons/CUSTOM_GLARE_ON_ID/restore
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 84ed72b4-6688-4051-a43e-40079582d7b6
+Content-Type: application/json
+
+{
+  "actorRef": "admin_1",
+  "clientRef": "84ed72b4-6688-4051-a43e-40079582d7b6",
+  "expectedVersion": 3
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same step or catalogue write with the same key and body to recover the original result. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200 `CUSTOM_GLARE_ON_ID`
+
+Simulator — Restore the retired reason.
+
+Media type `application/json` using schema `KycReviewReasonItem`.
+
+```json
+{
+  "code": "CUSTOM_GLARE_ON_ID",
+  "labelEn": "Strong glare on ID",
+  "labelHi": "आईडी पर तेज़ चमक",
+  "scope": "document",
+  "label": "Strong glare on ID",
+  "status": "active",
+  "version": 4
+}
+```
+
+#### HTTP 404 `KYC_REASON_NOT_FOUND`
+
+Simulator — Use an unknown reason code.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "KYC_REASON_NOT_FOUND",
+  "reason": "SIM_KYC_REASON_STATUS_TARGET_UNKNOWN",
+  "detail": "We couldn't find that rejection reason.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `KYC_REASON_VERSION_MISMATCH`
+
+Simulator — Send a stale expectedVersion.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "KYC_REASON_VERSION_MISMATCH",
+  "reason": "SIM_KYC_REASON_STATUS_VERSION_CHANGED",
+  "detail": "Refresh and try updating the rejection reason again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Omit expectedVersion.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
 }
 ```
 

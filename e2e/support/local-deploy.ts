@@ -15,6 +15,9 @@ export const kycOrigin = () =>
 export const adminApiOrigin = () =>
   process.env.ADMIN_API_ORIGIN ||
   `https://${process.env.ADMIN_API_DOMAIN || "admin-api.v2.localhost"}:${process.env.HTTPS_PORT || 8443}`;
+export const salesOrigin = () =>
+  process.env.SALES_ORIGIN ||
+  `https://${process.env.SALES_DOMAIN || "sales.v2.localhost"}:${process.env.HTTPS_PORT || 8443}`;
 
 // Decrypt in memory; do not expose sops output or errors in test logs.
 export async function localSecrets(name: "local.env.enc" | "fixtures.env.enc") {

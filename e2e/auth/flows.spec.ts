@@ -9,7 +9,7 @@ import {
   resetFixtures,
   solvePageCaptcha,
 } from "../support/helpers";
-import { openAccountMenu, primaryNavigation } from "../support/navigation";
+import { openAccountMenu, openSecurityMenu, primaryNavigation } from "../support/navigation";
 
 test.beforeEach(async () => {
   await resetFixtures();
@@ -66,6 +66,11 @@ async function signInWithPin(page: Page, mobile: string, pin = process.env.TEST_
 
 async function accountAction(page: Page, name: string) {
   const menu = await openAccountMenu(page);
+  await menu.getByRole("menuitem", { name, exact: true }).click();
+}
+
+async function securityAction(page: Page, name: string) {
+  const menu = await openSecurityMenu(page);
   await menu.getByRole("menuitem", { name, exact: true }).click();
 }
 
@@ -325,7 +330,7 @@ test("PIN login", async ({ page }) => {
 
 test("changes the PIN and signs in with the new PIN", async ({ page }) => {
   await signInWithPin(page, fixtures.ready);
-  await accountAction(page, "Change PIN");
+  await securityAction(page, "Change PIN");
   await expect(page).toHaveURL(/\/profile\/pin$/);
   const next = newFactor();
   await page.getByLabel("Current PIN", { exact: true }).fill(process.env.TEST_FIXTURE_PIN!);
@@ -339,7 +344,7 @@ test("changes the PIN and signs in with the new PIN", async ({ page }) => {
 
 test("changes the TPIN and blocks money transactions during the cooldown", async ({ page }) => {
   await signInWithPin(page, fixtures.ready);
-  await accountAction(page, "Change TPIN");
+  await securityAction(page, "Change TPIN");
   await expect(page).toHaveURL(/\/profile\/tpin$/);
   const challenge = captureOtpChallenge(page, "/portal/auth/v1/tpin/change/otp");
   await page.getByRole("button", { name: "Send OTP", exact: true }).click();
@@ -381,7 +386,7 @@ test("changes the TPIN and blocks money transactions during the cooldown", async
 
 test("changes the password and signs in with the new password", async ({ page }) => {
   await signInWithPin(page, fixtures.ready);
-  await accountAction(page, "Change password");
+  await securityAction(page, "Change password");
   await expect(page).toHaveURL(/\/profile\/password$/);
   const next = "Monsoon-Lantern-82";
   await page.getByLabel(/^Current password/).fill(process.env.TEST_FIXTURE_PASSWORD!);

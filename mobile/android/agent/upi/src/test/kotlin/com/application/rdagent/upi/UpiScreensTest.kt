@@ -1,7 +1,10 @@
 package com.application.rdagent.upi
 
+import androidx.navigation.compose.composable
 import androidx.lifecycle.Lifecycle
+import androidx.navigation.compose.composable
 import androidx.lifecycle.LifecycleOwner
+import androidx.navigation.compose.composable
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import org.junit.Assert.assertEquals
@@ -407,5 +410,39 @@ class UpiScreensTest {
         rule.runOnUiThread { owner.registry.currentState = Lifecycle.State.RESUMED }
         rule.mainClock.advanceTimeBy(10_000L)
         assertTrue(refreshes > inForeground)
+    }
+
+    @Test
+    fun cancellingFirstLoadOnLeaveStillLoadsOnSecondVisit() {
+        var limitsCalls = 0
+        val host = FakeUpiHost(
+            getHandler = { path ->
+                if (path == "/app/upi/v1/limits") {
+                    limitsCalls++
+                    if (limitsCalls == 1) throw kotlinx.coroutines.CancellationException("left screen")
+                    dev.rd.kit.core.http.RawHttpResponse(200, """{"minAmount":100,"maxAmount":100000,"dailyLimit":500000,"feeRate":0.0}""".toByteArray(), null, "req-1", 5)
+                } else if (path == "/app/upi/v1/dynamic-qr/limits") {
+                    dev.rd.kit.core.http.RawHttpResponse(200, """{"minAmount":100,"maxAmount":100000,"dailyLimit":500000,"feeRate":0.0}""".toByteArray(), null, "req-1", 5)
+                } else {
+                    dev.rd.kit.core.http.RawHttpResponse(200, """{"items":[],"nextCursor":null}""".toByteArray(), null, "req-1", 5)
+                }
+            },
+        )
+        lateinit var nav: androidx.navigation.NavHostController
+        rule.setContent {
+            nav = androidx.navigation.compose.rememberNavController()
+            KitTheme {
+                androidx.navigation.compose.NavHost(navController = nav, startDestination = "start") {
+                    composable("start") {}
+                    UpiModule.register(this, host)
+                }
+            }
+        }
+        rule.runOnIdle { nav.navigate(UpiRoutes.HOME) }
+        rule.waitUntil(3_000L) { limitsCalls == 1 }
+        rule.runOnIdle { nav.popBackStack() }
+        rule.mainClock.advanceTimeBy(1_000L)
+        rule.runOnIdle { nav.navigate(UpiRoutes.HOME) }
+        rule.waitUntil(3_000L) { limitsCalls == 2 }
     }
 }

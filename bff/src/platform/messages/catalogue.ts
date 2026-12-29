@@ -1799,6 +1799,81 @@ export const messages = {
     en: "Mobile number can only be changed while the lead is new.",
     hi: "मोबाइल नंबर केवल तब बदला जा सकता है जब लीड नई हो।",
   },
+  SALES_DSR_FORBIDDEN: {
+    en: "You do not have permission to view daily sales activity.",
+    hi: "आपको दैनिक बिक्री गतिविधि देखने की अनुमति नहीं है।",
+  },
+  SALES_DSR_NOT_FOUND: { en: "Employee not found.", hi: "कर्मचारी नहीं मिला।" },
+  SALES_REPORTS_FORBIDDEN: {
+    en: "You do not have permission to view reports.",
+    hi: "आपको रिपोर्ट देखने की अनुमति नहीं है।",
+  },
+  SALES_REPORT_NOT_FOUND: {
+    en: "This report is not available to you.",
+    hi: "यह रिपोर्ट आपके लिए उपलब्ध नहीं है।",
+  },
+  SALES_REPORT_CHANGED: {
+    en: "This report was updated. Open it again.",
+    hi: "यह रिपोर्ट बदल गई है। इसे फिर से खोलें।",
+  },
+  SALES_REPORT_FILE_ONLY: {
+    en: "This report is available only as a file.",
+    hi: "यह रिपोर्ट केवल फ़ाइल के रूप में मिलती है।",
+  },
+  SALES_REPORT_TOO_LARGE: {
+    en: "This report took too long. Choose fewer days or more filters.",
+    hi: "रिपोर्ट में बहुत समय लगा। कम दिन या ज़्यादा फ़िल्टर चुनें।",
+  },
+  SALES_REPORT_NO_FILE: {
+    en: "This report cannot be downloaded this way.",
+    hi: "यह रिपोर्ट इस तरह डाउनलोड नहीं हो सकती।",
+  },
+  SALES_REPORT_FILE_TOO_LONG: {
+    en: "There are too many rows to download at once. Choose fewer days or more filters.",
+    hi: "एक साथ डाउनलोड के लिए पंक्तियाँ बहुत ज़्यादा हैं। कम दिन या ज़्यादा फ़िल्टर चुनें।",
+  },
+  SALES_REPORT_EXPORT_BUSY: {
+    en: "Your last file is still being prepared. Try again when it is ready.",
+    hi: "आपकी पिछली फ़ाइल अभी तैयार हो रही है। उसके बाद फिर कोशिश करें।",
+  },
+  SALES_REPORT_EXPORT_NOT_FOUND: {
+    en: "This file is not available to you.",
+    hi: "यह फ़ाइल आपके लिए उपलब्ध नहीं है।",
+  },
+  SALES_REPORT_EXPORT_NOT_READY: {
+    en: "This file is not ready.",
+    hi: "यह फ़ाइल तैयार नहीं है।",
+  },
+  SALES_REPORT_EXPORT_EXPIRED: {
+    en: "This file has expired. Prepare it again.",
+    hi: "इस फ़ाइल का समय खत्म हो गया है। इसे फिर से तैयार करें।",
+  },
+  FIELD_REPORT_REQUIRED: { en: "Choose a value.", hi: "एक मान चुनें।" },
+  FIELD_REPORT_VALUE: { en: "Choose a valid value.", hi: "मान्य मान चुनें।" },
+  FIELD_REPORT_DATE: { en: "Choose valid dates.", hi: "मान्य तारीखें चुनें।" },
+  FIELD_REPORT_RANGE: {
+    en: "Choose at most {days} days, with the start date first.",
+    hi: "अधिकतम {days} दिन चुनें, शुरुआती तारीख पहले हो।",
+  },
+  FIELD_DSR_DATE: { en: "Choose a valid date up to today.", hi: "आज तक की मान्य तारीख चुनें।" },
+  FIELD_DSR_RANGE: {
+    en: "Choose an end date on or after the start date, within 31 days including both dates.",
+    hi: "अंतिम तारीख शुरुआती तारीख से पहले नहीं हो सकती। दोनों तारीखें मिलाकर अधिकतम 31 दिन चुनें।",
+  },
+  DSR_PUNCH_IN: { en: "Punch in", hi: "पंच इन" },
+  DSR_PUNCH_OUT: { en: "Punch out", hi: "पंच आउट" },
+  DSR_LEAD_CREATED: { en: "Lead created", hi: "लीड बनाई गई" },
+  DSR_LEAD_STATUS_CHANGE: { en: "Lead status changed", hi: "लीड की स्थिति बदली" },
+  DSR_LEAD_VISIT: { en: "Lead visit", hi: "लीड विज़िट" },
+  DSR_AGENT_VISIT: { en: "Agent visit", hi: "एजेंट विज़िट" },
+  DSR_OVERDUE_CALL: { en: "Overdue call", hi: "बकाया ऋण कॉल" },
+  DSR_OVERDUE_VISIT: { en: "Overdue visit", hi: "बकाया ऋण विज़िट" },
+  DSR_NEW: { en: "New", hi: "नई" },
+  DSR_ONBOARDING_IN_PROGRESS: { en: "Onboarding in progress", hi: "ऑनबोर्डिंग जारी है" },
+  DSR_KYC_SUBMITTED: { en: "KYC submitted", hi: "केवाईसी जमा हुई" },
+  DSR_APPROVED: { en: "Approved", hi: "स्वीकृत" },
+  DSR_REJECTED: { en: "Rejected", hi: "अस्वीकृत" },
+  DSR_NOT_INTERESTED: { en: "Not interested", hi: "रुचि नहीं है" },
   SALES_TEAM_FORBIDDEN: {
     en: "You do not have permission to view the sales team.",
     hi: "आपको सेल्स टीम देखने की अनुमति नहीं है।",
@@ -1826,6 +1901,10 @@ export const messages = {
   SALES_LEAD_APPLICATION_CONFLICT: {
     en: "This lead is already linked to another application.",
     hi: "यह लीड पहले से किसी अन्य आवेदन से जुड़ी हुई है।",
+  },
+  VERSION_CONFLICT: {
+    en: "This record was updated elsewhere. Refresh and try again.",
+    hi: "यह रिकॉर्ड कहीं और अपडेट हो गया है। रिफ़्रेश करके फिर कोशिश करें।",
   },
   ASSIST_TICKET_INVALID: {
     en: "This assisted onboarding ticket is invalid or expired.",

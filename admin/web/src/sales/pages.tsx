@@ -7,6 +7,7 @@ import HierarchyPage from "./hierarchy-page";
 import LeadOptionsPage from "./lead-options-page";
 
 const pages = {
+  reports: lazy(() => import("./reports/page")),
   overdue: lazy(() => import("./overdue-page")),
   employees: EmployeesPage,
   import: EmployeeImportPage,

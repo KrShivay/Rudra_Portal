@@ -64,11 +64,14 @@ import { createHierarchyRepository } from "./modules/hierarchy/repository.js";
 import { registerHierarchyRoutes } from "./modules/hierarchy/routes.js";
 import { createOverdueRepository } from "./modules/overdue/repository.js";
 import { registerOverdueRoutes } from "./modules/overdue/routes.js";
+import { createReportConfigRepository } from "./modules/report-config/repository.js";
+import { registerReportConfigRoutes } from "./modules/report-config/routes.js";
 import { createCoreReviews, type CoreReviews } from "./modules/kyc/core.js";
 import { registerKycRoutes } from "./modules/kyc/routes.js";
 import { createCoreTransport } from "./platform/core.js";
 import type { Config } from "./platform/config.js";
 import type { Database } from "./platform/db.js";
+import { errorTag } from "@rd/server-kit/error-tag";
 import { reportSentryError } from "@rd/server-kit/sentry";
 import { banners, notices } from "./platform/db-schema.js";
 import { ApplicationError, fieldErrorsSchema, mapError, problemSchema } from "./platform/errors.js";
@@ -156,7 +159,10 @@ export async function buildApp(
       status: problem.status,
     };
     if (problem.status >= 500) {
-      request.log.error(fields, "Request failed");
+      request.log.error(
+        problem.reason === "UNHANDLED_EXCEPTION" ? { ...fields, ...errorTag(error) } : fields,
+        "Request failed",
+      );
       reportSentryError(error, {
         requestId: request.id,
         code: problem.code,
@@ -304,6 +310,9 @@ export async function buildApp(
   );
   await mountWithValidation("/admin/overdue/v1", (api) =>
     registerOverdueRoutes(api, createOverdueRepository(db), auth),
+  );
+  await mountWithValidation("/admin/report-config/v1", (api) =>
+    registerReportConfigRoutes(api, createReportConfigRepository(db), auth),
   );
   const transport = createCoreTransport(config);
   app.addHook("onClose", transport.close);

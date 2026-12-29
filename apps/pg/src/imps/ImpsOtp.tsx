@@ -34,6 +34,7 @@ export function ImpsOtp({
   const [checking, setChecking] = useState(false);
   const cooldown = useRemainingSeconds(challenge ? Date.parse(challenge.resendAvailableAt) : 0);
   const remaining = useRemainingSeconds(challenge ? Date.parse(challenge.expiresAt) : 0);
+  const expired = Boolean(challenge && remaining === 0);
   const busy = sending.isLoading || checking;
 
   async function sendCode() {
@@ -76,7 +77,17 @@ export function ImpsOtp({
   }
 
   return (
-    <TransferForm form={form} busy={busy} onSubmit={() => void (challenge ? check() : sendCode())}>
+    <TransferForm
+      form={form}
+      busy={busy}
+      onSubmit={() => {
+        if (!challenge || expired) {
+          if (cooldown === 0) void sendCode();
+          return;
+        }
+        void check();
+      }}
+    >
       <Typography variant="h6" component="h3">
         {body.purpose === "view" ? msg.viewOtp : msg.paymentOtp}
       </Typography>
@@ -87,14 +98,14 @@ export function ImpsOtp({
           label={msg.otpCode}
           value={otp}
           type="password"
-          disabled={busy}
+          disabled={busy || expired}
           inputProps={{
             "data-testid": "pg-imps-otp",
             maxLength: 6,
             inputMode: "numeric",
             autoComplete: "one-time-code",
           }}
-          feedback={form.helperFor("otp", remaining === 0 ? msg.otpExpired : undefined)}
+          feedback={form.helperFor("otp", expired ? msg.otpExpired : msg.otpExpiresIn(remaining))}
           onChange={(event) => {
             setOtp(event.target.value.replace(/\D/g, ""));
             form.clearError("otp");
@@ -110,19 +121,22 @@ export function ImpsOtp({
         <Button testId="pg-imps-otp-back" disabled={busy} onClick={onBack}>
           {msg.back}
         </Button>
-        <Button
-          testId="pg-imps-otp-submit"
-          disabled={busy}
-          type="submit"
-          variant="contained"
-          autoFocus={showProofError}
-          aria-describedby={showProofError ? proofErrorId : undefined}
-        >
-          {challenge ? msg.continue : msg.sendOtp}
-        </Button>
+        {(!challenge || !expired) && (
+          <Button
+            testId="pg-imps-otp-submit"
+            disabled={busy}
+            type="submit"
+            variant="contained"
+            autoFocus={showProofError}
+            aria-describedby={showProofError ? proofErrorId : undefined}
+          >
+            {challenge ? msg.continue : msg.sendOtp}
+          </Button>
+        )}
         {challenge && (
           <Button
             testId="pg-imps-otp-resend"
+            variant={expired ? "contained" : undefined}
             disabled={busy || cooldown > 0}
             onClick={() => void sendCode()}
           >

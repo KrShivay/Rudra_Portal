@@ -175,6 +175,9 @@ class UpiViewModel(
                 responseSerializer = AppGetUpiLimitsResponse.serializer(),
             )
             _state.update { it.copy(limits = response, loadingLimits = false, limitsError = null) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingLimits = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -226,6 +229,9 @@ class UpiViewModel(
             _state.update {
                 it.copy(dynamicQrLimits = response, loadingDynamicQrLimits = false, dynamicQrLimitsError = null)
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingDynamicQrLimits = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -743,6 +749,9 @@ class UpiViewModel(
                     historyError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingHistory = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()

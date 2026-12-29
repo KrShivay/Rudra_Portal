@@ -90,7 +90,11 @@ it("sends credit to a consented agent and opens the invoice", async () => {
   expect(screen.getByText("Two hundred fifty rupees and fifty paise")).toBeVisible();
   fill("Remarks (optional)", "Float top-up");
   fireEvent.click(button("Next"));
-  expect(await screen.findByText("Total wallet debit")).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Transfer breakdown" })).toHaveTextContent(
+    "Total wallet debit",
+  );
+  // The debit is visible, so the projected balance must stay hidden until asked for.
+  expect(screen.getByText(/After this transfer/)).not.toHaveTextContent(/\d/);
   fill("TPIN", "111111");
   fireEvent.click(button("Confirm transfer"));
   expect(await screen.findByText("The TPIN you entered is incorrect.")).toBeVisible();

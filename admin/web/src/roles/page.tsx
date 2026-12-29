@@ -69,7 +69,6 @@ export default function RolesPage() {
     { skip: !selectedRoleId },
   );
 
-
   const [createRole] = usePostAdminRolesV1RolesMutation();
   const [updateRole] = usePatchAdminRolesV1RolesByIdMutation();
   const [createResp] = usePostAdminRolesV1ResponsibilitiesMutation();
@@ -134,7 +133,9 @@ export default function RolesPage() {
       return;
     }
     setRoleFormError(null);
-    const summary = editingRoleId ? `update role "${roleName.trim()}"` : `create role "${roleName.trim()}"`;
+    const summary = editingRoleId
+      ? `update role "${roleName.trim()}"`
+      : `create role "${roleName.trim()}"`;
     setConfirm({
       summary,
       run: async () => {
@@ -172,7 +173,9 @@ export default function RolesPage() {
     setRespFormOpen(true);
   }
 
-  function openEditResp(resp: NonNullable<typeof responsibilitiesQuery.data>["responsibilities"][number]) {
+  function openEditResp(
+    resp: NonNullable<typeof responsibilitiesQuery.data>["responsibilities"][number],
+  ) {
     setEditingRespId(resp.id);
     setRespName(resp.name);
     setRespDesc(resp.description);
@@ -257,11 +260,7 @@ export default function RolesPage() {
         </Alert>
       )}
 
-      <Tabs
-        value={tab}
-        onChange={(_, next: number) => setTab(next)}
-        data-testid="admin-roles-tabs"
-      >
+      <Tabs value={tab} onChange={(_, next: number) => setTab(next)} data-testid="admin-roles-tabs">
         <Tab label={copy.tabs.roles} data-testid="admin-roles-tab-roles" />
         <Tab label={copy.tabs.responsibilities} data-testid="admin-roles-tab-responsibilities" />
         <Tab label={copy.tabs.assignments} data-testid="admin-roles-tab-assignments" />
@@ -286,11 +285,7 @@ export default function RolesPage() {
                 </Button>
               ))}
             </Stack>
-            <Button
-              variant="contained"
-              data-testid="admin-roles-add-role"
-              onClick={openNewRole}
-            >
+            <Button variant="contained" data-testid="admin-roles-add-role" onClick={openNewRole}>
               {copy.addRole}
             </Button>
           </Stack>
@@ -424,10 +419,7 @@ export default function RolesPage() {
             </Button>
           </Stack>
           {responsibilitiesQuery.isError ? (
-            <QueryError
-              error={responsibilitiesQuery.error}
-              retry={responsibilitiesQuery.refetch}
-            />
+            <QueryError error={responsibilitiesQuery.error} retry={responsibilitiesQuery.refetch} />
           ) : responsibilitiesQuery.isLoading ? (
             <Typography role="status">{copy.loading}</Typography>
           ) : !responsibilitiesQuery.data?.responsibilities.length ? (
@@ -482,7 +474,9 @@ export default function RolesPage() {
                     <Typography variant="caption" color="text.secondary">
                       {resp.permissions
                         .map((p) =>
-                          p.scopes?.length ? `${p.permission} (${p.scopes.join(", ")})` : p.permission,
+                          p.scopes?.length
+                            ? `${p.permission} (${p.scopes.join(", ")})`
+                            : p.permission,
                         )
                         .join(" · ")}
                     </Typography>
@@ -703,11 +697,7 @@ export default function RolesPage() {
                 data-testid="admin-roles-role-portal-input"
               >
                 {(["admin", "kyc", "support", "sales"] as const).map((p) => (
-                  <MenuItem
-                    key={p}
-                    value={p}
-                    data-testid={`admin-roles-role-portal-opt-${p}`}
-                  >
+                  <MenuItem key={p} value={p} data-testid={`admin-roles-role-portal-opt-${p}`}>
                     {copy.portals[p]}
                   </MenuItem>
                 ))}
@@ -753,11 +743,7 @@ export default function RolesPage() {
           <Button data-testid="admin-roles-role-cancel" onClick={() => setRoleFormOpen(false)}>
             {copy.cancel}
           </Button>
-          <Button
-            variant="contained"
-            data-testid="admin-roles-role-save"
-            onClick={submitRoleForm}
-          >
+          <Button variant="contained" data-testid="admin-roles-role-save" onClick={submitRoleForm}>
             {copy.save}
           </Button>
         </DialogActions>
@@ -771,7 +757,9 @@ export default function RolesPage() {
         fullWidth
         data-testid="admin-roles-resp-dialog"
       >
-        <DialogTitle>{editingRespId ? copy.editResponsibility : copy.addResponsibility}</DialogTitle>
+        <DialogTitle>
+          {editingRespId ? copy.editResponsibility : copy.addResponsibility}
+        </DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ pt: 1 }}>
             {submission.error && (
@@ -837,11 +825,7 @@ export default function RolesPage() {
           <Button data-testid="admin-roles-resp-cancel" onClick={() => setRespFormOpen(false)}>
             {copy.cancel}
           </Button>
-          <Button
-            variant="contained"
-            data-testid="admin-roles-resp-save"
-            onClick={submitRespForm}
-          >
+          <Button variant="contained" data-testid="admin-roles-resp-save" onClick={submitRespForm}>
             {copy.save}
           </Button>
         </DialogActions>

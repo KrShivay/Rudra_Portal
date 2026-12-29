@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent, type HTMLAttributes } from "react";
+import { useCallback, useEffect, useState, type FormEvent, type HTMLAttributes } from "react";
 import {
   DialogActions,
   DialogContent,
@@ -64,40 +64,63 @@ function RenewDialog({
   const [secondsLeft, setSecondsLeft] = useState(countdownSeconds);
   const [getRedirect, redirectState] = useGetInsuranceRenewalRedirectMutation();
   const [opened, setOpened] = useState(false);
+  const [autoStopped, setAutoStopped] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
 
   useEffect(() => {
     void getRedirect({ id: row.id });
   }, [getRedirect, row.id]);
 
   useEffect(() => {
-    if (secondsLeft <= 0) return;
+    if (secondsLeft <= 0 || autoStopped || opened) return;
     const timer = setInterval(() => {
       setSecondsLeft((prev) => (prev > 0 ? prev - 1 : 0));
     }, 1000);
     return () => clearInterval(timer);
-  }, [secondsLeft]);
+  }, [secondsLeft, autoStopped, opened]);
 
   const redirectUrl = redirectState.data?.redirectUrl;
   const safeUrl = redirectUrl?.startsWith("https://") ? redirectUrl : undefined;
 
+  const openPartner = useCallback((url: string) => {
+    setAutoStopped(true);
+    setOpened(true);
+    setSecondsLeft(0);
+    // With noopener this returns null even when the tab opens, so a blocked tab cannot be detected.
+    window.open(url, "_blank", "noopener,noreferrer");
+  }, []);
+
   useEffect(() => {
-    if (secondsLeft === 0 && safeUrl && !opened) {
-      setOpened(true);
-      window.open(safeUrl, "_blank", "noopener,noreferrer");
+    if (secondsLeft === 0 && safeUrl && !opened && !autoStopped) {
+      openPartner(safeUrl);
     }
-  }, [secondsLeft, safeUrl, opened]);
+  }, [secondsLeft, safeUrl, opened, autoStopped, openPartner]);
+
+  function handleClose() {
+    setAutoStopped(true);
+    onClose();
+  }
 
   async function copyVehicle() {
     if (!row.vehicleNumber) return;
-    await navigator.clipboard?.writeText(row.vehicleNumber);
-    notify({ message: "Vehicle number copied." });
+    setCopyFailed(false);
+    if (!navigator.clipboard?.writeText) {
+      setCopyFailed(true);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(row.vehicleNumber);
+      notify({ message: "Vehicle number copied." });
+    } catch {
+      setCopyFailed(true);
+    }
   }
 
   return (
     <Dialog
       testId="insurance-renew-dialog"
       open
-      onClose={onClose}
+      onClose={handleClose}
       maxWidth="xs"
       fullWidth
       aria-labelledby="renew-dialog-title"
@@ -112,23 +135,30 @@ function RenewDialog({
           </Typography>
           {row.vehicleNumber && (
             <Paper variant="outlined" sx={{ p: 1.25 }}>
-              <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
-                <Stack>
-                  <Typography variant="caption" color="text.secondary">
-                    Vehicle number
-                  </Typography>
-                  <Typography variant="subtitle2" sx={monoSx}>
-                    {row.vehicleNumber}
-                  </Typography>
+              <Stack spacing={1}>
+                <Stack direction="row" alignItems="center" justifyContent="space-between" gap={1}>
+                  <Stack>
+                    <Typography variant="caption" color="text.secondary">
+                      Vehicle number
+                    </Typography>
+                    <Typography variant="subtitle2" sx={{ ...monoSx, userSelect: "all" }}>
+                      {row.vehicleNumber}
+                    </Typography>
+                  </Stack>
+                  <Button
+                    data-testid="insurance-renew-copy-vehicle"
+                    size="small"
+                    variant="outlined"
+                    onClick={() => void copyVehicle()}
+                  >
+                    Copy vehicle no.
+                  </Button>
                 </Stack>
-                <Button
-                  data-testid="insurance-renew-copy-vehicle"
-                  size="small"
-                  variant="outlined"
-                  onClick={() => void copyVehicle()}
-                >
-                  Copy vehicle no.
-                </Button>
+                {copyFailed && (
+                  <Alert data-testid="insurance-renew-copy-error" severity="warning">
+                    Could not copy automatically. Select the vehicle number above to copy it.
+                  </Alert>
+                )}
               </Stack>
             </Paper>
           )}
@@ -140,7 +170,16 @@ function RenewDialog({
             <Alert data-testid="insurance-renew-invalid-url" severity="error">
               Partner redirect URL must use HTTPS.
             </Alert>
-          ) : secondsLeft > 0 ? (
+          ) : !safeUrl ? (
+            <Typography
+              data-testid="insurance-renew-loading"
+              role="status"
+              variant="body2"
+              color="text.secondary"
+            >
+              Preparing partner renewal page…
+            </Typography>
+          ) : secondsLeft > 0 && !autoStopped && !opened ? (
             <Typography
               data-testid="insurance-renew-countdown"
               role="status"
@@ -156,20 +195,22 @@ function RenewDialog({
               variant="body2"
               color="text.secondary"
             >
-              Partner renewal page ready.
+              {opened
+                ? "The partner page opens in a new tab. If you do not see it, allow pop-ups and select Open partner."
+                : "Partner renewal page ready."}
             </Typography>
           )}
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button data-testid="insurance-renew-close" onClick={onClose}>
+        <Button data-testid="insurance-renew-close" onClick={handleClose}>
           Close
         </Button>
         {safeUrl && (
           <Button
             data-testid="insurance-renew-partner"
             variant="contained"
-            onClick={() => window.open(safeUrl, "_blank", "noopener,noreferrer")}
+            onClick={() => openPartner(safeUrl)}
           >
             Open partner
           </Button>

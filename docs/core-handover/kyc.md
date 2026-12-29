@@ -204,6 +204,7 @@ Start eKYC: send the Aadhaar OTP and open a session
 | path   | `agentId`      | Yes      | string, uuid                  | —            |
 | header | `X-Request-ID` | Yes      | string                        | —            |
 | header | `traceparent`  | No       | string                        | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`             | —            |
 | Body   | `aadhaar`      | Yes      | string, pattern `^[0-9]{12}$` | —            |
 | Body   | `consent`      | Yes      | `true`                        | —            |
 
@@ -346,12 +347,13 @@ Send the Aadhaar OTP again for an open eKYC session
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `agentId`      | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
-| Body   | `sessionRef`   | Yes      | string, uuid | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
+| Body   | `sessionRef`   | Yes      | string, uuid      | —            |
 
 ### Request example
 
@@ -513,6 +515,7 @@ Verify the Aadhaar OTP; the session then waits for the biometric
 | path   | `agentId`      | Yes      | string, uuid                 | —            |
 | header | `X-Request-ID` | Yes      | string                       | —            |
 | header | `traceparent`  | No       | string                       | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`            | —            |
 | Body   | `sessionRef`   | Yes      | string, uuid                 | —            |
 | Body   | `otp`          | Yes      | string, pattern `^[0-9]{6}$` | —            |
 
@@ -690,6 +693,7 @@ Submit the fingerprint capture and complete eKYC
 | path   | `agentId`          | Yes      | string, uuid                               | —            |
 | header | `X-Request-ID`     | Yes      | string                                     | —            |
 | header | `traceparent`      | No       | string                                     | —            |
+| header | `X-Agent-Geo`      | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `sessionRef`       | Yes      | string, uuid                               | —            |
 | Body   | `pidData`          | Yes      | string, min length `1`, max length `20000` | —            |
 | Body   | `deviceInfo`       | Yes      | object                                     | —            |

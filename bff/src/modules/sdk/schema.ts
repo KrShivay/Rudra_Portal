@@ -1,3 +1,4 @@
+import { SALES_CLIENT_ID } from "@rd/server-kit/sales-visibility";
 import type { SdkConfig } from "@rd/server-kit/sdk-config";
 import { sql } from "drizzle-orm";
 import {
@@ -285,7 +286,7 @@ export const attendanceGeofencePoints = pgTable(
 );
 
 // Reserved by migration 0067. Partner credentials cannot mint sessions for this client.
-export const SALES_CLIENT_ID = "cf7006b3-bc17-4ac5-a872-bcc9cdb5e5eb";
+export { SALES_CLIENT_ID };
 
 export const attendanceEvents = pgTable(
   "attendance_events",

@@ -207,7 +207,7 @@ function Balance({
                 flexShrink: 0,
                 px: 1.5,
                 borderRadius: "var(--rd-fx-radius-pill)",
-                bgcolor: "var(--rd-fx-primary-foreground)",
+                bgcolor: "var(--rd-p-navigation-active-text)",
                 color: "var(--rd-fx-band)",
                 "&:hover": { bgcolor: "var(--rd-fx-band-link)" },
               }
@@ -396,7 +396,7 @@ function CompactHero({
       sx={{
         p: 1.5,
         bgcolor: "var(--rd-fx-band)",
-        color: "var(--rd-fx-primary-foreground)",
+        color: "var(--rd-p-navigation-active-text)",
         border: "1px solid var(--rd-fx-band-border)",
         borderRadius: "0 0 28px 28px",
         "& :focus-visible, & .Mui-focusVisible": { outlineColor: "var(--rd-fx-band-link)" },

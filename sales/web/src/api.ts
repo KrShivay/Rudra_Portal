@@ -5,6 +5,13 @@ import {
   type Problem,
   type SalesAttendanceDayApiArg,
   type SalesAuthLoginApiArg,
+  type SalesReportsDownloadApiArg,
+  type SalesReportsExportCreateApiArg,
+  type SalesReportsRunApiArg,
+  type SalesReportsLookupApiArg,
+  type SalesDsrActivitiesApiArg,
+  type SalesDsrDetailApiArg,
+  type SalesDsrListApiArg,
   type SalesOverdueListApiArg,
   type SalesOverdueSearchApiArg,
   type SalesJoinersListApiArg,
@@ -69,23 +76,31 @@ export function createClient(
     }
   }
 
-  async function fetchPhoto(path: string): Promise<Blob> {
+  async function fetchBlob(
+    path: string,
+    init?: { method?: string; body?: unknown; accept?: string },
+  ): Promise<Blob> {
     const current = generation;
     const fix = getGeoFix();
     if (!fix || Date.now() - fix.fixAt >= 240000) {
       return handleHttpError(428, undefined, current);
     }
+    const headers: Record<string, string> = {
+      "X-Requested-With": "sales",
+      "X-Geo": formatGeoHeader(fix),
+      "X-Request-ID": crypto.randomUUID(),
+      "Accept-Language": document.documentElement.lang || "en",
+    };
+    if (init?.accept) headers.Accept = init.accept;
+    if (init?.body !== undefined) headers["Content-Type"] = "application/json";
     const response = await fetch(origin + path, {
+      method: init?.method ?? "GET",
       credentials: "include",
       cache: "no-store",
       redirect: "error",
       referrerPolicy: "no-referrer",
-      headers: {
-        "X-Requested-With": "sales",
-        "X-Geo": formatGeoHeader(fix),
-        "X-Request-ID": crypto.randomUUID(),
-        "Accept-Language": document.documentElement.lang || "en",
-      },
+      headers,
+      ...(init?.body !== undefined ? { body: JSON.stringify(init.body) } : {}),
     });
     if (!response.ok) {
       let data: Partial<Problem> | undefined;
@@ -124,8 +139,32 @@ export function createClient(
     leadsSearch: (body: SalesLeadsSearchApiArg["body"]) =>
       read(dispatch(e.salesLeadsSearch.initiate({ body }, post))),
     leadDetail: (id: string) => read(dispatch(e.salesLeadsDetail.initiate({ id }, fresh))),
-    leadPhoto: (id: string) => fetchPhoto(`/sales/leads/v1/${encodeURIComponent(id)}/photo`),
-    visitPhoto: (id: string) => fetchPhoto(`/sales/visits/v1/${encodeURIComponent(id)}/photo`),
+    leadPhoto: (id: string) => fetchBlob(`/sales/leads/v1/${encodeURIComponent(id)}/photo`),
+    visitPhoto: (id: string) => fetchBlob(`/sales/visits/v1/${encodeURIComponent(id)}/photo`),
+    reportsList: () => read(dispatch(e.salesReportsList.initiate(undefined, fresh))),
+    reportDetail: (id: string) => read(dispatch(e.salesReportsDetail.initiate({ id }, fresh))),
+    reportRun: (args: SalesReportsRunApiArg) =>
+      read(dispatch(e.salesReportsRun.initiate(args, post))),
+    reportLookup: (args: SalesReportsLookupApiArg) =>
+      read(dispatch(e.salesReportsLookup.initiate(args, post))),
+    reportDownload: (args: SalesReportsDownloadApiArg) =>
+      fetchBlob(`/sales/reports/v1/${encodeURIComponent(args.id)}/download`, {
+        method: "POST",
+        accept: "text/csv",
+        body: args.body,
+      }),
+    reportExportCreate: (args: SalesReportsExportCreateApiArg) =>
+      read(dispatch(e.salesReportsExportCreate.initiate(args, post))),
+    reportExportsList: () => read(dispatch(e.salesReportsExportList.initiate(undefined, fresh))),
+    reportExportFile: (id: string) =>
+      fetchBlob(`/sales/reports/v1/exports/${encodeURIComponent(id)}/file`, {
+        accept: "text/csv",
+      }),
+    dsrList: (args: SalesDsrListApiArg) => read(dispatch(e.salesDsrList.initiate(args, fresh))),
+    dsrDetail: (args: SalesDsrDetailApiArg) =>
+      read(dispatch(e.salesDsrDetail.initiate(args, fresh))),
+    dsrActivities: (args: SalesDsrActivitiesApiArg) =>
+      read(dispatch(e.salesDsrActivities.initiate(args, fresh))),
     overdueList: (args: SalesOverdueListApiArg) =>
       read(dispatch(e.salesOverdueList.initiate(args, fresh))),
     overdueSearch: (body: SalesOverdueSearchApiArg["body"]) =>
@@ -134,9 +173,9 @@ export function createClient(
     overdueHistory: (id: string, cursor?: string) =>
       read(dispatch(e.salesOverdueHistory.initiate({ id, cursor }, fresh))),
     overdueProof: (id: string) =>
-      fetchPhoto(`/sales/overdue/v1/interactions/${encodeURIComponent(id)}/photo/proof`),
+      fetchBlob(`/sales/overdue/v1/interactions/${encodeURIComponent(id)}/photo/proof`),
     overdueShop: (id: string) =>
-      fetchPhoto(`/sales/overdue/v1/interactions/${encodeURIComponent(id)}/photo/shop`),
+      fetchBlob(`/sales/overdue/v1/interactions/${encodeURIComponent(id)}/photo/shop`),
     joinersList: (args: SalesJoinersListApiArg) =>
       read(dispatch(e.salesJoinersList.initiate(args, fresh))),
     joinersSearch: (body: SalesJoinersSearchApiArg["body"]) =>

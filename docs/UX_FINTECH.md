@@ -1,4 +1,4 @@
-# Fintech UI refresh (UX2)
+# UI guide
 
 The one UI brief for web, admin, KYC and (where it applies) the agent app. It covers the UX revamp (owner, 19 November 2026), the fintech refresh (owner, 20 November 2026; inspired by the shadcn default dashboard and the "Liner" admin template, with no code or assets copied) and the UI review rules (11–14 December 2026). The project rules still apply.
 
@@ -89,6 +89,27 @@ The source of truth is the owner's design handoff `rudra-design/` (HANDOFF.md, t
 ## Review
 
 Visual specs at 1440 px and mobile, light and dark, for every changed screen. The owner approves the screenshots; approved screens become the bar for later ones.
+
+## Review questions
+
+From the portal review of 29 December 2026. Walk the whole task, not a single screen, and follow a shared component into the other services.
+
+- **Navigation.** Can users discover every choice and identify the active service after scrolling, direct entry and Back?
+- **Controls.** Are touch targets associated with the right item, with distinct primary, secondary and close actions and visible keyboard focus?
+- **Progress.** Are the current step and next action predictable during validation, busy states and label wrapping?
+- **Layout.** Do card edges, content and actions align without empty panels, doubled gaps or holes when optional content disappears?
+- **Amounts.** Can users compare fees, totals and remaining limits quickly, including long figures and empty activity states?
+- **Themes.** Do borders, contrast and sticky columns remain clear at rest, on hover and during scrolling in both themes?
+- **Guidance.** Are instructions readable as separate topics and identity, status and change actions grouped without repetitive headings?
+- **Record identity.** Can users distinguish similar records visually and by accessible name before selecting, paying or removing one?
+- **Blocked actions.** Does the unavailable action explain why, when it becomes usable and what the user can do locally?
+- **Dependent fields.** Are prerequisites, resets, loading, empty results and service failures clear? Can a late response overwrite a newer choice?
+- **Drafts.** Is lost work explained before switching, with a safe way to cancel? Are credentials cleared independently of ordinary fields?
+- **Decision context.** Are the recipient, applicable rules and financial consequences visible before commitment on a phone?
+- **Diagnostics.** Is essential context immediately visible, expansion obvious and sensitive information protected when copied?
+- **Navigation state.** Do equivalent links follow the same route, prompt once and preserve pending work without restoring a discarded screen?
+- **Timed tasks.** Do instructions, warnings and recovery reflect actual elapsed time, including after sleep or loss of focus?
+- **Honest messages.** Do Copied, Ready and Opened appear only after it really happened? Can a hidden value be worked out from figures shown next to it?
 
 ## Implementation notes
 

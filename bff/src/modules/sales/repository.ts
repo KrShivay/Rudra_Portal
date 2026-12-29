@@ -49,42 +49,43 @@ export type SalesRotateResult =
 
 export type SalesRepository = ReturnType<typeof createSalesRepository>;
 
+/** What a sales role may do now; a role or responsibility that is switched off gives nothing. */
+export async function loadPermissions(tx: Tx | Database["db"], roleId: string): Promise<string[]> {
+  const rows = await tx
+    .selectDistinct({ permission: backofficeResponsibilityPermissions.permission })
+    .from(backofficeRoles)
+    .innerJoin(
+      backofficeRoleResponsibilities,
+      eq(backofficeRoleResponsibilities.roleId, backofficeRoles.id),
+    )
+    .innerJoin(
+      backofficeResponsibilities,
+      eq(backofficeResponsibilities.id, backofficeRoleResponsibilities.responsibilityId),
+    )
+    .innerJoin(
+      backofficeResponsibilityPermissions,
+      eq(backofficeResponsibilityPermissions.responsibilityId, backofficeResponsibilities.id),
+    )
+    .where(
+      and(
+        eq(backofficeRoles.id, roleId),
+        eq(backofficeRoles.portal, "sales"),
+        eq(backofficeRoles.status, "active"),
+        eq(backofficeResponsibilities.status, "active"),
+        like(backofficeResponsibilityPermissions.permission, "sales.%"),
+      ),
+    );
+  return rows
+    .map((row) => row.permission)
+    .filter((permission) => permission.startsWith("sales."))
+    .sort();
+}
+
 export function createSalesRepository(
   db: Database["db"],
   config: Config,
   clock = () => new Date(),
 ) {
-  async function loadPermissions(tx: Tx | Database["db"], roleId: string): Promise<string[]> {
-    const rows = await tx
-      .selectDistinct({ permission: backofficeResponsibilityPermissions.permission })
-      .from(backofficeRoles)
-      .innerJoin(
-        backofficeRoleResponsibilities,
-        eq(backofficeRoleResponsibilities.roleId, backofficeRoles.id),
-      )
-      .innerJoin(
-        backofficeResponsibilities,
-        eq(backofficeResponsibilities.id, backofficeRoleResponsibilities.responsibilityId),
-      )
-      .innerJoin(
-        backofficeResponsibilityPermissions,
-        eq(backofficeResponsibilityPermissions.responsibilityId, backofficeResponsibilities.id),
-      )
-      .where(
-        and(
-          eq(backofficeRoles.id, roleId),
-          eq(backofficeRoles.portal, "sales"),
-          eq(backofficeRoles.status, "active"),
-          eq(backofficeResponsibilities.status, "active"),
-          like(backofficeResponsibilityPermissions.permission, "sales.%"),
-        ),
-      );
-    return rows
-      .map((row) => row.permission)
-      .filter((permission) => permission.startsWith("sales."))
-      .sort();
-  }
-
   async function loadProfileFromRow(
     tx: Tx | Database["db"],
     row: {

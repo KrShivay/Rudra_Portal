@@ -2,6 +2,7 @@ import { useId, useState } from "react";
 import { Link } from "react-router-dom";
 import { Card } from "@mui/material";
 import { api, type ListCreditDepositBanksApiResponse } from "@rd/api-client";
+import { useLanguage } from "@rd/platform";
 import {
   BankMark,
   Box,
@@ -18,6 +19,7 @@ import {
 import { CashBranches } from "./CashBranches";
 import { DepositChallan } from "./DepositChallan";
 import { modeLabels } from "./credit";
+import { creditMessages } from "./messages";
 
 export type DepositBank = ListCreditDepositBanksApiResponse["banks"][number];
 const depositModeLabels = { ...modeLabels, cheque: "Cheque" };
@@ -118,6 +120,8 @@ function BankDetails({ bank }: { bank: DepositBank }) {
 }
 
 export function Component() {
+  const { language } = useLanguage();
+  const msg = creditMessages[language];
   const query = api.endpoints.listCreditDepositBanks.useQuery(undefined, {
     refetchOnMountOrArgChange: true,
   });
@@ -161,20 +165,25 @@ export function Component() {
         />
       ) : (
         <>
-          <SegmentedTabs
-            testId="credit-deposit-mode"
-            revealOptions
-            label="Deposit mode"
-            value={mode ?? "all"}
-            onChange={(value) => setMode(value === "all" ? undefined : value)}
-            tabs={[
-              { value: "all", label: "All modes" },
-              ...(Object.keys(depositModeLabels) as Mode[]).map((value) => ({
-                value,
-                label: depositModeLabels[value],
-              })),
-            ]}
-          />
+          <Stack spacing={0.75} alignItems="flex-start" sx={{ minWidth: 0 }}>
+            <Typography aria-hidden variant="caption" color="text.secondary">
+              {msg.depositMode}
+            </Typography>
+            <SegmentedTabs
+              testId="credit-deposit-mode"
+              wrap
+              label={msg.depositMode}
+              value={mode ?? "all"}
+              onChange={(value) => setMode(value === "all" ? undefined : value)}
+              tabs={[
+                { value: "all", label: "All modes" },
+                ...(Object.keys(depositModeLabels) as Mode[]).map((value) => ({
+                  value,
+                  label: depositModeLabels[value],
+                })),
+              ]}
+            />
+          </Stack>
           {visible.length === 0 ? (
             <EmptyState
               testId="credit-deposit-mode-empty"

@@ -100,8 +100,8 @@ export function SensitiveInput({
       FormHelperTextProps={
         helperTestId
           ? ({
-              ...props.FormHelperTextProps,
               "data-testid": helperTestId,
+              ...props.FormHelperTextProps,
             } as TextFieldProps["FormHelperTextProps"])
           : props.FormHelperTextProps
       }

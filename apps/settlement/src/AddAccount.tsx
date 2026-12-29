@@ -52,6 +52,7 @@ export function AddAccount({
   const navigate = useNavigate();
   const { refresh } = useSessionActions();
   const [mode, setMode] = useState<"quick" | "manual">("quick");
+  const [pendingMode, setPendingMode] = useState<"quick" | "manual">();
   const [holderName, setHolderName] = useState("");
   const [slip, setSlip] = useState<File>();
   const uploaded = useRef<{ file: File; id: string }>();
@@ -107,9 +108,9 @@ export function AddAccount({
       : undefined;
 
   useEffect(() => {
-    onBusyChange(busy || manualPrompt || Boolean(otp) || directory);
+    onBusyChange(busy || manualPrompt || Boolean(otp) || directory || Boolean(pendingMode));
     return () => onBusyChange(false);
-  }, [busy, manualPrompt, otp, directory, onBusyChange]);
+  }, [busy, manualPrompt, otp, directory, pendingMode, onBusyChange]);
 
   useEffect(() => {
     if (!quote || !pendingVerifyRef.current || quote.quoteRef !== pendingVerifyRef.current) return;
@@ -129,11 +130,40 @@ export function AddAccount({
     setInvalid(false);
     setDismissed(false);
     setHolderName("");
-    setProblem(undefined);
-    setOtp(undefined);
+    resetOtp();
     clearAll();
     payment.reset();
     setStep(0);
+  }
+
+  function applyMode(nextMode: "quick" | "manual") {
+    back();
+    setMode(nextMode);
+    if (nextMode === "quick") {
+      setSlip(undefined);
+      uploaded.current = undefined;
+    }
+    setPendingMode(undefined);
+  }
+
+  function switchMethod(nextMode: "quick" | "manual") {
+    if (busy || nextMode === mode) return;
+    if (nextMode === "quick" && (holderName.trim().length > 0 || Boolean(slip))) {
+      setPendingMode(nextMode);
+      return;
+    }
+    applyMode(nextMode);
+  }
+
+  function clearStaleVerification() {
+    if (!quote && !result && !otp && !invalid && !problem) return;
+    pendingVerifyRef.current = undefined;
+    setQuote(undefined);
+    setFeeUpdated(false);
+    setInvalid(false);
+    setDismissed(false);
+    resetOtp();
+    payment.reset();
   }
 
   async function requestQuote() {
@@ -360,25 +390,42 @@ export function AddAccount({
   return (
     <Stack spacing={2} ref={otp || (verified && !dismissed) ? undefined : formRef}>
       {activeStep === 0 && (
-        <SegmentedTabs
-          testId="settlement-add-method"
-          label={msg.addMethod}
-          value={mode}
-          tabs={[
-            { value: "quick", label: msg.quick },
-            { value: "manual", label: msg.manual },
-          ]}
-          onChange={(value) => {
-            if (busy) return;
-            back();
-            setMode(value);
-            setIfsc("");
-            setAccountNumber("");
-            setConfirm("");
-            setSlip(undefined);
-            uploaded.current = undefined;
+        <Stack
+          spacing={1}
+          sx={{
+            p: 1.5,
+            borderRadius: "var(--rd-fx-radius-tile, 12px)",
+            border: "1px solid var(--rd-fx-border)",
+            bgcolor: "var(--rd-fx-surface-raised)",
           }}
-        />
+        >
+          <Typography
+            component="h3"
+            variant="body2"
+            fontWeight={600}
+            color="text.secondary"
+            data-testid="settlement-add-method-heading"
+          >
+            {msg.addMethod}
+          </Typography>
+          <SegmentedTabs
+            testId="settlement-add-method"
+            label={msg.addMethod}
+            value={mode}
+            tabs={[
+              { value: "quick", label: msg.quick },
+              { value: "manual", label: msg.manual },
+            ]}
+            onChange={switchMethod}
+          />
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            data-testid="settlement-add-method-guide"
+          >
+            {mode === "quick" ? msg.quickGuide : msg.manualGuide}
+          </Typography>
+        </Stack>
       )}
       {problem && !otp && (
         <Alert data-testid="settlement-add-error" severity="error">
@@ -421,6 +468,7 @@ export function AddAccount({
                     value={ifsc}
                     disabled={busy}
                     onChange={(event) => {
+                      clearStaleVerification();
                       setIfsc(event.target.value.trim().toUpperCase());
                       clearError("ifsc");
                     }}
@@ -452,6 +500,7 @@ export function AddAccount({
                   value={accountNumber}
                   disabled={busy}
                   onChange={(event) => {
+                    clearStaleVerification();
                     setAccountNumber(event.target.value.replace(/[^a-z0-9]/gi, "").toUpperCase());
                     clearError("accountNumber");
                   }}
@@ -635,6 +684,29 @@ export function AddAccount({
           }}
         />
       )}
+      <Dialog
+        testId="settlement-add-switch-dialog"
+        open={Boolean(pendingMode)}
+        aria-labelledby="settlement-add-switch-title"
+        onClose={() => setPendingMode(undefined)}
+      >
+        <DialogTitle id="settlement-add-switch-title">{msg.switchMethodTitle}</DialogTitle>
+        <DialogContent>
+          <Typography>{msg.switchMethodMessage}</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button testId="settlement-add-switch-cancel" onClick={() => setPendingMode(undefined)}>
+            {msg.cancel}
+          </Button>
+          <Button
+            testId="settlement-add-switch-confirm"
+            variant="contained"
+            onClick={() => pendingMode && applyMode(pendingMode)}
+          >
+            {msg.discardAndSwitch}
+          </Button>
+        </DialogActions>
+      </Dialog>
       <TpinDialog
         testId="settlement-add-verify-tpin"
         open={manualPrompt}
@@ -684,7 +756,32 @@ export function AddAccount({
                     .filter(Boolean)
                     .join(" ")}
                 />
-                {!expires && <Typography>{msg.otpExpired}</Typography>}
+                <Typography
+                  data-testid="settlement-add-otp-sends"
+                  variant="body2"
+                  color="text.secondary"
+                >
+                  {msg.sendsLeft(otp.sendsLeft)}
+                </Typography>
+                {otpBlocked || otpAttempts === 0 ? (
+                  <Alert data-testid="settlement-add-otp-exhausted" severity="warning">
+                    {msg.otpAttemptsExhausted}
+                  </Alert>
+                ) : !expires && otp.sendsLeft === 0 ? (
+                  <Alert data-testid="settlement-add-otp-exhausted" severity="warning">
+                    {msg.otpExpiredNoResends}
+                  </Alert>
+                ) : !expires ? (
+                  <Typography data-testid="settlement-add-otp-expired">{msg.otpExpired}</Typography>
+                ) : otp.sendsLeft === 0 ? (
+                  <Typography
+                    data-testid="settlement-add-otp-last-send"
+                    variant="body2"
+                    color="text.secondary"
+                  >
+                    {msg.otpLastSend}
+                  </Typography>
+                ) : null}
               </>
             )}
           </Stack>

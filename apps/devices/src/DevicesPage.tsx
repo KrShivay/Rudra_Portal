@@ -187,7 +187,7 @@ export function Component() {
       {openedDispatch && distributor && (
         <Box hidden={tab !== "dispatch"}>
           <Suspense fallback={<Skeleton data-testid="devices-dispatch-loading" />}>
-            <Dispatch />
+            <Dispatch active={tab === "dispatch"} />
           </Suspense>
         </Box>
       )}

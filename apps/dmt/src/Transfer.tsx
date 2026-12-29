@@ -14,6 +14,7 @@ import {
   amountInWords,
   Box,
   Button,
+  formColumnSx,
   KeyValueList,
   MaskedBalance,
   type MaskedBalanceProps,
@@ -215,6 +216,7 @@ export function Transfer({
         <TextField
           data-testid="dmt-transfer-amount-field"
           fullWidth
+          sx={{ maxWidth: formColumnSx.maxWidth }}
           name="amount"
           value={amount}
           onChange={(event) => onAmount(event.target.value)}

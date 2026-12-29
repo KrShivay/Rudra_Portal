@@ -2,8 +2,8 @@
 -- Admin content/staff CRUD and agent support only. The migrator retains ownership and DDL.
 -- Audit is append-only; the API inserts through the public parent table.
 GRANT USAGE ON SCHEMA admin TO admin_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON admin.backoffice_users, admin.banners, admin.notices TO admin_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON admin.downloads TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON admin.backoffice_users, admin.banners, admin.notices TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON admin.downloads TO admin_app;
 GRANT SELECT, INSERT ON public.audit_log TO admin_app;
 -- Row locks on agents and credentials serialize changes with portal sign-in and factor updates.
 GRANT SELECT, INSERT, UPDATE ON public.agents TO admin_app;
@@ -32,7 +32,7 @@ GRANT SELECT (agent_id, business_name, email_enc, pin_code, post_office, distric
 GRANT SELECT, INSERT, UPDATE ON public.outbox TO admin_app;
 -- Service catalogue read/toggle and service incident status management.
 GRANT SELECT, UPDATE (enabled, updated_at) ON public.service_catalogue TO admin_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.service_incidents TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.service_incidents TO admin_app;
 -- Version history is retained. Version numbers are allocated in the write transaction.
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_configs TO admin_app;
 -- Agent app device: read the bound device and revoke it with its refresh tokens (P10). Rows are never deleted.
@@ -41,8 +41,8 @@ GRANT SELECT (id, agent_id, model, app_version, biometric_public_key, status, bo
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_devices TO admin_app;
 GRANT SELECT (agent_id, device_id, status) ON public.app_refresh_tokens TO admin_app;
 GRANT UPDATE (status, revoked_at, revoked_reason) ON public.app_refresh_tokens TO admin_app;
--- Public brand route reads the published tenant brand configuration.
-GRANT SELECT ON public.sdk_configs TO admin_app;
+-- SDK branding and journeys: versions are created, edited as drafts and published. Rows are never deleted.
+GRANT SELECT, INSERT, UPDATE ON public.sdk_configs TO admin_app;
 -- Play Integrity & location settings, per-agent exemptions, and transaction check audit views (PI-1).
 GRANT SELECT, INSERT, UPDATE ON public.security_settings, public.agent_integrity_exemptions TO admin_app;
 GRANT SELECT ON public.money_submissions, public.standalone_transactions TO admin_app;
@@ -75,3 +75,8 @@ GRANT SELECT ON sales.visits TO admin_app;
 -- Sales overdue loans (SALES-22): admin writes batches/history (append-only) and loans (no DELETE).
 GRANT SELECT, INSERT ON sales.overdue_upload_batches, sales.overdue_loan_history TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON sales.overdue_loans TO admin_app;
+-- Sales reports (SALES-29): saved versions are append-only; publishing moves the pointer. No DELETE.
+GRANT SELECT, INSERT ON sales.report_definitions, sales.report_versions TO admin_app;
+GRANT UPDATE (status, published_version_id, version, updated_at) ON sales.report_definitions TO admin_app;
+-- Earlier releases granted DELETE here; rows are now marked removed instead.
+REVOKE DELETE ON admin.backoffice_users, admin.banners, admin.notices, admin.downloads, public.service_incidents FROM admin_app;

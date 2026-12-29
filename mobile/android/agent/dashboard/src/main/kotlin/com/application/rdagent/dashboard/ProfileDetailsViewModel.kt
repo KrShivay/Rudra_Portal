@@ -71,13 +71,16 @@ class ProfileDetailsViewModel(private val host: AgentHost) {
 
     suspend fun load() {
         // Keep an entry in progress when the screen comes back to the front.
-        if (_state.value.loading || _state.value.saved != null) return
+        if (_state.value.saved != null) return
         _state.update { it.copy(loading = true, loadError = null) }
         try {
             val details = host.call(AppRoutes.appGetProfileDetails(), AppGetProfileDetailsResponse.serializer())
             _state.update { it.copy(loading = false, saved = details, form = details.toForm()) }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(loading = false, loadError = t.toUiError()) }
         }

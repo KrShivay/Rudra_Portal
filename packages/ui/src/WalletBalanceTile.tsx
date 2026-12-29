@@ -43,7 +43,7 @@ export function WalletBalanceTile({
         p: "var(--rd-fx-space-1)",
         borderColor: "var(--rd-fx-band-border)",
         bgcolor: "var(--rd-fx-band)",
-        color: "var(--rd-fx-primary-foreground)",
+        color: "var(--rd-p-navigation-active-text)",
         "--rd-kpi-out": "var(--rd-fx-band-negative)",
       }}
     >

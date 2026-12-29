@@ -23,6 +23,7 @@ import {
 
 import {
   Alert,
+  AmountBreakdown,
   Box,
   Button,
   fieldWidth,
@@ -344,12 +345,13 @@ export function LicPremium() {
                     })),
                   content: quote && (
                     <Stack data-testid="insurance-lic-review" ref={formRef} spacing={2}>
-                      <KeyValueList
+                      <AmountBreakdown
+                        testId="insurance-lic-breakdown"
+                        label="Payment breakdown"
                         rows={[
-                          { label: "Policy number", value: policy?.policyNumber ?? "" },
-                          { label: "Premium", value: money(quote.amount) },
-                          { label: "Service fee", value: money(quote.fee) },
-                          { label: "Total wallet debit", value: money(quote.total) },
+                          { label: "Premium", value: quote.amount },
+                          { label: "Service fee", value: quote.fee },
+                          { label: "Total wallet debit", value: quote.total, emphasized: true },
                         ]}
                       />
                       <SensitiveInput

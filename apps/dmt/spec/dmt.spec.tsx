@@ -78,7 +78,7 @@ async function open(overrides: Parameters<typeof server.use> = [], path = "/dmt"
 const main = () => within(screen.getByRole("main"));
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
 const field = (name: string | RegExp) =>
-  screen.getByLabelText(name, { exact: false, selector: "input" });
+  screen.getByLabelText(name, { exact: false, selector: "input:not([type=radio])" });
 const fill = (name: string | RegExp, value: string) =>
   fireEvent.change(field(name), { target: { value } });
 
@@ -119,8 +119,13 @@ it("shows the masked sender and the saved beneficiaries", async () => {
   fireEvent.click(button("Next"));
   const list = await screen.findByRole("list", { name: "Saved beneficiaries" });
   expect(await within(list).findByText("Ravi Fictional")).toBeVisible();
-  expect(list).toHaveTextContent("Fictional Bank · 1234567890 · FICT0000001");
-  expect(list).toHaveTextContent("Sample Bank · XXXXXX4321 · SAMP0000001");
+  // The visible account details also tell a screen reader which account a name stands for.
+  expect(within(list).getByRole("radio", { name: "Ravi Fictional" })).toHaveAccessibleDescription(
+    /^Fictional Bank\s*Account number 1234567890\s*IFSC FICT0000001$/,
+  );
+  expect(
+    within(list).getByRole("button", { name: "Delete Anita Sample" }),
+  ).toHaveAccessibleDescription(/^Sample Bank\s*Account number XXXXXX4321\s*IFSC SAMP0000001$/);
   expect(screen.getByRole("region", { name: "Sender" })).toHaveTextContent("Meera Fictional");
   fireEvent.click(button("Next"));
   expect(await screen.findByText("Select a beneficiary to continue.")).toBeVisible();
@@ -589,7 +594,10 @@ it("validates a new beneficiary, looks up the IFSC and adds it", async () => {
   const list = await openSender();
   fireEvent.click(await list.findByRole("button", { name: "Add beneficiary" }));
   fill("Beneficiary name", "Asha Fictional");
-  fireEvent.change(screen.getByLabelText(/^Account number/), { target: { value: "123456789012" } });
+  fireEvent.change(
+    screen.getByLabelText(/^Account number/, { selector: "input:not([type=radio])" }),
+    { target: { value: "123456789012" } },
+  );
   fill("Confirm account number", "123456789013");
   fill("IFSC", "zzzz0000000");
   expect(field("IFSC")).toHaveValue("ZZZZ0000000");
@@ -607,7 +615,9 @@ it("validates a new beneficiary, looks up the IFSC and adds it", async () => {
   fireEvent.click(within(form).getByRole("button", { name: /^Add$/ }));
   const added = await screen.findByRole("radio", { name: "Asha Fictional" });
   expect(added.closest("li")).toHaveTextContent("Not verified");
-  expect(screen.getByText("Fictional Bank · 123456789012 · FICT0000002")).toBeVisible();
+  expect(added).toHaveAccessibleDescription(
+    /^Fictional Bank\s*Account number 123456789012\s*IFSC FICT0000002$/,
+  );
 });
 
 it("rejects a short account number and a bad IFSC before sending", async () => {
@@ -621,7 +631,10 @@ it("rejects a short account number and a bad IFSC before sending", async () => {
   const list = await openSender();
   fireEvent.click(await list.findByRole("button", { name: "Add beneficiary" }));
   fill("Beneficiary name", "Asha Fictional");
-  fireEvent.change(screen.getByLabelText(/^Account number/), { target: { value: "12345" } });
+  fireEvent.change(
+    screen.getByLabelText(/^Account number/, { selector: "input:not([type=radio])" }),
+    { target: { value: "12345" } },
+  );
   fill("IFSC", "FICT");
   fireEvent.submit(screen.getByRole("form", { name: "Add beneficiary" }));
   expect(await screen.findByText("Enter the account number (9 to 18 digits).")).toBeVisible();
@@ -642,7 +655,9 @@ async function beneficiaryForm(account: string, name = "Entered name") {
     target: { value: account },
   });
   fireEvent.change(form.getByLabelText("Confirm account number"), { target: { value: account } });
-  fireEvent.change(form.getByLabelText("IFSC"), { target: { value: "FICT0000001" } });
+  fireEvent.change(form.getByLabelText("IFSC", { selector: "input[name=ifsc]" }), {
+    target: { value: "FICT0000001" },
+  });
   await form.findByText("Fictional Bank, Central branch");
   return form;
 }
@@ -1321,11 +1336,15 @@ it("shows all required field errors on empty Add beneficiary submit, focuses fir
   fireEvent.change(within(dialog).getByLabelText("Confirm account number"), {
     target: { value: "1234567890" },
   });
-  fireEvent.change(within(dialog).getByLabelText("IFSC"), { target: { value: "FICT0000001" } });
+  fireEvent.change(within(dialog).getByLabelText("IFSC", { selector: "input[name=ifsc]" }), {
+    target: { value: "FICT0000001" },
+  });
   await within(dialog).findByText(/Fictional Bank/);
   fireEvent.click(within(dialog).getByRole("button", { name: "Add" }));
   expect(await within(dialog).findByText("IFSC is inactive for DMT")).toBeVisible();
-  expect(document.activeElement).toBe(within(dialog).getByLabelText("IFSC"));
+  expect(document.activeElement).toBe(
+    within(dialog).getByLabelText("IFSC", { selector: "input[name=ifsc]" }),
+  );
 });
 
 it("renders configured sender fields, validates all of them and maps registration field errors", async () => {

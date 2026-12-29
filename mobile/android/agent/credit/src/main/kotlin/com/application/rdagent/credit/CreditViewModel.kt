@@ -121,6 +121,7 @@ data class CreditUiState(
     val cancelRemarksInput: String = "",
     val cancelRemarksError: String? = null,
     // Request detail
+    val detailId: String? = null,
     val detail: AppGetCreditRequestResponse? = null,
     val loadingDetail: Boolean = false,
     val detailError: String? = null,
@@ -199,6 +200,10 @@ class CreditViewModel(
 
     private val _lastNavEvent = MutableStateFlow<CreditNavEvent?>(null)
     val lastNavEvent: StateFlow<CreditNavEvent?> = _lastNavEvent.asStateFlow()
+    private var accountsRequest = 0
+    private var requestsRequest = 0
+    private var detailRequest = 0
+    private var depositBanksRequest = 0
 
     fun consumeNavEvent() {
         _lastNavEvent.value = null
@@ -222,12 +227,14 @@ class CreditViewModel(
     }
 
     suspend fun loadAccounts() {
+        val request = ++accountsRequest
         _state.update { it.copy(loadingAccounts = true, accountsError = null) }
         try {
             val response = host.call(
                 route = AppRoutes.appGetCreditAccounts(),
                 responseSerializer = AppGetCreditAccountsResponse.serializer(),
             )
+            if (request != accountsRequest) return
             _state.update { current ->
                 if (current.isEditing) {
                     current.copy(
@@ -252,12 +259,18 @@ class CreditViewModel(
                 }
             }
             preselectSingle()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == accountsRequest) {
+                _state.update { it.copy(loadingAccounts = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = CreditNavEvent.SessionExpired
                 return
             }
+            if (request != accountsRequest) return
             _state.update { it.copy(loadingAccounts = false, accountsError = error.message) }
         }
     }
@@ -448,6 +461,9 @@ class CreditViewModel(
                 )
             }
             _lastNavEvent.value = CreditNavEvent.OpenHome
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingEdit = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 _state.update { it.copy(loadingEdit = false) }
@@ -1006,6 +1022,7 @@ class CreditViewModel(
     ) {
         val cursor = if (loadMore) _state.value.nextCursor else null
         if (loadMore && (cursor == null || _state.value.loadingRequests)) return
+        val request = ++requestsRequest
         _state.update {
             it.copy(
                 loadingRequests = true,
@@ -1034,6 +1051,7 @@ class CreditViewModel(
                 responseSerializer = AppListCreditRequestsResponse.serializer(),
                 pathOverride = "${route.path}?$queryParams",
             )
+            if (request != requestsRequest) return
             _state.update {
                 it.copy(
                     requests = if (loadMore) it.requests + response.items else response.items,
@@ -1042,12 +1060,18 @@ class CreditViewModel(
                     requestsError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == requestsRequest) {
+                _state.update { it.copy(loadingRequests = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = CreditNavEvent.SessionExpired
                 return
             }
+            if (request != requestsRequest) return
             _state.update { it.copy(loadingRequests = false, requestsError = error.message) }
         }
     }
@@ -1131,32 +1155,46 @@ class CreditViewModel(
         }
     }
 
-    suspend fun openDetail(id: String) {
-        _state.update { it.copy(detail = null, loadingDetail = true, detailError = null) }
+    fun openDetail(id: String) {
+        _state.update { it.copy(detailId = id, detail = null, loadingDetail = false, detailError = null) }
         _lastNavEvent.value = CreditNavEvent.OpenDetail
+    }
+
+    suspend fun loadDetail(id: String) {
+        val request = ++detailRequest
+        _state.update { it.copy(detailId = id, detail = null, loadingDetail = true, detailError = null) }
         try {
             val response = host.call(
                 route = AppRoutes.appGetCreditRequest(id),
                 responseSerializer = AppGetCreditRequestResponse.serializer(),
             )
+            if (request != detailRequest) return
             _state.update { it.copy(detail = response, loadingDetail = false, detailError = null) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == detailRequest) {
+                _state.update { it.copy(loadingDetail = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = CreditNavEvent.SessionExpired
                 return
             }
+            if (request != detailRequest) return
             _state.update { it.copy(loadingDetail = false, detailError = error.message) }
         }
     }
 
     suspend fun loadDepositBanks() {
+        val request = ++depositBanksRequest
         _state.update { it.copy(loadingDepositBanks = true, depositBanksError = null) }
         try {
             val response = host.call(
                 route = AppRoutes.appListCreditDepositBanks(),
                 responseSerializer = AppListCreditDepositBanksResponse.serializer(),
             )
+            if (request != depositBanksRequest) return
             _state.update { current ->
                 val allowedIds = response.banks.mapTo(HashSet()) { it.id }
                 val keepSelection = current.isEditing ||
@@ -1172,12 +1210,18 @@ class CreditViewModel(
                 )
             }
             preselectSingle()
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == depositBanksRequest) {
+                _state.update { it.copy(loadingDepositBanks = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = CreditNavEvent.SessionExpired
                 return
             }
+            if (request != depositBanksRequest) return
             _state.update { it.copy(loadingDepositBanks = false, depositBanksError = error.message) }
         }
     }
@@ -1221,6 +1265,9 @@ class CreditViewModel(
                     branchesError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingBranches = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -1257,6 +1304,9 @@ class CreditViewModel(
                     profileError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingProfile = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()

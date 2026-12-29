@@ -248,6 +248,7 @@ it("validates the active step and each recharge kind", async () => {
   expect(screen.queryByLabelText("Mobile number")).toBeNull();
   expect(screen.queryByLabelText("Circle")).toBeNull();
   tab("OTT");
+  fireEvent.click(await screen.findByTestId("recharge-switch-confirm"));
   await waitFor(() => expect(button("Next")).toBeEnabled());
   next();
   expect(await screen.findByText(/Enter a 10-digit mobile number/)).toBeVisible();
@@ -902,4 +903,59 @@ it("hides collection row on failed Recharge receipt while keeping amount and mes
   expect(within(dialog).queryByText("Collected from customer")).toBeNull();
   expect(within(dialog).queryByText("Collect from customer")).toBeNull();
   expect(within(dialog).queryByRole("button", { name: "Print" })).toBeNull();
+});
+
+it("UX-4.38 confirms before discarding entered recharge details on type switch", async () => {
+  await open();
+  await screen.findByRole("tabpanel");
+  fill("Mobile number", "9876543210");
+
+  // Switch to Postpaid -> opens confirmation dialog
+  tab("Postpaid");
+  const dialog = await screen.findByTestId("recharge-switch-dialog");
+  expect(dialog).toBeVisible();
+
+  // Cancel preserves original type and draft
+  fireEvent.click(screen.getByTestId("recharge-switch-cancel"));
+  await waitFor(() => expect(screen.queryByTestId("recharge-switch-dialog")).toBeNull());
+  expect(field("Mobile number")).toHaveValue("9876543210");
+
+  // Confirm discards draft and switches type
+  tab("Postpaid");
+  await screen.findByTestId("recharge-switch-dialog");
+  fireEvent.click(screen.getByTestId("recharge-switch-confirm"));
+  await waitFor(() => expect(screen.queryByTestId("recharge-switch-dialog")).toBeNull());
+  expect(field("Mobile number")).toHaveValue("");
+});
+
+it("UX-4.48 keeps field-matching gap below recharge-kind-tabs in normal state", async () => {
+  await open();
+  await screen.findByRole("tabpanel");
+  const step = screen.getByTestId("recharge-step-number");
+  expect(step).toHaveStyle({ display: "flex", flexDirection: "column", gap: "16px" });
+});
+
+it("UX-4.48 keeps field-matching gap below recharge-kind-tabs in error state", async () => {
+  await open("/recharge", [
+    http.get("http://localhost:3001/portal/recharge/v1/operators", () =>
+      HttpResponse.json({ code: "SERVICE_UNAVAILABLE", message: "Down" }, { status: 503 }),
+    ),
+  ]);
+  const errorStep = await screen.findByTestId("recharge-step-number");
+  expect(await screen.findByTestId("recharge-catalogue-error")).toBeVisible();
+  expect(errorStep).toHaveStyle({ display: "flex", flexDirection: "column", gap: "16px" });
+});
+
+it("UX-4.49 renders prominent wrapped recharge type tabs with icons and arrow-key navigation", async () => {
+  await open();
+  await screen.findByRole("tabpanel");
+  const tablist = screen.getByTestId("recharge-kind-tabs");
+  expect(tablist).toHaveClass("rd-segmented-tabs--prominent");
+  for (const kind of ["prepaid", "postpaid", "dth", "ott"]) {
+    expect(screen.getByTestId(`recharge-kind-tabs-tab-${kind}`)).toBeVisible();
+  }
+  const prepaidTab = screen.getByTestId("recharge-kind-tabs-tab-prepaid");
+  prepaidTab.focus();
+  fireEvent.keyDown(prepaidTab, { key: "ArrowRight" });
+  expect(screen.getByTestId("recharge-kind-tabs-tab-postpaid")).toHaveFocus();
 });

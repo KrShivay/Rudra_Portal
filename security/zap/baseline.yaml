@@ -93,7 +93,7 @@ jobs:
         responseCode: 200
       - url: https://api.v2.localhost:${RUDRA_ZAP_PORT}/portal/auth/v1/me
         method: GET
-        responseCode: 401
+        responseCode: 428
       - url: https://admin-api.v2.localhost:${RUDRA_ZAP_PORT}/healthz
         method: GET
         responseCode: 200

@@ -306,7 +306,8 @@ private fun CaptureAuthorizedContent(
             Box(modifier = Modifier.fillMaxSize().padding(KitTheme.spacing.lg), contentAlignment = Alignment.Center) {
                 KitErrorState(
                     title = CameraStrings.text("sdk.camera.error.inUse", "Camera is unavailable or in use by another app. Try again."),
-                    message = cameraError.orEmpty(),
+                    // The library's own text is technical and English only.
+                    message = "",
                     retryLabel = CameraStrings.text("sdk.chrome.retry", "Try again"),
                     onRetry = { cameraError = null },
                     modifier = Modifier.testTag("camera-error-retry"),

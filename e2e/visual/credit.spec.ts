@@ -100,7 +100,7 @@ test("pending result, Today and credit request slip", async ({ page }) => {
   const content = main(page);
   const mobile = test.info().project.name.startsWith("mobile-");
   const pending = content.getByRole(mobile ? "listitem" : "row").nth(mobile ? 0 : 1);
-  if (mobile) await pending.getByText("Details", { exact: true }).click();
+  if (mobile) await pending.getByText("Show fields", { exact: true }).click();
   await capture(page, "today");
   await pending.getByRole("button", { name: "Invoice", exact: true }).click();
   const invoice = page.getByRole("dialog", { name: "Credit request slip" });
@@ -123,7 +123,7 @@ for (const [state, title] of [
         if (
           method !== "GET" ||
           !response.ok ||
-          !/^\/v1\/credit\/requests\/[\da-f-]{36}$/.test(new URL(request.url).pathname)
+          !/^\/portal\/credit\/v1\/requests\/[\da-f-]{36}$/.test(new URL(request.url).pathname)
         )
           return response;
         return Response.json({

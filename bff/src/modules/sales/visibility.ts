@@ -1,3 +1,4 @@
+import { visibleEmployeeIdsSql } from "@rd/server-kit/sales-visibility";
 import { sql, type SQL } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 
@@ -42,29 +43,11 @@ export function ownLineEmployeePredicate(
  * - the viewer's own reporting subtree (including inactive employees so their past activity stays visible)
  * - for each active tail mapping owned by the viewer, the target employee and their reporting subtree
  *   (tail mappings do not chain).
+ * The text is shared with the admin report preview.
  */
 export function visibleEmployeeIdsSubquery(viewerEmployeeId: string): SQL<string> {
-  return sql<string>`(
-    WITH RECURSIVE
-      ${ownSubtreeCte(viewerEmployeeId)},
-      tail_roots AS (
-        SELECT tm.target_employee_id AS id
-        FROM sales.tail_mappings tm
-        WHERE tm.viewer_employee_id = ${viewerEmployeeId}::uuid
-          AND tm.status = 'active'
-      ),
-      tail_subtree AS (
-        SELECT tr.id
-        FROM tail_roots tr
-        UNION
-        SELECT child.id
-        FROM sales.employees child
-        JOIN tail_subtree parent ON child.manager_id = parent.id
-      )
-    SELECT id FROM own_subtree
-    UNION
-    SELECT id FROM tail_subtree
-  )`;
+  const { strings, values } = visibleEmployeeIdsSql(viewerEmployeeId);
+  return sql<string>(strings as unknown as TemplateStringsArray, ...values);
 }
 
 /**

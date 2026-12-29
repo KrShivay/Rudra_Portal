@@ -59,6 +59,7 @@ internal class DefaultDeviceContextProvider(
 ) : DeviceContextProvider {
     private val mutex = Mutex()
     private var cachedFix: GeoFix? = null
+    private var lastFailedRefreshAt: Long? = null
     private var cachedGeocodeLat: Double? = null
     private var cachedGeocodeLon: Double? = null
     private var cachedGeocode: GeocodeInfoDto? = null
@@ -127,11 +128,18 @@ internal class DefaultDeviceContextProvider(
         val latestKnown = locationSource.lastKnownFix()
         val current = pickNewer(cachedFix, latestKnown)
         val isStale = current == null || (wallClockMillis() - current.fixEpochMs) > STALE_FIX_MILLIS
-        val resolved = if (forceFreshLocation || isStale) {
+        // Every request asks for a snapshot: with weak GPS each one would wait for the full timeout
+        // and then send the same old fix.
+        val failedRecently = current != null &&
+            lastFailedRefreshAt?.let { wallClockMillis() - it in 0 until REFRESH_RETRY_MILLIS } == true
+        val resolved = if (forceFreshLocation || (isStale && !failedRecently)) {
             val fresh = withTimeoutOrNull(REFRESH_TIMEOUT_MILLIS) {
                 locationSource.requestFreshFix()
             }
-            pickNewer(current, fresh)
+            pickNewer(current, fresh).also { newest ->
+                val renewed = newest != null && wallClockMillis() - newest.fixEpochMs <= STALE_FIX_MILLIS
+                lastFailedRefreshAt = if (renewed) null else wallClockMillis()
+            }
         } else {
             current
         }
@@ -170,6 +178,7 @@ internal class DefaultDeviceContextProvider(
     internal companion object {
         const val STALE_FIX_MILLIS = 120_000L
         const val REFRESH_TIMEOUT_MILLIS = 5_000L
+        const val REFRESH_RETRY_MILLIS = 30_000L
         const val GEOCODE_TIMEOUT_MILLIS = 3_000L
         const val GEOCODE_CACHE_RADIUS_METERS = 100.0
 

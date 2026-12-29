@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ $# != 1 || ( ${1:-} != baseline && ${1:-} != active ) ]]; then
-  echo 'Usage: security/run.sh baseline|active' >&2
+if [[ ! "$*" =~ ^(baseline|active (api|admin|manager|sales|kyc|app|field|sdk|onboarding))$ ]]; then
+  echo 'Usage: security/run.sh baseline | active <api|admin|manager|sales|kyc|app|field|sdk|onboarding>' >&2
   exit 2
 fi
 mode=$1
-max_seconds=${SEC_ZAP_MAX_SECONDS:-$([[ $mode == baseline ]] && echo 1800 || echo 5400)}
+target=${2:-}
+max_seconds=${SEC_ZAP_MAX_SECONDS:-$([[ $mode == baseline ]] && echo 1800 || echo 4800)}
 if [[ ! $max_seconds =~ ^[1-9][0-9]*$ ]]; then
   echo 'SEC_ZAP_MAX_SECONDS must be a positive whole number of seconds.' >&2
   exit 2
@@ -28,7 +29,7 @@ fi
 # Match the Mac loopback route used by the local k6 runner.
 host_address=${SEC_ZAP_DIAL_ADDRESS:-192.168.5.2}
 host_args=()
-for host in portal dashboard credit recharge bbps dmt aeps settlement admin api admin-api; do
+for host in portal dashboard credit recharge bbps dmt aeps settlement sales admin api admin-api; do
   host_args+=(--add-host "$host.v2.localhost:$host_address")
 done
 
@@ -41,10 +42,11 @@ fi
 
 umask 077
 mkdir -p security/results
-results=$(mktemp -d "$root/security/results/$(date -u +%Y%m%dT%H%M%SZ)-$mode-XXXXXX")
+results=$(mktemp -d "$root/security/results/$(date -u +%Y%m%dT%H%M%SZ)-$mode${target:+-$target}-XXXXXX")
 mkdir -p "$results/home/.java"
 container_name="rudra-zap-$(basename "$results")"
 env_file=
+login_pid=
 watchdog_pid=
 # Invoked by the EXIT trap.
 # shellcheck disable=SC2329
@@ -53,6 +55,11 @@ cleanup() {
     kill "$watchdog_pid" 2>/dev/null || true
     wait "$watchdog_pid" 2>/dev/null || true
   fi
+  if [[ -n $login_pid ]]; then
+    kill "$login_pid" 2>/dev/null || true
+    wait "$login_pid" 2>/dev/null || true
+  fi
+  rm -f "$results/.token" "$results/.token.new"
   if [[ -n $env_file ]]; then
     rm -f "$env_file"
   fi
@@ -68,22 +75,45 @@ reports=(baseline.html baseline.json baseline.sarif.json)
 extra_args=()
 if [[ $mode == active ]]; then
   # Fixture sessions only; fixtures.sh --reset revokes them, so run when nobody is reviewing.
-  node security/zap/login.mjs
+  # The admin role cannot read credit requests, support tickets or IIBF certificates; the manager can.
   plan=api-active.yaml
   reports=(active.html active.json active.sarif.json)
   # Pass cookies through a private env file removed on exit, not the command line.
   env_file=$results/.session.env
-  # shellcheck disable=SC2016
-  node -e '
-    const s = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-    if (!s.bff?.cookie || !s.admin?.cookie) throw new Error("session.json is missing a cookie");
-    console.log(`RUDRA_ZAP_BFF_COOKIE=${s.bff.cookie}\nRUDRA_ZAP_ADMIN_COOKIE=${s.admin.cookie}`);
-  ' security/results/session.json > "$env_file"
-  extra_args=(--env-file "$env_file" -v "$root/contracts:/zap/contracts:ro")
+  if [[ $target =~ ^(app|field|sdk|onboarding)$ ]]; then
+    # Keeps the short-lived token fresh in the results folder that ZAP reads.
+    node security/zap/login.mjs "$target" "$results/.token" &
+    login_pid=$!
+    until [[ -s $results/.token ]]; do
+      kill -0 "$login_pid" 2>/dev/null || { echo 'The fixture sign-in failed.' >&2; exit 1; }
+      sleep 0.5
+    done
+    echo 'RUDRA_ZAP_TOKEN_FILE=/zap/wrk/.token' > "$env_file"
+  else
+    node security/zap/login.mjs "$target"
+    # shellcheck disable=SC2016
+    node -e '
+      const s = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
+      if (!s.cookie) throw new Error("session.json is missing the cookie");
+      console.log(`RUDRA_ZAP_COOKIE=${s.cookie}`);
+    ' security/results/session.json > "$env_file"
+  fi
+  extra_args=(--env-file "$env_file" -v "$root/contracts:/zap/contracts:ro" -v "$root/security/zap/x-geo-sender.js:/zap/scripts/x-geo-sender.js:ro")
 fi
 # ZAP validates URLs before substituting variables, so render only the port; cookies stay placeholders.
 mkdir -p "$plan_dir"
-sed "s/\${RUDRA_ZAP_PORT}/$port/g" "$root/security/zap/$plan" > "$plan_dir/$plan"
+if [[ $target =~ ^(kyc|app|field|sdk|onboarding)$ ]]; then
+  node security/zap/surface-plan.mjs "$target" "$port" "$plan_dir"
+else
+  # Keep only the plan blocks of the scanned surface; the manager uses the staff API too.
+  keep=${target/manager/admin}
+  drop=()
+  for surface in api admin sales; do
+    [[ $surface == "$keep" ]] || drop+=(-e "/# only $surface\$/,/# end $surface\$/d")
+  done
+  sed -e "s/\${RUDRA_ZAP_PORT}/$port/g" "${drop[@]}" \
+    "$root/security/zap/$plan" > "$plan_dir/$plan"
+fi
 
 status=0
 (
@@ -102,7 +132,8 @@ docker run --rm --name "$container_name" --pull never --network host --user "$(i
   "${host_args[@]}" ${extra_args[@]+"${extra_args[@]}"} -e "RUDRA_ZAP_PORT=$port" \
   -e HOME=/zap/wrk/home -e JAVA_TOOL_OPTIONS=-Djava.util.prefs.userRoot=/zap/wrk/home/.java \
   -v "$plan_dir:/zap/plans:ro" -v "$results:/zap/wrk:rw" \
-  "$image_id" zap.sh -cmd -silent -dir /tmp/rudra-zap -addonuninstall client -autorun "/zap/plans/$plan" \
+  "$image_id" bash -c 'zap.sh "$@"; code=$?; cp /tmp/rudra-zap/zap.log /zap/wrk/zap-internal.log; exit "$code"' zap \
+  -cmd -silent -dir /tmp/rudra-zap -addonuninstall client -autorun "/zap/plans/$plan" \
   2>&1 | tee "$results/zap.log" || status=$?
 
 if [[ -e $results/.timed-out ]]; then
@@ -121,5 +152,14 @@ if (( status == 0 || status == 2 )); then
       exit 1
     fi
   done
+  if [[ $mode == active ]] && grep 'Difference in response code' "$results/zap.log" >&2; then
+    echo "The scan was not signed in from start to end. See $results/zap.log." >&2
+    exit 1
+  fi
+  # A time limit ends the scan early without an error, so report every rule it cut.
+  if grep -E 'stopped host/plugin|skipped .*(exceed|time)' "$results/zap-internal.log" >&2; then
+    echo "The scan is incomplete: a time limit stopped the rules above. See $results/zap-internal.log." >&2
+    exit 1
+  fi
 fi
 exit "$status"

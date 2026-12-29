@@ -441,6 +441,7 @@ export const messages = {
   requestNotFound: "Nothing is recorded for this request ID.",
   salesEmployees: "Employees",
   salesGroup: "Sales",
+  salesReports: "Reports",
   salesOverdue: "Loan overdue",
   salesHierarchy: "Hierarchy",
   versionConflict: "Someone else changed this record. Reload it, then save again.",
@@ -567,6 +568,7 @@ export const complaintMessages = {
 export const salesNavigationHindi = {
   salesEmployees: "कर्मचारी",
   salesGroup: "सेल्स",
+  salesReports: "रिपोर्ट",
   salesOverdue: "ओवरड्यू लोन",
   salesHierarchy: "पदक्रम",
   leadOptions: "लीड के विकल्प",

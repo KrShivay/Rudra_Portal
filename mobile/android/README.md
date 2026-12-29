@@ -1,6 +1,6 @@
 # Android Field SDK Kit
 
-Gradle root for the P9 field SDK libraries and their debug-only standalone demo app. See [P9_FIELD_SDKS.md](../../docs/P9_FIELD_SDKS.md) for the full architecture and roadmap.
+Gradle root for the field SDK libraries and their debug-only standalone demo app. See [FIELD_SDKS.md](../../docs/FIELD_SDKS.md) for the full architecture and roadmap.
 
 ## Toolchain
 
@@ -36,7 +36,7 @@ Kit and SDK modules (package, then what each depends on):
 - `:onboarding` (`dev.rd.onboarding`): depends on `:core`, `:camera`, `:location`, `:forms`. See the [onboarding README](onboarding/README.md).
 - `:onboarding-demo` and `:demo`: debug-only hosts.
 
-The agent app modules are listed under [Agent app](#agent-app-p10).
+The agent app modules are listed under [Agent app](#agent-app).
 
 ## `:ui` Design System
 
@@ -78,7 +78,7 @@ Hosts call `FieldKit.init(context, KitConfig(...))` once in `Application.onCreat
 - HTTPS-only base URLs (no cleartext traffic, no embedded credentials).
 - Release AARs contain no debug or simulated-backend classes (`Release*AbsenceTest` in `:core`, `:camera`, `:location`, `:forms`, `:biometric`, run by `testReleaseUnitTest`).
 
-### Field SDK hardening checklist (P9 WP9)
+### Field SDK hardening checklist
 
 | Item                       | Where it is covered                                                                                                                                                                                                                                                                                                                                                                                        | Still manual (TEST-M, on the phone)                                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -101,9 +101,9 @@ Hosts call `FieldKit.init(context, KitConfig(...))` once in `Application.onCreat
 | `:biometric`                     | Fingerprint PID block from the RD Service app, device info, quality score                                                                                           | PID goes to the host app, which sends it to the server for verification; the SDK itself never uploads or stores it | Aadhaar-based authentication (AePS, DMT, KYC)                                                | In memory only, never written to disk or saved state; `toString` is redacted.                                                                                                                                              |
 | `:agent:common` (Play Integrity) | Play Integrity attestation token (device integrity, app recognition, licensing status) bound to a SHA-256 request hash                                              | Yes: sent to the Rudra BFF in `X-Integrity` on money writes; Google Play Services receives the opaque request hash | Verify genuine app and device integrity to prevent tampering and fraud on money transactions | In-memory token provider only; tokens are single-use and never persisted on device or server (only the verdict summary is audited on BFF).                                                                                 |
 
-## Agent app (P10)
+## Agent app
 
-Modules are under `agent/`. Product rules and architecture: [P10_AGENT_APP.md](../../docs/P10_AGENT_APP.md).
+Modules are under `agent/`. Product rules and architecture: [AGENT_APP.md](../../docs/AGENT_APP.md).
 
 - `:agent:common` (`com.application.rdagent.common`): shared session, client, money pipeline and UI. Depends on `:ui`, `:core`, `:biometric`, `:location`, Navigation Compose.
 - `:agent:app` (`com.application.rdagent`): the wrapper APK. Depends on `:agent:common` and every feature module.
@@ -129,3 +129,8 @@ Only the generator writes to `api/generated/`.
 `:agent:common` provides the typed app auth client, Android Keystore device and biometric keys, and the session manager. A bound device starts locked and locks again after the configured background timeout. The access token lives in memory and refresh tokens rotate through the encrypted store.
 
 Modules submit money actions through `AgentHost.money`. Each action prompts for the TPIN (also on retry) and keeps the same idempotency key across retries. The encrypted pending record supports recovery for 24 hours and omits TPIN fields. When the outcome is unknown, the module directs the agent to check the report.
+
+## Sales app (`:sales:app`)
+
+- Separate APK (`com.application.rdsales`), EN/HI strings in `SalesStrings.kt`, prominent tracking disclosure (`SalesTrackingDisclosureScreen`) before the tracking permission prompt, and DPDP employee consent notice (`SalesConsentNoticeScreen`, local version tracking via `EmployeeConsentStore`).
+- Play Store declarations, merged release manifest permission table, Data safety answers, and reviewer access notes live in PLAY-2.md.

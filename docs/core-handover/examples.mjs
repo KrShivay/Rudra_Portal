@@ -484,12 +484,28 @@ const reviewPath = { reviewId };
 const reviewDocumentPath = { reviewId, documentId: kycDocId };
 const reviewCatalogue = {
   items: [
-    { code: "DOCUMENT_UNREADABLE", label: "Document is unreadable" },
-    { code: "KYC_DOCUMENT_MISMATCH", label: "Document details do not match the agent record" },
-    { code: "DOCUMENT_EXPIRED", label: "Document has expired" },
-    { code: "INFORMATION_MISMATCH", label: "Submitted information does not match" },
-    { code: "OTHER", label: "Other (see remark)" },
-  ],
+    ["DOCUMENT_EXPIRED", "Document has expired", "दस्तावेज़ की अवधि समाप्त हो गई है"],
+    ["DOCUMENT_UNREADABLE", "Document is unreadable", "दस्तावेज़ पढ़ा नहीं जा सकता"],
+    [
+      "INFORMATION_MISMATCH",
+      "Submitted information does not match",
+      "दिया गया विवरण मेल नहीं खाता",
+    ],
+    [
+      "KYC_DOCUMENT_MISMATCH",
+      "Document details do not match the agent record",
+      "दस्तावेज़ का विवरण एजेंट रिकॉर्ड से मेल नहीं खाता",
+    ],
+    ["OTHER", "Other (see remark)", "अन्य (टिप्पणी देखें)"],
+  ].map(([code, labelEn, labelHi]) => ({
+    code,
+    label: labelEn,
+    labelEn,
+    labelHi,
+    status: "active",
+    scope: "both",
+    version: 1,
+  })),
 };
 const reviewFile = { ...kycFile, sizeBytes: Buffer.from(kycFile.contentBase64, "base64").length };
 const reviewDocuments = kycRecord.documents.map(({ reason: _reason, ...document }) => ({
@@ -1024,6 +1040,13 @@ const netTransfer = {
   completedAt: now,
 };
 const netConsent = {
+  reversal: {
+    accepted: false,
+    termsVersion: "reversal-1",
+    updatedAt: null,
+    terms:
+      "Allow your current distributor to pull funds from your wallet. You can withdraw consent for future reversals at any time.",
+  },
   accepted: true,
   managerId: agentId,
   termsVersion: "1",
@@ -1563,7 +1586,7 @@ const onboardingExamples = {
 // returns for an operation is marked `declared` instead of an invented wire example.
 const declared = {
   declaredOnly:
-    "OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).",
+    "OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).",
 };
 const unused = (...statuses) => Object.fromEntries(statuses.map((status) => [status, declared]));
 const badAgent = invalid("Use a non-UUID agent ID.");
@@ -3266,13 +3289,539 @@ const laterExamples = {
   }),
 };
 
+const simulatorProblem = (status, code, reason, detail, scenario) =>
+  outcome(
+    {
+      type: "about:blank",
+      title: {
+        403: "Forbidden",
+        404: "Not Found",
+        409: "Conflict",
+        422: "Unprocessable Content",
+        429: "Too Many Requests",
+      }[status],
+      status,
+      code,
+      reason,
+      detail,
+      requestId,
+    },
+    scenario,
+  );
+const schemaProblem = (scenario) =>
+  simulatorProblem(
+    422,
+    "VALIDATION_ERROR",
+    "SCHEMA_VALIDATION",
+    "Check the information you submitted and try again.",
+    scenario,
+  );
+const invalidAgentPath = schemaProblem("Use a non-UUID agent ID.");
+const keyedWrite = (body, path = agentPath) =>
+  request({ path, body, headers: { "Idempotency-Key": body.clientRef } });
+const businessPath = { agentId, option: "business_details" };
+const businessStep = {
+  kind: "form",
+  stepId: "step-0",
+  fieldSchemaVersion: 1,
+  fields: [
+    {
+      key: "businessName",
+      type: "text",
+      label: { key: "registration.business_name", en: "Business name" },
+      required: true,
+      rules: [
+        {
+          type: "pattern",
+          pattern: "^[A-Za-z][A-Za-z0-9 .&-]{1,79}$",
+          message: { key: "registration.field.business_name", en: "Enter a valid business name." },
+        },
+      ],
+    },
+    {
+      key: "businessType",
+      type: "select",
+      label: { key: "registration.business_type", en: "Business type" },
+      required: true,
+      options: [
+        { value: "retail", label: { key: "registration.retail", en: "Retail" } },
+        { value: "services", label: { key: "registration.services", en: "Services" } },
+      ],
+    },
+    {
+      key: "homeBased",
+      type: "toggle",
+      label: { key: "registration.home_based", en: "Home-based business" },
+    },
+  ],
+  hi: {
+    "registration.business_name": "व्यवसाय का नाम",
+    "registration.business_type": "व्यवसाय का प्रकार",
+    "registration.retail": "खुदरा",
+    "registration.services": "सेवाएँ",
+    "registration.home_based": "घर से संचालित व्यवसाय",
+    "registration.field.business_name": "व्यवसाय का सही नाम दर्ज करें।",
+  },
+};
+const registrationMissing = simulatorProblem(
+  404,
+  "REGISTRATION_NOT_FOUND",
+  "SIM_REGISTRATION_OPTION_MISSING",
+  "Registration option unavailable.",
+  "Request an unknown option.",
+);
+const reversalResult = {
+  ...netTransfer,
+  kind: "reversal",
+  direction: "received",
+  amount: 30000,
+  total: 30000,
+  remarks: null,
+};
+const reversalConsent = { accepted: true, termsVersion: "reversal-1", managerId: agentId };
+const pickupEmployee = {
+  code: "1234567",
+  name: "Simulated employee",
+  branch: "Mumbai Central",
+  hub: "Mumbai",
+  state: "Maharashtra",
+  maskedMobile: "******4321",
+};
+const pickupInput = { employeeCode: pickupEmployee.code, rupees: 1000 };
+const pickupQuote = { ...pickupInput, amount: 100000, fee: 0, total: 100000 };
+const pickupChallenge = {
+  challengeId: otpRef,
+  attemptsLeft: 3,
+  resendsLeft: 2,
+  resendAt: "2026-11-21T09:00:30.000Z",
+  expiresAt: expiry,
+};
+const pickup = {
+  id: clientRef,
+  kind: "cash_pickup",
+  billerId: "cash_pickup",
+  billerName: "Cash pickup",
+  reference: pickupEmployee.code,
+  amount: pickupQuote.amount,
+  fee: 0,
+  total: pickupQuote.total,
+  status: "pending",
+  reason: null,
+  providerRef: null,
+  createdAt: now,
+  completedAt: null,
+  challenge: pickupChallenge,
+};
+const pickupPath = { agentId, id: clientRef };
+const employeeMissing = simulatorProblem(
+  404,
+  "CMS_EMPLOYEE_INACTIVE",
+  "SIM_CMS_EMPLOYEE_INACTIVE",
+  "This employee is inactive.",
+  "Use employee code 1234568.",
+);
+const pickupMissing = simulatorProblem(
+  404,
+  "CMS_PAYMENT_NOT_FOUND",
+  "SIM_CMS_DEPOSITION_ID_UNKNOWN",
+  "We couldn't find that collection payment.",
+  "Use an unknown pickup UUID.",
+);
+const reasonPath = { code: "CUSTOM_GLARE_ON_ID" };
+const reasonCreate = {
+  ...reasonPath,
+  labelEn: "Flash glare on ID",
+  labelHi: "आईडी पर चमक है",
+  scope: "document",
+};
+const reasonEdit = { labelEn: "Strong glare on ID", labelHi: "आईडी पर तेज़ चमक" };
+const editedReason = { ...reasonCreate, ...reasonEdit, label: reasonEdit.labelEn };
+const reasonErrors = (edit = false) => ({
+  404: simulatorProblem(
+    404,
+    "KYC_REASON_NOT_FOUND",
+    edit ? "SIM_KYC_REASON_UPDATE_TARGET_UNKNOWN" : "SIM_KYC_REASON_STATUS_TARGET_UNKNOWN",
+    "We couldn't find that rejection reason.",
+    "Use an unknown reason code.",
+  ),
+  409: simulatorProblem(
+    409,
+    "KYC_REASON_VERSION_MISMATCH",
+    edit ? "SIM_KYC_REASON_UPDATE_VERSION_CHANGED" : "SIM_KYC_REASON_STATUS_VERSION_CHANGED",
+    "Refresh and try updating the rejection reason again.",
+    "Send a stale expectedVersion.",
+  ),
+  422: schemaProblem("Omit expectedVersion."),
+  503: unavailable,
+});
+const dispatchRecipient = { id: otherId, name: netMember.name };
+const dispatchOrder = { bookingId, recipientId: otherId, quantity: 1 };
+const dispatchSummary = {
+  ...dispatchOrder,
+  id: clientRef,
+  recipientName: dispatchRecipient.name,
+  status: "recorded",
+  device: rdScan.name,
+  createdAt: now,
+};
+const dispatchReceipt = { ...dispatchSummary, shippingDetails: "Fixture office" };
+const dispatchForbidden = simulatorProblem(
+  403,
+  "DEVICE_DISPATCH_FORBIDDEN",
+  "SIM_DEVICE_DISPATCH_MANAGER_REQUIRED",
+  "Only distributors can dispatch devices.",
+  "Use an agent without a distributor record.",
+);
+const recipientMissing = simulatorProblem(
+  404,
+  "DEVICE_DISPATCH_RECIPIENT_NOT_FOUND",
+  "SIM_DEVICE_DISPATCH_ACTIVE_RECIPIENT_MISSING",
+  "No active sub-agent was found for these details.",
+  "Use an inactive sub-agent.",
+);
+const currentExamples = {
+  listRegistrations: entry(readPath(agentPath), {
+    200: outcome(
+      {
+        items: ["business_details", "example_bank"].map((option) => ({
+          option,
+          titleCode: "REGISTRATION_" + option.toUpperCase(),
+          status: "not_started",
+          retryAllowed: false,
+          currentStepId: "step-0",
+        })),
+      },
+      "Read both seeded options before starting either flow with a non-mandatory agent.",
+    ),
+    404: declared,
+    422: invalidAgentPath,
+  }),
+  getRegistrationStep: entry(readPath(businessPath), {
+    200: outcome(businessStep, "Read the initial business form."),
+    404: registrationMissing,
+    422: invalidAgentPath,
+  }),
+  submitRegistrationStep: entry(
+    keyedWrite(
+      {
+        clientRef,
+        stepId: "step-0",
+        payload: { businessName: "Sample shop", businessType: "retail", homeBased: false },
+      },
+      businessPath,
+    ),
+    {
+      200: outcome(
+        { stepId: "step-1", kind: "done", status: "pending_review" },
+        "Submit the initial business form.",
+      ),
+      404: registrationMissing,
+      409: simulatorProblem(
+        409,
+        "REGISTRATION_STEP_STALE",
+        "SIM_REGISTRATION_REVISION_CHANGED",
+        "This step changed. Reopen the registration to continue.",
+        "Submit the old step again with a fresh key.",
+      ),
+      422: invalidAgentPath,
+      503: unavailable,
+    },
+  ),
+  createNetworkReversal: entry(keyedWrite({ clientRef, quoteId: quoteRef, expectedTotal: 30000 }), {
+    200: outcome(reversalResult, "Replay the same key and request."),
+    201: outcome(
+      reversalResult,
+      "Quote a reversal for a funded direct member with current reversal consent.",
+    ),
+    403: simulatorProblem(
+      403,
+      "NETWORK_NOT_SENDER",
+      "SIM_NETWORK_SENDER_MANAGER_RECORD_MISSING",
+      "Your account can't send network transfers.",
+      "Use an agent without a manager record.",
+    ),
+    404: simulatorProblem(
+      404,
+      "NETWORK_NOT_DIRECT_MEMBER",
+      "SIM_NETWORK_REVERSAL_MEMBER_OUTSIDE_SCOPE",
+      "Select a member of your direct network.",
+      "Move the member outside the distributor's network after quoting.",
+    ),
+    409: simulatorProblem(
+      409,
+      "NETWORK_REVERSAL_NOT_CONSENTED",
+      "SIM_NETWORK_REVERSAL_CONSENT_MISSING",
+      "This member has not accepted reversal consent.",
+      "Withdraw reversal consent after quoting.",
+    ),
+    422: simulatorProblem(
+      422,
+      "QUOTE_INVALID",
+      "SIM_NETWORK_SUBMISSION_QUOTE_MISMATCH_OR_USED",
+      "Get a new quote and check the amount and fees before continuing.",
+      "Use an unknown quote ID.",
+    ),
+    503: unavailable,
+  }),
+  setNetworkReversalConsent: entry(bodyRequest(reversalConsent, { agentId: otherId }), {
+    200: outcome(
+      { ...netConsent, reversal: { ...netConsent.reversal, accepted: true, updatedAt: now } },
+      "Accept reversal terms as a member with credit consent.",
+    ),
+    409: simulatorProblem(
+      409,
+      "NETWORK_CONSENT_CHANGED",
+      "SIM_NETWORK_CONSENT_TERMS_MISMATCH",
+      "Review the updated network consent terms.",
+      "Use the credit consent version.",
+    ),
+    422: invalidAgentPath,
+  }),
+  lookupCmsEmployee: entry(readPath({ agentId, code: pickupEmployee.code }), {
+    200: outcome(pickupEmployee, "Look up the active fixture employee."),
+    404: employeeMissing,
+    422: invalidAgentPath,
+  }),
+  quoteCmsDeposition: entry(bodyRequest(pickupInput, agentPath), {
+    200: outcome(
+      pickupQuote,
+      "Use the default zero fee. The input rupees field counts whole rupees. Amount, fee and total are paise.",
+    ),
+    404: employeeMissing,
+    422: invalidAgentPath,
+  }),
+  initiateCmsDeposition: entry(
+    keyedWrite({ ...pickupInput, clientRef, expectedTotal: pickupQuote.total }),
+    {
+      200: outcome(pickup, "Replay before answering the challenge."),
+      201: outcome(pickup, "Submit the quoted total for the active employee."),
+      404: employeeMissing,
+      409: simulatorProblem(
+        409,
+        "IDEMPOTENCY_CONFLICT",
+        "SIM_CMS_DEPOSITION_REPLAY_MISMATCH",
+        "The details of this request have changed. Check the status of the earlier request before trying again.",
+        "Change the amount on replay.",
+      ),
+      422: simulatorProblem(
+        422,
+        "QUOTE_INVALID",
+        "SIM_CMS_DEPOSITION_QUOTE_CHANGED",
+        "Get a new quote and check the amount and fees before continuing.",
+        "Change expectedTotal on a fresh request.",
+      ),
+      503: unavailable,
+    },
+  ),
+  getCmsDeposition: entry(readPath(pickupPath), {
+    200: outcome(pickup, "Read before verification."),
+    404: pickupMissing,
+  }),
+  verifyCmsDeposition: entry(
+    bodyRequest({ challengeId: otpRef, attemptsLeft: 3, otp: "123456" }, pickupPath),
+    {
+      200: outcome(
+        {
+          ...pickup,
+          status: "success",
+          challenge: null,
+          completedAt: later,
+          providerRef: "CMS-" + clientRef,
+        },
+        "Fund the agent wallet and answer the first fixture challenge before expiry.",
+      ),
+      404: pickupMissing,
+      422: invalidAgentPath,
+    },
+  ),
+  resendCmsDepositionOtp: entry(bodyRequest({ challengeId: otpRef }, pickupPath), {
+    200: outcome(
+      {
+        ...pickup,
+        challenge: {
+          ...pickupChallenge,
+          challengeId: otherId,
+          resendsLeft: 1,
+          resendAt: "2026-11-21T09:01:00.000Z",
+          expiresAt: "2026-11-21T09:05:30.000Z",
+        },
+      },
+      "Instead of verifying, resend 30 seconds after initiation.",
+    ),
+    404: pickupMissing,
+    429: simulatorProblem(
+      429,
+      "CMS_DEPOSITION_RESEND_EARLY",
+      "SIM_CMS_DEPOSITION_OTP_RESEND_TOO_EARLY",
+      "Wait before requesting another employee OTP.",
+      "Resend before resendAt.",
+    ),
+  }),
+  listPgBillers: entry(readPath(agentPath), {
+    200: outcome(
+      {
+        items: [
+          { id: "cedar-card", name: "Cedar Card" },
+          { id: "maple-card", name: "Maple Card" },
+        ],
+      },
+      "Read the simulator card billers.",
+    ),
+    422: invalidAgentPath,
+  }),
+  fetchPgBill: entry(
+    bodyRequest({ billerId: "cedar-card", customerMobile: mobile, last4: "1234" }, agentPath),
+    {
+      200: outcome(
+        { fetchRef, expiresAt: expiry },
+        "Fetch a Cedar Card bill with ordinary fixture digits.",
+      ),
+      404: simulatorProblem(
+        404,
+        "BILL_NOT_FOUND",
+        "SIM_PG_BILL_FETCH_NOT_FOUND",
+        "We couldn't find a bill. Check the bill details and try again.",
+        "Use last4 0000.",
+      ),
+      422: simulatorProblem(
+        422,
+        "PG_BILLER_NOT_FOUND",
+        "SIM_PG_BILLER_NOT_FOUND",
+        "Choose a valid credit card biller.",
+        "Use an unknown biller ID.",
+      ),
+    },
+  ),
+  createKycReviewReason: entry(createRequest({ ...reasonCreate, actorRef: "admin_1", clientRef }), {
+    200: outcome(
+      { ...reasonCreate, label: reasonCreate.labelEn, status: "active", version: 1 },
+      "Create a new document reason.",
+    ),
+    409: simulatorProblem(
+      409,
+      "KYC_REASON_CODE_EXISTS",
+      "SIM_KYC_REASON_CREATE_CODE_EXISTS",
+      "A rejection reason with this code already exists.",
+      "Repeat the code with a new key.",
+    ),
+    422: schemaProblem("Omit labelEn."),
+    503: unavailable,
+  }),
+  updateKycReviewReason: entry(
+    keyedWrite(
+      { ...reasonEdit, actorRef: "admin_1", clientRef: otherId, expectedVersion: 1 },
+      reasonPath,
+    ),
+    {
+      200: outcome(
+        { ...editedReason, status: "active", version: 2 },
+        "Edit the labels of the new reason.",
+      ),
+      ...reasonErrors(true),
+    },
+  ),
+  retireKycReviewReason: entry(
+    keyedWrite({ actorRef: "admin_1", clientRef: txId, expectedVersion: 2 }, reasonPath),
+    {
+      200: outcome({ ...editedReason, status: "retired", version: 3 }, "Retire the edited reason."),
+      ...reasonErrors(),
+    },
+  ),
+  restoreKycReviewReason: entry(
+    keyedWrite({ actorRef: "admin_1", clientRef: quoteRef, expectedVersion: 3 }, reasonPath),
+    {
+      200: outcome(
+        { ...editedReason, status: "active", version: 4 },
+        "Restore the retired reason.",
+      ),
+      ...reasonErrors(),
+    },
+  ),
+  listDeviceSubscriptions: entry(readQuery({ limit: 25 }, agentPath), {
+    200: outcome(
+      {
+        items: [
+          {
+            id: "10000000-0000-4000-8000-000000000001",
+            device: "Pocket mATM",
+            serial: "SIM-MATM-01",
+            plan: "mATM service",
+            startsOn: "2026-01-01",
+            endsOn: "2026-12-31",
+            renewsOn: "2027-01-01",
+            status: "active",
+          },
+          {
+            id: "10000000-0000-4000-8000-000000000002",
+            device: rdScan.name,
+            serial: null,
+            plan: "RD service",
+            startsOn: "2025-01-01",
+            endsOn: "2025-12-31",
+            renewsOn: null,
+            status: "expired",
+          },
+        ],
+        nextCursor: null,
+      },
+      "Seed the simulator subscription fixtures.",
+    ),
+    422: invalidAgentPath,
+  }),
+  lookupDispatchRecipient: entry(bodyRequest({ mobile: netMember.mobile }, agentPath), {
+    200: outcome(dispatchRecipient, "Look up an active direct sub-agent."),
+    403: dispatchForbidden,
+    404: recipientMissing,
+    422: invalidAgentPath,
+  }),
+  dispatchDevices: entry(
+    keyedWrite({ ...dispatchOrder, clientRef, shippingDetails: dispatchReceipt.shippingDetails }),
+    {
+      200: outcome(dispatchReceipt, "Replay the same dispatch."),
+      201: outcome(dispatchReceipt, "Allocate one purchased scanner to an active sub-agent."),
+      403: dispatchForbidden,
+      404: recipientMissing,
+      409: simulatorProblem(
+        409,
+        "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
+        "SIM_DEVICE_DISPATCH_STOCK_EXCEEDED",
+        "The order has fewer devices available. Check the remaining quantity.",
+        "Allocate the last scanner again with a fresh key.",
+      ),
+      422: invalidAgentPath,
+      503: unavailable,
+    },
+  ),
+  listDeviceDispatches: entry(readQuery({ limit: 25 }, agentPath), {
+    200: outcome(
+      { items: [dispatchSummary], nextCursor: null },
+      "List the distributor's single recorded dispatch.",
+    ),
+    403: dispatchForbidden,
+    422: invalidAgentPath,
+  }),
+  getDeviceDispatch: entry(readPath({ agentId, id: clientRef }), {
+    200: outcome(dispatchReceipt, "Read the receipt by client reference."),
+    403: dispatchForbidden,
+    404: simulatorProblem(
+      404,
+      "DEVICE_DISPATCH_NOT_FOUND",
+      "SIM_DEVICE_DISPATCH_RECEIPT_MISSING",
+      "Dispatch receipt not found.",
+      "Use an unknown dispatch UUID.",
+    ),
+    422: invalidAgentPath,
+  }),
+};
+
 export const examples = {
+  ...currentExamples,
   ...onboardingExamples,
   ...laterExamples,
   listNetworkMembers: entry(bodyRequest({ search: "Asha", limit: 25 }, agentPath), {
     200: outcome(
-      { items: [netMember], nextCursor: null },
-      "Seed the agent as a distributor with sub-agents.",
+      { items: [{ ...netMember, balance: 45000, reversible: false }], nextCursor: null },
+      "Seed a distributor and a member with 45,000 paise available and credit consent only.",
     ),
     403: notSender,
     422: invalid("Send a malformed cursor."),
@@ -4771,7 +5320,8 @@ export const examples = {
     "Send the latest completed review ID and version. The actor, reason and source reference are recorded on the new review; the old snapshot stays intact.",
   ),
   listKycReviewReasons: entry(request(), {
-    200: outcome(reviewCatalogue, "Read the simulator's fixed reason catalogue."),
+    200: outcome(reviewCatalogue, "Read the simulator's seeded active reason catalogue."),
+    422: schemaProblem("Send an invalid includeRetired value."),
   }),
   listSubAgentStates: entry(
     readPath(agentPath),

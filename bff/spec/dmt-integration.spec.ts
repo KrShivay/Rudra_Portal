@@ -428,7 +428,11 @@ describe.skipIf(!available)("DMT with Redis, PostgreSQL and the Core simulator",
     expect(
       (await post("/senders/beneficiaries/lookup", { mobile: senderA })).json().items,
     ).toHaveLength(1);
-    expect(await owner.db.execute(sql`select * from dmt_beneficiary_accounts`)).toHaveLength(1);
+    // The row stays, marked removed.
+    expect(
+      await owner.db.execute(sql`select count(*)::int as total, count(removed_at)::int as removed
+        from dmt_beneficiary_accounts`),
+    ).toEqual([{ total: 2, removed: 1 }]);
   });
 
   it("caches IFSC lookups for 24 hours", async () => {

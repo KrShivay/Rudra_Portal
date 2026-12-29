@@ -1,17 +1,6 @@
 import { useId, useState, type PropsWithChildren } from "react";
-import { Link as RouterLink, NavLink, matchPath, useLocation } from "react-router-dom";
-import {
-  Avatar,
-  Breadcrumbs,
-  Divider,
-  GlobalStyles,
-  IconButton,
-  ListSubheader,
-  Menu,
-  MenuItem,
-  Tooltip,
-  useMediaQuery,
-} from "@mui/material";
+import { Link as RouterLink, matchPath, useLocation } from "react-router-dom";
+import { Breadcrumbs, GlobalStyles, IconButton, Tooltip, useMediaQuery } from "@mui/material";
 import AccountBalanceWalletOutlined from "@mui/icons-material/AccountBalanceWalletOutlined";
 import MenuOutlined from "@mui/icons-material/MenuOutlined";
 import { useGetDashboardSummaryQuery, useGetHomeQuery } from "@rd/api-client";
@@ -24,12 +13,9 @@ import {
   MaskedBalance,
   PortalBrand,
   Stack,
-  StatusBadge,
   Toolbar,
   Typography,
   formatInr,
-  useThemeMode,
-  type ThemeMode,
 } from "@rd/ui";
 import {
   LeaveGuardDialog,
@@ -52,25 +38,22 @@ import {
   useSettledServiceMix,
   useTransactionEvents,
 } from "@rd/platform";
-import { LanguageSwitch, languageMenuItems, useLanguageChoices } from "./LanguageSwitch";
-import { languageSwitchMessages, useChromeText } from "./messages";
+import { AccountMenu } from "./AccountMenu";
+import { LanguageSwitch } from "./LanguageSwitch";
+import { useChromeText } from "./messages";
 import { MobileNavigation, mobileNavigationHeight } from "./MobileNavigation";
 import { MobileDrawerNavigation } from "./MobileDrawerNavigation";
 import { DesktopNavigation } from "./DesktopNavigation";
 import { Notifications } from "./Notifications";
 import { ShellSearch, type SearchView } from "./ShellSearch";
 import { SupportFooter } from "./support/SupportFooter";
-import { legalPages, supportPage } from "./support/links";
+import { supportPage } from "./support/links";
 import {
-  activeTint,
   creditDepositBanksPage,
-  downloadsPage,
   kycPage,
   kycPartnerPage,
   pages,
   profilePage,
-  securityPage,
-  securityPages,
   shellServices,
   subagentDetailPage,
   subagentsPage,
@@ -80,179 +63,6 @@ import type { LoadedRemote } from "./remotes";
 export { profilePages } from "./navigation";
 
 const contentWidth = { width: "100%", maxWidth: 1440, mx: "auto", px: { xs: 2, sm: 3, lg: 4 } };
-const themeOptions = { light: "Light", dark: "Dark", system: "System" } as const;
-
-function AccountMenu({
-  agent,
-  onLogout,
-  mobile,
-  showSubagents,
-}: {
-  agent: { id: string; agentCode?: string; name: string; initials: string };
-  onLogout: () => void;
-  mobile: boolean;
-  showSubagents: boolean;
-}) {
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const { mode, setMode } = useThemeMode();
-  const { language } = useLanguage();
-  const text = useChromeText(language);
-  const choices = useLanguageChoices();
-  const id = useId();
-  const close = () => setAnchor(null);
-  const subheaderSx = { lineHeight: "2rem", bgcolor: "var(--rd-fx-surface)" };
-
-  const menuLink = (path: string, label: string, opts?: { end?: boolean; active?: boolean }) => (
-    <MenuItem
-      key={path}
-      data-testid={`shell-account-${path.slice(1).replaceAll("/", "-")}`}
-      component={NavLink}
-      to={path}
-      end={opts?.end}
-      onClick={close}
-      sx={opts?.active ? { "&[aria-current=page]": activeTint } : undefined}
-    >
-      {label}
-    </MenuItem>
-  );
-
-  return (
-    <>
-      <Tooltip title={text("Account")}>
-        <IconButton
-          data-testid="shell-account-menu-trigger"
-          aria-label={
-            agent.initials
-              ? `${agent.initials}, Account menu for ${agent.name}`
-              : `Account menu for ${agent.name}`
-          }
-          aria-haspopup="menu"
-          aria-expanded={Boolean(anchor)}
-          aria-controls={anchor ? id : undefined}
-          color="inherit"
-          onClick={(event) => setAnchor(event.currentTarget)}
-        >
-          <Avatar
-            aria-hidden
-            sx={{
-              width: 32,
-              height: 32,
-              bgcolor: "primary.main",
-              color: "primary.contrastText",
-              fontSize: "var(--rd-fx-type-caption)",
-            }}
-          >
-            {agent.initials}
-          </Avatar>
-        </IconButton>
-      </Tooltip>
-      <Menu
-        data-portal-chrome
-        anchorEl={anchor}
-        open={Boolean(anchor)}
-        onClose={close}
-        disableScrollLock
-        variant={mobile ? "selectedMenu" : "menu"}
-        MenuListProps={{
-          id,
-          "aria-label": text("Account"),
-          ...({ "data-testid": "shell-account-menu" } as Record<string, string>),
-        }}
-        PaperProps={{
-          sx: {
-            minWidth: 224,
-            maxWidth: 288,
-            bgcolor: "var(--rd-fx-surface)",
-          },
-        }}
-      >
-        {!mobile && (
-          <ListSubheader component="li" sx={{ py: 1, bgcolor: "var(--rd-fx-surface)" }}>
-            <Typography variant="body2" fontWeight={700} noWrap title={agent.name}>
-              {agent.name}
-            </Typography>
-            {agent.agentCode && (
-              <Typography variant="caption" color="text.secondary" display="block" noWrap>
-                Agent code: {agent.agentCode}
-              </Typography>
-            )}
-            <StatusBadge status="success" label="Active" />
-          </ListSubheader>
-        )}
-        {!mobile && <Divider component="li" />}
-        <ListSubheader component="li" sx={subheaderSx}>
-          {text("Account")}
-        </ListSubheader>
-        {(mobile ? [profilePage] : [profilePage, downloadsPage, kycPage]).map(({ path, label }) =>
-          menuLink(path, text(label), { active: true }),
-        )}
-        {!mobile && showSubagents && <Divider component="li" />}
-        {!mobile && showSubagents && (
-          <ListSubheader component="li" sx={subheaderSx}>
-            Business
-          </ListSubheader>
-        )}
-        {!mobile &&
-          showSubagents &&
-          menuLink(subagentsPage.path, subagentsPage.label, { active: true })}
-        <Divider component="li" />
-        <ListSubheader component="li" sx={subheaderSx}>
-          {text(mobile ? "Security" : "Security settings")}
-        </ListSubheader>
-        {(mobile ? securityPages : [securityPage, ...securityPages]).map(({ label, path }) =>
-          menuLink(path, label, { end: true, active: true }),
-        )}
-        <Divider component="li" />
-        <ListSubheader component="li" sx={subheaderSx}>
-          Help
-        </ListSubheader>
-        {[supportPage, ...Object.values(legalPages)].map(({ path, label }) =>
-          menuLink(path, label),
-        )}
-        {mobile && <Divider component="li" />}
-        {mobile && (
-          <ListSubheader component="li" sx={subheaderSx}>
-            {languageSwitchMessages.label[language]}
-          </ListSubheader>
-        )}
-        {mobile && languageMenuItems("shell-language", choices, close)}
-        {!mobile && <Divider component="li" />}
-        {!mobile && (
-          <ListSubheader component="li" sx={subheaderSx}>
-            Theme
-          </ListSubheader>
-        )}
-        {!mobile &&
-          (Object.keys(themeOptions) as ThemeMode[]).map((option) => (
-            <MenuItem
-              key={option}
-              data-testid={`shell-account-theme-${option}`}
-              role="menuitemradio"
-              aria-checked={mode === option}
-              selected={mode === option}
-              onClick={() => {
-                setMode(option);
-                close();
-              }}
-            >
-              {themeOptions[option]}
-            </MenuItem>
-          ))}
-        <Divider component="li" />
-        <MenuItem
-          data-testid="shell-account-sign-out"
-          onClick={() => {
-            close();
-            onLogout();
-          }}
-          sx={{ color: "error.main" }}
-        >
-          {text("Sign out")}
-        </MenuItem>
-      </Menu>
-    </>
-  );
-}
 
 export function Layout({ remotes, children }: PropsWithChildren<{ remotes: LoadedRemote[] }>) {
   const { pathname, search: locationSearch } = useLocation();

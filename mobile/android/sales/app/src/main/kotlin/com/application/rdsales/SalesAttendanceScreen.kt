@@ -640,9 +640,11 @@ fun SalesTrackingDisclosureScreen(
                         .testTag("sales-attendance-disclosure-title"),
                 )
                 DisclosureItem(strings.disclosureWhatCollectedLabel, strings.disclosureWhatCollectedBody)
+                DisclosureItem(strings.disclosureWhyLabel, strings.disclosureWhyBody)
                 DisclosureItem(strings.disclosureFrequencyLabel, strings.disclosureFrequencyBody(intervalMinutes))
                 DisclosureItem(strings.disclosureUntilLabel, strings.disclosureUntilBody(endTimeDisplay))
                 DisclosureItem(strings.disclosureWhoSeesLabel, strings.disclosureWhoSeesBody)
+                DisclosureItem(strings.disclosureHowToDeclineLabel, strings.disclosureHowToDeclineBody)
                 Text(
                     text = strings.disclosureNoBackgroundNote,
                     style = KitTheme.type.caption,

@@ -7,7 +7,7 @@ import {
   useState,
   type PropsWithChildren,
 } from "react";
-import { setGeoFix, type GeoFix } from "@rd/api-client";
+import { setGeoCheck, setGeoFix, type GeoFix } from "@rd/api-client";
 
 export type LocationStatus = "asking" | "granted" | "denied" | "unavailable" | "insecure";
 export type LocationBrowser = "chromium" | "safari" | "firefox" | "other";
@@ -78,6 +78,9 @@ export function LocationGate({
     let lastFix: GeoFix | null = null;
     let renewing = false;
     let expired = false;
+    let renewalFailed = false;
+    let staleTicks = 0;
+    let lastTick = Date.now();
     let perm: PermissionStatus | undefined;
     const clear = () => {
       if (watchId.current !== null) {
@@ -104,6 +107,8 @@ export function LocationGate({
       if (Date.now() - fix.fixAt >= LOCATION_MAX_FIX_AGE_MS) return;
       lastFix = fix;
       expired = false;
+      renewalFailed = false;
+      staleTicks = 0;
       setGeoFix(fix);
       setState({ status: "granted", fix });
     };
@@ -118,37 +123,77 @@ export function LocationGate({
       setGeoFix(null);
       setState({ status: "unavailable", fix: null });
     };
+    const startWatch = () => {
+      if (!active) return; // The next effect owns the watch now.
+      clear();
+      watchId.current = navigator.geolocation.watchPosition(accept, onError, {
+        enableHighAccuracy: false,
+        maximumAge: 30_000,
+        timeout: 15_000,
+      });
+    };
     // Block again when renewal keeps failing, so requests do not run into LOCATION_STALE.
     const tick = () => {
       if (!active) return;
-      const age = lastFix ? Date.now() - lastFix.fixAt : Infinity;
-      if (lastFix && age >= LOCATION_MAX_FIX_AGE_MS) expire();
+      const now = Date.now();
+      const age = lastFix ? now - lastFix.fixAt : Infinity;
+      const hidden = document.visibilityState === "hidden";
+      // A failure from before a sleep, or from a hidden tab, says nothing about now.
+      if (now - lastTick > 3 * LOCATION_CHECK_EVERY_MS) renewalFailed = false;
+      lastTick = now;
+      if (lastFix && age >= LOCATION_MAX_FIX_AGE_MS) {
+        // After the computer sleeps the fix is old before any renewal ran. Try once before blocking,
+        // so an open form survives; requests wait meanwhile instead of sending the old fix.
+        // A hidden tab keeps waiting: browsers may not locate it, and nobody could act on the gate.
+        if (!hidden && (renewalFailed || ++staleTicks > 2)) expire();
+        else {
+          staleTicks ||= 1;
+          setGeoFix(null, true);
+        }
+      } else if (lastFix && staleTicks > 0) {
+        // The clock was corrected and the fix is current after all: release waiting requests.
+        staleTicks = 0;
+        setGeoFix(lastFix);
+      }
       // Keep trying while blocked by expiry so a stationary agent recovers without a click.
       if ((age >= LOCATION_RENEW_AFTER_MS || expired) && !renewing && (lastFix || expired)) {
         renewing = true;
+        // While a watch runs, Chrome answers a fresh request only when the position next changes,
+        // so on a computer that stays put it times out. Pause the watch and start it again after.
+        clear();
         navigator.geolocation.getCurrentPosition(
           (pos) => {
             renewing = false;
+            renewalFailed = true;
             accept(pos);
+            startWatch();
           },
           (err) => {
             renewing = false;
+            renewalFailed = !hidden;
             onError(err);
+            startWatch();
           },
           { enableHighAccuracy: false, maximumAge: 0, timeout: 15_000 },
         );
       }
     };
     const timer = setInterval(tick, LOCATION_CHECK_EVERY_MS);
+    const onVisible = () => {
+      if (document.visibilityState !== "visible" || staleTicks === 0) return;
+      staleTicks = 0;
+      renewalFailed = false;
+      tick();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    setGeoCheck(() => {
+      if (lastFix && staleTicks === 0 && Date.now() - lastFix.fixAt >= LOCATION_MAX_FIX_AGE_MS)
+        tick();
+    });
     const watch = () => {
-      clear();
       if (!active) return;
       setState((p) => (p.status === "granted" ? p : { status: "asking", fix: null }));
-      watchId.current = navigator.geolocation.watchPosition(accept, onError, {
-        enableHighAccuracy: false,
-        maximumAge: 30_000,
-        timeout: 15_000,
-      });
+      startWatch();
     };
     watch();
     void navigator.permissions
@@ -166,7 +211,10 @@ export function LocationGate({
       .catch(() => undefined);
     return () => {
       active = false;
+      if (staleTicks > 0) setGeoFix(null); // Release waiting requests.
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+      setGeoCheck(undefined);
       clear();
       if (perm) perm.onchange = null;
     };

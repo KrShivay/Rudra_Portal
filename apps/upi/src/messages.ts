@@ -25,13 +25,22 @@ export const upiMessages = {
     merchantNext: "Next",
     merchantNew: "New Dynamic QR",
     merchantRetry: "Retry with a new QR",
+    merchantAmountHint: (min: string, max: string, step: string) =>
+      `${min}–${max} in steps of ${step}`,
+    qrValidityRemaining: "QR validity remaining",
+    qrExpiringSoon: "QR expires in under 20 seconds. Complete payment now.",
 
     mobileRequired: "Enter a 10-digit mobile number",
     mobileInvalid: "Enter a 10-digit mobile number starting with 6, 7, 8 or 9.",
     amountRequired: "Enter withdrawal amount",
     amountRange: (min: string, max: string, step: string) =>
       `Enter an amount from ${min} to ${max} in steps of ${step}.`,
+    amountHint: (min: string, max: string, step: string, remaining: string) =>
+      `${min}–${max} in steps of ${step} · Daily remaining: ${remaining}`,
     amountRemaining: (remaining: string) => `Only ${remaining} remains in your daily limit.`,
+    limitExhausted: "Your daily UPI cash withdrawal limit has been reached. Try again tomorrow.",
+    limitBelowMin: (remaining: string, min: string) =>
+      `Only ${remaining} remains in your daily limit, which is below the minimum withdrawal of ${min}.`,
     consentRequired: "Confirm that the customer agrees to the withdrawal and fee.",
   },
   hi: {
@@ -60,13 +69,22 @@ export const upiMessages = {
     merchantNext: "अगला",
     merchantNew: "नया डायनमिक QR",
     merchantRetry: "नए QR के साथ फिर कोशिश करें",
+    merchantAmountHint: (min: string, max: string, step: string) =>
+      `${min}–${max} (${step} के गुणज में)`,
+    qrValidityRemaining: "QR की शेष वैधता",
+    qrExpiringSoon: "QR 20 सेकंड से कम में समाप्त हो जाएगा। अभी भुगतान पूरा करें।",
 
     mobileRequired: "10 अंकों का मोबाइल नंबर दर्ज करें",
     mobileInvalid: "6, 7, 8 या 9 से शुरू होने वाला 10 अंकों का मोबाइल नंबर दर्ज करें।",
     amountRequired: "निकासी राशि दर्ज करें",
     amountRange: (min: string, max: string, step: string) =>
       `${min} से ${max} तक ${step} के गुणज में राशि दर्ज करें।`,
+    amountHint: (min: string, max: string, step: string, remaining: string) =>
+      `${min}–${max} (${step} के गुणज में) · दैनिक शेष: ${remaining}`,
     amountRemaining: (remaining: string) => `आपकी दैनिक सीमा में केवल ${remaining} शेष है।`,
+    limitExhausted: "आपकी आज की UPI नकद निकासी सीमा पूरी हो गई है। कल फिर कोशिश करें।",
+    limitBelowMin: (remaining: string, min: string) =>
+      `आपकी दैनिक सीमा में केवल ${remaining} शेष है, जो न्यूनतम निकासी ${min} से कम है।`,
     consentRequired: "पुष्टि करें कि ग्राहक निकासी और शुल्क के लिए सहमत है।",
   },
 } as const;

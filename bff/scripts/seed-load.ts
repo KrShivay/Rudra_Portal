@@ -1,3 +1,4 @@
+import { errorTag } from "@rd/server-kit/error-tag";
 import { createHash } from "node:crypto";
 import { pathToFileURL } from "node:url";
 import postgres from "postgres";
@@ -52,11 +53,11 @@ function identity(index: number) {
   const mobile = String(fixtures.mobileBase + index);
   const number = "91" + mobile;
   return {
-    id: uuid("110ad000", index),
+    id: uuid("110ad700", index),
     mobile,
     name: "Fictional Load Agent " + index,
-    beneficiaryId: uuid("110ad001", index),
-    accountId: uuid("110ad002", index),
+    beneficiaryId: uuid("110ad701", index),
+    accountId: uuid("110ad702", index),
     number,
     accountHash: createHash("sha256").update(number).digest("hex"),
     masked: "X".repeat(number.length - 4) + number.slice(-4),
@@ -101,7 +102,12 @@ async function loadOwners(tx: postgres.TransactionSql, agents: Identity[]) {
   return rows.map(({ id, mobile, name }) => {
     const owner = byId.get(id);
     if (!owner || owner.mobile !== mobile || owner.name !== name)
-      throw new Error("The reserved load identity range conflicts with existing agents");
+      throw Object.assign(
+        new Error("The reserved load identity range conflicts with existing agents"),
+        {
+          code: "LOAD_RANGE_IN_USE",
+        },
+      );
     return owner;
   });
 }
@@ -111,6 +117,8 @@ async function seedSimulator(sim: postgres.Sql, agents: Identity[]) {
     const walletRows = agents.map(({ id }) => ({ agent_id: id, balance: 1_000_000_000 }));
     await tx`insert into wallets ${tx(walletRows, "agent_id", "balance")}
       on conflict (agent_id) do nothing`;
+    const consents = agents.map(({ id }) => ({ agent_id: id, accepted_at: new Date() }));
+    await tx`insert into bbps_consents ${tx(consents)} on conflict (agent_id) do nothing`;
     const senders = agents.map(({ id, mobile, name }) => ({
       mobile,
       agent_id: id,
@@ -177,6 +185,7 @@ async function removeSimulator(sim: postgres.Sql, agents: Identity[]) {
     await tx`delete from settlement_quotes where agent_id = any(${tx.array(ids)}::uuid[])`;
     await tx`delete from settlement_accounts where agent_id = any(${tx.array(ids)}::uuid[])`;
     await tx`delete from aeps_agent_auth where agent_id = any(${tx.array(ids)}::uuid[])`;
+    await tx`delete from bbps_consents where agent_id = any(${tx.array(ids)}::uuid[])`;
     await tx`delete from bbps_fetches where request_hash = any(${tx.array(agents.map(({ billHash }) => billHash))}::text[])`;
     await tx`delete from transactions where agent_id = any(${tx.array(ids)}::uuid[])`;
     await tx`delete from wallets where agent_id = any(${tx.array(ids)}::uuid[])`;
@@ -288,9 +297,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   }
   try {
     await run(options);
-  } catch {
-    // Driver errors can carry credentials or SQL values.
+  } catch (error) {
+    // Driver errors can carry credentials or SQL values, so print only the type and code.
+    const { errorName, errorCode } = errorTag(error);
     console.error(
+      `${errorName ?? "Error"} ${errorCode ?? ""}`.trim(),
       "Load fixture operation failed. Check local database access, migrations and reserved identities.",
     );
     process.exitCode = 1;

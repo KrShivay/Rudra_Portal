@@ -16,7 +16,7 @@ import {
   getContainerRuntimeClient,
   type StartedTestContainer,
 } from "testcontainers";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildApp } from "../src/app.js";
 import { createCoreReviews } from "../src/modules/kyc/core.js";
 import type { ReviewDetail } from "../src/modules/kyc/core-schemas.js";
@@ -295,6 +295,49 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     } finally {
       listener.disconnect();
     }
+  });
+
+  it("creates, saves, publishes and rolls back an SDK brand as the runtime database user", async () => {
+    const editor = cookieOf(await login((await staff("admin")).email));
+    const path = "/admin/sdk-config/v1/configs";
+    const send = (method: InjectOptions["method"], url: string, payload?: object) =>
+      app.inject({ method, url, headers: { ...csrf, cookie: editor }, payload });
+    const created = await send("POST", path, { kind: "brand", key: "fictional-brand" });
+    expect(created.statusCode).toBe(201);
+    const first = created.json();
+    const { body } = (await send("GET", `${path}/${first.id}`)).json();
+    const saved = await send("PATCH", `${path}/${first.id}`, {
+      body: { ...body, appName: { ...body.appName, en: "Fictional app" } },
+      expectedChecksum: first.checksum,
+    });
+    expect(saved.statusCode).toBe(200);
+    const published = await send("POST", `${path}/${first.id}/publish`, {
+      expectedCurrentVersion: null,
+      expectedChecksum: saved.json().checksum,
+    });
+    expect(published.statusCode).toBe(200);
+    const second = (
+      await send("POST", path, { kind: "brand", key: "fictional-brand", sourceId: first.id })
+    ).json();
+    const replaced = await send("POST", `${path}/${second.id}/publish`, {
+      expectedCurrentVersion: published.json().version,
+      expectedChecksum: second.checksum,
+    });
+    expect(replaced.statusCode).toBe(200);
+    const restored = await send("POST", `${path}/${first.id}/rollback`, {
+      expectedCurrentVersion: second.version,
+    });
+    expect(restored.statusCode).toBe(201);
+    const listed = await send("GET", `${path}?kind=brand&key=fictional-brand`);
+    expect(listed.json().map(({ status }: { status: string }) => status)).toEqual([
+      "published",
+      "retired",
+      "retired",
+    ]);
+    const grant = await database.db.execute(
+      sql`select has_table_privilege('public.sdk_configs', 'DELETE') as allowed`,
+    );
+    expect(grant[0]?.allowed).toBe(false);
   });
 
   async function staff(
@@ -1247,6 +1290,12 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       await expectAudit(removed, `${action}.delete`, actor.id, actor.role, row.id);
       expect((await call("GET", `/${resource}`, cookie)).json()).not.toContainEqual(updated.json());
       expect((await call("DELETE", `/${resource}/${row.id}`, cookie)).statusCode).toBe(404);
+      expect((await call("PATCH", `/${resource}/${row.id}`, cookie, {})).statusCode).not.toBe(200);
+      // The row stays, marked removed.
+      const kept = await database.db.execute(
+        sql`select removed_at is not null as removed from admin.${sql.identifier(resource)} where id = ${row.id}`,
+      );
+      expect(kept).toEqual([{ removed: true }]);
     },
   );
 
@@ -1322,6 +1371,36 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
     expect(beforeStoredStart.json().code).toBe("VALIDATION_ERROR");
 
     expect((await call("DELETE", "/incidents/bbps", cookie)).statusCode).toBe(204);
+    const cleared = (await call("GET", "/incidents", cookie)).json();
+    expect(
+      cleared.find((item: { serviceCode: string }) => item.serviceCode === "bbps").incident,
+    ).toBeNull();
+    const kept = await database.db.execute(
+      sql`select service_code from service_incidents where removed_at is not null order by 1`,
+    );
+    expect(kept).toEqual([{ service_code: "bbps" }, { service_code: "recharge" }]);
+
+    // Reporting it again starts a new incident.
+    const reopened = await call("PUT", "/incidents/bbps", cookie, { status: "degraded" });
+    expect(reopened.statusCode).toBe(200);
+    expect(Date.parse(reopened.json().startsAt)).toBeGreaterThan(Date.parse(createdStartsAt));
+    expect((await call("DELETE", "/incidents/bbps", cookie)).statusCode).toBe(204);
+  });
+
+  it("cannot delete content, downloads, incidents or staff rows", async () => {
+    const [grants] = await database.db.execute(sql`select
+      has_table_privilege('admin.banners', 'DELETE') as banners,
+      has_table_privilege('admin.notices', 'DELETE') as notices,
+      has_table_privilege('admin.downloads', 'DELETE') as downloads,
+      has_table_privilege('admin.backoffice_users', 'DELETE') as staff,
+      has_table_privilege('public.service_incidents', 'DELETE') as incidents`);
+    expect(grants).toEqual({
+      banners: false,
+      notices: false,
+      downloads: false,
+      staff: false,
+      incidents: false,
+    });
   });
 
   const testAccount = () => ({
@@ -3265,8 +3344,8 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
       const syncConfig = {
         ...config,
         LOG_LEVEL: "info" as const,
-        // The gate lasts 75% of this, so the second app has 300 ms to start.
-        KYC_SYNC_INTERVAL_MS: 400,
+        // The gate lasts 75% of this, so the second app has 1.5 s to start.
+        KYC_SYNC_INTERVAL_MS: 2_000,
       };
       const firstApp = await buildApp(syncConfig, {
         database: kycDatabase,
@@ -3280,7 +3359,12 @@ describe.skipIf(!available)("admin API as admin_app on Postgres 16 and Redis 7",
         coreReviews: createCoreReviews(transport),
       });
       try {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await vi.waitFor(
+          () => expect(logLines.join("")).toContain("KYC background sync completed"),
+          { timeout: 10_000 },
+        );
+        // Let the second app's own tick reach the lock before the next interval.
+        await new Promise((resolve) => setTimeout(resolve, 1_000));
       } finally {
         await Promise.all([firstApp.close(), secondApp.close()]);
       }

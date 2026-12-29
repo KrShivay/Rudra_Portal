@@ -50,19 +50,19 @@ Media type `application/json` using schema `GetAepsLimitsResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 503 `SERVICE_UNAVAILABLE`
 
@@ -96,6 +96,7 @@ Start an AePS customer transaction intent
 | path   | `agentId`        | Yes      | string, uuid                                      | —            |
 | header | `X-Request-ID`   | Yes      | string                                            | —            |
 | header | `traceparent`    | No       | string                                            | —            |
+| header | `X-Agent-Geo`    | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `kind`           | Yes      | `"withdrawal"`, `"aadhaar_pay"`, `"cash_deposit"` | —            |
 | Body   | `iin`            | Yes      | string, pattern `^[0-9]{6}$`                      | —            |
 | Body   | `customerMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`                 | —            |
@@ -143,15 +144,15 @@ Media type `application/json` using schema `StartAepsIntentResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `AMOUNT_OUT_OF_RANGE`
 
@@ -220,6 +221,7 @@ Send or verify customer OTP or verify agent eKYC
 | path   | `intentId`           | Yes      | string, uuid                               | —            |
 | header | `X-Request-ID`       | Yes      | string                                     | —            |
 | header | `traceparent`        | No       | string                                     | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `action`             | Yes      | `"send_otp"`                               | —            |
 | Body   | `otp`                | Yes      | string, pattern `^\d{6}$`                  | —            |
 | Body   | `action`             | Yes      | `"verify_otp"`                             | —            |
@@ -266,15 +268,15 @@ Media type `application/json` using schema `ProveAepsIntentResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `AEPS_INTENT_REQUIRED`
 
@@ -616,6 +618,7 @@ Authenticate the agent for AePS until midnight IST
 | path   | `agentId`            | Yes      | string, uuid                               | —            |
 | header | `X-Request-ID`       | Yes      | string                                     | —            |
 | header | `traceparent`        | No       | string                                     | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `pidData`            | Yes      | string, min length `1`, max length `20000` | —            |
 | Body   | `deviceInfo`         | Yes      | object                                     | —            |
 | Body   | `deviceInfo.dpId`    | Yes      | string, min length `1`, max length `128`   | —            |

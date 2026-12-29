@@ -9,10 +9,14 @@ import {
   readFileSync,
   readdirSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
+
+import "../docs/core-handover/generate.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const openapi = JSON.parse(readFileSync(join(root, "contracts/core-api/openapi.json"), "utf8"));
@@ -25,7 +29,7 @@ const outDir = resolve(
 const files = [
   "contracts/core-api/openapi.json",
   "docs/CORE_CONTRACT.md",
-  "docs/p8-onboarding-flow.md",
+  "docs/ONBOARDING_FLOW.md",
   ...readdirSync(join(root, "docs/core-handover"))
     .filter((name) => name.endsWith(".md"))
     .map((name) => `docs/core-handover/${name}`),
@@ -40,7 +44,7 @@ const repoOnly = new Map([
   ["V2_PLAN.md", "portal team plan, not included"],
   ["bff/README.md", "in the portal repo"],
   ["bff/spec/core-contract.spec.ts", "in the portal repo"],
-  ["docs/P7_KYC_ONBOARDING.md", "portal team doc, not included"],
+  ["docs/KYC_ONBOARDING.md", "portal team doc, not included"],
 ]);
 
 rmSync(outDir, { recursive: true, force: true });
@@ -80,7 +84,7 @@ Read in this order:
 2. [Core contract guide](docs/CORE_CONTRACT.md) — business rules per service:
    transaction states, credit, recharge, BBPS, money transfer, settlement, AePS,
    change feed, refunds and commission, KYC and onboarding. Ends with the
-   "Questions for the Java team" that need answers before the contract is final.
+   [Open questions for Java](docs/CORE_CONTRACT.md#open-questions-for-java) that need answers before the contract is final.
 3. One page per service in [docs/core-handover/](docs/core-handover/README.md#operations) —
    for each operation: request fields, example request and response payloads, and how
    to produce each documented status.
@@ -103,7 +107,12 @@ Contract tests: the portal team runs \`pnpm core:conformance\` against your sand
 `,
 );
 
+// Use the contract timestamp and omit directory metadata so repeat exports match.
+const contractTime = statSync(join(root, "contracts/core-api/openapi.json")).mtime;
+for (const file of [...files, "START_HERE.md"])
+  utimesSync(join(outDir, file), contractTime, contractTime);
+
 const zip = `${outDir}.zip`;
 if (existsSync(zip)) rmSync(zip);
-execFileSync("zip", ["-qr", basename(zip), basename(outDir)], { cwd: dirname(outDir) });
+execFileSync("zip", ["-qrDX", basename(zip), basename(outDir)], { cwd: dirname(outDir) });
 console.log(`Wrote ${outDir}\nWrote ${zip}`);

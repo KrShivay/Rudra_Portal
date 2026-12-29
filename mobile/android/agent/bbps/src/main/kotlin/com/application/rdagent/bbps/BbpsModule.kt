@@ -62,7 +62,7 @@ object BbpsModule : AgentModule {
             LaunchedEffect(state.homeTab, state.consentStatus) {
                 if (state.consentStatus != BbpsConsentStatus.ACCEPTED) return@LaunchedEffect
                 when (state.homeTab) {
-                    BbpsHomeTab.PAY -> if (state.categories.isEmpty() && !state.categoriesLoading) vm.loadCategories()
+                    BbpsHomeTab.PAY -> if (state.categories.isEmpty()) vm.loadCategories()
                     BbpsHomeTab.TODAY -> vm.loadTodayPayments()
                     BbpsHomeTab.COMPLAINTS -> vm.loadComplaints()
                 }

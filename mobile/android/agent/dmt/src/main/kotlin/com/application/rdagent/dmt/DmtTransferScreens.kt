@@ -123,6 +123,7 @@ fun DmtAmountScreen(
                     currentStep = 3,
                     totalSteps = 4,
                     upNext = dmtStrings.stageConfirm,
+                    stepCountLabel = rememberAgentStrings().stepProgressFormat(3, 4),
                 )
             }
 
@@ -384,6 +385,7 @@ fun DmtConfirmScreen(
                     stageLabel = dmtStrings.stageConfirm,
                     currentStep = 4,
                     totalSteps = 4,
+                    stepCountLabel = rememberAgentStrings().stepProgressFormat(4, 4),
                 )
             }
 

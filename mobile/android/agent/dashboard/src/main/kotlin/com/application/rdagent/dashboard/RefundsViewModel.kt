@@ -158,7 +158,10 @@ class RefundsViewModel(
                 )
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(loading = false, error = t.toUiError()) }
         }
@@ -229,7 +232,10 @@ class RefundsViewModel(
                 else it.copy(detailLoading = false, detail = detail, detailError = null)
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(detailLoading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update {
                 if (it.selectedRefundId != id) it

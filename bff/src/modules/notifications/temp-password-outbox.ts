@@ -135,7 +135,11 @@ export function createTempPasswordOutboxProcessor({
       if (testInbox) {
         await testInbox.deliver(jobData.mobile, jobData.recipientId, jobData.temporaryPassword);
         logger.info(
-          { outboxId, recipientType: jobData.recipientType, maskedMobile: `******${jobData.mobile.slice(-4)}` },
+          {
+            outboxId,
+            recipientType: jobData.recipientType,
+            maskedMobile: `******${jobData.mobile.slice(-4)}`,
+          },
           "Temporary password SMS delivered to test inbox",
         );
         smsStatus = "sent";

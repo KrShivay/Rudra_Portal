@@ -143,7 +143,7 @@ const invalidFixTime = () =>
 
 const trailPointSchema = z.strictObject({
   deviceId: z.string().trim().min(1).max(128),
-  seq: z.number().int().nonnegative(),
+  seq: z.int32().nonnegative(),
   lat: z.number().finite().min(-90).max(90),
   lon: z.number().finite().min(-180).max(180),
   accuracyM: z.number().finite().min(0).max(100_000),

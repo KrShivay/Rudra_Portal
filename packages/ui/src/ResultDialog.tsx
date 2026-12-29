@@ -5,9 +5,11 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
   SvgIcon,
   Typography,
 } from "@mui/material";
+import Close from "@mui/icons-material/Close";
 import { Dialog } from "./Dialog";
 import { formatInr } from "./Amount";
 import { KeyValueList } from "./KeyValueList";
@@ -26,6 +28,7 @@ export type ResultDialogProps = {
   reference?: { label: string; value: string };
   message?: string;
   support?: OutcomeSupport;
+  /** Request outcome dialog: compact, closed by a neutral × instead of a footer button. */
   alert?: boolean;
   children?: ReactNode;
   size?: "default" | "wide";
@@ -90,14 +93,25 @@ export function ResultDialog({
         },
       }}
     >
+      {alert && (
+        <IconButton
+          aria-label={msg.close}
+          data-testid={testId ? `${testId}-close` : undefined}
+          autoFocus={primaryAction === -1}
+          onClick={onClose}
+          sx={{ position: "absolute", top: 4, right: 4, width: 44, height: 44 }}
+        >
+          <Close fontSize="small" />
+        </IconButton>
+      )}
       <SvgIcon
         key={status}
         titleAccess={label}
         sx={{
           alignSelf: "center",
           mx: "auto",
-          mt: 3,
-          fontSize: 72,
+          mt: alert ? 2 : 3,
+          fontSize: alert ? 48 : 72,
           color,
           "@media (prefers-reduced-motion: no-preference)": {
             ...(status === "success"
@@ -130,14 +144,19 @@ export function ResultDialog({
           pathLength="1"
         />
       </SvgIcon>
-      <DialogTitle id={titleId} sx={{ textAlign: "center" }}>
+      <DialogTitle
+        id={titleId}
+        sx={{ textAlign: "center", ...(alert ? { pt: 0.5, pb: 0.5 } : {}) }}
+      >
         {title}
       </DialogTitle>
-      <Box aria-live="polite" sx={{ mb: 1.5, textAlign: "center" }}>
+      <Box aria-live="polite" sx={{ mb: alert ? 0.5 : 1.5, textAlign: "center" }}>
         <StatusBadge status={status} />
       </Box>
       {(amount !== undefined || reference || message || children != null) && (
-        <DialogContent sx={{ display: "grid", gap: 1, overflowWrap: "anywhere" }}>
+        <DialogContent
+          sx={{ display: "grid", gap: 1, overflowWrap: "anywhere", ...(alert ? { pb: 2 } : {}) }}
+        >
           {amount !== undefined && (
             <Typography variant="h2" component="p" sx={{ ...tabularNumerals, textAlign: "center" }}>
               {formatInr(amount)}
@@ -148,7 +167,10 @@ export function ResultDialog({
             <Typography
               id={messageId}
               color="text.secondary"
-              sx={support ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : undefined}
+              sx={{
+                ...(support ? { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } : {}),
+                ...(alert ? { textAlign: "center" } : {}),
+              }}
             >
               {message}
             </Typography>
@@ -156,24 +178,33 @@ export function ResultDialog({
           {children}
         </DialogContent>
       )}
-      <DialogActions
-        sx={{ px: 3, pb: 3, gap: 1, justifyContent: "center", flexWrap: "wrap" }}
-        disableSpacing
-      >
-        {actions.map(({ id, label, onClick, variant, disabled }, index) => (
-          <Button
-            key={label}
-            data-testid={testId ? `${testId}-${id ?? `action-${index}`}` : undefined}
-            variant={variant ?? (index === primaryAction ? "contained" : "outlined")}
-            disabled={disabled}
-            autoFocus={alert && index === primaryAction}
-            onClick={onClick}
-          >
-            {label}
-          </Button>
-        ))}
-      </DialogActions>
-      {support && <SupportStrip {...support} />}
+      {actions.length > 0 && (
+        <DialogActions
+          sx={{
+            px: 3,
+            pt: alert ? 0 : undefined,
+            pb: alert ? 2 : 3,
+            gap: 1,
+            justifyContent: "center",
+            flexWrap: "wrap",
+          }}
+          disableSpacing
+        >
+          {actions.map(({ id, label, onClick, variant, disabled }, index) => (
+            <Button
+              key={label}
+              data-testid={testId ? `${testId}-${id ?? `action-${index}`}` : undefined}
+              variant={variant ?? (index === primaryAction ? "contained" : "outlined")}
+              disabled={disabled}
+              autoFocus={alert && index === primaryAction}
+              onClick={onClick}
+            >
+              {label}
+            </Button>
+          ))}
+        </DialogActions>
+      )}
+      {support && <SupportStrip {...support} summary={alert} />}
     </Dialog>
   );
 }

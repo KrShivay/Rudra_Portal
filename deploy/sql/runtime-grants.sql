@@ -41,7 +41,7 @@ GRANT SELECT ON admin.downloads TO app;
 -- Agent wallet funding, slip retention and decision processing.
 GRANT SELECT ON public.credit_accounts TO app;
 GRANT SELECT, INSERT, UPDATE ON public.credit_requests, public.credit_decisions TO app;
-GRANT SELECT, INSERT, DELETE ON public.credit_slips TO app;
+GRANT SELECT, INSERT ON public.credit_slips TO app;
 -- Store and read masked recharge receipt details.
 GRANT SELECT, INSERT ON public.recharge_receipts TO app;
 
@@ -49,7 +49,8 @@ GRANT SELECT, INSERT ON public.bbps_receipts TO app;
 -- Money-transfer receipts and the sealed account numbers behind them.
 GRANT SELECT, INSERT ON public.dmt_receipts TO app;
 GRANT UPDATE (beneficiary_name, verification_ref_enc, verification_ref_hash) ON public.dmt_receipts TO app;
-GRANT SELECT, INSERT, DELETE ON public.dmt_beneficiary_accounts TO app;
+GRANT SELECT, INSERT ON public.dmt_beneficiary_accounts TO app;
+GRANT UPDATE (removed_at) ON public.dmt_beneficiary_accounts TO app;
 
 GRANT SELECT, INSERT, UPDATE (agent_auth_required) ON public.aeps_receipts TO app;
 
@@ -67,8 +68,8 @@ GRANT SELECT ON public.postal_codes, public.agent_referrals TO app;
 GRANT SELECT, INSERT ON public.agent_referral_codes, public.terms_acceptances TO app;
 
 GRANT SELECT, INSERT, UPDATE ON public.onboarding_bindings TO app;
--- Replacing an upload prunes the superseded document.
-GRANT SELECT, INSERT, UPDATE, DELETE ON public.onboarding_documents TO app;
+-- Replacing an upload marks the superseded document removed.
+GRANT SELECT, INSERT, UPDATE ON public.onboarding_documents TO app;
 -- The retention worker marks rows and never deletes them.
 GRANT SELECT, INSERT ON public.onboarding_request_context TO app;
 GRANT UPDATE (status, status_changed_at) ON public.onboarding_request_context TO app;
@@ -105,3 +106,11 @@ GRANT SELECT, INSERT ON sales.visits TO app;
 -- Sales overdue loans: read and lock for capture, never change uploaded figures.
 GRANT EXECUTE ON FUNCTION sales.lock_overdue_loan(uuid) TO app;
 GRANT SELECT ON sales.overdue_upload_batches, sales.overdue_loans, sales.overdue_loan_history TO app;
+-- Sales reports (SALES-28): the BFF only reads what admin has published.
+GRANT SELECT ON sales.report_definitions, sales.report_versions TO app;
+-- Background report files (SALES-31): expiry clears the file, never the row. No DELETE.
+GRANT SELECT, INSERT ON sales.report_exports TO app;
+GRANT UPDATE (status, request_enc, data_enc, row_count, capped, failure, attempts, started_at, finished_at, expires_at)
+  ON sales.report_exports TO app;
+-- Earlier releases granted DELETE here; rows are now marked removed instead.
+REVOKE DELETE ON public.credit_slips, public.dmt_beneficiary_accounts, public.onboarding_documents FROM app;

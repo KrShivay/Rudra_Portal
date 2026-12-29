@@ -328,8 +328,9 @@ export const PORTAL_SEED_EN: Record<string, string> = {
   "ui.copy": "Copy",
   "ui.copyFailed": "Could not copy to clipboard",
   "ui.copySupportDetails": "Copy support details",
-  "ui.details": "Details",
+  "ui.dateTime": "Date and time",
   "ui.hide": "Hide",
+  "ui.hideDetails": "Hide details",
   "ui.hours": "Support hours",
   "ui.mobile": "Mobile",
   "ui.otpLimitReached": "No more codes can be sent",
@@ -345,6 +346,7 @@ export const PORTAL_SEED_EN: Record<string, string> = {
   "ui.resendOtp": "Resend OTP",
   "ui.retry": "Retry",
   "ui.show": "Show",
+  "ui.showDetails": "Show details",
   "ui.successful": "Successful",
 };
 
@@ -676,8 +678,9 @@ export const PORTAL_SEED_HI: Record<string, string> = {
   "ui.copy": "कॉपी करें",
   "ui.copyFailed": "क्लिपबोर्ड पर कॉपी नहीं हो सका",
   "ui.copySupportDetails": "सहायता विवरण कॉपी करें",
-  "ui.details": "विवरण",
+  "ui.dateTime": "दिनांक और समय",
   "ui.hide": "छिपाएँ",
+  "ui.hideDetails": "विवरण छिपाएँ",
   "ui.hours": "सहायता समय",
   "ui.mobile": "मोबाइल",
   "ui.otpLimitReached": "अब और कोड नहीं भेजे जा सकते",
@@ -693,5 +696,6 @@ export const PORTAL_SEED_HI: Record<string, string> = {
   "ui.resendOtp": "OTP फिर से भेजें",
   "ui.retry": "फिर कोशिश करें",
   "ui.show": "दिखाएँ",
+  "ui.showDetails": "विवरण दिखाएँ",
   "ui.successful": "सफल",
 };

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  buildAllSeedPacks,
-  SEED_CHROME_EN,
-  SEED_CHROME_HI,
-} from "../src/modules/sdk/i18n/seed.js";
+import { buildAllSeedPacks, SEED_CHROME_EN, SEED_CHROME_HI } from "../src/modules/sdk/i18n/seed.js";
 
 function placeholders(value: string): string[] {
   return [...value.matchAll(/\{([a-zA-Z0-9_]+)\}/g)].map((m) => m[1]!).sort();
@@ -21,9 +17,7 @@ describe("SDK chrome i18n seed parity", () => {
       const hiVal = SEED_CHROME_HI[key]!;
       expect(enVal.trim(), `empty EN value for ${key}`).not.toBe("");
       expect(hiVal.trim(), `empty HI value for ${key}`).not.toBe("");
-      expect(placeholders(hiVal), `placeholder mismatch for ${key}`).toEqual(
-        placeholders(enVal),
-      );
+      expect(placeholders(hiVal), `placeholder mismatch for ${key}`).toEqual(placeholders(enVal));
     }
   });
 

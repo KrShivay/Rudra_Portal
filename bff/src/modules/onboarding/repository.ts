@@ -1,4 +1,4 @@
-import { and, eq, inArray, lt, ne, notExists, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, ne, notExists, sql } from "drizzle-orm";
 import type { Database } from "../../platform/db.js";
 import {
   agents,
@@ -158,17 +158,19 @@ export function createOnboardingRepository(db?: Database["db"]) {
             onboardingDocuments.type,
             onboardingDocuments.sha256,
           ],
-          set: { dataEnc },
+          set: { dataEnc, removedAt: null },
         });
     },
     async pruneDocuments(applicationId: string, type: string, keepSha256: string) {
       await database()
-        .delete(onboardingDocuments)
+        .update(onboardingDocuments)
+        .set({ removedAt: new Date() })
         .where(
           and(
             eq(onboardingDocuments.applicationId, applicationId),
             eq(onboardingDocuments.type, type),
             ne(onboardingDocuments.sha256, keepSha256),
+            isNull(onboardingDocuments.removedAt),
           ),
         );
     },
@@ -181,6 +183,7 @@ export function createOnboardingRepository(db?: Database["db"]) {
             eq(onboardingDocuments.applicationId, applicationId),
             eq(onboardingDocuments.type, type),
             eq(onboardingDocuments.sha256, sha256),
+            isNull(onboardingDocuments.removedAt),
           ),
         );
       return row?.value ?? null;

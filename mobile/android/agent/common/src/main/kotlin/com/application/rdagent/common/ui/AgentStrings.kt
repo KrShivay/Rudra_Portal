@@ -93,6 +93,7 @@ data class AgentMessageSet(
     val leaveWaitTitle: String = AgentStrings.leaveWaitTitle,
     val leave: String = AgentStrings.leave,
     val stay: String = AgentStrings.stay,
+    val stepProgressFormat: (Int, Int) -> String = { current, total -> "$current of $total" },
 ) {
     fun attemptsLeftText(attemptsLeft: Int): String =
         "$attemptsLeft ${if (attemptsLeft == 1) attemptsLeftSingular else attemptsLeftPlural} $attemptsLeftSuffix"
@@ -311,6 +312,7 @@ object AgentStrings {
         leaveWaitTitle = "कृपया प्रतीक्षा करें",
         leave = "छोड़ें",
         stay = "यहीं रहें",
+        stepProgressFormat = { current, total -> "$total में से $current" },
     )
 
     fun forLocale(locale: Locale = Locale.getDefault()): AgentMessageSet =

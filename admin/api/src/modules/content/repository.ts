@@ -1,4 +1,4 @@
-import { asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, isNull } from "drizzle-orm";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import { banners, notices } from "../../platform/db-schema.js";
@@ -29,6 +29,7 @@ export function createContentRepository(db: Database["db"], table: ContentTable)
       db
         .select()
         .from(table)
+        .where(isNull(table.removedAt))
         .orderBy(
           ...(table === banners ? [asc(banners.sortOrder)] : []),
           desc(table.startsAt),
@@ -56,7 +57,7 @@ export function createContentRepository(db: Database["db"], table: ContentTable)
         const [prior] = await tx
           .select({ startsAt: table.startsAt, endsAt: table.endsAt })
           .from(table)
-          .where(eq(table.id, id))
+          .where(and(eq(table.id, id), isNull(table.removedAt)))
           .for("update");
         if (!prior) throw notFound("STAFF_CONTENT_UPDATE_ID_UNKNOWN");
         checkRange(
@@ -74,7 +75,19 @@ export function createContentRepository(db: Database["db"], table: ContentTable)
     },
     async remove(context: AuditContext, id: string) {
       await db.transaction(async (tx) => {
-        const [row] = await tx.delete(table).where(eq(table.id, id)).returning({ id: table.id });
+        const removed = { removedAt: new Date(), updatedBy: context.actor!.id };
+        const [row] =
+          table === banners
+            ? await tx
+                .update(banners)
+                .set(removed)
+                .where(and(eq(banners.id, id), isNull(banners.removedAt)))
+                .returning({ id: banners.id })
+            : await tx
+                .update(notices)
+                .set(removed)
+                .where(and(eq(notices.id, id), isNull(notices.removedAt)))
+                .returning({ id: notices.id });
         if (!row) throw notFound("STAFF_CONTENT_DELETE_ID_UNKNOWN");
         await appendAudit(tx, context, `${area}.delete`, id);
       });

@@ -45,6 +45,7 @@ export function BankDirectory({
       label: msg.state,
       value: stateId,
       query: states,
+      hint: !bankId ? msg.chooseBankFirst : undefined,
       change: (id: string) => {
         setState(id);
         setDistrict("");
@@ -55,12 +56,19 @@ export function BankDirectory({
       label: msg.district,
       value: districtId,
       query: districts,
+      hint: !stateId ? msg.chooseStateFirst : undefined,
       change: (id: string) => {
         setDistrict(id);
         setBranch("");
       },
     },
-    { label: msg.branch, value: branchId, query: branches, change: setBranch },
+    {
+      label: msg.branch,
+      value: branchId,
+      query: branches,
+      hint: !districtId ? msg.chooseDistrictFirst : undefined,
+      change: setBranch,
+    },
   ];
 
   return (
@@ -75,7 +83,14 @@ export function BankDirectory({
       <DialogTitle id="settlement-directory-title">{msg.findIfsc}</DialogTitle>
       <DialogContent>
         <Stack spacing={2} sx={{ pt: 1 }}>
-          {levels.map(({ label, value, query, change }, index) => (
+          <Typography
+            variant="body2"
+            color="text.secondary"
+            data-testid="settlement-directory-order"
+          >
+            {msg.directoryOrder}
+          </Typography>
+          {levels.map(({ label, value, query, hint, change }, index) => (
             <Stack key={label} spacing={0.5}>
               <TextField
                 data-testid={`settlement-directory-select-${index}`}
@@ -86,6 +101,7 @@ export function BankDirectory({
                 value={value}
                 SelectProps={{ native: true }}
                 InputLabelProps={{ shrink: true }}
+                helperText={hint}
                 disabled={!query.currentData?.items.length}
                 onChange={(event) => change(event.target.value)}
               >

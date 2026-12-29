@@ -351,7 +351,9 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
           const revoked = await tx
             .update(appRefreshTokens)
             .set({ status: "revoked", revokedReason: "single_session", revokedAt: now })
-            .where(and(eq(appRefreshTokens.agentId, app.agentId), eq(appRefreshTokens.status, "active")))
+            .where(
+              and(eq(appRefreshTokens.agentId, app.agentId), eq(appRefreshTokens.status, "active")),
+            )
             .returning({ familyId: appRefreshTokens.familyId });
           revokedFamilies = new Set(revoked.map((r) => r.familyId)).size;
         }
@@ -410,7 +412,12 @@ export function createAppRepository(db: Database["db"], config: Config, clock = 
           const revoked = await tx
             .update(appRefreshTokens)
             .set({ status: "revoked", revokedReason: "single_session", revokedAt: now })
-            .where(and(eq(appRefreshTokens.agentId, device.agentId), eq(appRefreshTokens.status, "active")))
+            .where(
+              and(
+                eq(appRefreshTokens.agentId, device.agentId),
+                eq(appRefreshTokens.status, "active"),
+              ),
+            )
             .returning({ familyId: appRefreshTokens.familyId });
           revokedFamilies = new Set(revoked.map((r) => r.familyId)).size;
         }

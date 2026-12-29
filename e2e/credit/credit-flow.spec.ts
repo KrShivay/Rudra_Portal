@@ -512,7 +512,10 @@ test(
     ).toBeVisible();
     await capture(staff, "admin-bank-accounts");
     await staff.goto("/credit/requests");
-    await expect(staff.getByRole("heading", { name: "Page not found", exact: true })).toBeVisible();
+    await expect(staff).toHaveURL(/\/users$/);
+    await expect(staff.getByRole("heading", { name: "Credit requests", exact: true })).toHaveCount(
+      0,
+    );
   },
 );
 

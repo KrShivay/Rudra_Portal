@@ -3,6 +3,14 @@ export const settlementMessages = {
     addMethod: "Account addition method",
     quick: "Quick add",
     manual: "Manual add",
+    quickGuide:
+      "Quick add checks the account with the bank for a small fee. You see the fee before you enter your TPIN.",
+    manualGuide:
+      "Manual add requires the account holder name, a cancelled cheque upload, and TPIN for review.",
+    switchMethodTitle: "Switch to Quick add?",
+    switchMethodMessage:
+      "Switching to Quick add will discard the account holder name and cancelled cheque. Your IFSC and account number will be kept.",
+    discardAndSwitch: "Discard & switch",
     findIfsc: "Find IFSC by bank",
     bank: "Bank",
     state: "State",
@@ -12,6 +20,11 @@ export const settlementMessages = {
     loadingDirectory: "Loading options…",
     emptyDirectory: "No options found.",
     useIfsc: "Use IFSC",
+    directoryOrder:
+      "Select Bank, State, District, and Branch in order. Changing an earlier selection clears later choices.",
+    chooseBankFirst: "Choose a bank first.",
+    chooseStateFirst: "Choose a state first.",
+    chooseDistrictFirst: "Choose a district first.",
     cheque: "Cancelled cheque",
     slipHelp: "PNG, JPEG or PDF, up to 1 MB.",
     slipRequired: "Upload a cancelled cheque.",
@@ -27,7 +40,12 @@ export const settlementMessages = {
     sendOtp: "Send SMS OTP",
     resend: "Resend OTP",
     verifyOtp: "Verify OTP",
-    otpExpired: "The OTP has expired.",
+    otpExpired: "The OTP has expired. Request a new OTP.",
+    sendsLeft: (count: number) => `Resends left: ${count}`,
+    otpLastSend: "No resends left. Enter this code before it expires.",
+    otpExpiredNoResends:
+      "The last OTP has expired and no resends remain. Cancel and start again or use Manual add.",
+    otpAttemptsExhausted: "No OTP attempts remain. Cancel and start again or use Manual add.",
     cancel: "Cancel",
     pending: "Pending approval",
     accountLimit: (count: number) => `You can have up to ${count} active or pending accounts.`,
@@ -42,6 +60,8 @@ export const settlementMessages = {
     payoutWait: (hours: number) =>
       `New accounts can receive payouts ${hours} hours after approval.`,
     availableFrom: (date: string) => `Available from ${date}`,
+    allAccountsWaiting: (date: string) =>
+      `All active accounts are in their waiting period. Earliest available from ${date}.`,
     ifscInvalid: "IFSC is 11 characters, like SBIN0001234.",
     ifscNotFound: "This IFSC was not found.",
     accountInvalid: "Enter 6 to 25 letters or digits.",
@@ -56,6 +76,14 @@ export const settlementMessages = {
     addMethod: "खाता जोड़ने का तरीका",
     quick: "तुरंत जोड़ें",
     manual: "मैन्युअल रूप से जोड़ें",
+    quickGuide:
+      "तुरंत जोड़ें छोटे शुल्क पर बैंक से खाते की जाँच करता है। TPIN दर्ज करने से पहले आपको शुल्क दिखेगा।",
+    manualGuide:
+      "मैन्युअल जोड़ने के लिए खाताधारक का नाम, रद्द चेक अपलोड और समीक्षा के लिए TPIN आवश्यक है।",
+    switchMethodTitle: "तुरंत जोड़ें पर जाएँ?",
+    switchMethodMessage:
+      "तुरंत जोड़ें पर जाने से खाताधारक का नाम और रद्द चेक हट जाएगा। आपका IFSC और खाता नंबर सुरक्षित रहेगा।",
+    discardAndSwitch: "हटाएँ और बदलें",
     findIfsc: "बैंक से IFSC खोजें",
     bank: "बैंक",
     state: "राज्य",
@@ -65,6 +93,11 @@ export const settlementMessages = {
     loadingDirectory: "विकल्प लोड हो रहे हैं…",
     emptyDirectory: "कोई विकल्प नहीं मिला।",
     useIfsc: "IFSC इस्तेमाल करें",
+    directoryOrder:
+      "क्रम से बैंक, राज्य, ज़िला और शाखा चुनें। पहले का विकल्प बदलने पर बाद के विकल्प साफ़ हो जाते हैं।",
+    chooseBankFirst: "पहले बैंक चुनें।",
+    chooseStateFirst: "पहले राज्य चुनें।",
+    chooseDistrictFirst: "पहले ज़िला चुनें।",
     cheque: "रद्द किया गया चेक",
     slipHelp: "PNG, JPEG या PDF, अधिकतम 1 MB।",
     slipRequired: "रद्द किया गया चेक अपलोड करें।",
@@ -80,7 +113,13 @@ export const settlementMessages = {
     sendOtp: "SMS OTP भेजें",
     resend: "OTP फिर भेजें",
     verifyOtp: "OTP सत्यापित करें",
-    otpExpired: "OTP की समय सीमा समाप्त हो गई है।",
+    otpExpired: "OTP की समय सीमा समाप्त हो गई है। नया OTP मंगाएँ।",
+    sendsLeft: (count: number) => `बचे पुनः भेजने के अवसर: ${count}`,
+    otpLastSend: "अब कोई पुनः भेजना शेष नहीं है। समय समाप्त होने से पहले यह कोड दर्ज करें।",
+    otpExpiredNoResends:
+      "अंतिम OTP समाप्त हो गया है और कोई पुनः भेजना शेष नहीं है। रद्द करें और फिर से शुरू करें या मैन्युअल जोड़ें का उपयोग करें।",
+    otpAttemptsExhausted:
+      "कोई OTP प्रयास शेष नहीं है। रद्द करें और फिर से शुरू करें या मैन्युअल जोड़ें का उपयोग करें।",
     cancel: "रद्द करें",
     pending: "स्वीकृति लंबित",
     accountLimit: (count: number) => `अधिकतम ${count} सक्रिय या लंबित खाते रख सकते हैं।`,
@@ -95,6 +134,8 @@ export const settlementMessages = {
     payoutWait: (hours: number) =>
       `स्वीकृति के ${hours} घंटे बाद नए खातों में सेटलमेंट हो सकता है।`,
     availableFrom: (date: string) => `${date} से उपलब्ध`,
+    allAccountsWaiting: (date: string) =>
+      `सभी सक्रिय खाते प्रतीक्षा अवधि में हैं। सबसे पहले ${date} से उपलब्ध होगा।`,
     ifscInvalid: "IFSC 11 अक्षरों का होता है, जैसे SBIN0001234।",
     ifscNotFound: "यह IFSC नहीं मिला।",
     accountInvalid: "6 से 25 अक्षर या अंक दर्ज करें।",

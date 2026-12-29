@@ -169,7 +169,11 @@ test("generates separate Field routes and models for /field/ paths", () => {
             200: {
               content: {
                 "application/json": {
-                  schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] },
+                  schema: {
+                    type: "object",
+                    properties: { id: { type: "string" } },
+                    required: ["id"],
+                  },
                 },
               },
             },
@@ -184,7 +188,11 @@ test("generates separate Field routes and models for /field/ paths", () => {
             200: {
               content: {
                 "application/json": {
-                  schema: { type: "object", properties: { name: { type: "string" } }, required: ["name"] },
+                  schema: {
+                    type: "object",
+                    properties: { name: { type: "string" } },
+                    required: ["name"],
+                  },
                 },
               },
             },
@@ -211,7 +219,13 @@ test("generates separate Field routes and models for /field/ paths", () => {
   assert.match(models, /data class FieldMeResponse\(/);
   assert.doesNotMatch(models, /AppOnly/);
   assert.match(routes, /object FieldRoutes/);
-  assert.match(routes, /fun fieldAuthCaptcha\(\): FieldRoute = FieldRoute\(FieldHttpMethod\.GET, "\/field\/auth\/v1\/captcha", requiresAuth = false, requiresIntegrity = false\)/);
-  assert.match(routes, /fun fieldMe\(\): FieldRoute = FieldRoute\(FieldHttpMethod\.GET, "\/field\/me\/v1\/", requiresAuth = true, requiresIntegrity = false\)/);
+  assert.match(
+    routes,
+    /fun fieldAuthCaptcha\(\): FieldRoute = FieldRoute\(FieldHttpMethod\.GET, "\/field\/auth\/v1\/captcha", requiresAuth = false, requiresIntegrity = false\)/,
+  );
+  assert.match(
+    routes,
+    /fun fieldMe\(\): FieldRoute = FieldRoute\(FieldHttpMethod\.GET, "\/field\/me\/v1\/", requiresAuth = true, requiresIntegrity = false\)/,
+  );
   assert.doesNotMatch(routes, /appOnly/);
 });

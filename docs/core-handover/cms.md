@@ -4,6 +4,732 @@
 
 [Handover overview](README.md)
 
+## `GET /v1/agents/{agentId}/cms/employees/{code}`
+
+Look up an active cash pickup employee
+
+### Request schema
+
+| In     | Field          | Required | Schema                    | Applies when |
+| ------ | -------------- | -------- | ------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid              | —            |
+| path   | `code`         | Yes      | string, pattern `^\d{7}$` | —            |
+| header | `X-Request-ID` | Yes      | string                    | —            |
+| header | `traceparent`  | No       | string                    | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/employees/1234567
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200 `1234567`
+
+Simulator — Look up the active fixture employee.
+
+Media type `application/json` using schema `CmsEmployee`.
+
+```json
+{
+  "code": "1234567",
+  "name": "Simulated employee",
+  "branch": "Mumbai Central",
+  "hub": "Mumbai",
+  "state": "Maharashtra",
+  "maskedMobile": "******4321"
+}
+```
+
+#### HTTP 404 `CMS_EMPLOYEE_INACTIVE`
+
+Simulator — Use employee code 1234568.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "CMS_EMPLOYEE_INACTIVE",
+  "reason": "SIM_CMS_EMPLOYEE_INACTIVE",
+  "detail": "This employee is inactive.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/cms/depositions/quote`
+
+Quote a whole-rupee cash pickup
+
+### Request schema
+
+| In     | Field          | Required | Schema                           | Applies when |
+| ------ | -------------- | -------- | -------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                     | —            |
+| header | `X-Request-ID` | Yes      | string                           | —            |
+| header | `traceparent`  | No       | string                           | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                | —            |
+| Body   | `employeeCode` | Yes      | string, pattern `^\d{7}$`        | —            |
+| Body   | `rupees`       | Yes      | integer, min `1`, max `99999999` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/depositions/quote
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "employeeCode": "1234567",
+  "rupees": 1000
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Use the default zero fee. The input rupees field counts whole rupees. Amount, fee and total are paise.
+
+Media type `application/json` using schema `CmsDepositionQuote`.
+
+```json
+{
+  "employeeCode": "1234567",
+  "rupees": 1000,
+  "amount": 100000,
+  "fee": 0,
+  "total": 100000
+}
+```
+
+#### HTTP 404 `CMS_EMPLOYEE_INACTIVE`
+
+Simulator — Use employee code 1234568.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "CMS_EMPLOYEE_INACTIVE",
+  "reason": "SIM_CMS_EMPLOYEE_INACTIVE",
+  "detail": "This employee is inactive.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/cms/depositions`
+
+Create or replay a cash pickup authorization and issue employee SMS OTP
+
+### Request schema
+
+| In     | Field             | Required | Schema                                       | Applies when |
+| ------ | ----------------- | -------- | -------------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                 | —            |
+| header | `X-Request-ID`    | Yes      | string                                       | —            |
+| header | `traceparent`     | No       | string                                       | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                 | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                            | —            |
+| Body   | `employeeCode`    | Yes      | string, pattern `^\d{7}$`                    | —            |
+| Body   | `rupees`          | Yes      | integer, min `1`, max `99999999`             | —            |
+| Body   | `expectedTotal`   | Yes      | integer, max `10099999900`, greater than `0` | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                 | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/depositions
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "employeeCode": "1234567",
+  "rupees": 1000,
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "expectedTotal": 100000
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same request or read the resource using `clientRef` as its ID. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay before answering the challenge.
+
+Media type `application/json` using schema `CmsDeposition`.
+
+```json
+{
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "kind": "cash_pickup",
+  "billerId": "cash_pickup",
+  "billerName": "Cash pickup",
+  "reference": "1234567",
+  "amount": 100000,
+  "fee": 0,
+  "total": 100000,
+  "status": "pending",
+  "reason": null,
+  "providerRef": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null,
+  "challenge": {
+    "challengeId": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+    "attemptsLeft": 3,
+    "resendsLeft": 2,
+    "resendAt": "2026-11-21T09:00:30.000Z",
+    "expiresAt": "2026-11-21T09:05:00.000Z"
+  }
+}
+```
+
+#### HTTP 201
+
+Simulator — Submit the quoted total for the active employee.
+
+Media type `application/json` using schema `CmsDeposition`.
+
+```json
+{
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "kind": "cash_pickup",
+  "billerId": "cash_pickup",
+  "billerName": "Cash pickup",
+  "reference": "1234567",
+  "amount": 100000,
+  "fee": 0,
+  "total": 100000,
+  "status": "pending",
+  "reason": null,
+  "providerRef": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null,
+  "challenge": {
+    "challengeId": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+    "attemptsLeft": 3,
+    "resendsLeft": 2,
+    "resendAt": "2026-11-21T09:00:30.000Z",
+    "expiresAt": "2026-11-21T09:05:00.000Z"
+  }
+}
+```
+
+#### HTTP 404 `CMS_EMPLOYEE_INACTIVE`
+
+Simulator — Use employee code 1234568.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "CMS_EMPLOYEE_INACTIVE",
+  "reason": "SIM_CMS_EMPLOYEE_INACTIVE",
+  "detail": "This employee is inactive.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `IDEMPOTENCY_CONFLICT`
+
+Simulator — Change the amount on replay.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "IDEMPOTENCY_CONFLICT",
+  "reason": "SIM_CMS_DEPOSITION_REPLAY_MISMATCH",
+  "detail": "The details of this request have changed. Check the status of the earlier request before trying again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `QUOTE_INVALID`
+
+Simulator — Change expectedTotal on a fresh request.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "QUOTE_INVALID",
+  "reason": "SIM_CMS_DEPOSITION_QUOTE_CHANGED",
+  "detail": "Get a new quote and check the amount and fees before continuing.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/cms/depositions/{id}`
+
+Read the current cash pickup status and employee challenge
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `id`           | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/depositions/48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read before verification.
+
+Media type `application/json` using schema `CmsDeposition`.
+
+```json
+{
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "kind": "cash_pickup",
+  "billerId": "cash_pickup",
+  "billerName": "Cash pickup",
+  "reference": "1234567",
+  "amount": 100000,
+  "fee": 0,
+  "total": 100000,
+  "status": "pending",
+  "reason": null,
+  "providerRef": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null,
+  "challenge": {
+    "challengeId": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+    "attemptsLeft": 3,
+    "resendsLeft": 2,
+    "resendAt": "2026-11-21T09:00:30.000Z",
+    "expiresAt": "2026-11-21T09:05:00.000Z"
+  }
+}
+```
+
+#### HTTP 404 `CMS_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown pickup UUID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "CMS_PAYMENT_NOT_FOUND",
+  "reason": "SIM_CMS_DEPOSITION_ID_UNKNOWN",
+  "detail": "We couldn't find that collection payment.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/cms/depositions/{id}/verify`
+
+Verify the employee OTP and finalize the authorized debit once
+
+### Request schema
+
+| In     | Field          | Required | Schema                    | Applies when |
+| ------ | -------------- | -------- | ------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid              | —            |
+| path   | `id`           | Yes      | string, uuid              | —            |
+| header | `X-Request-ID` | Yes      | string                    | —            |
+| header | `traceparent`  | No       | string                    | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`         | —            |
+| Body   | `challengeId`  | Yes      | string, uuid              | —            |
+| Body   | `attemptsLeft` | Yes      | integer, min `1`, max `3` | —            |
+| Body   | `otp`          | Yes      | string, pattern `^\d{6}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/depositions/48ee609b-4533-4c0b-b03a-3731d91ae4a9/verify
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "challengeId": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671",
+  "attemptsLeft": 3,
+  "otp": "123456"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Fund the agent wallet and answer the first fixture challenge before expiry.
+
+Media type `application/json` using schema `CmsDeposition`.
+
+```json
+{
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "kind": "cash_pickup",
+  "billerId": "cash_pickup",
+  "billerName": "Cash pickup",
+  "reference": "1234567",
+  "amount": 100000,
+  "fee": 0,
+  "total": 100000,
+  "status": "success",
+  "reason": null,
+  "providerRef": "CMS-48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": "2026-11-21T09:00:03.000Z",
+  "challenge": null
+}
+```
+
+#### HTTP 404 `CMS_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown pickup UUID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "CMS_PAYMENT_NOT_FOUND",
+  "reason": "SIM_CMS_DEPOSITION_ID_UNKNOWN",
+  "detail": "We couldn't find that collection payment.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/cms/depositions/{id}/resend`
+
+Rotate the employee SMS OTP, subject to cooldown and send limits
+
+### Request schema
+
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid      | —            |
+| path   | `id`           | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
+| Body   | `challengeId`  | Yes      | string, uuid      | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/cms/depositions/48ee609b-4533-4c0b-b03a-3731d91ae4a9/resend
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "challengeId": "2d36f3a7-0ac7-4c35-ac1e-7688c9fb7671"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Instead of verifying, resend 30 seconds after initiation.
+
+Media type `application/json` using schema `CmsDeposition`.
+
+```json
+{
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "kind": "cash_pickup",
+  "billerId": "cash_pickup",
+  "billerName": "Cash pickup",
+  "reference": "1234567",
+  "amount": 100000,
+  "fee": 0,
+  "total": 100000,
+  "status": "pending",
+  "reason": null,
+  "providerRef": null,
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "completedAt": null,
+  "challenge": {
+    "challengeId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+    "attemptsLeft": 3,
+    "resendsLeft": 1,
+    "resendAt": "2026-11-21T09:01:00.000Z",
+    "expiresAt": "2026-11-21T09:05:30.000Z"
+  }
+}
+```
+
+#### HTTP 404 `CMS_PAYMENT_NOT_FOUND`
+
+Simulator — Use an unknown pickup UUID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "CMS_PAYMENT_NOT_FOUND",
+  "reason": "SIM_CMS_DEPOSITION_ID_UNKNOWN",
+  "detail": "We couldn't find that collection payment.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 429 `CMS_DEPOSITION_RESEND_EARLY`
+
+Simulator — Resend before resendAt.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Too Many Requests",
+  "status": 429,
+  "code": "CMS_DEPOSITION_RESEND_EARLY",
+  "reason": "SIM_CMS_DEPOSITION_OTP_RESEND_TOO_EARLY",
+  "detail": "Wait before requesting another employee OTP.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `GET /v1/agents/{agentId}/cms/billers`
 
 List cash collection billers and reference fields
@@ -114,6 +840,7 @@ Fetch cash collection reference details
 | path   | `agentId`      | Yes      | string, uuid                                                                                          | —            |
 | header | `X-Request-ID` | Yes      | string                                                                                                | —            |
 | header | `traceparent`  | No       | string                                                                                                | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                                                     | —            |
 | Body   | `billerId`     | Yes      | string, pattern `^[a-z][a-z0-9_-]{0,63}$`                                                             | —            |
 | Body   | `fields`       | Yes      | object, keys string, pattern `^[a-z][a-z0-9_]{0,31}$`, values string, min length `1`, max length `64` | —            |
 
@@ -279,6 +1006,7 @@ Quote the cash collection fee
 | path   | `agentId`      | Yes      | string, uuid                               | —            |
 | header | `X-Request-ID` | Yes      | string                                     | —            |
 | header | `traceparent`  | No       | string                                     | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `fetchRef`     | Yes      | string, uuid                               | —            |
 | Body   | `amount`       | Yes      | integer, max `100000000`, greater than `0` | —            |
 
@@ -419,6 +1147,7 @@ Create or replay a cash collection payment
 | header | `X-Request-ID`    | Yes      | string                                     | —            |
 | header | `traceparent`     | No       | string                                     | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `fetchRef`        | Yes      | string, uuid                               | —            |
 | Body   | `amount`          | Yes      | integer, max `100000000`, greater than `0` | —            |
 | Body   | `expectedTotal`   | Yes      | integer, max `200000000`, greater than `0` | —            |

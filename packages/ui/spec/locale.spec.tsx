@@ -119,4 +119,11 @@ describe("@rd/ui LocaleProvider and LanguageSwitch", () => {
       "https://admin-api.test/kyc/i18n/v1/packs/en?ns=kyc",
     ]);
   });
+
+  it("UX-4.51 renders a script-neutral globe icon in LanguageSwitch", () => {
+    render(<LanguageSwitch testId="ui-lang" />);
+    const button = screen.getByTestId("ui-lang");
+    expect(button.querySelector('[data-testid="LanguageOutlinedIcon"]')).toBeInTheDocument();
+    expect(button.querySelector('[data-testid="TranslateOutlinedIcon"]')).toBeNull();
+  });
 });

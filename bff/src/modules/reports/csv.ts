@@ -154,7 +154,8 @@ const money = new Set([
   "walletCredit",
 ]);
 
-function csvCell(value: string) {
+/** Quotes a cell and stops spreadsheets from running it as a formula. */
+export function csvCell(value: string) {
   const formula = /^(?:\s*[=+@-]|[\t\r\n])/u.test(value);
   return '"' + (formula ? "'" : "") + value.replaceAll('"', '""') + '"';
 }

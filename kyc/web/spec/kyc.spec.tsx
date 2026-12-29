@@ -98,7 +98,7 @@ describe("session and routes", () => {
     const dialog = await screen.findByRole("alertdialog", { name: "Request failed" });
     expect(dialog).toHaveTextContent("Too many requests. Try again in 18 seconds.");
     expect(within(dialog).getByText("Ref req-kyc-")).toBeVisible();
-    fireEvent.click(within(dialog).getByRole("button", { name: "Details" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Show details" }));
     expect(dialog).toHaveTextContent(/IST/);
     expect(dialog).toHaveTextContent(/App .+ · Build /);
     expect(within(dialog).getByText("Ref req-kyc-429")).toBeVisible();
@@ -277,11 +277,9 @@ describe("case actions", () => {
     click("Confirm decision");
     const outcomeDialog = await screen.findByRole("alertdialog", { name: "Case rejected" });
     expect(outcomeDialog).toHaveTextContent("The KYC case was rejected.");
-    expect(
-      within(outcomeDialog).getByText(/^Ref officer@example\.test · [a-f0-9]{8}$/),
-    ).toBeVisible();
-    fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Details" }));
-    expect(outcomeDialog).toHaveTextContent(`Staff ${officer.email}`);
+    expect(within(outcomeDialog).getByText(/^Ref [a-f0-9]{8}$/)).toBeVisible();
+    fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Show details" }));
+    expect(outcomeDialog).toHaveTextContent(`Staff${officer.email}`);
     expect(outcomeDialog).toHaveTextContent(/IST/);
     fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Close" }));
     expect(await screen.findByRole("heading", { name: "Case details" })).toBeInTheDocument();
@@ -759,11 +757,9 @@ describe("KYC tools", () => {
     click("Confirm correction");
     const errorDialog = await screen.findByRole("alertdialog", { name: "Request failed" });
     expect(errorDialog).toHaveTextContent("The request could not be completed. Try again.");
-    expect(
-      within(errorDialog).getByText(/^Ref manager@example\.test · [a-f0-9]{8}$/),
-    ).toBeVisible();
-    fireEvent.click(within(errorDialog).getByRole("button", { name: "Details" }));
-    expect(errorDialog).toHaveTextContent(`Staff ${manager.email}`);
+    expect(within(errorDialog).getByText(/^Ref [a-f0-9]{8}$/)).toBeVisible();
+    fireEvent.click(within(errorDialog).getByRole("button", { name: "Show details" }));
+    expect(errorDialog).toHaveTextContent(`Staff${manager.email}`);
     expect(errorDialog).toHaveTextContent(/IST/);
     fireEvent.click(within(errorDialog).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());

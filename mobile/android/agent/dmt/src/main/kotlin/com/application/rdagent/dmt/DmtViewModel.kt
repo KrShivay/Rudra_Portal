@@ -285,6 +285,8 @@ class DmtViewModel(
 
 
     private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+    private var beneficiariesRequest = 0
+    private var beneficiariesSenderMobile: String? = null
 
     /** One poller per pending ID, shared by the automatic checks and the Check status button. */
     fun pendingPoller(transactionId: String): PendingStatusPoller =
@@ -341,6 +343,9 @@ class DmtViewModel(
                     todayLoading = false,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(todayLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
             _state.update { it.copy(todayLoading = false, todayError = error.message) }
@@ -429,6 +434,9 @@ class DmtViewModel(
                 responseSerializer = AppGetDmtConfigResponse.serializer(),
             )
             _state.update { it.copy(dmtConfig = config) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingBanks = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
         }
@@ -849,21 +857,34 @@ class DmtViewModel(
     suspend fun proceedToBeneficiaries() {
         val sender = _state.value.sender ?: return
         if (sender.status != DmtSenderStatus.ACTIVE) return
+        // The next screen loads the list; never let it open on another sender's beneficiaries.
+        if (sender.mobile != beneficiariesSenderMobile) {
+            _state.update { it.copy(beneficiaries = emptyList(), beneficiariesError = null) }
+        }
         _lastNavEvent.value = DmtNavEvent.OpenBeneficiaries
-        loadBeneficiaries()
     }
 
     // --- Step 2: Beneficiaries ---
 
     suspend fun loadBeneficiaries() {
         val mobile = _state.value.sender?.mobile ?: return
-        _state.update { it.copy(loadingBeneficiaries = true, beneficiariesError = null) }
+        val request = ++beneficiariesRequest
+        val senderChanged = mobile != beneficiariesSenderMobile
+        beneficiariesSenderMobile = mobile
+        _state.update {
+            it.copy(
+                beneficiaries = if (senderChanged) emptyList() else it.beneficiaries,
+                loadingBeneficiaries = true,
+                beneficiariesError = null,
+            )
+        }
         try {
             val res = host.call(
                 route = AppRoutes.appListDmtBeneficiaries(),
                 responseSerializer = AppListDmtBeneficiariesResponse.serializer(),
                 jsonBody = AppJson.encodeToString(AppListDmtBeneficiariesRequest(mobile)),
             )
+            if (request != beneficiariesRequest || _state.value.sender?.mobile != mobile) return
             _state.update {
                 it.copy(
                     beneficiaries = res.items,
@@ -871,8 +892,14 @@ class DmtViewModel(
                     beneficiariesError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == beneficiariesRequest) {
+                _state.update { it.copy(loadingBeneficiaries = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
+            if (request != beneficiariesRequest || _state.value.sender?.mobile != mobile) return
             _state.update {
                 it.copy(loadingBeneficiaries = false, beneficiariesError = error.message)
             }
@@ -997,6 +1024,9 @@ class DmtViewModel(
                     it.copy(ifscLoading = false)
                 }
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(ifscLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
             _state.update {
@@ -1075,6 +1105,9 @@ class DmtViewModel(
             _state.update {
                 it.copy(verifyDialog = it.verifyDialog?.copy(quoteLoading = false, quote = quote, quoteError = null))
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(verifyDialog = it.verifyDialog?.copy(quoteLoading = false)) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpiry(error)) return
             _state.update {

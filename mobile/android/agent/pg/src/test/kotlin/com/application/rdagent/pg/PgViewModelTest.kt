@@ -16,6 +16,7 @@ import com.application.rdagent.common.net.AppTransport
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -461,5 +462,40 @@ class PgViewModelTest {
 
         assertEquals(1, writes.size)
         assertNull(vm.state.value.settlementQuote)
+    }
+
+    @Test
+    fun loadTodayReloadsAfterCancellationAndIgnoresStaleResponse() = runTest {
+        var callIndex = 0
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val host = FakePgHost(
+            getHandler = { path ->
+                if (path.startsWith("/app/pg/v1/payments")) {
+                    when (++callIndex) {
+                        1 -> throw kotlinx.coroutines.CancellationException("left screen")
+                        2 -> {
+                            started.countDown()
+                            release.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                            ok("""{"items":[{"method":"card","amount":100,"fee":0,"settlementAmount":100,"card":null,"id":"pg-old","status":"success","reason":null,"createdAt":"2026-12-12T10:00:00Z","expiresAt":"2026-12-12T10:03:00Z","completedAt":"2026-12-12T10:00:00Z"}]}""")
+                        }
+                        else -> ok("""{"items":[{"method":"card","amount":200,"fee":0,"settlementAmount":200,"card":null,"id":"pg-new","status":"success","reason":null,"createdAt":"2026-12-12T10:01:00Z","expiresAt":"2026-12-12T10:04:00Z","completedAt":"2026-12-12T10:01:00Z"}]}""")
+                    }
+                } else {
+                    ok("""{"items":[]}""")
+                }
+            },
+        )
+        val vm = PgViewModel(host)
+        runCatching { vm.loadToday() }
+        assertFalse(vm.state.value.todayLoading)
+
+        val stale = launch(kotlinx.coroutines.Dispatchers.IO) { vm.loadToday() }
+        started.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        vm.loadToday()
+        assertEquals(listOf("pg-new"), vm.state.value.todayItems.map { it.id })
+        release.countDown()
+        stale.join()
+        assertEquals(listOf("pg-new"), vm.state.value.todayItems.map { it.id })
     }
 }

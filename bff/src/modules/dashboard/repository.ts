@@ -15,6 +15,7 @@ export function createDashboardRepository(db: Database["db"]) {
   const published = (table: typeof banners | typeof notices) =>
     and(
       eq(table.active, true),
+      isNull(table.removedAt),
       lte(table.startsAt, now),
       or(isNull(table.endsAt), gt(table.endsAt, now)),
     );
@@ -65,6 +66,7 @@ export function createDashboardRepository(db: Database["db"]) {
         .from(serviceIncidents)
         .where(
           and(
+            isNull(serviceIncidents.removedAt),
             lte(serviceIncidents.startsAt, asOf),
             or(isNull(serviceIncidents.endsAt), gt(serviceIncidents.endsAt, asOf)),
           ),

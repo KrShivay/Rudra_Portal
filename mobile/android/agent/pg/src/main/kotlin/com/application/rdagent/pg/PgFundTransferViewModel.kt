@@ -76,6 +76,9 @@ class PgFundTransferViewModel(
                     loadingConfig = false,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _intraState.update { it.copy(loadingConfig = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _intraState.update {
@@ -96,6 +99,9 @@ class PgFundTransferViewModel(
             )
             onWalletBalanceUpdated(wallet.balance)
             _intraState.update { it.copy(walletBalancePaise = wallet.balance, walletLoading = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _intraState.update { it.copy(walletLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _intraState.update { it.copy(walletLoading = false) }
@@ -383,6 +389,9 @@ class PgFundTransferViewModel(
                     reportPullCapPaise = prefill?.remainingPaise ?: cur.reportPullCapPaise,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _interState.update { it.copy(loadingInitial = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _interState.update {

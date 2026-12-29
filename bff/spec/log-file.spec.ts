@@ -40,6 +40,37 @@ it("flushes redacted Pino records when Fastify closes and uses restricted permis
   expect((await stat(path)).mode & 0o777).toBe(0o640);
 });
 
+it("answers 503 and logs once which load limit was hit", async () => {
+  const path = join(root, "pressure.log");
+  const config = {
+    ...testConfig(),
+    LOG_LEVEL: "warn",
+    LOG_FILE: path,
+    MAX_HEAP_USED_BYTES: 1,
+  } as const;
+  const { redis } = memoryRedis(config);
+  try {
+    const app = await buildApp(config, { database: { ping: async () => {} }, redis });
+    await app.ready();
+    await expect
+      .poll(async () => (await app.inject("/healthz")).statusCode, { timeout: 5_000 })
+      .toBe(503);
+    const refused = await app.inject("/healthz");
+    expect(refused.headers["retry-after"]).toBe("1");
+    expect(refused.json()).toMatchObject({ reason: "FRAMEWORK_UNAVAILABLE" });
+    await app.close();
+  } finally {
+    redis.disconnect();
+  }
+  const lines = (await readFile(path, "utf8"))
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const pressure = lines.filter((line) => line.limit);
+  expect(pressure).toHaveLength(1);
+  expect(pressure[0]).toMatchObject({ limit: "heapUsedBytes", value: expect.any(Number) });
+});
+
 it("flushes the simulator's configured file when Fastify closes", async () => {
   const path = join(root, "simulator.log");
   const config = loadSimulatorConfig({

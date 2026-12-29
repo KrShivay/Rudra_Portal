@@ -254,7 +254,11 @@ it("validates each step, preserves deposit inputs on Back and restricts modes by
   expect(await main().findByLabelText("Amount (₹)", { exact: false })).toHaveValue("99.99");
 
   click("Back");
-  await chooseAccount(cooperative);
+  fireEvent.click(await main().findByRole("radio", { name: cooperative }));
+  fireEvent.click(await screen.findByTestId("credit-switch-confirm"));
+  await waitFor(() => expect(screen.queryByTestId("credit-switch-dialog")).toBeNull());
+  click("Next");
+  await main().findByRole("heading", { name: "Deposit" });
   expect(main().queryByRole("tab", { name: "RTGS" })).toBeNull();
   expect(main().getByRole("tab", { name: "NEFT" })).toHaveAttribute("aria-selected", "false");
   fireEvent.click(main().getByRole("tab", { name: "Cash deposit" }));
@@ -815,4 +819,87 @@ it("prefills a pending edit, locks money fields, and retries the same patch with
     { key: attempts[0].key, body: { branchCode: "MAIN2", tpin: "135790" } },
     { key: attempts[0].key, body: { branchCode: "MAIN2", tpin: "135790" } },
   ]);
+});
+
+it("shows every deposit mode including Cash deposit and Cheque in a wrapped tablist", async () => {
+  await open("/credit/deposit-banks");
+  const tablist = await main().findByRole("tablist", { name: "Deposit mode" });
+  expect(getComputedStyle(tablist).flexWrap).toBe("wrap");
+  within(tablist).getByRole("tab", { name: "All modes" }).focus();
+  fireEvent.keyDown(tablist, { key: "ArrowRight" });
+  expect(within(tablist).getByRole("tab", { name: "NEFT" })).toHaveFocus();
+  const tabs = within(tablist).getAllByRole("tab");
+  expect(tabs.map((tab) => tab.textContent)).toEqual([
+    "All modes",
+    "NEFT",
+    "RTGS",
+    "IMPS",
+    "Cash deposit",
+    "Cheque",
+  ]);
+  expect(within(tablist).getByRole("tab", { name: "All modes" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+  const cashTab = within(tablist).getByRole("tab", { name: "Cash deposit" });
+  fireEvent.click(cashTab);
+  expect(cashTab).toHaveAttribute("aria-selected", "true");
+  expect(within(tablist).getByRole("tab", { name: "All modes" })).toHaveAttribute(
+    "aria-selected",
+    "false",
+  );
+  expect(main().getByRole("button", { name: "Find cash branches" })).toBeVisible();
+});
+
+it("UX-4.39 confirms before clearing UTR when changing deposit mode and clears it on confirm", async () => {
+  await open();
+  await chooseAccount();
+  fill("UTR / reference", "UTR123456");
+
+  // Click another mode -> confirm dialog appears
+  fireEvent.click(main().getByRole("tab", { name: "IMPS" }));
+  const dialog = await screen.findByTestId("credit-switch-dialog");
+  expect(dialog).toHaveTextContent(/UTR/);
+
+  // Cancel restores original mode and preserves UTR
+  fireEvent.click(screen.getByTestId("credit-switch-cancel"));
+  await waitFor(() => expect(screen.queryByTestId("credit-switch-dialog")).toBeNull());
+  expect(field("UTR / reference")).toHaveValue("UTR123456");
+
+  // Confirm switches mode and clears UTR
+  fireEvent.click(main().getByRole("tab", { name: "IMPS" }));
+  await screen.findByTestId("credit-switch-dialog");
+  fireEvent.click(screen.getByTestId("credit-switch-confirm"));
+  await waitFor(() => expect(screen.queryByTestId("credit-switch-dialog")).toBeNull());
+  expect(field("UTR / reference")).toHaveValue("");
+});
+
+it("keeps the request key when a mode is changed and changed back after an unknown status", async () => {
+  const keys: Array<string | null> = [];
+  await open("/credit", undefined, [
+    http.post(url + "/requests", ({ request: outgoing }) => {
+      keys.push(outgoing.headers.get("Idempotency-Key"));
+      return keys.length === 1 ? HttpResponse.error() : HttpResponse.json(request, { status: 201 });
+    }),
+    http.get(url + "/requests/" + requestId, () => HttpResponse.json(request)),
+  ]);
+  await fillTransfer();
+  await review();
+  fill("Remarks", "Deposit for wallet");
+  slip();
+  await submitRequest();
+  await screen.findByRole("main");
+  await main().findByText(/status is unknown/i);
+
+  fireEvent.click(main().getByRole("button", { name: "Back" }));
+  fireEvent.click(await main().findByRole("tab", { name: "IMPS" }));
+  fireEvent.click(await screen.findByTestId("credit-switch-confirm"));
+  await waitFor(() => expect(screen.queryByTestId("credit-switch-dialog")).toBeNull());
+  await screen.findByRole("main");
+  fireEvent.click(main().getByRole("tab", { name: "NEFT" }));
+  fill("UTR / reference", utr.toLowerCase());
+  await review();
+  await submitRequest();
+  await screen.findByRole("dialog", { name: "Request submitted" });
+  expect(keys).toEqual([expect.stringMatching(/^[\da-f-]{36}$/), keys[0]]);
 });

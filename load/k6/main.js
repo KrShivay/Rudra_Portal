@@ -2,14 +2,14 @@ import { sleep } from "k6";
 import exec from "k6/execution";
 import http from "k6/http";
 import { Rate } from "k6/metrics";
-import { loginBody, sessionCookie, writeHeaders } from "../auth.mjs";
+import { buildMoneyRequest, writeHeaders } from "../auth.mjs";
 import { preparePayment, services } from "./money.js";
 
 const fixtures = JSON.parse(open("../fixtures.json"));
 const profile = JSON.parse(open("../profiles.json"))[__ENV.LOAD_PROFILE];
+const sessions = JSON.parse(open(__ENV.LOAD_SESSIONS_FILE || "/results/k6-sessions.json"));
 const api = __ENV.LOAD_API_ORIGIN;
-const headers = writeHeaders(__ENV.LOAD_PORTAL_ORIGIN);
-const pendingLogin = http.expectedStatuses(403);
+const portalOrigin = __ENV.LOAD_PORTAL_ORIGIN;
 const summaryProbe = http.expectedStatuses(401, 404);
 const authOk = new Rate("load_auth_ok");
 const moneyOk = new Rate("load_money_ok");
@@ -64,10 +64,23 @@ export const options = {
 
 function request(
   path,
-  { method = "GET", body, kind = "core", name, json = true, responseCallback, key, service } = {},
+  {
+    method = "GET",
+    body,
+    kind = "core",
+    name,
+    json = true,
+    responseCallback,
+    key,
+    service,
+    cookie,
+  } = {},
 ) {
+  const reqHeaders = writeHeaders(portalOrigin);
+  if (key) reqHeaders["Idempotency-Key"] = key;
+  if (cookie) reqHeaders.Cookie = cookie;
   return http.request(method, api + path, body === undefined ? null : JSON.stringify(body), {
-    headers: key ? { ...headers, "Idempotency-Key": key } : headers,
+    headers: reqHeaders,
     tags: { name: name ?? path.split("?")[0], kind, ...(service && { service }) },
     responseType: json ? "text" : "none",
     timeout: "12s",
@@ -95,38 +108,17 @@ let agent;
 
 function authenticatedAgent() {
   if (agent !== undefined) return agent;
-  agent = null;
-  const mobile = String(fixtures.mobileBase + exec.vu.idInTest);
-  try {
-    const captcha = expectStatus(request("/portal/auth/v1/captcha", { kind: "auth" }), 200).json();
-    const login = request("/portal/auth/v1/login", {
-      method: "POST",
-      kind: "auth",
-      body: loginBody(mobile, fixtures.password, captcha),
-      responseCallback: pendingLogin,
-    });
-    if (login.status !== 403 || login.json("code") !== "TWO_FACTOR_REQUIRED")
-      throw new Error("Password step did not issue a pending session");
-    const pin = expectStatus(
-      request("/portal/auth/v1/2fa/pin/verify", {
-        method: "POST",
-        kind: "auth",
-        body: { code: fixtures.pin },
-      }),
-      200,
-    );
-    if (pin.json("state") !== "active" || !pin.cookies[sessionCookie]?.length)
-      throw new Error("PIN step did not issue an active session");
-    agent = { mobile };
-  } catch {
-    // Report one failed login per VU. Never log auth response bodies or cookies.
-  }
+  // Reuse the host-signed session for this VU so k6 never solves captchas inside
+  // Docker and never evicts SSE holder sessions under AUTH-4 single-session mode.
+  const entry = sessions.length ? sessions[(exec.vu.idInTest - 1) % sessions.length] : null;
+  agent = entry?.mobile && entry?.cookie ? { mobile: entry.mobile, cookie: entry.cookie } : null;
   authOk.add(agent !== null);
   return agent;
 }
 
 export function browse({ summary }) {
-  if (!authenticatedAgent()) {
+  const account = authenticatedAgent();
+  if (!account) {
     browseOk.add(false);
     sleep(10);
     return;
@@ -152,7 +144,7 @@ export function browse({ summary }) {
   ];
   let ok = true;
   for (const [path, kind] of reads) {
-    if (request(path, { kind, json: false }).status !== 200) ok = false;
+    if (request(path, { kind, json: false, cookie: account.cookie }).status !== 200) ok = false;
   }
   browseOk.add(ok);
   sleep(8 + Math.random() * 4);
@@ -168,17 +160,27 @@ export function money() {
       const payment = preparePayment(
         service,
         account,
-        (path, name) => expectStatus(request(path, { name, kind: "prep", service }), 200).json(),
+        (path, name) =>
+          expectStatus(
+            request(path, { name, kind: "prep", service, cookie: account.cookie }),
+            200,
+          ).json(),
         (path, body) =>
-          expectStatus(request(path, { method: "POST", body, kind: "prep", service }), 200).json(),
+          expectStatus(
+            request(path, { method: "POST", body, kind: "prep", service, cookie: account.cookie }),
+            200,
+          ).json(),
       );
+      const idempotencyKey = crypto.randomUUID();
+      const submission = buildMoneyRequest(service, payment, fixtures.tpin, idempotencyKey);
       const result = expectStatus(
         request("/portal/transactions/v1/transactions", {
           method: "POST",
           kind: "money",
           service,
-          key: crypto.randomUUID(),
-          body: { service, ...payment, tpin: fixtures.tpin },
+          key: submission.key,
+          body: submission.body,
+          cookie: account.cookie,
         }),
         201,
       );

@@ -87,6 +87,11 @@ function DynamicQrForm({
   const [attempt, setAttempt] = useState<{ amount: number; payable: number }>();
   const dispatch = useDispatch<ReturnType<typeof createApiStore>["dispatch"]>();
   const fields = useFieldErrors<"amount">();
+  const amountHint = msg.merchantAmountHint(
+    amountLabel(limits.minAmount),
+    amountLabel(limits.maxAmount),
+    amountLabel(limits.step),
+  );
   const paise = parseRupees(amount) ?? 0;
   const submit = useQrSubmit(
     async (tpin, key) => {
@@ -155,7 +160,7 @@ function DynamicQrForm({
             fields.clearError("amount");
           }}
           error={fields.errorFor("amount")}
-          helperText={fields.helperFor("amount")}
+          helperText={fields.helperFor("amount", amountHint)}
           inputProps={{ inputMode: "decimal", autoComplete: "off" }}
         />
         <KeyValueList

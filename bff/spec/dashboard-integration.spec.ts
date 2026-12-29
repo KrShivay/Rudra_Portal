@@ -279,6 +279,7 @@ describe.skipIf(!available)("dashboard routes as the app role", () => {
       { ...common, title: "expired", endsAt: new Date(now) },
       { ...common, title: "future", startsAt: new Date(now + 3_600_000) },
       { ...common, title: "inactive", active: false },
+      { ...common, title: "removed", removedAt: new Date(now) },
     ];
     await owner.db
       .insert(banners)

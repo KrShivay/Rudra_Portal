@@ -6,6 +6,395 @@
 
 Agent-scoped reads use the BFF agent UUID. Core owns the wallet and ledger.
 
+## `GET /v1/agents/{agentId}/registration`
+
+List server-selected registration options and optional session redirect
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/registration
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read both seeded options before starting either flow with a non-mandatory agent.
+
+Media type `application/json` using schema `RegistrationList`.
+
+```json
+{
+  "items": [
+    {
+      "option": "business_details",
+      "titleCode": "REGISTRATION_BUSINESS_DETAILS",
+      "status": "not_started",
+      "retryAllowed": false,
+      "currentStepId": "step-0"
+    },
+    {
+      "option": "example_bank",
+      "titleCode": "REGISTRATION_EXAMPLE_BANK",
+      "status": "not_started",
+      "retryAllowed": false,
+      "currentStepId": "step-0"
+    }
+  ]
+}
+```
+
+#### HTTP 404
+
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/registration/{option}`
+
+Get the current registration step
+
+### Request schema
+
+| In     | Field          | Required | Schema                                    | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                              | —            |
+| path   | `option`       | Yes      | string, pattern `^[a-z][a-z0-9_-]{0,63}$` | —            |
+| header | `X-Request-ID` | Yes      | string                                    | —            |
+| header | `traceparent`  | No       | string                                    | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/registration/business_details
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the initial business form.
+
+Media type `application/json` using schema `RegistrationStep`.
+
+```json
+{
+  "kind": "form",
+  "stepId": "step-0",
+  "fieldSchemaVersion": 1,
+  "fields": [
+    {
+      "key": "businessName",
+      "type": "text",
+      "label": {
+        "key": "registration.business_name",
+        "en": "Business name"
+      },
+      "required": true,
+      "rules": [
+        {
+          "type": "pattern",
+          "pattern": "^[A-Za-z][A-Za-z0-9 .&-]{1,79}$",
+          "message": {
+            "key": "registration.field.business_name",
+            "en": "Enter a valid business name."
+          }
+        }
+      ]
+    },
+    {
+      "key": "businessType",
+      "type": "select",
+      "label": {
+        "key": "registration.business_type",
+        "en": "Business type"
+      },
+      "required": true,
+      "options": [
+        {
+          "value": "retail",
+          "label": {
+            "key": "registration.retail",
+            "en": "Retail"
+          }
+        },
+        {
+          "value": "services",
+          "label": {
+            "key": "registration.services",
+            "en": "Services"
+          }
+        }
+      ]
+    },
+    {
+      "key": "homeBased",
+      "type": "toggle",
+      "label": {
+        "key": "registration.home_based",
+        "en": "Home-based business"
+      }
+    }
+  ],
+  "hi": {
+    "registration.business_name": "व्यवसाय का नाम",
+    "registration.business_type": "व्यवसाय का प्रकार",
+    "registration.retail": "खुदरा",
+    "registration.services": "सेवाएँ",
+    "registration.home_based": "घर से संचालित व्यवसाय",
+    "registration.field.business_name": "व्यवसाय का सही नाम दर्ज करें।"
+  }
+}
+```
+
+#### HTTP 404 `REGISTRATION_NOT_FOUND`
+
+Simulator — Request an unknown option.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "REGISTRATION_NOT_FOUND",
+  "reason": "SIM_REGISTRATION_OPTION_MISSING",
+  "detail": "Registration option unavailable.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/registration/{option}`
+
+Submit a registration step without logging or retaining the request payload
+
+### Request schema
+
+| In     | Field             | Required | Schema                                    | Applies when |
+| ------ | ----------------- | -------- | ----------------------------------------- | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                              | —            |
+| path   | `option`          | Yes      | string, pattern `^[a-z][a-z0-9_-]{0,63}$` | —            |
+| header | `X-Request-ID`    | Yes      | string                                    | —            |
+| header | `traceparent`     | No       | string                                    | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                              | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                         | —            |
+| Body   | `stepId`          | Yes      | string, min length `1`, max length `64`   | —            |
+| Body   | `payload`         | Yes      | object, keys string, values Any value     | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                              | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/registration/business_details
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "stepId": "step-0",
+  "payload": {
+    "businessName": "Sample shop",
+    "businessType": "retail",
+    "homeBased": false
+  }
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same step or catalogue write with the same key and body to recover the original result. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Submit the initial business form.
+
+Media type `application/json` using schema `RegistrationStep`.
+
+```json
+{
+  "stepId": "step-1",
+  "kind": "done",
+  "status": "pending_review"
+}
+```
+
+#### HTTP 404 `REGISTRATION_NOT_FOUND`
+
+Simulator — Request an unknown option.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "REGISTRATION_NOT_FOUND",
+  "reason": "SIM_REGISTRATION_OPTION_MISSING",
+  "detail": "Registration option unavailable.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `REGISTRATION_STEP_STALE`
+
+Simulator — Submit the old step again with a fresh key.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "REGISTRATION_STEP_STALE",
+  "reason": "SIM_REGISTRATION_REVISION_CHANGED",
+  "detail": "This step changed. Reopen the registration to continue.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
 ## `POST /v1/agents/lookup`
 
 Look up a registered agent by mobile or PAN
@@ -16,6 +405,7 @@ Look up a registered agent by mobile or PAN
 | ------ | -------------- | -------- | ----------------------------------------- | ------------ |
 | header | `X-Request-ID` | Yes      | string                                    | —            |
 | header | `traceparent`  | No       | string                                    | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                         | —            |
 | Body   | `mobile`       | No       | string, pattern `^[6-9][0-9]{9}$`         | —            |
 | Body   | `pan`          | No       | string, pattern `^[A-Z]{5}[0-9]{4}[A-Z]$` | —            |
 

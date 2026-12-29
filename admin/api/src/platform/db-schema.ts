@@ -13,6 +13,7 @@ import {
   integer,
   smallint,
   primaryKey,
+  unique,
   uniqueIndex,
   boolean,
   check,
@@ -506,6 +507,7 @@ const contentColumns = () => ({
     .notNull()
     .references(() => backofficeUsers.id),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  removedAt: timestamp("removed_at", { withTimezone: true }),
 });
 
 export const banners = adminSchema.table(
@@ -554,6 +556,7 @@ export const downloads = adminSchema.table(
     data: bytea().notNull(),
     active: boolean().notNull().default(false),
     sortOrder: integer("sort_order").notNull().default(0),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (t) => [
     check(
@@ -616,6 +619,7 @@ export const serviceIncidents = pgTable(
       .notNull()
       .references(() => backofficeUsers.id),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    removedAt: timestamp("removed_at", { withTimezone: true }),
   },
   (table) => [
     check("service_incidents_status_check", sql`${table.status} in ('degraded','down')`),
@@ -1438,5 +1442,50 @@ export const salesOverdueLoanHistory = salesSchema.table(
       "sales_overdue_history_customer_type_check",
       sql`${table.customerType} in ('agent', 'merchant')`,
     ),
+  ],
+);
+
+export const salesReportDefinitions = salesSchema.table(
+  "report_definitions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    status: text({ enum: ["active", "archived"] })
+      .notNull()
+      .default("active"),
+    // The composite key to report_versions(report_id, id) lives in the migration.
+    publishedVersionId: uuid("published_version_id"),
+    version: integer().notNull().default(1),
+    createdBy: uuid("created_by").references(() => backofficeUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("sales_report_definitions_status_check", sql`${table.status} in ('active', 'archived')`),
+  ],
+);
+
+/** Never changed after insert; publishing moves the pointer on the definition. */
+export const salesReportVersions = salesSchema.table(
+  "report_versions",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    reportId: uuid("report_id")
+      .notNull()
+      .references(() => salesReportDefinitions.id),
+    versionNo: integer("version_no").notNull(),
+    nameEn: text("name_en").notNull(),
+    nameHi: text("name_hi").notNull(),
+    groupEn: text("group_en").notNull(),
+    groupHi: text("group_hi").notNull(),
+    sort: integer().notNull().default(0),
+    roleIds: uuid("role_ids").array().notNull().default([]),
+    config: jsonb().$type<Record<string, unknown>>().notNull(),
+    createdBy: uuid("created_by").references(() => backofficeUsers.id),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("sales_report_versions_no_check", sql`${table.versionNo} > 0`),
+    unique("sales_report_versions_report_id_key").on(table.reportId, table.id),
+    unique("sales_report_versions_report_no_key").on(table.reportId, table.versionNo),
   ],
 );

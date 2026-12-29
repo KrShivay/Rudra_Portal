@@ -65,11 +65,11 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -121,6 +121,7 @@ Create a merchant QR
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `payable`         | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
@@ -222,7 +223,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409 `IDEMPOTENCY_CONFLICT`
 
@@ -360,15 +361,15 @@ Media type `application/json` using schema `ListDynamicQrResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -464,7 +465,7 @@ Media type `application/json` using schema `CreateDynamicQrResult`.
 
 #### HTTP 403
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 404 `UPI_COLLECTION_NOT_FOUND`
 
@@ -485,7 +486,7 @@ Media type `application/problem+json` using schema `Problem`.
 
 #### HTTP 409
 
-OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](README.md#questions-for-the-java-team)).
+OpenAPI declares this status, but the simulator never returns it for this operation, so there is no wire example. Confirm whether Core needs it (see [questions](../CORE_CONTRACT.md#open-questions-for-java)).
 
 #### HTTP 422 `VALIDATION_ERROR`
 
@@ -637,6 +638,7 @@ Quote the customer fee, agent commission and wallet credit for an amount
 | path   | `agentId`        | Yes      | string, uuid                                      | —            |
 | header | `X-Request-ID`   | Yes      | string                                            | —            |
 | header | `traceparent`    | No       | string                                            | —            |
+| header | `X-Agent-Geo`    | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `amount`         | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `customerMobile` | Yes      | string, pattern `^[6-9][0-9]{9}$`                 | —            |
 
@@ -797,6 +799,7 @@ Create a dynamic UPI QR collection; replaying the same clientRef returns it agai
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |
 | Body   | `amount`          | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `payable`         | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
@@ -1315,12 +1318,13 @@ Cancel a collection that is still waiting for payment; repeating is a no-op
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `agentId`      | Yes      | string, uuid | —            |
-| path   | `id`           | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid      | —            |
+| path   | `id`           | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
 
 ### Request example
 

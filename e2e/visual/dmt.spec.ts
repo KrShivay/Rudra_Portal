@@ -51,10 +51,9 @@ async function lookup(page: Page, mobile: string) {
 test("DMT sender lookup, customer registration and Aadhaar e-KYC", async ({ page }) => {
   await openDmt(page);
   if (test.info().project.name.startsWith("mobile")) {
-    const progress = main(page).getByRole("list", { name: "Transfer progress" });
-    const current = progress.locator('[aria-current="step"]');
-    await expect(current).toBeVisible();
-    await expect(current).toContainText("Sender");
+    const progress = main(page).getByRole("region", { name: "Transfer progress" });
+    await expect(progress).toContainText("Step 1 of 4");
+    await expect(progress).toContainText("Sender");
   }
   await capture(page, "lookup");
   await lookup(page, "9123456780");
@@ -179,7 +178,11 @@ test("DMT Today report and invoice", async ({ page }) => {
   await expect(page).toHaveURL(/\/dmt\?tab=today$/);
   const mobile = test.info().project.name.startsWith("mobile");
   if (mobile) {
-    await main(page).getByRole("listitem").first().getByText("Details", { exact: true }).click();
+    await main(page)
+      .getByRole("listitem")
+      .first()
+      .getByText("Show fields", { exact: true })
+      .click();
   }
   const invoiceButton = main(page).getByRole("button", { name: "Invoice" }).first();
   await expect(invoiceButton).toBeVisible();

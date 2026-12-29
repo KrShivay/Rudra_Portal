@@ -193,6 +193,7 @@ Quote the BBPS fee, total debit and payer requirements
 | ------ | -------------- | -------- | ----------------------------------------------------------------------------------------------------- | ------------ |
 | header | `X-Request-ID` | Yes      | string                                                                                                | —            |
 | header | `traceparent`  | No       | string                                                                                                | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                                                     | —            |
 | Body   | `billerId`     | Yes      | string, min length `1`, max length `64`                                                               | —            |
 | Body   | `params`       | Yes      | object, keys string, min length `1`, max length `64`, values string, min length `1`, max length `128` | —            |
 | Body   | `fetchRef`     | No       | string, min length `1`, max length `64`                                                               | —            |
@@ -291,6 +292,7 @@ Fetch the current bill and payment bounds
 | ------ | -------------- | -------- | ----------------------------------------------------------------------------------------------------- | ------------ |
 | header | `X-Request-ID` | Yes      | string                                                                                                | —            |
 | header | `traceparent`  | No       | string                                                                                                | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                                                                     | —            |
 | Body   | `billerId`     | Yes      | string, min length `1`, max length `64`                                                               | —            |
 | Body   | `params`       | Yes      | object, keys string, min length `1`, max length `64`, values string, min length `1`, max length `128` | —            |
 
@@ -458,12 +460,13 @@ Accept BBPS agent consent
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `agentId`      | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
-| Body   | `accepted`     | Yes      | `true`       | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
+| Body   | `accepted`     | Yes      | `true`            | —            |
 
 ### Request example
 
@@ -622,6 +625,7 @@ Raise a BBPS complaint for a transaction
 | path   | `agentId`       | Yes      | string, uuid                             | —            |
 | header | `X-Request-ID`  | Yes      | string                                   | —            |
 | header | `traceparent`   | No       | string                                   | —            |
+| header | `X-Agent-Geo`   | No       | JSON `CaptureGeo`                        | —            |
 | Body   | `transactionId` | Yes      | string, uuid                             | —            |
 | Body   | `disposition`   | Yes      | string, min length `1`, max length `64`  | —            |
 | Body   | `description`   | Yes      | string, min length `5`, max length `500` | —            |

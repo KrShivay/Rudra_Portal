@@ -1,6 +1,6 @@
-# P8 onboarding flow (approved)
+# Onboarding flow (approved)
 
-Proposed step flow for the rebuilt Android onboarding SDK, derived from the A0 inventory of the legacy SDK and the owner decisions of 23 November 2026 in P7/P8. The BFF returns the current step and the allowed next steps, so this order lives in the contract, not hard-coded in the app. Steps marked _deferred_ are out of the first release. Owner approved this flow on 23 November 2026.
+Proposed step flow for the rebuilt Android onboarding SDK, derived from the A0 inventory of the legacy SDK and the owner decisions of 23 November 2026 in [KYC and onboarding](KYC_ONBOARDING.md). The BFF returns the current step and the allowed next steps, so this order lives in the contract, not hard-coded in the app. Steps marked _deferred_ are out of the first release. Owner approved this flow on 23 November 2026.
 
 ## New agent
 
@@ -37,7 +37,7 @@ flowchart TD
   MM --> RV
   RV --> SB[Accept terms<br/>consent checkbox]
   SB --> ES[eSign agreement<br/>hosted eSign, signed PDF kept]
-  ES -->|signed| AR[Application received<br/>KYC review in P7 portal]
+  ES -->|signed| AR[Application received<br/>KYC review in the KYC portal]
   ES -->|failed or cancelled| SB
   AR --> RES[Return to host: Pending]
   BS[Bank statement provider]:::deferred
@@ -58,7 +58,7 @@ flowchart TD
   TC2 --> ES2[eSign agreement<br/>hosted eSign, signed PDF kept]
   ES2 -->|signed| SB2
   ES2 -->|failed or cancelled| TC2
-  SB2 --> NR[New KYC review in P7 portal]
+  SB2 --> NR[New KYC review in the KYC portal]
   NR --> RES2[Return to host: Pending]
 ```
 

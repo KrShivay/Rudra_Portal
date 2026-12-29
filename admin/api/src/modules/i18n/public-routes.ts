@@ -282,10 +282,7 @@ export async function registerSurfaceI18nRoutes(
       },
     },
     async (request, reply) => {
-      const [enabled, brandTags] = await Promise.all([
-        listEnabledLocales(),
-        getBrandEnabledTags(),
-      ]);
+      const [enabled, brandTags] = await Promise.all([listEnabledLocales(), getBrandEnabledTags()]);
       const filtered = brandTags
         ? enabled.filter((item) => new Set(brandTags).has(item.tag))
         : enabled;

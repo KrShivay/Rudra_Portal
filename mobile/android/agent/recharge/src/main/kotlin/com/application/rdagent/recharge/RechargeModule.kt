@@ -35,7 +35,7 @@ object RechargeModule : AgentModule {
 
     private val viewModels = WeakHashMap<AgentHost, RechargeViewModel>()
 
-    private fun viewModelFor(host: AgentHost): RechargeViewModel = synchronized(viewModels) {
+    internal fun viewModelFor(host: AgentHost): RechargeViewModel = synchronized(viewModels) {
         viewModels.getOrPut(host) { RechargeViewModel(host, pendingRecordsProvider = { host.money.pendingRecords("recharge") }) }
     }
 
@@ -56,7 +56,7 @@ object RechargeModule : AgentModule {
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
-                if (state.operators.isEmpty() && !state.loadingCatalogue) {
+                if (state.operators.isEmpty()) {
                     vm.loadCatalogue()
                 }
             }
@@ -114,7 +114,6 @@ object RechargeModule : AgentModule {
                 onApplySuggestion = vm::applySuggestedAmount,
                 onCheckDthInfo = { scope.launch { vm.fetchDthCustomerInfo(strings) } },
                 onBrowsePlans = {
-                    scope.launch { vm.loadPlans() }
                     host.navigator.openService(id, RechargeRoutes.PLANS)
                 },
                 onContinueToConfirm = {
@@ -139,9 +138,8 @@ object RechargeModule : AgentModule {
             val scope = rememberCoroutineScope()
 
             LaunchedEffect(vm) {
-                if (state.plans.isEmpty() && !state.plansLoading) {
-                    vm.loadPlans()
-                }
+                // Always reload: the operator or circle may have changed since the last visit.
+                vm.loadPlans()
             }
 
             RechargePlansScreen(

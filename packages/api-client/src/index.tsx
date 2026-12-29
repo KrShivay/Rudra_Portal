@@ -162,6 +162,7 @@ export {
   getGeoFix,
   portalBaseQuery,
   setGeoFix,
+  setGeoCheck,
   subscribeGeoFix,
   type ClientOptions,
   type GeoFix,

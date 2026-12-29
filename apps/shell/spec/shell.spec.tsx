@@ -73,26 +73,30 @@ const server = setupServer(
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
   Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  const locate = (ok: PositionCallback) => {
+    const stamp = Date.now();
+    ok({
+      coords: {
+        latitude: 12.9716,
+        longitude: 77.5946,
+        accuracy: 10,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+        toJSON: () => ({}),
+      },
+      timestamp: stamp,
+      toJSON: () => ({}),
+    });
+  };
   Object.defineProperty(navigator, "geolocation", {
     value: {
       watchPosition: (ok: PositionCallback) => {
-        const stamp = Date.now();
-        ok({
-          coords: {
-            latitude: 12.9716,
-            longitude: 77.5946,
-            accuracy: 10,
-            altitude: null,
-            altitudeAccuracy: null,
-            heading: null,
-            speed: null,
-            toJSON: () => ({}),
-          },
-          timestamp: stamp,
-          toJSON: () => ({}),
-        });
+        locate(ok);
         return 1;
       },
+      getCurrentPosition: locate,
       clearWatch: () => {},
     },
     configurable: true,
@@ -588,32 +592,77 @@ it("offers profile and security pages in the account menu and logs out", async (
   expect(within(menu).getByText("Agent code: 10000001")).toBeVisible();
   expect(within(menu).queryByText("ID: fixture")).toBeNull();
   expect(within(menu).getByText("Active")).toBeVisible();
-  expect(menu.querySelectorAll("li.MuiDivider-root").length).toBeGreaterThanOrEqual(4);
+  expect(within(menu).getByTestId("shell-account-profile")).toHaveAttribute("href", "/profile");
+  expect(within(menu).getByTestId("shell-account-profile")).toHaveTextContent("View profile");
   for (const [name, href] of [
-    ["Profile", "/profile"],
     ["Downloads", "/downloads"],
     ["KYC", "/kyc"],
+    ["Help & support", "/support"],
+  ]) {
+    expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("href", href);
+  }
+  expect(within(menu).getByTestId("shell-account-sign-out")).toBeVisible();
+
+  // Security sub-view and Back focus return
+  const securityTrigger = within(menu).getByTestId("shell-account-security-trigger");
+  fireEvent.click(securityTrigger);
+  for (const [name, href] of [
     ["Security", "/profile/security"],
     ["Change PIN", "/profile/pin"],
     ["Change TPIN", "/profile/tpin"],
     ["Change password", "/profile/password"],
-    ["Help & support", "/support"],
+  ]) {
+    expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("href", href);
+  }
+  fireEvent.click(within(menu).getByTestId("shell-account-back"));
+  expect(within(menu).getByTestId("shell-account-security-trigger")).toHaveFocus();
+
+  // Legal & grievance sub-view and Back focus return
+  fireEvent.click(within(menu).getByTestId("shell-account-legal-trigger"));
+  for (const [name, href] of [
     ["Terms of use", "/legal/terms"],
     ["Privacy policy", "/legal/privacy"],
     ["Grievance officer", "/legal/grievance"],
   ]) {
     expect(within(menu).getByRole("menuitem", { name })).toHaveAttribute("href", href);
   }
+  fireEvent.click(within(menu).getByTestId("shell-account-back"));
+  expect(within(menu).getByTestId("shell-account-legal-trigger")).toHaveFocus();
+
+  // Appearance sub-view
+  fireEvent.click(within(menu).getByTestId("shell-account-appearance-trigger"));
   const options = within(menu).getAllByRole("menuitemradio");
   expect(options.map((option) => option.textContent)).toEqual(["Light", "Dark", "System"]);
   fireEvent.click(within(menu).getByRole("menuitemradio", { name: "Dark" }));
   expect(document.documentElement).toHaveAttribute("data-rd-theme", "dark");
-  fireEvent.click(screen.getByRole("button", { name: /Account menu for Fictional Agent/ }));
-  expect(within(menu).getByRole("menuitemradio", { name: "Dark" })).toHaveAttribute(
-    "aria-checked",
-    "true",
+
+  // Reopen, check Appearance shows Dark, and verify Escape returns focus to trigger
+  const trigger = screen.getByRole("button", { name: /Account menu for Fictional Agent/ });
+  fireEvent.click(trigger);
+  expect(
+    within(screen.getByRole("menu", { name: "Account" })).getByTestId(
+      "shell-account-appearance-trigger",
+    ),
+  ).toHaveTextContent("Dark");
+  fireEvent.keyDown(screen.getByRole("menu", { name: "Account" }), { key: "Escape" });
+  expect(trigger).toHaveFocus();
+
+  fireEvent.click(trigger);
+  fireEvent.click(
+    within(screen.getByRole("menu", { name: "Account" })).getByTestId(
+      "shell-account-appearance-trigger",
+    ),
   );
-  fireEvent.click(within(menu).getByRole("menuitem", { name: "Sign out" }));
+  expect(
+    within(screen.getByRole("menu", { name: "Account" })).getByRole("menuitemradio", {
+      name: "Dark",
+    }),
+  ).toHaveAttribute("aria-checked", "true");
+  fireEvent.click(
+    within(screen.getByRole("menu", { name: "Account" })).getByRole("menuitem", {
+      name: "Sign out",
+    }),
+  );
   expect(await screen.findByLabelText(/Captcha answer/)).toBeVisible();
   expect(logout).toHaveBeenCalledTimes(1);
 });
@@ -859,13 +908,13 @@ it("shows API outcome dialogs with signed-in support details and skips inline er
   const firstAlert = screen.getByRole("alertdialog", { name: "Request failed" });
   expect(within(firstAlert).getByText("Too many requests.")).toBeVisible();
   expect(within(firstAlert).getByText("Try again in 14 s")).toBeVisible();
-  expect(within(firstAlert).getByText("Ref 10000001")).toBeVisible();
+  // The signed-in dialog names the agent in full; copied details stay masked.
+  const summary = within(firstAlert).getByTestId("support-details-summary");
+  expect(summary).toHaveTextContent("Agent code10000001");
+  expect(summary).toHaveTextContent("Mobile9000000001");
+  expect(within(firstAlert).queryByText(/^Ref /)).toBeNull();
   fireEvent.click(within(firstAlert).getByTestId("support-details-toggle"));
-  expect(within(firstAlert).getByText("Agent code 10000001")).toBeVisible();
-  expect(within(firstAlert).getByText("Mobile ••••0001")).toBeVisible();
   expect(within(firstAlert).getByText("App 2.3.0 · Build 20261204T070000Z")).toBeVisible();
-  expect(firstAlert).not.toHaveTextContent("9000000001");
-  expect(within(firstAlert).getAllByText(/^Ref /)).toHaveLength(1);
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   act(() => {
     reportApiError({
@@ -876,7 +925,7 @@ it("shows API outcome dialogs with signed-in support details and skips inline er
   });
   const secondAlert = screen.getByRole("alertdialog", { name: "Request failed" });
   expect(secondAlert).toHaveTextContent("Upstream error.");
-  expect(within(secondAlert).getByText("Ref 10000001 · req-abc-")).toBeVisible();
+  expect(within(secondAlert).getByText("Ref req-abc-")).toBeVisible();
   fireEvent.click(within(secondAlert).getByTestId("support-details-toggle"));
   expect(within(secondAlert).getByText("Ref req-abc-123")).toBeVisible();
 });

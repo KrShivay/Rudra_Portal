@@ -250,7 +250,11 @@ function addModel(declarations, schema, name) {
   declarations.push(...models);
 }
 
-function renderRoute({ path, method, operation, pathParameters }, security, { bearerScheme, classPrefix }) {
+function renderRoute(
+  { path, method, operation, pathParameters },
+  security,
+  { bearerScheme, classPrefix },
+) {
   const parts = path.split(/\{([^}]+)\}/g);
   const pathNames = [...new Set(parts.filter((_, index) => index % 2 === 1))];
   const parameterNames = kotlinNames(pathNames);
@@ -320,7 +324,8 @@ export function generate(
         response.content?.["application/problem+json"]?.schema ?? jsonSchema(response),
     )
     .find((schema) => schema !== undefined);
-  if (problem !== undefined) addModel(declarations, { ...problem, required: [] }, `${classPrefix}Problem`);
+  if (problem !== undefined)
+    addModel(declarations, { ...problem, required: [] }, `${classPrefix}Problem`);
 
   for (const { operation } of operations) {
     const base = capitalize(operation.operationId);

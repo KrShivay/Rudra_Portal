@@ -11,6 +11,9 @@ import { LoadingState } from "./components/States";
 import { messages, type Messages } from "./messages";
 import { SignIn } from "./SignIn";
 
+const ReportsScreen = lazy(() => import("./screens/ReportsScreen"));
+const DsrScreen = lazy(() => import("./screens/DsrScreen"));
+const DsrDetailScreen = lazy(() => import("./screens/DsrDetailScreen"));
 const OverdueScreen = lazy(() => import("./screens/OverdueScreen"));
 const OverdueDetailScreen = lazy(() => import("./screens/OverdueDetailScreen"));
 const JoinersScreen = lazy(() => import("./screens/JoinersScreen"));
@@ -85,7 +88,7 @@ function Account({ user, client, m }: { user: Employee; client: Client; m: Messa
         }}
       >
         <span>
-          {user.name}
+          {user.name}{" "}
           <Typography display="block" variant="caption" color="text.secondary">
             {user.levelLabel}
           </Typography>
@@ -222,6 +225,25 @@ function Site({ origin, m, onLocation }: { origin: string; m: Messages; onLocati
     });
   }
 
+  if (session.permissions.includes("sales.dsr.read")) {
+    links.push({
+      path: "/activity",
+      label: m.nav.activity,
+      testId: "sales-dsr-link",
+      active: pathname === "/activity" || pathname.startsWith("/activity/"),
+    });
+  }
+
+  const canReadReports = session.permissions.includes("sales.reports.read");
+  if (canReadReports) {
+    links.push({
+      path: "/reports",
+      label: m.reports.title,
+      testId: "sales-reports-link",
+      active: pathname === "/reports" || pathname.startsWith("/reports/"),
+    });
+  }
+
   return (
     <Box data-testid="sales-shell">
       <Stack
@@ -321,6 +343,23 @@ function Site({ origin, m, onLocation }: { origin: string; m: Messages; onLocati
             <Route
               path="/joiners/:agentId"
               element={<JoinerDetailScreen client={client} user={session} m={m} />}
+            />
+            {canReadReports && (
+              <>
+                <Route
+                  path="/reports/files"
+                  element={<ReportsScreen key={m.language} client={client} m={m} view="files" />}
+                />
+                <Route
+                  path="/reports/:reportId?"
+                  element={<ReportsScreen key={m.language} client={client} m={m} />}
+                />
+              </>
+            )}
+            <Route path="/activity" element={<DsrScreen client={client} user={session} m={m} />} />
+            <Route
+              path="/activity/:employeeId"
+              element={<DsrDetailScreen client={client} user={session} m={m} />}
             />
             <Route
               path="/overdue"

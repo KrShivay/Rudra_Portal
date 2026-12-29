@@ -20,6 +20,8 @@ export type StepperFormProps = {
   headingAction?: ReactNode;
   actionHint?: ReactNode;
   keyboardShortcuts?: boolean;
+  /** Use the whole card for content and actions, for a form that sits in a narrow column. */
+  fill?: boolean;
   testId?: string;
 };
 
@@ -40,6 +42,7 @@ export function StepperForm({
   headingAction,
   actionHint,
   keyboardShortcuts,
+  fill,
   testId,
 }: StepperFormProps) {
   const titleId = useId();
@@ -93,7 +96,8 @@ export function StepperForm({
         key={activeStep}
         component="section"
         aria-labelledby={titleId}
-        sx={{ ...formColumnSx, display: "flex" }}
+        // The Stack spacing separates the parts; the grid gap would add to it.
+        sx={{ ...formColumnSx, display: "flex", gap: 0, ...(fill && { maxWidth: "none" }) }}
         spacing={{ xs: 1.5, sm: 2 }}
       >
         {headingAction ? (
@@ -140,7 +144,7 @@ export function StepperForm({
           gap={1}
           sx={(theme) => ({
             width: "100%",
-            maxWidth: 560,
+            maxWidth: fill ? "none" : formColumnSx.maxWidth,
             "& > .MuiButton-root": { flexShrink: 0 },
             [theme.breakpoints.down("sm")]: {
               flexDirection: "column-reverse",

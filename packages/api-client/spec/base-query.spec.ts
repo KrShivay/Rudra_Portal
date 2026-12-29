@@ -70,6 +70,48 @@ it("reads the active document language for each request and only sends supported
   }
 });
 
+it("holds requests while an outdated location is renewed, then sends the new one", async () => {
+  const sent: (string | null)[] = [];
+  server.use(
+    http.get(apiUrl + "/healthz", ({ request }) => {
+      sent.push(request.headers.get("X-Geo"));
+      return HttpResponse.json({ status: "ok" });
+    }),
+  );
+  const store = createApiStore({ apiUrl, onUnauthorized: vi.fn() });
+  const read = () =>
+    store.dispatch(
+      api.endpoints.getHealthz.initiate(undefined, { subscribe: false, forceRefetch: true }),
+    );
+  const fix = {
+    latitude: 1,
+    longitude: 2,
+    accuracyM: 10,
+    fixAt: 1_700_000_000_000,
+    precision: "precise" as const,
+  };
+  try {
+    setGeoFix(null, true);
+    setGeoFix(null, true);
+    const held = read();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(sent).toEqual([]);
+    setGeoFix(fix);
+    await held;
+    expect(sent).toEqual([formatGeoHeader(fix)]);
+
+    // Giving up releases the request; the server then refuses it.
+    setGeoFix(null, true);
+    const released = read();
+    setGeoFix(null);
+    await released;
+    expect(sent).toEqual([formatGeoHeader(fix), null]);
+  } finally {
+    setGeoFix(null);
+    store.dispatch(api.util.resetApiState());
+  }
+});
+
 it("clears cached API data and redirects to login after a 401", async () => {
   const onUnauthorized = vi.fn();
   const store = createApiStore({ apiUrl, onUnauthorized });

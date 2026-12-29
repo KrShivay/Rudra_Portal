@@ -78,13 +78,15 @@ class IibfViewModel(private val host: AgentHost) {
     private val strings get() = DashboardFormStrings.forLang(host.language.value)
 
     suspend fun load() {
-        if (_state.value.loading) return
         _state.update { it.copy(loading = true, loadError = null) }
         try {
             val view = host.call(AppRoutes.appGetIibfCertificate(), AppGetIibfCertificateResponse.serializer())
             _state.update { it.copy(loading = false, view = view) }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(loading = false, loadError = t.toUiError()) }
         }
@@ -116,7 +118,10 @@ class IibfViewModel(private val host: AgentHost) {
             )
             _state.update { it.copy(uploading = false, uploaded = true, picked = null, view = view) }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(uploading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(uploading = false, error = t.toUiError().message) }
         }

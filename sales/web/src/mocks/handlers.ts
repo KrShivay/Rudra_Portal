@@ -1,5 +1,9 @@
 import { http, HttpResponse } from "msw";
 import type {
+  SalesReportsDetailApiResponse,
+  SalesReportsRunApiArg,
+  SalesDsrActivitiesApiResponse,
+  SalesDsrDetailApiResponse,
   SalesOverdueDetailApiResponse,
   SalesOverdueListApiResponse,
   SalesOverdueHistoryApiResponse,
@@ -22,6 +26,8 @@ export const employee: SalesMeApiResponse = {
   permissions: [
     "sales.team.read",
     "sales.overdue.read",
+    "sales.dsr.read",
+    "sales.reports.read",
     "sales.joiners.read",
     "sales.visits.read",
     "sales.leads.read",
@@ -271,6 +277,33 @@ function mockPhoto() {
     '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180"><rect width="100%" height="100%" fill="#e3f2fd"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" fill="#1565c0" font-size="18">Shop Photo (Mock)</text></svg>';
   return new HttpResponse(svg, { headers: { "Content-Type": "image/svg+xml" } });
 }
+
+function demoReport(request: Request) {
+  const hi = request.headers.get("accept-language") === "hi";
+  return {
+    id: "20000000-0000-4000-8000-000000000001",
+    versionId: "20000000-0000-4000-8000-000000000002",
+    name: hi ? "उदाहरण" : "Example",
+    group: hi ? "सारांश" : "Summary",
+  };
+}
+
+const dsrTotals: SalesDsrDetailApiResponse["totals"] = {
+  daysPresent: 1,
+  firstInAt: "2026-12-29T04:05:00.000Z",
+  lastOutAt: null,
+  leadsCreated: 2,
+  leadsMovedToOnboarding: 1,
+  kycSubmitted: 1,
+  approved: 0,
+  rejected: 0,
+  leadVisits: 1,
+  agentVisits: 1,
+  overdueCalls: 1,
+  overdueVisits: 1,
+  customerReportedPaymentCount: 1,
+  customerReportedPaymentPaise: 125050,
+};
 
 function mockPage<T>(rows: T[], cursor?: string, limit = 20) {
   const start = Number(cursor ?? 0);
@@ -668,6 +701,156 @@ export function createMocks(origin: string) {
           return summarizeLead(lead);
         });
         return HttpResponse.json({ remappedCount: updated.length, items: updated });
+      }),
+      http.get(origin + "/sales/reports/v1/", ({ request }) =>
+        HttpResponse.json({ items: [demoReport(request)] }),
+      ),
+      http.get(origin + "/sales/reports/v1/exports", ({ request }) => {
+        const rep = demoReport(request);
+        const now = Date.now();
+        return HttpResponse.json({
+          items: [
+            {
+              id: "70000000-0000-4000-8000-000000000001",
+              reportId: rep.id,
+              name: rep.name,
+              status: "ready",
+              failure: null,
+              rowCount: 120,
+              capped: false,
+              createdAt: new Date(now - 60_000).toISOString(),
+              expiresAt: new Date(now + 24 * 3_600_000).toISOString(),
+            },
+          ],
+        });
+      }),
+      http.get(
+        origin + "/sales/reports/v1/exports/:id/file",
+        () =>
+          new HttpResponse("\uFEFFCategory,Total\r\nA,1", {
+            headers: { "Content-Type": "text/csv; charset=utf-8" },
+          }),
+      ),
+      http.get(origin + "/sales/reports/v1/:id", ({ request }) => {
+        const hi = request.headers.get("accept-language") === "hi";
+        return HttpResponse.json({
+          ...demoReport(request),
+          levels: [
+            {
+              columns: [
+                { type: "text", label: hi ? "श्रेणी" : "Category" },
+                { type: "number", label: hi ? "कुल" : "Total" },
+              ],
+            },
+            { columns: [{ type: "date", label: hi ? "दिन" : "Day" }] },
+          ],
+          filters: [],
+          date: null,
+          output: { table: true, download: false, background: false },
+        } satisfies SalesReportsDetailApiResponse);
+      }),
+      http.post(origin + "/sales/reports/v1/:id/run", async ({ request }) => {
+        const { path } = (await request.json()) as SalesReportsRunApiArg["body"];
+        return HttpResponse.json({
+          items: path?.length
+            ? [{ cells: [todayIst()], key: null }]
+            : [{ cells: ["A", "1"], key: '["A"]' }],
+          nextCursor: null,
+          capped: false,
+        });
+      }),
+      http.post(origin + "/sales/reports/v1/:id/lookup", () => HttpResponse.json({ items: [] })),
+      http.post(
+        origin + "/sales/reports/v1/:id/download",
+        () =>
+          new HttpResponse("\uFEFFCategory,Total\r\nA,1", {
+            headers: { "Content-Type": "text/csv; charset=utf-8" },
+          }),
+      ),
+      http.post(origin + "/sales/reports/v1/:id/exports", ({ request }) => {
+        const rep = demoReport(request);
+        return HttpResponse.json(
+          {
+            id: "70000000-0000-4000-8000-000000000001",
+            reportId: rep.id,
+            name: rep.name,
+            status: "queued",
+            failure: null,
+            rowCount: null,
+            capped: false,
+            createdAt: new Date().toISOString(),
+            expiresAt: null,
+          },
+          { status: 202 },
+        );
+      }),
+      http.get(origin + "/sales/dsr/v1/", ({ request }) => {
+        const p = new URL(request.url).searchParams;
+        const rows = mockTeam
+          .filter((e) => !p.get("employeeId") || p.get("employeeId") === e.employeeId)
+          .map(({ employeeId, employeeCode, name, status }) => ({
+            employeeId,
+            employeeCode,
+            name,
+            status,
+            totals: dsrTotals,
+          }));
+        return mockPage(rows, p.get("cursor") ?? undefined, 2);
+      }),
+      http.get(origin + "/sales/dsr/v1/:employeeId", ({ request, params }) => {
+        const p = new URL(request.url).searchParams;
+        const who = mockTeam.find((e) => e.employeeId === params.employeeId);
+        if (!who) return fail("SALES_DSR_NOT_FOUND", 404);
+        const fromDate = p.get("fromDate") ?? todayIst();
+        const toDate = p.get("toDate") ?? todayIst();
+        const days = [];
+        for (let t = Date.parse(fromDate); t <= Date.parse(toDate); t += 86400000)
+          days.push({ date: new Date(t).toISOString().slice(0, 10), totals: dsrTotals });
+        return HttpResponse.json({
+          employeeId: who.employeeId,
+          employeeCode: who.employeeCode,
+          name: who.name,
+          status: who.status,
+          totals: { ...dsrTotals, daysPresent: days.length },
+          fromDate,
+          toDate,
+          days,
+        } satisfies SalesDsrDetailApiResponse);
+      }),
+      http.get(origin + "/sales/dsr/v1/:employeeId/activities", ({ request }) => {
+        const p = new URL(request.url).searchParams;
+        const date = p.get("date") ?? todayIst();
+        const shared = { label: "Lead visit", outcomeLabel: "Interested", subjectHidden: false };
+        const items: SalesDsrActivitiesApiResponse["items"] = p.get("cursor")
+          ? [
+              {
+                ...shared,
+                time: `${date}T04:05:00.000000Z`,
+                kind: "punch_in",
+                label: "Punch in",
+                outcomeLabel: null,
+                distanceM: null,
+              },
+            ]
+          : [
+              {
+                ...shared,
+                time: `${date}T09:30:00.000000Z`,
+                kind: "overdue_call",
+                label: "Overdue call",
+                subjectHidden: true,
+                distanceM: null,
+              },
+              {
+                ...shared,
+                time: `${date}T06:10:00.000000Z`,
+                kind: "lead_visit",
+                subjectId: leads[0].id,
+                subjectName: leads[0].shopName,
+                distanceM: 41.6,
+              },
+            ];
+        return HttpResponse.json({ date, items, nextCursor: p.get("cursor") ? null : "a+b" });
       }),
       http.get(origin + "/sales/overdue/v1/", ({ request }) => {
         const p = new URL(request.url).searchParams;

@@ -799,3 +799,830 @@ describe("Overdue loans", () => {
     await screen.findByTestId("sales-overdue-interaction-" + visit);
   });
 });
+
+describe("Daily activity", () => {
+  const person = mockTeam[0].employeeId;
+  const list = origin + "/sales/dsr/v1/";
+  const at = () => screen.getByTestId("test-location").textContent;
+  const click = (key: string) => fireEvent.click(screen.getByTestId("sales-dsr-" + key));
+  const type = (key: string, value: string) =>
+    fireEvent.change(screen.getByTestId("sales-dsr-" + key), { target: { value } });
+
+  it.each(["/activity", "/activity/" + person])(
+    "blocks %s and hides the menu without permission",
+    async (path) => {
+      open(path, ["sales.team.read"]);
+      await screen.findByTestId("sales-dsr-no-permission");
+      expect(screen.queryByTestId("sales-dsr-link")).toBeNull();
+    },
+  );
+
+  it("starts on today, pages employees and calls payments the customer's word", async () => {
+    open("/", ["sales.dsr.read"]);
+    fireEvent.click(await screen.findByTestId("sales-dsr-link"));
+    const row = await screen.findByTestId("sales-dsr-table-row-" + person);
+    expect(row).toHaveTextContent("no punch out");
+    expect(row).toHaveTextContent("1,250.50");
+    expect(screen.getByText(messages.en.dsr.paymentNote)).toBeVisible();
+    expect(screen.getByTestId("sales-dsr-fromDate")).toHaveValue(todayIst());
+    expect(screen.queryByTestId("sales-dsr-employee-picker")).toBeNull();
+    click("load-more");
+    await waitFor(() =>
+      expect(screen.getAllByTestId(/sales-dsr-table-row-/)).toHaveLength(mockTeam.length),
+    );
+  });
+
+  it("checks the range before asking and keeps it in the URL", async () => {
+    const asked: string[] = [];
+    server.events.on("request:start", ({ request }) => {
+      if (request.url.startsWith(list)) asked.push(new URL(request.url).search);
+    });
+    open("/activity");
+    await screen.findByTestId("sales-dsr-table");
+    const before = asked.length;
+    type("fromDate", "2026-01-01");
+    type("toDate", "2026-02-01");
+    click("apply");
+    expect(await screen.findByText(messages.en.dsr.rangeError)).toBeVisible();
+    expect(asked).toHaveLength(before);
+    type("toDate", "2026-01-31");
+    click("apply");
+    await waitFor(() => expect(at()).toBe("/activity?fromDate=2026-01-01&toDate=2026-01-31"));
+    await waitFor(() => expect(asked.at(-1)).toBe("?fromDate=2026-01-01&toDate=2026-01-31"));
+    fireEvent.click(await screen.findByTestId("sales-dsr-link-" + person));
+    await screen.findByTestId("sales-dsr-totals");
+    expect(at()).toBe(`/activity/${person}?fromDate=2026-01-01&toDate=2026-01-31`);
+    expect(screen.getAllByTestId(/sales-dsr-days-row-/)).toHaveLength(31);
+    server.events.removeAllListeners();
+  });
+
+  it("opens one day of a range with its activities, links and hidden subjects", async () => {
+    open(`/activity/${person}?fromDate=2026-01-01&toDate=2026-01-03`);
+    await screen.findByTestId("sales-dsr-days");
+    expect(screen.queryByTestId("sales-dsr-activities")).toBeNull();
+    click("day-2026-01-02");
+    const cards = await screen.findAllByTestId("sales-dsr-activity");
+    expect(cards).toHaveLength(2);
+    expect(cards[0]).toHaveTextContent(messages.en.dsr.subjectHidden);
+    expect(within(cards[0]).queryByRole("link")).toBeNull();
+    expect(within(cards[1]).getByRole("link").getAttribute("href")).toMatch(/^\/leads\//);
+    expect(cards[1]).toHaveTextContent("42 m");
+    click("activities-load-more");
+    await waitFor(() => expect(screen.getAllByTestId("sales-dsr-activity")).toHaveLength(3));
+    expect(screen.getByTestId("sales-dsr-day-2026-01-02")).toHaveAttribute("aria-current", "date");
+  });
+
+  it("falls back to today for dates that cannot be used and shows Hindi", async () => {
+    open(`/activity/${person}?fromDate=2026-02-30&toDate=2999-01-01&date=2026-01-01`);
+    await screen.findByTestId("sales-dsr-activities");
+    expect(screen.getByTestId("sales-dsr-toDate")).toHaveValue(todayIst());
+    expect(screen.queryByTestId("sales-dsr-days")).toBeNull();
+    fireEvent.click(screen.getByTestId("sales-language"));
+    expect(await screen.findByText(messages.hi.dsr.paymentNote)).toBeVisible();
+  });
+
+  it("explains an employee outside the team and retries", async () => {
+    open("/activity/00000000-0000-4000-8000-000000000099");
+    expect(await screen.findByTestId("sales-dsr-detail-error")).toHaveTextContent(
+      messages.en.notFound,
+    );
+    server.use(
+      http.get(list + ":id", () => HttpResponse.json({ code: "NOT_READY" }, { status: 503 })),
+    );
+    click("detail-retry");
+    await waitFor(() =>
+      expect(screen.getByTestId("sales-dsr-detail-error")).toHaveTextContent(messages.en.error),
+    );
+  });
+});
+
+describe("Dynamic reports", () => {
+  const base = origin + "/sales/reports/v1/";
+  const detail = base + "demo";
+  const route = "/reports/demo";
+  const header = { id: "demo", name: "Daily", group: "Z", versionId: "v1" };
+  const amount = {
+    key: "amount",
+    label: "Amount",
+    kind: "number",
+    valueType: "money",
+    required: true,
+    options: [],
+  };
+  const note = { ...amount, key: "note", label: "Note", kind: "text", valueType: "text" };
+  const range = {
+    label: "Period",
+    mode: "range",
+    maxDays: 31,
+    required: true,
+    start: { from: "2026-12-01", to: "2026-12-02" },
+  };
+  const definition = {
+    ...header,
+    filters: [],
+    date: null,
+    levels: [{ columns: [{ type: "text", label: "Area" }] }],
+    output: { table: true, download: true, background: true },
+  };
+  const empty = { items: [], nextCursor: null, capped: false };
+  const click = (id: string) => fireEvent.click(screen.getByTestId("sales-report-" + id));
+  const input = (id: string, value: string) =>
+    fireEvent.change(screen.getByTestId("sales-report-" + id), { target: { value } });
+  function setup(
+    overrides: object = {},
+    response: () => Response = () => HttpResponse.json(empty),
+  ) {
+    const requests: unknown[] = [];
+    server.use(
+      http.get(detail, () => HttpResponse.json({ ...definition, ...overrides })),
+      http.post(detail + "/run", async ({ request }) => {
+        requests.push(await request.json());
+        return response();
+      }),
+    );
+    open(route);
+    return requests;
+  }
+
+  it.each(["/reports", route])(
+    "hides the link and route without read permission at %s",
+    async (path) => {
+      open(path, ["sales.dsr.read"]);
+      await screen.findByTestId("sales-unknown");
+      expect(screen.queryByTestId("sales-reports-link")).toBeNull();
+      expect(screen.queryByTestId("sales-reports-screen")).toBeNull();
+    },
+  );
+
+  it("groups the list in response order and opens a report", async () => {
+    server.use(
+      http.get(base, () =>
+        HttpResponse.json({
+          items: [
+            header,
+            { ...header, id: "two", group: "A", name: "Weekly" },
+            { ...header, id: "three", name: "Monthly" },
+          ],
+        }),
+      ),
+    );
+    open("/", ["sales.reports.read"]);
+    fireEvent.click(await screen.findByTestId("sales-reports-link"));
+    const group = await screen.findByTestId("sales-reports-group-0");
+    expect(
+      within(group)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Daily", "Monthly"]);
+    expect(screen.getByTestId("sales-reports-group-1")).toHaveTextContent("Weekly");
+    fireEvent.click(screen.getByTestId("sales-reports-item-demo"));
+    await screen.findByTestId("sales-report-table");
+    expect(screen.getByTestId("test-location")).toHaveTextContent(route);
+  });
+
+  it("shows the empty list, offline notice and retry", async () => {
+    let first = true;
+    server.use(
+      http.get(base, () => {
+        if (first) {
+          first = false;
+          return HttpResponse.error();
+        }
+        return HttpResponse.json({ items: [] });
+      }),
+    );
+    open("/reports");
+    await screen.findByTestId("sales-reports-error");
+    vi.spyOn(navigator, "onLine", "get").mockReturnValueOnce(false);
+    fireEvent(window, new Event("offline"));
+    expect(screen.getByTestId("sales-reports-offline")).toBeVisible();
+    fireEvent(window, new Event("online"));
+    fireEvent.click(screen.getByTestId("sales-reports-retry"));
+    await screen.findByTestId("sales-reports-empty");
+  });
+
+  it("blocks missing inputs, converts integer paise exactly and submits a range privately", async () => {
+    const requests = setup({ filters: [amount, note], date: { ...range, start: null } });
+    await screen.findByTestId("sales-report-form");
+    click("run");
+    expect(screen.getAllByText(messages.en.reports.required)).toHaveLength(3);
+    expect(requests).toHaveLength(0);
+    input("filter-0-min", "0.29");
+    input("filter-0-max", "123456.7");
+    input("filter-1-text", " example ");
+    input("from", range.start.from);
+    input("to", range.start.to);
+    click("run");
+    await screen.findByTestId("sales-report-empty");
+    expect(requests).toEqual([
+      {
+        versionId: "v1",
+        path: [],
+        limit: 20,
+        date: range.start,
+        filters: [
+          { key: "amount", min: 29, max: 12345670 },
+          { key: "note", text: "example" },
+        ],
+      },
+    ]);
+    expect(screen.getByTestId("test-location").textContent).toBe(route);
+  });
+
+  it("starts with the configured month, then submits a new month", async () => {
+    const requests = setup({ date: { ...range, mode: "month", start: { month: "2026-11" } } });
+    await screen.findByTestId("sales-report-empty");
+    input("month", "2026-12");
+    click("run");
+    await waitFor(() =>
+      expect(requests).toMatchObject([
+        { date: { month: "2026-11" } },
+        { date: { month: "2026-12" } },
+      ]),
+    );
+  });
+
+  it("drops a late lookup answer and sends selected values", async () => {
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const searches: string[] = [];
+    server.use(
+      http.post(detail + "/lookup", async ({ request }) => {
+        const { search } = (await request.json()) as { search: string };
+        searches.push(search);
+        if (search === "old") await pending;
+        return HttpResponse.json({ items: [{ label: search, value: "id-" + search }] });
+      }),
+    );
+    const requests = setup({ filters: [{ ...note, kind: "lookup" }] });
+    const field = await screen.findByTestId("sales-report-filter-0");
+    fireEvent.focus(field);
+    input("filter-0", "old");
+    await waitFor(() => expect(searches).toEqual(["old"]));
+    input("filter-0", "new");
+    await screen.findByRole("option", { name: "new" });
+    release();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(screen.queryByRole("option", { name: "old" })).toBeNull();
+    fireEvent.click(screen.getByRole("option", { name: "new" }));
+    click("run");
+    await screen.findByTestId("sales-report-empty");
+    expect(requests).toMatchObject([{ filters: [{ key: "note", values: ["id-new"] }] }]);
+  });
+
+  it("selects multiple options and removes one", async () => {
+    const requests = setup({
+      filters: [
+        {
+          ...note,
+          kind: "select",
+          options: ["A", "B", "C"].map((value) => ({ value, label: value })),
+        },
+      ],
+    });
+    await screen.findByTestId("sales-report-form");
+    for (const name of ["A", "B", "C"]) {
+      fireEvent.mouseDown(screen.getByTestId("sales-report-filter-0"));
+      fireEvent.click(await screen.findByRole("option", { name }));
+    }
+    click("filter-0-remove-1");
+    click("run");
+    await screen.findByTestId("sales-report-empty");
+    expect(requests).toMatchObject([{ filters: [{ values: ["A", "C"] }] }]);
+  });
+
+  it("appends, drills with the opaque key, and restores both pages without refetching", async () => {
+    const key = '["a/b",null,"  +%"]';
+    const pages = [
+      {
+        ...empty,
+        items: [{ cells: ["North", "900719925474099329", null], key: null }],
+        nextCursor: 20,
+      },
+      { ...empty, items: [{ cells: ["South", "29", "3"], key }], capped: true },
+      { ...empty, items: [{ cells: ["2026-12-28T19:00:00Z"], key: null }] },
+    ];
+    const requests = setup(
+      {
+        date: range,
+        levels: [
+          {
+            columns: [
+              { type: "text", label: "Area" },
+              { type: "money", label: "Value" },
+              { type: "number", label: "Qty" },
+            ],
+          },
+          { columns: [{ type: "datetime", label: "When" }] },
+        ],
+      },
+      () => HttpResponse.json(pages.shift()),
+    );
+    await screen.findByRole("columnheader", { name: "Value" });
+    expect(screen.getByTestId("sales-report-row-0")).toHaveTextContent(
+      "₹9,00,71,99,25,47,40,993.29",
+    );
+    expect(screen.getByText("—")).toBeVisible();
+    click("load-more");
+    await screen.findByTestId("sales-report-capped");
+    fireEvent.click(screen.getByRole("button", { name: "Open South" }));
+    await screen.findByRole("columnheader", { name: "When" });
+    expect(screen.getByTestId("sales-report-row-0")).toHaveTextContent("29 Dec 2026");
+    click("level-0");
+    expect(screen.getByText("North")).toBeVisible();
+    expect(screen.getByText("South")).toBeVisible();
+    expect(requests).toMatchObject([
+      { date: range.start, path: [] },
+      { cursor: 20, path: [] },
+      { path: [key] },
+    ]);
+    expect(requests[2]).not.toHaveProperty("cursor");
+  });
+  it("reloads an updated definition, clears the form and resets drill-down", async () => {
+    let reads = 0;
+    const bodies: unknown[] = [];
+    server.use(
+      http.get(detail, () =>
+        HttpResponse.json({
+          ...definition,
+          filters: [note],
+          levels: [...definition.levels, ...definition.levels],
+          versionId: "v" + ++reads,
+        }),
+      ),
+      http.post(detail + "/run", async ({ request }) => {
+        bodies.push(await request.json());
+        return bodies.length === 2
+          ? HttpResponse.json({ code: "SALES_REPORT_CHANGED" }, { status: 409 })
+          : HttpResponse.json({ ...empty, items: [{ cells: ["X"], key: "opaque" }] });
+      }),
+    );
+    open(route);
+    await screen.findByTestId("sales-report-form");
+    input("filter-0-text", "first");
+    click("run");
+    fireEvent.click(await screen.findByTestId("sales-report-open-0"));
+    await screen.findByTestId("sales-report-changed");
+    expect(await screen.findByTestId("sales-report-filter-0-text")).toHaveValue("");
+    expect(screen.queryByTestId("sales-report-table")).toBeNull();
+    input("filter-0-text", "second");
+    click("run");
+    await screen.findByTestId("sales-report-table");
+    expect(bodies[2]).toMatchObject({ versionId: "v2", path: [], filters: [{ text: "second" }] });
+  });
+
+  it("shows each server validation message under its input", async () => {
+    setup({ date: range, filters: [{ ...note, required: false }] }, () =>
+      HttpResponse.json(
+        {
+          code: "VALIDATION_ERROR",
+          fieldErrors: { "filters.note": "Check note", date: "Check period" },
+        },
+        { status: 422 },
+      ),
+    );
+    await screen.findByText("Check note");
+    expect(screen.getByTestId("sales-report-filter-0-text")).toHaveAccessibleDescription(
+      "Check note",
+    );
+    expect(screen.getByTestId("sales-report-from")).toHaveAccessibleDescription("Check period");
+  });
+
+  it("prepares a file for a report that is too slow for the screen", async () => {
+    const asked: unknown[] = [];
+    server.use(
+      http.post(detail + "/exports", async ({ request }) => {
+        asked.push(await request.json());
+        return HttpResponse.json({ code: "SALES_REPORT_EXPORT_BUSY" }, { status: 409 });
+      }),
+    );
+    const output = { table: true, download: false, background: true };
+    const requests = setup({ output }, () =>
+      HttpResponse.json({ code: "SALES_REPORT_TOO_LARGE" }, { status: 503 }),
+    );
+    await screen.findByText(messages.en.reports.tooLarge);
+    click("prepare");
+    await screen.findByTestId("sales-report-file-error");
+    const { limit: _limit, ...body } = requests[0] as { limit: number };
+    expect(_limit).toBe(20);
+    expect(asked).toEqual([body]);
+  });
+
+  it("retries a report that was too large", async () => {
+    let attempts = 0;
+    const requests = setup({}, () =>
+      ++attempts === 1
+        ? HttpResponse.json({ code: "SALES_REPORT_TOO_LARGE" }, { status: 503 })
+        : HttpResponse.json(empty),
+    );
+    await screen.findByText(messages.en.reports.tooLarge);
+    click("run-retry");
+    await screen.findByTestId("sales-report-empty");
+    expect(requests[1]).toEqual(requests[0]);
+  });
+
+  it.each([true, false])("handles a file-only report (table enabled %s)", async (table) => {
+    const downloads: unknown[] = [];
+    server.use(
+      http.post(detail + "/download", async ({ request }) => {
+        downloads.push(await request.json());
+        return new HttpResponse("\uFEFFArea\r\nNorth", {
+          headers: { "Content-Type": "text/csv; charset=utf-8" },
+        });
+      }),
+    );
+    const requests = setup(
+      { output: { table, download: true, background: true }, filters: [note] },
+      () => HttpResponse.json({ code: "SALES_REPORT_FILE_ONLY" }, { status: 409 }),
+    );
+    await screen.findByTestId("sales-report-form");
+    if (table) {
+      input("filter-0-text", "hello");
+      click("run");
+      await waitFor(() => expect(requests).toHaveLength(1));
+      await screen.findByTestId("sales-report-file-only");
+    } else {
+      await screen.findByTestId("sales-report-file-only");
+      expect(requests).toHaveLength(0);
+    }
+    const form = await screen.findByTestId("sales-report-form");
+    expect(within(form).queryByTestId("sales-report-run")).toBeNull();
+    input("filter-0-text", "");
+    click("download");
+    expect(await screen.findByText(messages.en.reports.required)).toBeVisible();
+    expect(downloads).toHaveLength(0);
+    input("filter-0-text", "valid");
+    click("download");
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(downloads[0]).toEqual({
+      versionId: "v1",
+      filters: [{ key: "note", text: "valid" }],
+      path: [],
+    });
+    expect(downloads[0]).not.toHaveProperty("limit");
+    expect(downloads[0]).not.toHaveProperty("cursor");
+  });
+
+  it("shows Download and Prepare file buttons strictly from output flags", async () => {
+    setup({ output: { table: true, download: false, background: false } });
+    await screen.findByTestId("sales-report-empty");
+    expect(screen.queryByTestId("sales-report-download")).toBeNull();
+    expect(screen.queryByTestId("sales-report-prepare")).toBeNull();
+  });
+
+  it("shows only Download when background is false, and only Prepare file when download is false", async () => {
+    setup({ output: { table: true, download: true, background: false } });
+    await screen.findByTestId("sales-report-empty");
+    expect(screen.getByTestId("sales-report-download")).toBeVisible();
+    expect(screen.queryByTestId("sales-report-prepare")).toBeNull();
+  });
+
+  it("sends applied filters, not unsaved edits, and prevents double tap", async () => {
+    const downloads: unknown[] = [];
+    const exportsReq: unknown[] = [];
+    let releaseDownload!: () => void;
+    const downloadGate = new Promise<void>((resolve) => {
+      releaseDownload = resolve;
+    });
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:csv-1");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    server.use(
+      http.post(detail + "/download", async ({ request }) => {
+        downloads.push(await request.json());
+        await downloadGate;
+        return new HttpResponse("\uFEFFArea\r\nNorth", {
+          headers: { "Content-Type": "text/csv; charset=utf-8" },
+        });
+      }),
+      http.post(detail + "/exports", async ({ request }) => {
+        exportsReq.push(await request.json());
+        return HttpResponse.json(
+          {
+            id: "exp-1",
+            reportId: "demo",
+            name: "Daily",
+            status: "queued",
+            failure: null,
+            rowCount: null,
+            capped: false,
+            createdAt: "2026-12-29T06:00:00Z",
+            expiresAt: null,
+          },
+          { status: 202 },
+        );
+      }),
+    );
+    setup({ filters: [note] });
+    await screen.findByTestId("sales-report-form");
+    input("filter-0-text", "applied");
+    click("run");
+    await screen.findByTestId("sales-report-empty");
+    input("filter-0-text", "unsaved");
+    click("download");
+    click("download");
+    await waitFor(() => expect(downloads).toHaveLength(1));
+    expect(downloads[0]).toEqual({
+      versionId: "v1",
+      filters: [{ key: "note", text: "applied" }],
+      path: [],
+    });
+    releaseDownload();
+    await waitFor(() => expect(createUrl).toHaveBeenCalledTimes(1));
+    expect(anchorClick).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(revokeUrl).toHaveBeenCalledWith("blob:csv-1"), { timeout: 2000 });
+    click("prepare");
+    await screen.findByTestId("sales-report-file-prepared");
+    expect(exportsReq).toEqual([
+      {
+        versionId: "v1",
+        filters: [{ key: "note", text: "applied" }],
+        path: [],
+      },
+    ]);
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    anchorClick.mockRestore();
+  });
+
+  it("offers background file when direct download is too long and shows busy state", async () => {
+    let busy = true;
+    server.use(
+      http.post(detail + "/download", () =>
+        HttpResponse.json({ code: "SALES_REPORT_FILE_TOO_LONG" }, { status: 409 }),
+      ),
+      http.post(detail + "/exports", () => {
+        if (busy) {
+          busy = false;
+          return HttpResponse.json({ code: "SALES_REPORT_EXPORT_BUSY" }, { status: 409 });
+        }
+        return HttpResponse.json(
+          {
+            id: "exp-1",
+            reportId: "demo",
+            name: "Daily",
+            status: "queued",
+            failure: null,
+            rowCount: null,
+            capped: false,
+            createdAt: "2026-12-29T06:00:00Z",
+            expiresAt: null,
+          },
+          { status: 202 },
+        );
+      }),
+    );
+    setup();
+    await screen.findByTestId("sales-report-empty");
+    click("download");
+    await screen.findByText(messages.en.reports.fileTooLongOffer);
+    click("prepare-from-error");
+    await screen.findByText(messages.en.reports.fileBusy);
+    click("prepare");
+    await screen.findByTestId("sales-report-file-prepared");
+  });
+
+  it("does not offer background file on too-long when background flag is false", async () => {
+    server.use(
+      http.post(detail + "/download", () =>
+        HttpResponse.json({ code: "SALES_REPORT_FILE_TOO_LONG" }, { status: 409 }),
+      ),
+    );
+    setup({ output: { table: true, download: true, background: false } });
+    await screen.findByTestId("sales-report-empty");
+    click("download");
+    await screen.findByText(messages.en.reports.fileTooLong);
+    expect(screen.queryByTestId("sales-report-prepare-from-error")).toBeNull();
+  });
+
+  it("lists My files with statuses, failure reasons, capped note, expiry and safe download name", async () => {
+    const createUrl = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:exp-1");
+    const revokeUrl = vi.spyOn(URL, "revokeObjectURL").mockImplementation(() => {});
+    let downloadedName = "";
+    const anchorClick = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadedName = this.download;
+    });
+    server.use(
+      http.get(base + "exports", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "r1",
+              reportId: "demo",
+              name: "Daily: Sales / North?",
+              status: "ready",
+              failure: null,
+              rowCount: 50000,
+              capped: true,
+              createdAt: "2026-12-29T06:00:00Z",
+              expiresAt: "2026-12-30T06:00:00Z",
+            },
+            {
+              id: "f1",
+              reportId: "demo",
+              name: "Big",
+              status: "failed",
+              failure: "too_large",
+              rowCount: null,
+              capped: false,
+              createdAt: "2026-12-29T05:00:00Z",
+              expiresAt: null,
+            },
+            {
+              id: "f2",
+              reportId: "demo",
+              name: "Restricted",
+              status: "failed",
+              failure: "not_allowed",
+              rowCount: null,
+              capped: false,
+              createdAt: "2026-12-29T04:00:00Z",
+              expiresAt: null,
+            },
+            {
+              id: "f3",
+              reportId: "demo",
+              name: "Broken",
+              status: "failed",
+              failure: "error",
+              rowCount: null,
+              capped: false,
+              createdAt: "2026-12-29T03:00:00Z",
+              expiresAt: null,
+            },
+            {
+              id: "e1",
+              reportId: "demo",
+              name: "Old",
+              status: "expired",
+              failure: null,
+              rowCount: 10,
+              capped: false,
+              createdAt: "2026-12-27T06:00:00Z",
+              expiresAt: "2026-12-28T06:00:00Z",
+            },
+          ],
+        }),
+      ),
+      http.get(
+        base + "exports/r1/file",
+        () =>
+          new HttpResponse("\uFEFFArea\r\nNorth", {
+            headers: { "Content-Type": "text/csv; charset=utf-8" },
+          }),
+      ),
+    );
+    open("/reports/files");
+    await screen.findByTestId("sales-files-table");
+    expect(screen.getByTestId("sales-file-row-r1")).toHaveTextContent(
+      messages.en.reports.fileCapped,
+    );
+    expect(screen.getByTestId("sales-file-row-f1")).toHaveTextContent(
+      messages.en.reports.fileFailures.too_large,
+    );
+    expect(screen.getByTestId("sales-file-row-f2")).toHaveTextContent(
+      messages.en.reports.fileFailures.not_allowed,
+    );
+    expect(screen.getByTestId("sales-file-row-f3")).toHaveTextContent(
+      messages.en.reports.fileFailures.error,
+    );
+    expect(screen.getByTestId("sales-file-row-e1")).toHaveTextContent(
+      messages.en.reports.fileStatuses.expired,
+    );
+    expect(screen.queryByTestId("sales-file-download-e1")).toBeNull();
+    fireEvent.click(screen.getByTestId("sales-file-download-r1"));
+    await waitFor(() => expect(createUrl).toHaveBeenCalledTimes(1));
+    expect(downloadedName).toBe("Daily-Sales-North-2026-12-29.csv");
+    await waitFor(() => expect(revokeUrl).toHaveBeenCalledWith("blob:exp-1"), { timeout: 2000 });
+    createUrl.mockRestore();
+    revokeUrl.mockRestore();
+    anchorClick.mockRestore();
+  });
+
+  it("shows expired message when downloading an expired export file", async () => {
+    server.use(
+      http.get(base + "exports", () =>
+        HttpResponse.json({
+          items: [
+            {
+              id: "r1",
+              reportId: "demo",
+              name: "Daily",
+              status: "ready",
+              failure: null,
+              rowCount: 10,
+              capped: false,
+              createdAt: "2026-12-29T06:00:00Z",
+              expiresAt: "2026-12-30T06:00:00Z",
+            },
+          ],
+        }),
+      ),
+      http.get(base + "exports/r1/file", () =>
+        HttpResponse.json({ code: "SALES_REPORT_EXPORT_EXPIRED" }, { status: 409 }),
+      ),
+    );
+    open("/reports/files");
+    fireEvent.click(await screen.findByTestId("sales-file-download-r1"));
+    await screen.findByText(messages.en.reports.fileExpired);
+  });
+
+  it("polls My files every 10s while queued/running and stops when hidden, offline or finished", async () => {
+    let calls = 0;
+    server.use(
+      http.get(base + "exports", () => {
+        calls++;
+        const status = calls < 2 ? "queued" : "ready";
+        return HttpResponse.json({
+          items: [
+            {
+              id: "p1",
+              reportId: "demo",
+              name: "Pending",
+              status,
+              failure: null,
+              rowCount: status === "ready" ? 5 : null,
+              capped: false,
+              createdAt: "2026-12-29T06:00:00Z",
+              expiresAt: status === "ready" ? "2026-12-30T06:00:00Z" : null,
+            },
+          ],
+        });
+      }),
+    );
+    const visSpy = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const onlineSpy = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    open("/reports/files");
+    await screen.findByTestId("sales-file-row-p1");
+    expect(calls).toBe(1);
+    const setIntervalSpy = vi.spyOn(window, "setInterval");
+    const clearIntervalSpy = vi.spyOn(window, "clearInterval");
+
+    // Going hidden stops polling.
+    visSpy.mockReturnValue("hidden");
+    fireEvent(document, new Event("visibilitychange"));
+    expect(clearIntervalSpy).toHaveBeenCalled();
+
+    // Returning visible resumes polling.
+    visSpy.mockReturnValue("visible");
+    fireEvent(document, new Event("visibilitychange"));
+    let pollCb!: () => void;
+    await waitFor(() => {
+      const match = setIntervalSpy.mock.calls.find(([, ms]) => ms === 10_000);
+      expect(match).toBeDefined();
+      pollCb = match![0] as () => void;
+    });
+
+    // Offline stops polling.
+    onlineSpy.mockReturnValue(false);
+    fireEvent(window, new Event("offline"));
+    const clearsBeforePoll = clearIntervalSpy.mock.calls.length;
+    expect(clearsBeforePoll).toBeGreaterThan(0);
+
+    // Online resumes, next poll finishes and clears interval.
+    onlineSpy.mockReturnValue(true);
+    fireEvent(window, new Event("online"));
+    pollCb();
+    await waitFor(() => expect(calls).toBe(2));
+    await screen.findByTestId("sales-file-download-p1");
+    expect(clearIntervalSpy.mock.calls.length).toBeGreaterThan(clearsBeforePoll);
+
+    visSpy.mockRestore();
+    onlineSpy.mockRestore();
+    setIntervalSpy.mockRestore();
+    clearIntervalSpy.mockRestore();
+  });
+
+  it("renders Hindi labels for report files and My files", async () => {
+    open("/reports/files");
+    await screen.findByTestId("sales-files-table");
+    fireEvent.click(screen.getByTestId("sales-language"));
+    await screen.findByText(messages.hi.reports.files);
+    expect(
+      screen.getByRole("columnheader", { name: messages.hi.reports.fileStatus }),
+    ).toBeVisible();
+    expect(screen.getByRole("columnheader", { name: messages.hi.reports.fileRows })).toBeVisible();
+    expect(screen.getByText(messages.hi.reports.download)).toBeVisible();
+  });
+
+  it("returns to the list from a missing definition", async () => {
+    server.use(http.get(detail, () => HttpResponse.json({}, { status: 404 })));
+    open(route);
+    await screen.findByTestId("sales-report-missing");
+    click("back");
+    await screen.findByTestId("sales-reports-list");
+  });
+
+  it("refetches the list and renders Hindi labels and controls", async () => {
+    open("/reports");
+    await screen.findByText("Example");
+    fireEvent.click(screen.getByTestId("sales-language"));
+    fireEvent.click(await screen.findByRole("link", { name: "उदाहरण" }));
+    await screen.findByRole("columnheader", { name: "श्रेणी" });
+    expect(screen.getByTestId("sales-report-run")).toHaveTextContent(messages.hi.reports.run);
+  });
+});

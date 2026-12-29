@@ -1,5 +1,5 @@
 import type { ListReportApiResponse, ListReportApiArg } from "@rd/api-client";
-import { screen, within } from "@testing-library/react";
+import { fireEvent, screen, within } from "@testing-library/react";
 import { http, HttpResponse } from "msw";
 import { expect, it, vi } from "vitest";
 import { apiUrl, server, show } from "./harness";
@@ -111,7 +111,12 @@ it("collapses the panel body under a native disclosure on mobile", async () => {
   expect(screen.getByText("Minimum amount")).toBeVisible();
 });
 
-it("keeps the projected balance only when a quote preview is supplied", () => {
+it("masks the projected balance until the agent reveals it", async () => {
+  server.use(
+    http.get(apiUrl + "/portal/wallet/v1", () =>
+      HttpResponse.json({ available: 256000, held: 12000, balance: 268000 }),
+    ),
+  );
   show(
     <ServiceContextPanel
       balance={{ available: 256000, held: 12000 }}
@@ -119,6 +124,31 @@ it("keeps the projected balance only when a quote preview is supplied", () => {
       recentLimit={0}
     />,
   );
-  expect(screen.getByText(/After this payment/)).toHaveTextContent("₹2,460.00");
+  const preview = screen.getByText(/After this payment/);
+  expect(preview).not.toHaveTextContent("2,460");
+  fireEvent.click(within(preview).getByRole("button", { name: "Show balance" }));
+  expect(preview).toHaveTextContent("₹2,460.00");
   expect(screen.queryByText("Available balance")).toBeNull();
+});
+
+it("opens the activity in the page when asked and leaves new-tab clicks to the link", () => {
+  const onViewAll = vi.fn();
+  show(
+    <ServiceContextPanel
+      activity={{ href: "/upi?tab=history", items: [], failed: false, retry: vi.fn(), onViewAll }}
+      rules={[
+        ["Daily remaining", "₹1,000.00", "highlight"],
+        ["QR valid for", "2 min", "other"],
+      ]}
+    />,
+  );
+  const link = screen.getByRole("link", { name: "View all" });
+  expect(link).toHaveAttribute("href", "/upi?tab=history");
+  expect(fireEvent.click(link)).toBe(false);
+  expect(onViewAll).toHaveBeenCalledTimes(1);
+  fireEvent.click(link, { metaKey: true });
+  expect(onViewAll).toHaveBeenCalledTimes(1);
+  expect(screen.getByText("QR valid for").closest("dl")).not.toBe(
+    screen.getByText("Daily remaining").closest("dl"),
+  );
 });

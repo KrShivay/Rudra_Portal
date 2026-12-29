@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type InputHTMLAttributes } from "react";
 import { useDispatch } from "react-redux";
-import { Checkbox, FormControlLabel, FormHelperText, TextField } from "@mui/material";
+import { Checkbox, Chip, FormControlLabel, FormHelperText, TextField } from "@mui/material";
 import {
   createTransaction,
   reportApiError,
@@ -361,16 +361,25 @@ export function AepsTransactionForm({
               size="small"
               onClick={onAuthenticationRequired}
             >
-              Authenticate for today
+              {msg.authenticateForToday}
             </Button>
           }
         >
-          Authenticate for today to submit transactions.
+          {msg.authenticateBanner}
         </Alert>
       )}
       <StepperForm
         testId="aeps-transaction-form"
         activeStep={step}
+        headingAction={
+          <Chip
+            data-testid="aeps-active-service"
+            label={msg.kindLabels[kind]}
+            color="primary"
+            variant="outlined"
+            size="small"
+          />
+        }
         keyboardShortcuts
         onStepChange={(next) => (next === 0 ? goToCustomer() : setStep(next))}
         onSubmit={() => {
@@ -502,6 +511,25 @@ export function AepsTransactionForm({
                 {intentError && (
                   <Alert severity="error" data-testid="aeps-intent-error">
                     {intentError}
+                  </Alert>
+                )}
+                {!authenticated && (
+                  <Alert
+                    severity="info"
+                    data-testid="aeps-customer-auth-required"
+                    sx={{ gridColumn: "1 / -1" }}
+                    action={
+                      <Button
+                        testId="aeps-customer-authenticate"
+                        variant="contained"
+                        size="small"
+                        onClick={onAuthenticationRequired}
+                      >
+                        {msg.authenticateForToday}
+                      </Button>
+                    }
+                  >
+                    {msg.agentAuthRequiredForNext}
                   </Alert>
                 )}
               </Box>

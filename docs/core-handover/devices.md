@@ -119,6 +119,7 @@ Book devices and debit or reserve the wallet
 | header | `X-Request-ID`       | Yes      | string                                     | —            |
 | header | `traceparent`        | No       | string                                     | —            |
 | header | `Idempotency-Key`    | Yes      | string, uuid                               | —            |
+| header | `X-Agent-Geo`        | No       | JSON `CaptureGeo`                          | —            |
 | Body   | `modelId`            | Yes      | string, pattern `^[a-zA-Z0-9_-]{1,64}$`    | —            |
 | Body   | `quantity`           | Yes      | `DeviceQuantity`                           | —            |
 | Body   | `address`            | Yes      | `DeviceAddress`                            | —            |
@@ -713,6 +714,635 @@ Media type `application/problem+json` using schema `Problem`.
   "status": 422,
   "code": "VALIDATION_ERROR",
   "detail": "The request does not match the expected schema.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/devices/subscriptions`
+
+List the agent's device subscription statuses
+
+### Request schema
+
+| In     | Field          | Required | Schema                                    | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                              | —            |
+| query  | `cursor`       | No       | string, min length `1`, max length `200`  | —            |
+| query  | `limit`        | No       | integer, min `1`, max `100`, default `25` | —            |
+| header | `X-Request-ID` | Yes      | string                                    | —            |
+| header | `traceparent`  | No       | string                                    | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/devices/subscriptions
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Seed the simulator subscription fixtures.
+
+Media type `application/json` using schema `DeviceSubscriptionPage`.
+
+```json
+{
+  "items": [
+    {
+      "id": "10000000-0000-4000-8000-000000000001",
+      "device": "Pocket mATM",
+      "serial": "SIM-MATM-01",
+      "plan": "mATM service",
+      "startsOn": "2026-01-01",
+      "endsOn": "2026-12-31",
+      "renewsOn": "2027-01-01",
+      "status": "active"
+    },
+    {
+      "id": "10000000-0000-4000-8000-000000000002",
+      "device": "RD Fingerprint Scanner",
+      "serial": null,
+      "plan": "RD service",
+      "startsOn": "2025-01-01",
+      "endsOn": "2025-12-31",
+      "renewsOn": null,
+      "status": "expired"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/devices/dispatch-recipients/lookup`
+
+Look up a distributor's active sub-agent
+
+### Request schema
+
+| In     | Field          | Required | Schema                         | Applies when |
+| ------ | -------------- | -------- | ------------------------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                   | —            |
+| header | `X-Request-ID` | Yes      | string                         | —            |
+| header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
+| Body   | `mobile`       | Yes      | string, pattern `^[6-9]\d{9}$` | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/devices/dispatch-recipients/lookup
+Accept: application/json
+X-Request-ID: java-handover-001
+Content-Type: application/json
+
+{
+  "mobile": "9000000010"
+}
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Look up an active direct sub-agent.
+
+Media type `application/json` using schema `DeviceDispatchRecipient`.
+
+```json
+{
+  "id": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "name": "Asha Fictional"
+}
+```
+
+#### HTTP 403 `DEVICE_DISPATCH_FORBIDDEN`
+
+Simulator — Use an agent without a distributor record.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "DEVICE_DISPATCH_FORBIDDEN",
+  "reason": "SIM_DEVICE_DISPATCH_MANAGER_REQUIRED",
+  "detail": "Only distributors can dispatch devices.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `DEVICE_DISPATCH_RECIPIENT_NOT_FOUND`
+
+Simulator — Use an inactive sub-agent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "DEVICE_DISPATCH_RECIPIENT_NOT_FOUND",
+  "reason": "SIM_DEVICE_DISPATCH_ACTIVE_RECIPIENT_MISSING",
+  "detail": "No active sub-agent was found for these details.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `POST /v1/agents/{agentId}/devices/dispatches`
+
+Allocate purchased devices to an active sub-agent
+
+### Request schema
+
+| In     | Field             | Required | Schema                                                       | Applies when |
+| ------ | ----------------- | -------- | ------------------------------------------------------------ | ------------ |
+| path   | `agentId`         | Yes      | string, uuid                                                 | —            |
+| header | `X-Request-ID`    | Yes      | string                                                       | —            |
+| header | `traceparent`     | No       | string                                                       | —            |
+| header | `Idempotency-Key` | Yes      | string, uuid                                                 | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                            | —            |
+| Body   | `bookingId`       | Yes      | string, pattern `^[a-zA-Z0-9_-]{1,64}$`                      | —            |
+| Body   | `recipientId`     | Yes      | string, uuid                                                 | —            |
+| Body   | `shippingDetails` | Yes      | string, pattern `^[ -~]+$`, min length `1`, max length `500` | —            |
+| Body   | `quantity`        | Yes      | `DeviceQuantity`                                             | —            |
+| Body   | `clientRef`       | Yes      | string, uuid                                                 | —            |
+
+### Request example
+
+```http
+POST /v1/agents/42953e99-d24f-4878-a13e-832729b77916/devices/dispatches
+Accept: application/json
+X-Request-ID: java-handover-001
+Idempotency-Key: 48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Content-Type: application/json
+
+{
+  "bookingId": "c4a1f3de-7a1b-4f0e-9e2a-5b0f2f6a8c11",
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "quantity": 1,
+  "clientRef": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "shippingDetails": "Fixture office"
+}
+```
+
+### Idempotency and timeout
+
+Send an idempotency key equal to `clientRef`. Replay the same request or read the resource using `clientRef` as its ID. Default timeout per attempt is 8 seconds (`CORE_TIMEOUT_MS`). The BFF sends one attempt per call.
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Replay the same dispatch.
+
+Media type `application/json` using schema `DeviceDispatch`.
+
+```json
+{
+  "bookingId": "c4a1f3de-7a1b-4f0e-9e2a-5b0f2f6a8c11",
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "quantity": 1,
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "recipientName": "Asha Fictional",
+  "status": "recorded",
+  "device": "RD Fingerprint Scanner",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "shippingDetails": "Fixture office"
+}
+```
+
+#### HTTP 201
+
+Simulator — Allocate one purchased scanner to an active sub-agent.
+
+Media type `application/json` using schema `DeviceDispatch`.
+
+```json
+{
+  "bookingId": "c4a1f3de-7a1b-4f0e-9e2a-5b0f2f6a8c11",
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "quantity": 1,
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "recipientName": "Asha Fictional",
+  "status": "recorded",
+  "device": "RD Fingerprint Scanner",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "shippingDetails": "Fixture office"
+}
+```
+
+#### HTTP 403 `DEVICE_DISPATCH_FORBIDDEN`
+
+Simulator — Use an agent without a distributor record.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "DEVICE_DISPATCH_FORBIDDEN",
+  "reason": "SIM_DEVICE_DISPATCH_MANAGER_REQUIRED",
+  "detail": "Only distributors can dispatch devices.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `DEVICE_DISPATCH_RECIPIENT_NOT_FOUND`
+
+Simulator — Use an inactive sub-agent.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "DEVICE_DISPATCH_RECIPIENT_NOT_FOUND",
+  "reason": "SIM_DEVICE_DISPATCH_ACTIVE_RECIPIENT_MISSING",
+  "detail": "No active sub-agent was found for these details.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 409 `DEVICE_DISPATCH_QUANTITY_UNAVAILABLE`
+
+Simulator — Allocate the last scanner again with a fresh key.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "code": "DEVICE_DISPATCH_QUANTITY_UNAVAILABLE",
+  "reason": "SIM_DEVICE_DISPATCH_STOCK_EXCEEDED",
+  "detail": "The order has fewer devices available. Check the remaining quantity.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/devices/dispatches`
+
+List the distributor's dispatches
+
+### Request schema
+
+| In     | Field          | Required | Schema                                    | Applies when |
+| ------ | -------------- | -------- | ----------------------------------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid                              | —            |
+| query  | `cursor`       | No       | string, min length `1`, max length `200`  | —            |
+| query  | `limit`        | No       | integer, min `1`, max `100`, default `25` | —            |
+| header | `X-Request-ID` | Yes      | string                                    | —            |
+| header | `traceparent`  | No       | string                                    | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/devices/dispatches
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — List the distributor's single recorded dispatch.
+
+Media type `application/json` using schema `DeviceDispatchPage`.
+
+```json
+{
+  "items": [
+    {
+      "bookingId": "c4a1f3de-7a1b-4f0e-9e2a-5b0f2f6a8c11",
+      "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+      "quantity": 1,
+      "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+      "recipientName": "Asha Fictional",
+      "status": "recorded",
+      "device": "RD Fingerprint Scanner",
+      "createdAt": "2026-11-21T09:00:00.000Z"
+    }
+  ],
+  "nextCursor": null
+}
+```
+
+#### HTTP 403 `DEVICE_DISPATCH_FORBIDDEN`
+
+Simulator — Use an agent without a distributor record.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "DEVICE_DISPATCH_FORBIDDEN",
+  "reason": "SIM_DEVICE_DISPATCH_MANAGER_REQUIRED",
+  "detail": "Only distributors can dispatch devices.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 503 `SERVICE_UNAVAILABLE`
+
+Simulator — Use the [HTTP stub](README.md#reproducing-unavailable-responses) for this route. The simulator has no built-in 503 trigger for this operation.
+
+```http
+Retry-After: 5
+```
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Service unavailable",
+  "status": 503,
+  "code": "SERVICE_UNAVAILABLE",
+  "detail": "Service unavailable",
+  "requestId": "java-handover-001"
+}
+```
+
+## `GET /v1/agents/{agentId}/devices/dispatches/{id}`
+
+Read a dispatch receipt by its client reference
+
+### Request schema
+
+| In     | Field          | Required | Schema       | Applies when |
+| ------ | -------------- | -------- | ------------ | ------------ |
+| path   | `agentId`      | Yes      | string, uuid | —            |
+| path   | `id`           | Yes      | string, uuid | —            |
+| header | `X-Request-ID` | Yes      | string       | —            |
+| header | `traceparent`  | No       | string       | —            |
+
+### Request example
+
+```http
+GET /v1/agents/42953e99-d24f-4878-a13e-832729b77916/devices/dispatches/48ee609b-4533-4c0b-b03a-3731d91ae4a9
+Accept: application/json
+X-Request-ID: java-handover-001
+```
+
+### Idempotency and timeout
+
+The Core contract defines no idempotency key for this operation. Default timeout per attempt is 3 seconds (`CORE_READ_TIMEOUT_MS`). Eligible GET failures get one retry under the [shared rules](README.md#timeouts-and-retries).
+
+### Responses
+
+#### HTTP 200
+
+Simulator — Read the receipt by client reference.
+
+Media type `application/json` using schema `DeviceDispatch`.
+
+```json
+{
+  "bookingId": "c4a1f3de-7a1b-4f0e-9e2a-5b0f2f6a8c11",
+  "recipientId": "913468a4-b24c-44e7-9b25-7b7cf592d5fe",
+  "quantity": 1,
+  "id": "48ee609b-4533-4c0b-b03a-3731d91ae4a9",
+  "recipientName": "Asha Fictional",
+  "status": "recorded",
+  "device": "RD Fingerprint Scanner",
+  "createdAt": "2026-11-21T09:00:00.000Z",
+  "shippingDetails": "Fixture office"
+}
+```
+
+#### HTTP 403 `DEVICE_DISPATCH_FORBIDDEN`
+
+Simulator — Use an agent without a distributor record.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Forbidden",
+  "status": 403,
+  "code": "DEVICE_DISPATCH_FORBIDDEN",
+  "reason": "SIM_DEVICE_DISPATCH_MANAGER_REQUIRED",
+  "detail": "Only distributors can dispatch devices.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 404 `DEVICE_DISPATCH_NOT_FOUND`
+
+Simulator — Use an unknown dispatch UUID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Not Found",
+  "status": 404,
+  "code": "DEVICE_DISPATCH_NOT_FOUND",
+  "reason": "SIM_DEVICE_DISPATCH_RECEIPT_MISSING",
+  "detail": "Dispatch receipt not found.",
+  "requestId": "java-handover-001"
+}
+```
+
+#### HTTP 422 `VALIDATION_ERROR`
+
+Simulator — Use a non-UUID agent ID.
+
+Media type `application/problem+json` using schema `Problem`.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Unprocessable Content",
+  "status": 422,
+  "code": "VALIDATION_ERROR",
+  "reason": "SCHEMA_VALIDATION",
+  "detail": "Check the information you submitted and try again.",
   "requestId": "java-handover-001"
 }
 ```

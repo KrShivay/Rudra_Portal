@@ -157,6 +157,7 @@ export function Component() {
               />
               <SegmentedTabs
                 testId="downloads-categories"
+                revealOptions
                 label="Download category"
                 value={selected}
                 onChange={setCategory}

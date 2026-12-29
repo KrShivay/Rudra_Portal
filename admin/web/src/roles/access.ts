@@ -47,6 +47,7 @@ const ORDERED_PERMITTED_ROUTES: ReadonlyArray<{ path: string; permission: string
   { path: "/sdk-config", permission: "admin.sdk-config.read" },
   { path: "/employees", permission: "admin.employees.read" },
   { path: "/hierarchy", permission: "admin.hierarchy.read" },
+  { path: "/reports", permission: "admin.report-config.read" },
   { path: "/overdue", permission: "admin.overdue.read" },
   { path: rolesPath, permission: "admin.roles.manage" },
 ];

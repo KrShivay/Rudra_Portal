@@ -91,7 +91,11 @@ it("fetches a premium, shows the fee, checks TPIN and opens the receipt in Today
   expect(await screen.findByText("Available to spend")).toBeVisible();
   expect(screen.queryByText("Available balance")).toBeNull();
   fireEvent.click(button("Next"));
-  expect(await screen.findByText("Total wallet debit")).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Payment breakdown" })).toHaveTextContent(
+    "Total wallet debit",
+  );
+  // The debit is visible, so the projected balance must stay hidden until asked for.
+  expect(screen.getByText(/After this payment/)).not.toHaveTextContent(/\d/);
   fill("TPIN", "111111");
   fireEvent.click(button("Pay premium"));
   expect(await screen.findByText("The TPIN you entered is incorrect.")).toBeVisible();
@@ -374,4 +378,60 @@ it("renders full-width LIC policy entry inputs", async () => {
   expect(screen.getByTestId("insurance-lic-email").closest(".MuiInputBase-root")).toHaveClass(
     "MuiInputBase-fullWidth",
   );
+});
+
+it("UX-4.43 stops countdown on manual Open partner and shows loading before redirect URL arrives", async () => {
+  let resolveRedirect!: (res: Response) => void;
+  // Browsers return null for noopener tabs, opened or not.
+  const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+  await open("/insurance?tab=renewals", [
+    http.get(`${apiUrl}/portal/insurance/v1/renewals/partners`, () =>
+      HttpResponse.json({
+        items: [{ code: "zopper", name: "Zopper", countdownSeconds: 1 }],
+      }),
+    ),
+    http.post(`${apiUrl}/portal/insurance/v1/renewals/:id/redirect`, async () => {
+      return await new Promise<Response>((resolve) => {
+        resolveRedirect = resolve;
+      });
+    }),
+  ]);
+
+  fireEvent.click(await screen.findByRole("button", { name: "Renew 910000001" }));
+  const dialog = await screen.findByRole("dialog", { name: "Renew with Zopper" });
+  expect(within(dialog).getByTestId("insurance-renew-loading")).toBeVisible();
+  expect(within(dialog).queryByTestId("insurance-renew-ready")).toBeNull();
+
+  // Resolve slow redirect URL
+  resolveRedirect(
+    HttpResponse.json({ redirectUrl: "https://sandbox.zopper.example.com/renew/910000001" }),
+  );
+  const openBtn = await within(dialog).findByTestId("insurance-renew-partner");
+  fireEvent.click(openBtn);
+  expect(openSpy).toHaveBeenCalledTimes(1);
+  expect(within(dialog).getByTestId("insurance-renew-ready")).toHaveTextContent(
+    /opens in a new tab/,
+  );
+
+  // Countdown must stay stopped — no second auto-open
+  await new Promise((r) => setTimeout(r, 1200));
+  expect(openSpy).toHaveBeenCalledTimes(1);
+});
+
+it("UX-4.44 does not report false success when clipboard is unavailable or rejected", async () => {
+  const writeText = vi.fn().mockRejectedValue(new Error("denied"));
+  Object.defineProperty(navigator, "clipboard", {
+    value: { writeText },
+    configurable: true,
+  });
+  await open("/insurance?tab=renewals");
+  fireEvent.click(await screen.findByRole("button", { name: "Renew 910000001" }));
+  const dialog = await screen.findByRole("dialog", { name: "Renew with Zopper" });
+
+  fireEvent.click(within(dialog).getByTestId("insurance-renew-copy-vehicle"));
+  expect(await within(dialog).findByTestId("insurance-renew-copy-error")).toBeVisible();
+  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  fireEvent.click(within(dialog).getByTestId("insurance-renew-copy-vehicle"));
+  expect(await within(dialog).findByTestId("insurance-renew-copy-error")).toBeVisible();
+  expect(screen.queryByText("Vehicle number copied.")).toBeNull();
 });

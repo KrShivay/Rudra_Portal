@@ -4,6 +4,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { loginBody, sessionCookie, writeHeaders } from "./auth.mjs";
 import fixtures from "./fixtures.json" with { type: "json" };
 import profiles from "./profiles.json" with { type: "json" };
+import { closeTestInbox, readCaptchaAnswer } from "./test-inbox.mjs";
 
 const profile = profiles[process.argv[2]];
 const results = process.argv[3];
@@ -14,11 +15,11 @@ const apiOrigin = new URL(process.env.LOAD_API_ORIGIN ?? "https://api.v2.localho
 if (apiOrigin.protocol !== "https:" || apiOrigin.hostname !== "api.v2.localhost")
   throw new Error("SSE holders require the local deploy API");
 const api = apiOrigin.origin;
-const headers = {
-  ...writeHeaders(process.env.LOAD_PORTAL_ORIGIN ?? "https://portal.v2.localhost:8443"),
-};
+const portalOrigin = process.env.LOAD_PORTAL_ORIGIN ?? "https://portal.v2.localhost:8443";
+const sessionsOut = process.env.LOAD_SESSIONS_OUT;
 const stop = new AbortController();
 const readers = new Set();
+const sessions = [];
 
 const stats = {
   target: profile.holders,
@@ -71,6 +72,7 @@ function updateConnected(delta) {
   stats.connected += delta;
   stats.maxConnected = Math.max(stats.maxConnected, stats.connected);
   if (stats.connected === stats.target && !stats.readyAt) {
+    if (sessionsOut) writeFileSync(sessionsOut, JSON.stringify(sessions) + "\n", { mode: 0o600 });
     stats.readyAt = new Date().toISOString();
     stats.minConnectedAfterReady = stats.connected;
     writeFileSync(resolve(results, "sse-ready"), stats.readyAt + "\n");
@@ -90,9 +92,10 @@ function cookieFrom(response) {
 }
 
 async function jsonRequest(path, status, body, cookie) {
+  const baseHeaders = writeHeaders(portalOrigin);
   const response = await fetch(api + path, {
     ...(body && { method: "POST", body: JSON.stringify(body) }),
-    headers: cookie ? { ...headers, Cookie: cookie } : headers,
+    headers: cookie ? { ...baseHeaders, Cookie: cookie } : baseHeaders,
     signal: timedSignal(),
     redirect: "error",
   });
@@ -104,12 +107,29 @@ async function jsonRequest(path, status, body, cookie) {
   return response;
 }
 
+async function acceptTermsIfNeeded(cookie, profile) {
+  if (profile?.termsAccepted !== false) return;
+  const view = await (
+    await jsonRequest("/portal/profile/v1/me/profile/terms", 200, undefined, cookie)
+  ).json();
+  const terms = view.documents?.find((doc) => doc.document === "terms");
+  if (!terms?.currentVersion)
+    throw new Error("Current terms version missing from profile terms response");
+  await jsonRequest(
+    "/portal/profile/v1/me/profile/terms",
+    200,
+    { document: "terms", version: terms.currentVersion },
+    cookie,
+  );
+}
+
 async function login(mobile) {
   const captcha = await (await jsonRequest("/portal/auth/v1/captcha", 200)).json();
+  const answer = await readCaptchaAnswer(captcha.id);
   const pending = await jsonRequest(
     "/portal/auth/v1/login",
     403,
-    loginBody(mobile, fixtures.password, captcha),
+    loginBody(mobile, fixtures.password, captcha.id, answer),
   );
   if ((await pending.json()).code !== "TWO_FACTOR_REQUIRED")
     throw new Error("Password step did not issue a pending session");
@@ -121,7 +141,10 @@ async function login(mobile) {
   );
   if ((await active.json()).state !== "active")
     throw new Error("PIN step did not activate session");
-  return cookieFrom(active);
+  const cookie = cookieFrom(active);
+  const me = await (await jsonRequest("/portal/auth/v1/me", 200, undefined, cookie)).json();
+  await acceptTermsIfNeeded(cookie, me);
+  return cookie;
 }
 
 async function keepalive(cookie) {
@@ -214,7 +237,10 @@ async function launch() {
     const scheduled = start + ((index - 1) / profile.holders) * profile.sseRampSeconds * 1000;
     try {
       await wait(Math.max(0, scheduled - Date.now()), undefined, { signal: stop.signal });
-      holders.push(hold(await login(String(fixtures.mobileBase + index))));
+      const mobile = String(fixtures.mobileBase + index);
+      const cookie = await login(mobile);
+      if (sessionsOut) sessions.push({ mobile, cookie });
+      holders.push(hold(cookie));
     } catch {
       if (!stop.signal.aborted) stats.loginFailures++;
     }
@@ -234,5 +260,6 @@ try {
   clearTimeout(shutdownTimer);
   clearInterval(progress);
   writeSummary();
+  await closeTestInbox();
 }
 if (!stats.readyAt || !stop.signal.aborted) process.exitCode = 1;

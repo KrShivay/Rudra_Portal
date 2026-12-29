@@ -7,12 +7,7 @@ import { createDatabase } from "../../../platform/db.js";
 import { messages as catalogueMessages } from "../../../platform/messages/catalogue.js";
 import { sha256Hex } from "../auth.js";
 import { i18nLocales, i18nPacks } from "../schema.js";
-import {
-  ADMIN_SEED_EN,
-  ADMIN_SEED_HI,
-  KYC_SEED_EN,
-  KYC_SEED_HI,
-} from "./admin-kyc-seed.js";
+import { ADMIN_SEED_EN, ADMIN_SEED_HI, KYC_SEED_EN, KYC_SEED_HI } from "./admin-kyc-seed.js";
 import { PORTAL_SEED_EN, PORTAL_SEED_HI } from "./portal-seed.js";
 
 interface SeedLocale {
@@ -100,8 +95,7 @@ export const SEED_CHROME_EN: Record<string, string> = {
   "sdk.location.disclosure.allow": "Continue",
   "sdk.location.disclosure.dismiss": "Not now",
   "sdk.location.permission.title": "Allow location permission",
-  "sdk.location.permission.deniedBody":
-    "Location permission was denied. Allow access to continue.",
+  "sdk.location.permission.deniedBody": "Location permission was denied. Allow access to continue.",
   "sdk.location.permission.permanentBody":
     "Location permission was permanently denied. Enable it in app settings and return here.",
   "sdk.location.approximate.title": "Precise location required",
@@ -131,8 +125,7 @@ export const SEED_CHROME_EN: Record<string, string> = {
   "sdk.location.tracking.stop": "Stop",
   // Camera module chrome strings
   "sdk.camera.permission.title": "Camera permission required",
-  "sdk.camera.permission.body":
-    "Allow camera access to capture photos, documents, or scan codes.",
+  "sdk.camera.permission.body": "Allow camera access to capture photos, documents, or scan codes.",
   "sdk.camera.permission.permanentBody":
     "Camera permission was permanently denied. Enable it in app settings and return here.",
   "sdk.camera.capture": "Capture",
@@ -405,8 +398,7 @@ export const SEED_CHROME_HI: Record<string, string> = {
   "sdk.forms.options.retry": "विकल्प फिर से लोड करें",
   "sdk.forms.options.empty": "कोई विकल्प उपलब्ध नहीं है",
   "sdk.forms.queued.title": "ऑफ़लाइन सहेजा गया",
-  "sdk.forms.queued.body":
-    "आपका सबमिशन सहेज लिया गया है और ऑनलाइन आने पर अपने आप भेज दिया जाएगा।",
+  "sdk.forms.queued.body": "आपका सबमिशन सहेज लिया गया है और ऑनलाइन आने पर अपने आप भेज दिया जाएगा।",
   "sdk.forms.validation.fixErrors": "कृपया चिह्नित त्रुटियों को ठीक करें",
   "sdk.validation.required": "यह फ़ील्ड आवश्यक है",
   "sdk.schedule.dateMin": "दिनांक अनुमति से पहले का नहीं हो सकता",

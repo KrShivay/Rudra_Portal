@@ -17,6 +17,7 @@ Create a transaction (201 new, 200 idempotent replay)
 | header | `X-Request-ID`                            | Yes      | string                                                                                                                                                                                                | —                                                                                        |
 | header | `traceparent`                             | No       | string                                                                                                                                                                                                | —                                                                                        |
 | header | `Idempotency-Key`                         | Yes      | string, uuid                                                                                                                                                                                          | —                                                                                        |
+| header | `X-Agent-Geo`                             | No       | JSON `CaptureGeo`                                                                                                                                                                                     | —                                                                                        |
 | Body   | `clientRef`                               | Yes      | string, uuid                                                                                                                                                                                          | `service` = `"settlement"`                                                               |
 | Body   | `agentId`                                 | Yes      | string, uuid                                                                                                                                                                                          | `service` = `"settlement"`                                                               |
 | Body   | `amount`                                  | Yes      | integer, max `9007199254740991`, greater than `0`, Current verification fee including GST, or the quoted payout total. Only a payout may exceed 100,000,000 paise, by at most its quoted fee and GST. | `service` = `"settlement"`                                                               |
@@ -1114,6 +1115,7 @@ Update reconciliation details on a pending credit request
 | header | `X-Request-ID`    | Yes      | string                                        | —            |
 | header | `traceparent`     | No       | string                                        | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                  | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                             | —            |
 | Body   | `agentId`         | Yes      | string, uuid                                  | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                  | —            |
 | Body   | `depositDate`     | Yes      | string, date                                  | —            |
@@ -1267,6 +1269,7 @@ Approve, reject or cancel a credit request
 | path   | `id`           | Yes      | string, min length `1`, max length `64`                   | —                                    |
 | header | `X-Request-ID` | Yes      | string                                                    | —                                    |
 | header | `traceparent`  | No       | string                                                    | —                                    |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                                         | —                                    |
 | Body   | `decidedBy`    | Yes      | string, uuid                                              | `decision` = `"approve"`, `"cancel"` |
 | Body   | `note`         | No       | string, max length `200`                                  | `decision` = `"approve"`, `"cancel"` |
 | Body   | `decision`     | Yes      | `"approve"`, `"cancel"`                                   | `decision` = `"approve"`, `"cancel"` |

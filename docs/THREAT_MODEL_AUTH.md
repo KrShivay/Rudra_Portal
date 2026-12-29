@@ -124,7 +124,7 @@ Production acceptance includes
 vendor captcha/accessibility evaluation, TLS/browser smoke against real subdomains,
 full ASVS L2 review, ZAP, external penetration testing and compliance (P5).
 
-## Applicant bearer tokens (P8 onboarding)
+## Applicant bearer tokens (onboarding)
 
 Onboarding applicants have no agent account, so `/sdk/onboarding/v1` has its own
 credential. The threats and controls:

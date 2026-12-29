@@ -228,11 +228,9 @@ it("edits deposit instructions and imports a branch CSV with a quoted address", 
     }),
   );
   const outcomeDialog = await screen.findByRole("alertdialog", { name: "Bank account updated" });
-  expect(
-    within(outcomeDialog).getByText(/^Ref admin@backoffice\.example · [a-f0-9]{8}$/),
-  ).toBeVisible();
-  fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Details" }));
-  expect(outcomeDialog).toHaveTextContent(`Staff ${me("admin").email}`);
+  expect(within(outcomeDialog).getByText(/^Ref [a-f0-9]{8}$/)).toBeVisible();
+  fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Show details" }));
+  expect(outcomeDialog).toHaveTextContent(`Staff${me("admin").email}`);
   expect(outcomeDialog).toHaveTextContent(/IST/);
   fireEvent.click(within(outcomeDialog).getByRole("button", { name: "Close" }));
   await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
@@ -328,6 +326,7 @@ const roleCases = [
       "Attendance",
       "Employees",
       "Hierarchy",
+      "Reports",
       "Loan overdue",
       "Users",
       "Bank accounts",
@@ -710,7 +709,7 @@ it("shows a plain-English login error with Retry-After", async () => {
   const dialog = await screen.findByRole("alertdialog", { name: "Request failed" });
   expect(dialog).toHaveTextContent("Too many requests. Try again in 24 seconds.");
   expect(within(dialog).getByText(/^Ref [a-f0-9]{8}$/)).toBeVisible();
-  fireEvent.click(within(dialog).getByRole("button", { name: "Details" }));
+  fireEvent.click(within(dialog).getByRole("button", { name: "Show details" }));
   expect(dialog).toHaveTextContent(/IST/);
   expect(dialog).not.toHaveTextContent(/Agent code|Staff/);
   expect(within(dialog).getByRole("button", { name: "Copy support details" })).toBeVisible();

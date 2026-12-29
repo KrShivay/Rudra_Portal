@@ -520,6 +520,7 @@ Fetch DTH subscriber info for a VC/subscriber number
 | ------ | -------------- | -------- | ------------------------------------- | ------------ |
 | header | `X-Request-ID` | Yes      | string                                | —            |
 | header | `traceparent`  | No       | string                                | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                     | —            |
 | Body   | `operatorCode` | Yes      | string, pattern `^[A-Z0-9_]{2,16}$`   | —            |
 | Body   | `number`       | Yes      | string, pattern `^[A-Za-z0-9]{6,16}$` | —            |
 

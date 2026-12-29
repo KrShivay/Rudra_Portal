@@ -87,7 +87,11 @@ it("renders loan and mobile fields from Core, then collects a fixed due and open
   expect(await screen.findByText("Available to spend")).toBeVisible();
   expect(screen.queryByText("Available balance")).toBeNull();
   fireEvent.click(button("Next"));
-  expect(await screen.findByText("Total wallet debit")).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Payment breakdown" })).toHaveTextContent(
+    "Total wallet debit",
+  );
+  // The debit is visible, so the projected balance must stay hidden until asked for.
+  expect(screen.getByText(/After this payment/)).not.toHaveTextContent(/\d/);
   fill("TPIN", "111111");
   fireEvent.click(button("Confirm collection"));
   expect(await screen.findByText("The TPIN you entered is incorrect.")).toBeVisible();
@@ -505,4 +509,24 @@ it("shows Hindi employee OTP feedback and restarts the pickup after exhaustion",
   const result = screen.getByTestId("cms-pickup-result-failed");
   fireEvent.click(within(result).getByRole("button", { name: "हो गया" }));
   expect(screen.getByTestId("cms-pickup-employee-input")).toHaveValue("");
+});
+
+it("empties and masks the TPIN on leaving Collect and keeps the draft", async () => {
+  await open();
+  await selectBiller("Example Finance");
+  fill("Loan reference", "LOAN1000");
+  fill("Registered mobile", "9000000000");
+  fireEvent.click(button("Next"));
+  await screen.findByText("Amount due");
+  fireEvent.click(button("Next"));
+  await screen.findByTestId("cms-collect-review");
+  fill("TPIN", "1357");
+  fireEvent.click(screen.getByTestId("cms-collect-tpin-visibility"));
+  expect(screen.getByLabelText("TPIN")).toHaveAttribute("type", "text");
+  fireEvent.click(screen.getByRole("tab", { name: "Today" }));
+  fireEvent.click(await screen.findByRole("tab", { name: "Collect" }));
+  expect(await screen.findByTestId("cms-collect-review")).toBeVisible();
+  expect(screen.getByLabelText("TPIN")).toHaveValue("");
+  expect(screen.getByLabelText("TPIN")).toHaveAttribute("type", "password");
+  expect(screen.getByText("LOAN1000")).toBeVisible();
 });

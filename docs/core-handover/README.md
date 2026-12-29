@@ -2,7 +2,7 @@
 
 # Java Core handover
 
-This pack describes Core OpenAPI 1.0.0-draft.39, the HTTP interface between the Node
+This pack describes Core OpenAPI 1.0.0-draft.53, the HTTP interface between the Node
 BFF and Java Core. Core owns wallet balances, the ledger, transaction state and
 payment-partner integrations. The BFF owns agent identity and calls Core on the
 portal's behalf. The simulator implements the Core interface for local testing.
@@ -10,7 +10,22 @@ portal's behalf. The simulator implements the Core interface for local testing.
 See the [OpenAPI document](../../contracts/core-api/openapi.json), the
 [Core contract](../CORE_CONTRACT.md) and the [BFF HTTP client](../../bff/src/core/http-client.ts).
 
-## Recent changes (drafts 31 to 39)
+## Recent changes (drafts 31 to 53)
+
+- `1.0.0-draft.53` — Re-KYC creation accepts an optional `assistedByRef` to replace the inherited reference.
+- `1.0.0-draft.52` — Assisted onboarding adds an opaque `assistedByRef` UUID to creation, application and KYC review detail.
+- `1.0.0-draft.51` — PG adds card biller listing and bill fetch, with optional `billerId` and `fetchRef` on payment OTP and card session requests.
+- `1.0.0-draft.50` — KYC changes can include the prior document decision and case field. Rejection requires a rejected document or field. Reason errors distinguish unknown, retired, invalid scope and protected codes.
+- `1.0.0-draft.49` — KYC review detail can show document changes, removed types and changed field paths against the source review.
+- `1.0.0-draft.48` — KYC adds document remarks, bilingual reason labels and versioned reason creation, editing, retirement and restoration.
+- `1.0.0-draft.47` — The version bump alone changed nothing for Java. Later edits under the same version added registration field rules including `timeNotFutureIfToday`, option flags and `hasFlag`.
+- `1.0.0-draft.46` — Registration adds option listing, reading and submitting steps, and in-app redirects.
+- `1.0.0-draft.45` — Agent writes can carry a JSON `X-Agent-Geo` header using `CaptureGeo`.
+- `1.0.0-draft.44` — Devices add subscription status, recipient lookup, dispatch creation, history and receipt reads.
+- `1.0.0-draft.43` — CMS adds employee lookup and cash pickup with a quote, initiation, status, OTP verification and resend.
+- `1.0.0-draft.42` — Network transfers add member balances, reversal eligibility, separate reversal consent and direct-member reversals.
+- `1.0.0-draft.41` — DMT transfer quotes require at least 10,000 paise.
+- `1.0.0-draft.40` — PG Inter FT report actions can supply `counterpartyId` and `remainingPaise` in pull context.
 
 - `1.0.0-draft.39`: DMT split transfers with chunk reads, sender configuration and
   bank master; AePS limits, Cash Deposit and customer intents with OTP and agent eKYC
@@ -41,7 +56,7 @@ declared status for an operation, its page says so instead of showing a wire exa
 - `POST /v1/bbps/payments/quote` fixes the convenience fee, total wallet debit
   and whether payer details are required. New BBPS payments carry the quote reference.
 - BBPS bill fetch can return a card network and last four digits. See the
-  [draft.30 BBPS handover note](bbps-draft-30.md) for the porting gaps and Java questions.
+  [draft.30 BBPS handover note](bbps-draft-30.md) for the porting gaps.
 
 ### Previous (`1.0.0-draft.29`)
 
@@ -71,19 +86,19 @@ Previous (`1.0.0-draft.27`): `returnUrl` and `openInBrowser` on hosted wallet an
 | [BC / domestic money transfer](bc.md)           |         14 |
 | [Settlement](settlement.md)                     |         10 |
 | [AePS](aeps.md)                                 |          6 |
-| [Device booking](devices.md)                    |          4 |
-| [Agents, wallet and statements](agents.md)      |          7 |
-| [Network credit and transfers](network.md)      |          9 |
-| [Cash collection](cms.md)                       |          7 |
+| [Device booking](devices.md)                    |          9 |
+| [Agents, wallet and statements](agents.md)      |         10 |
+| [Network credit and transfers](network.md)      |         11 |
+| [Cash collection](cms.md)                       |         13 |
 | [Insurance and LIC premiums](insurance.md)      |          9 |
 | [Sub-agents (distributor)](subagents.md)        |          6 |
-| [Card payments (hosted gateway)](pg.md)         |         52 |
+| [Card payments (hosted gateway)](pg.md)         |         54 |
 | [UPI QR cash withdrawal](upi.md)                |         10 |
 | [Agent KYC and KYC records](kyc.md)             |         10 |
-| [Back-office KYC reviews](kyc-reviews.md)       |          8 |
+| [Back-office KYC reviews](kyc-reviews.md)       |         12 |
 | [Agent onboarding and re-KYC](onboarding.md)    |         25 |
 | [Transactions and change feed](transactions.md) |          7 |
-| **Total**                                       |    **199** |
+| **Total**                                       |    **221** |
 
 The service pages include the request fields, representative wire payloads and how to
 exercise each documented response status. Credit decisions share the transaction path
@@ -96,8 +111,9 @@ their service; wallet, statement, refund and commission routes stay on the agent
   set it to the private HTTPS origin and configure the production mTLS files.
 - Core validates the BFF client certificate. The BFF verifies the Core server with
   `CORE_TLS_CA_FILE` and presents `CORE_TLS_CERT_FILE` and `CORE_TLS_KEY_FILE`.
-  The OpenAPI security scheme still contains a bearer placeholder. The current
-  production BFF config and client use mTLS.
+  OpenAPI declares `mutualTLS`.
+- For agent writes, the BFF sends the validated device fix as JSON in
+  `X-Agent-Geo` when available. See [agent location](../CORE_CONTRACT.md#agent-location-on-writes-draft-45).
 - Send `X-Request-ID` on every call. The simulator echoes it in the response header,
   and errors echo it in `problem.requestId`. Propagate `traceparent` when supplied.
   The BFF sends `Accept: application/json` and uses `Content-Type: application/json`
@@ -114,6 +130,7 @@ their service; wallet, statement, refund and commission routes stay on the agent
   `Retry-After` means Core created nothing. A new transaction can return HTTP 201
   with a failed state and a business reason such as insufficient funds.
 - Amounts are integer paise in INR and must fit JavaScript’s safe integer range.
+  CMS cash pickup accepts whole rupees in the `rupees` input only.
   Transaction amounts are generally positive and capped at 100,000,000 paise.
   AePS balance and mini statement use zero. A settlement payout can exceed the
   cap by the quoted fee and GST.
@@ -318,7 +335,7 @@ compatible as failures. With the URL unset, Vitest skips this check.
 
 These gaps remain open for external Core sandboxes; an optional `/v1/sandbox/...` test-hook
 convention (disabled outside sandbox) has been proposed in
-[question 97](../CORE_CONTRACT.md#questions-for-the-java-team):
+[question 97](../CORE_CONTRACT.md#open-questions-for-java):
 
 - **Hosted browser flows (PG checkout, Onboarding wallet & eSign)**: `createPgSession`,
   `startOnboardingWallet`, and `startOnboardingEsign` return a hosted `redirectUrl` with no
@@ -346,38 +363,16 @@ convention (disabled outside sandbox) has been proposed in
 Run from the repository root with the existing workspace dependencies installed.
 
 ```sh
-node docs/core-handover/generate.mjs
+pnpm core:handover
 pnpm exec prettier --check 'docs/core-handover/*.md'
 ```
 
-The generator reads `contracts/core-api/openapi.json`. It validates the examples'
+The export regenerates the pages before copying the pack. The generator reads `contracts/core-api/openapi.json`. It validates the examples'
 parameters, bodies and documented response headers against the published schemas
 before writing any pages. Update the example fixtures when adding an operation or
 changing a status or schema. The simulator scenarios also describe runtime rules
 that cannot be inferred from JSON Schema, including case-specific fixture setup.
 
-## Questions for the Java team
+## Open questions for Java
 
-- Which certificate authorities, service identities and rotation process will Core
-  use for mTLS?
-- Which operation-specific error codes and statuses should OpenAPI declare?
-  The shared problem schema lists codes globally. HTTP 500 `INTERNAL_ERROR`
-  appears in the contract guide but lacks per-operation OpenAPI entries. Some
-  malformed path parameters produce simulator 422s on operations where OpenAPI
-  omits 422. The draft.37 and draft.39 operations declare one shared set of
-  403/404/409/422/429 statuses; the pages mark those the simulator never returns.
-- Which calls can return 503 and should they always include `Retry-After`?
-  A simulator control covers create only.
-- What constitutes an identical replay? The simulator excludes the deadline
-  from the fingerprint and ignores AePS capture and Aadhaar fields in that
-  comparison. Confirm the exact fields, including fields excluded for biometric
-  retries.
-- Should transaction path IDs be arbitrary opaque strings or UUIDs? The simulator
-  stores UUIDs even where OpenAPI allows any string up to 64 characters.
-- Can Core guarantee change-feed retention, commit ordering and at-least-once
-  delivery? How will it enforce create deadlines across clock skew and concurrent
-  attempts?
-- How will Core provision wallets, set transaction limits, and provide equivalent
-  sandbox fixtures?
-
-See the [full Core contract review](../CORE_CONTRACT.md#questions-for-the-java-team).
+See the [consolidated list and current behaviour](../CORE_CONTRACT.md#open-questions-for-java).

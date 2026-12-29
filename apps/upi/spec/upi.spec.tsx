@@ -836,3 +836,167 @@ it("reuses the merchant QR key after an uncertain response and asks for a fresh 
   expect(keys).toEqual([expect.stringMatching(/^[0-9a-f-]{36}$/), keys[0]]);
   expect(pins).toEqual(["135790", "135790"]);
 });
+
+it("shows usable range and daily remaining beside the amount for partially used limits", async () => {
+  await open("", [
+    http.get(`${apiUrl}/portal/upi/v1/limits`, () =>
+      HttpResponse.json({
+        minAmount: 10000,
+        maxAmount: 500000,
+        step: 10000,
+        dailyMax: 500000,
+        dailyUsed: 300000,
+        qrValiditySeconds: 120,
+        quickAmounts: [10000, 50000, 100000, 200000, 500000],
+      }),
+    ),
+  ]);
+  await screen.findByLabelText("Amount (₹)");
+  expect(screen.queryByTestId("upi-withdraw-limit-notice")).toBeNull();
+  expect(
+    screen.getByText("₹100.00–₹2,000.00 in steps of ₹100.00 · Daily remaining: ₹2,000.00"),
+  ).toBeVisible();
+});
+
+it.each([
+  {
+    name: "zero",
+    dailyUsed: 500000,
+    expected: "Your daily UPI cash withdrawal limit has been reached. Try again tomorrow.",
+  },
+  {
+    name: "below-minimum",
+    dailyUsed: 495000,
+    expected:
+      "Only ₹50.00 remains in your daily limit, which is below the minimum withdrawal of ₹100.00.",
+  },
+])(
+  "explains $name remaining daily limit before customer entry",
+  async ({ dailyUsed, expected }) => {
+    await open("", [
+      http.get(`${apiUrl}/portal/upi/v1/limits`, () =>
+        HttpResponse.json({
+          minAmount: 10000,
+          maxAmount: 500000,
+          step: 10000,
+          dailyMax: 500000,
+          dailyUsed,
+          qrValiditySeconds: 120,
+          quickAmounts: [10000, 50000, 100000],
+        }),
+      ),
+    ]);
+    const notice = await screen.findByTestId("upi-withdraw-limit-notice");
+    expect(notice).toHaveTextContent(expected);
+    expect(screen.getByLabelText("Amount (₹)")).toHaveAccessibleDescription(expected);
+  },
+);
+
+it("navigates to History in-app when clicking View all in the overview (UX-4.30)", async () => {
+  await open();
+  await generate();
+  await screen.findByRole("img", { name: "UPI QR code for ₹502.50" });
+  const viewAll = screen.getByRole("link", { name: "View all" });
+  fireEvent.click(viewAll);
+  const guard = within(await screen.findByRole("dialog", { name: "QR is still live" }));
+  fireEvent.click(guard.getByRole("button", { name: "Leave" }));
+  expect(await screen.findByRole("heading", { name: "UPI withdrawal history" })).toBeVisible();
+  expect(screen.getByRole("tab", { name: "History" })).toHaveAttribute("aria-selected", "true");
+});
+
+it("clears a left withdrawal QR only after confirming Leave and keeps it on Stay (UX-4.31)", async () => {
+  await open();
+  await generate();
+  const qr = await screen.findByRole("img", { name: "UPI QR code for ₹502.50" });
+  expect(qr).toBeVisible();
+  const initialTimer = screen.getByRole("timer").textContent;
+
+  fireEvent.click(screen.getByRole("tab", { name: "History" }));
+  const guard = within(await screen.findByRole("dialog", { name: "QR is still live" }));
+  fireEvent.click(guard.getByRole("button", { name: "Stay" }));
+  expect(screen.getByRole("img", { name: "UPI QR code for ₹502.50" })).toBeVisible();
+  expect(screen.getByRole("timer").textContent).toBe(initialTimer);
+
+  fireEvent.click(screen.getByRole("tab", { name: "Dynamic QR" }));
+  const guard2 = within(await screen.findByRole("dialog", { name: "QR is still live" }));
+  fireEvent.click(guard2.getByRole("button", { name: "Leave" }));
+  expect(await screen.findByTestId("upi-dynamic-form")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Withdraw" }));
+  expect(await screen.findByLabelText("Customer mobile number")).toBeVisible();
+  expect(screen.queryByRole("img", { name: "UPI QR code for ₹502.50" })).toBeNull();
+});
+
+it("clears a left Dynamic QR after confirming Leave and keeps it on Stay (UX-4.31)", async () => {
+  await open("dynamic");
+  await screen.findByLabelText("Amount (₹)");
+  fill("Amount (₹)", "500");
+  fireEvent.click(button("Generate QR"));
+  await enterTpin();
+  expect(await screen.findByRole("img", { name: "UPI QR code for ₹505.00" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Withdraw" }));
+  const guard = within(await screen.findByRole("dialog", { name: "QR is still live" }));
+  fireEvent.click(guard.getByRole("button", { name: "Stay" }));
+  expect(screen.getByRole("img", { name: "UPI QR code for ₹505.00" })).toBeVisible();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Withdraw" }));
+  const guard2 = within(await screen.findByRole("dialog", { name: "QR is still live" }));
+  fireEvent.click(guard2.getByRole("button", { name: "Leave" }));
+  expect(await screen.findByLabelText("Customer mobile number")).toBeVisible();
+
+  fireEvent.click(screen.getByRole("tab", { name: "Dynamic QR" }));
+  expect(await screen.findByTestId("upi-dynamic-form")).toBeVisible();
+  expect(screen.queryByRole("img", { name: "UPI QR code for ₹505.00" })).toBeNull();
+});
+
+it("shows a shrinking validity meter and final-20s warning from expiry timestamp (UX-4.32, UX-4.33)", async () => {
+  const base = Date.now();
+  const createdAt = new Date(base - 105_000).toISOString();
+  const expiresAt = new Date(base + 15_000).toISOString();
+  await open("", [
+    http.post(`${apiUrl}/portal/upi/v1/collections`, async () =>
+      HttpResponse.json({
+        id: "qr-expiring-soon",
+        clientRef: "qr-expiring-soon",
+        customerMobile: "9876543210",
+        amount: 50000,
+        fee: 250,
+        payable: 50250,
+        commission: 150,
+        status: "pending",
+        reason: null,
+        qrPayload: "upi://pay?pa=sim@simbank&am=502.50",
+        expiresAt,
+        utr: null,
+        walletCredit: null,
+        createdAt,
+        updatedAt: new Date(base).toISOString(),
+        paidAt: null,
+        completedAt: null,
+      }),
+    ),
+    later({ createdAt, expiresAt }),
+  ]);
+  await generate();
+  const meter = await screen.findByRole("meter", { name: "QR validity remaining" });
+  expect(meter).toHaveAttribute("aria-valuemax", "120");
+  expect(Number(meter.getAttribute("aria-valuenow"))).toBeLessThanOrEqual(15);
+  expect(screen.getByTestId("upi-qr-expiring-soon")).toBeVisible();
+  expect(screen.getByTestId("upi-qr-scan-instructions")).toBeVisible();
+  expect(screen.getByText(/any UPI app/)).toBeVisible();
+});
+
+it("shows Dynamic QR limits beside the empty amount field and keeps the hint after correction (UX-4.42)", async () => {
+  await open("dynamic");
+  const input = await screen.findByLabelText("Amount (₹)");
+  expect(input).toHaveValue("");
+  expect(input).toHaveAccessibleDescription("₹100.00–₹10,000.00 in steps of ₹1.00");
+
+  fill("Amount (₹)", "100.5");
+  fireEvent.click(button("Generate QR"));
+  expect(await screen.findByText(/Enter an amount from ₹100.00 to ₹10,000.00/)).toBeVisible();
+
+  fill("Amount (₹)", "200");
+  expect(input).toHaveAccessibleDescription("₹100.00–₹10,000.00 in steps of ₹1.00");
+});

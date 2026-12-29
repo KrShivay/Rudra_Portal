@@ -6301,6 +6301,198 @@ export const createHandlers = (baseUrl: string) => [
   http.get(baseUrl.replace(/\/$/, "") + "/field/visits/v1/{id}/photo", () =>
     HttpResponse.json("", { status: 200 }),
   ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/dsr/v1/", () =>
+    HttpResponse.json(
+      { fromDate: "", toDate: "", items: [], nextCursor: "" },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/dsr/v1/{employeeId}", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        employeeCode: "",
+        name: "",
+        status: "active",
+        totals: {
+          daysPresent: 0,
+          firstInAt: "",
+          lastOutAt: "",
+          leadsCreated: 0,
+          leadsMovedToOnboarding: 0,
+          kycSubmitted: 0,
+          approved: 0,
+          rejected: 0,
+          leadVisits: 0,
+          agentVisits: 0,
+          overdueCalls: 0,
+          overdueVisits: 0,
+          customerReportedPaymentCount: 0,
+          customerReportedPaymentPaise: 0,
+        },
+        fromDate: "",
+        toDate: "",
+        days: [],
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/sales/dsr/v1/{employeeId}/activities",
+    () =>
+      HttpResponse.json(
+        { date: "", items: [], nextCursor: "" },
+        { status: 200 },
+      ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/dsr/v1/", () =>
+    HttpResponse.json(
+      { fromDate: "", toDate: "", items: [], nextCursor: "" },
+      { status: 200 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/dsr/v1/{employeeId}", () =>
+    HttpResponse.json(
+      {
+        employeeId: "",
+        employeeCode: "",
+        name: "",
+        status: "active",
+        totals: {
+          daysPresent: 0,
+          firstInAt: "",
+          lastOutAt: "",
+          leadsCreated: 0,
+          leadsMovedToOnboarding: 0,
+          kycSubmitted: 0,
+          approved: 0,
+          rejected: 0,
+          leadVisits: 0,
+          agentVisits: 0,
+          overdueCalls: 0,
+          overdueVisits: 0,
+          customerReportedPaymentCount: 0,
+          customerReportedPaymentPaise: 0,
+        },
+        fromDate: "",
+        toDate: "",
+        days: [],
+      },
+      { status: 200 },
+    ),
+  ),
+  http.get(
+    baseUrl.replace(/\/$/, "") + "/field/dsr/v1/{employeeId}/activities",
+    () =>
+      HttpResponse.json(
+        { date: "", items: [], nextCursor: "" },
+        { status: 200 },
+      ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/reports/v1/", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/reports/v1/{id}", () =>
+    HttpResponse.json(
+      {
+        id: "",
+        versionId: "",
+        name: "",
+        group: "",
+        levels: [],
+        filters: [],
+        date: {
+          label: "",
+          mode: "range",
+          required: false,
+          maxDays: 0,
+          start: { from: "", to: "", month: "" },
+        },
+        output: { table: false, download: false, background: false },
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/sales/reports/v1/{id}/run", () =>
+    HttpResponse.json(
+      { items: [], nextCursor: 0, capped: false },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/sales/reports/v1/{id}/lookup", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/sales/reports/v1/{id}/exports", () =>
+    HttpResponse.json(
+      {
+        id: "",
+        reportId: "",
+        name: "",
+        status: "queued",
+        failure: "too_large",
+        rowCount: 0,
+        capped: false,
+        createdAt: "",
+        expiresAt: "",
+      },
+      { status: 202 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/sales/reports/v1/exports", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/reports/v1/", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/reports/v1/{id}", () =>
+    HttpResponse.json(
+      {
+        id: "",
+        versionId: "",
+        name: "",
+        group: "",
+        levels: [],
+        filters: [],
+        date: {
+          label: "",
+          mode: "range",
+          required: false,
+          maxDays: 0,
+          start: { from: "", to: "", month: "" },
+        },
+        output: { table: false, download: false, background: false },
+      },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/reports/v1/{id}/run", () =>
+    HttpResponse.json(
+      { items: [], nextCursor: 0, capped: false },
+      { status: 200 },
+    ),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/reports/v1/{id}/lookup", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
+  http.post(baseUrl.replace(/\/$/, "") + "/field/reports/v1/{id}/exports", () =>
+    HttpResponse.json(
+      {
+        id: "",
+        reportId: "",
+        name: "",
+        status: "queued",
+        failure: "too_large",
+        rowCount: 0,
+        capped: false,
+        createdAt: "",
+        expiresAt: "",
+      },
+      { status: 202 },
+    ),
+  ),
+  http.get(baseUrl.replace(/\/$/, "") + "/field/reports/v1/exports", () =>
+    HttpResponse.json({ items: [] }, { status: 200 }),
+  ),
   http.get(baseUrl.replace(/\/$/, "") + "/sales/team/v1/", () =>
     HttpResponse.json(
       { total: 0, limit: 0, offset: 0, items: [] },

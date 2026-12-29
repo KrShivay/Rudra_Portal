@@ -198,7 +198,14 @@ test.describe("Live acceptance: session expiration and navigation", () => {
     page,
     credentials,
   }) => {
+    // A Home request still running would meet the expiry first, show the notice and leave the
+    // reload with a page that is already signed out.
+    let last = Date.now();
+    const touch = () => void (last = Date.now());
+    page.on("request", touch);
+    page.on("requestfinished", touch);
     await signInAgent(page, credentials, fixtures.ready);
+    await expect.poll(() => Date.now() - last, { timeout: 15_000 }).toBeGreaterThan(1_000);
     await expireThisSessionOnly(page);
     await page.reload();
     await expect(page).toHaveURL(/\/login$/);

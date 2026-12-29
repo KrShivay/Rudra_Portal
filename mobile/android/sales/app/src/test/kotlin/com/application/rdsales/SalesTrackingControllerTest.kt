@@ -3,6 +3,9 @@ package com.application.rdsales
 import dev.rd.kit.location.TrackingPoint
 import dev.rd.kit.location.tracking.ManagedTrackingConfig
 import dev.rd.kit.location.tracking.UploadOutcome
+import dev.rd.kit.core.http.RawHttpResponse
+import dev.rd.session.SessionAuthException
+import dev.rd.session.SessionTransport
 import java.nio.file.Files
 import java.time.Instant
 import kotlinx.coroutines.test.runTest
@@ -295,5 +298,47 @@ class SalesTrackingControllerTest {
     fun notificationHiddenHintExistsInEnglishAndHindi() {
         assertTrue(SalesStrings.forLang("en").notificationHiddenHint.isNotBlank())
         assertTrue(SalesStrings.forLang("hi").notificationHiddenHint.isNotBlank())
+    }
+
+    @Test
+    fun defaultGatewayReturnsNullWhenAuthHeadersThrowSessionAuthException() = runTest {
+        val unusedTransport = object : SessionTransport {
+            override suspend fun get(
+                pathOrUrl: String,
+                requiresAuth: Boolean,
+                headers: Map<String, String>,
+            ): RawHttpResponse = throw AssertionError("transport must not be called")
+
+            override suspend fun postJson(
+                pathOrUrl: String,
+                jsonBody: String,
+                idempotencyKey: String?,
+                requiresAuth: Boolean,
+                headers: Map<String, String>,
+            ): RawHttpResponse = throw AssertionError("transport must not be called")
+
+            override suspend fun putJson(
+                pathOrUrl: String,
+                jsonBody: String,
+                idempotencyKey: String?,
+                requiresAuth: Boolean,
+                headers: Map<String, String>,
+            ): RawHttpResponse = throw AssertionError("transport must not be called")
+
+            override suspend fun delete(
+                pathOrUrl: String,
+                idempotencyKey: String?,
+                requiresAuth: Boolean,
+                headers: Map<String, String>,
+            ): RawHttpResponse = throw AssertionError("transport must not be called")
+        }
+        val gateway = DefaultSalesAttendanceGateway(
+            transportProvider = { unusedTransport },
+            authHeadersProvider = {
+                throw SessionAuthException(code = "NETWORK_ERROR", message = "Network request failed", status = null)
+            },
+        )
+        assertNull(gateway.fetchDay())
+        assertNull(gateway.mintSdkSession())
     }
 }

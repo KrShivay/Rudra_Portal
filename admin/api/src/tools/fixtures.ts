@@ -80,7 +80,8 @@ async function provision(reset: boolean, password: string) {
     await database.db.transaction(async (tx) => {
       if (reset) {
         await tx
-          .delete(banners)
+          .update(banners)
+          .set({ removedAt: new Date() })
           .where(
             and(
               sql`${banners.title} ~ ${e2eBannerTitle}`,

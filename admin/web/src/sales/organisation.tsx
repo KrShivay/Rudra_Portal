@@ -123,7 +123,7 @@ export function Organisation({
           <Typography
             role="status"
             data-testid="admin-tree-picked"
-            sx={picked ? undefined : { position: "absolute", width: 1, height: 1, m: 0 }}
+            sx={picked ? undefined : { position: "absolute", width: "1px", height: "1px", m: 0 }}
           >
             {picked ? m.pickedUp(picked.fullName) : ""}
           </Typography>

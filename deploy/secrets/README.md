@@ -65,7 +65,7 @@ runtime config before migration or restart.
 | `RATE_LIMIT_MAX`                  | Requests per shared IP/window, default 3000                                                                                                                |
 | `RATE_LIMIT_WINDOW_MS`            | Limit window                                                                                                                                               |
 | `MAX_EVENT_LOOP_DELAY_MS`         | Load shedding threshold                                                                                                                                    |
-| `MAX_HEAP_USED_BYTES`             | Heap load shedding threshold                                                                                                                               |
+| `MAX_HEAP_USED_BYTES`             | Heap load shedding threshold; keep it below `--max-old-space-size` (MiB) in `systemd/bff@.service`                                                         |
 | `MAX_RSS_BYTES`                   | RSS load shedding threshold                                                                                                                                |
 | `SHUTDOWN_TIMEOUT_MS`             | <=10000; systemd SIGTERM then 15s stop deadline                                                                                                            |
 | `SESSION_PEPPER_V2`               | Optional V2 pepper; blank disables V2 reads                                                                                                                |

@@ -179,6 +179,7 @@ function TeamScreen({
                 <InputLabel id="sales-team-status-label">{m.team.statusLabel}</InputLabel>
                 <Select
                   data-testid="sales-team-status-field"
+                  name="status"
                   labelId="sales-team-status-label"
                   label={m.team.statusLabel}
                   value={status}

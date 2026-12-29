@@ -141,11 +141,13 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
         portal: "sales",
         perms: [
           "sales.attendance.self",
+          "sales.dsr.read",
           "sales.joiners.read",
           "sales.leads.create",
           "sales.leads.read",
           "sales.overdue.capture",
           "sales.overdue.read",
+          "sales.reports.read",
           "sales.visits.create",
           "sales.visits.read",
         ],
@@ -156,12 +158,14 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
         perms: [
           "sales.attendance.self",
           "sales.attendance.team",
+          "sales.dsr.read",
           "sales.joiners.read",
           "sales.leads.create",
           "sales.leads.read",
           "sales.leads.remap",
           "sales.overdue.capture",
           "sales.overdue.read",
+          "sales.reports.read",
           "sales.team.read",
           "sales.visits.create",
           "sales.visits.read",
@@ -495,6 +499,27 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
       await expect(appDb.db.execute(sql.raw(`TRUNCATE ${table}`))).rejects.toThrow();
       await expect(adminDb.db.execute(sql.raw(`DELETE FROM ${table}`))).rejects.toThrow();
       await expect(adminDb.db.execute(sql.raw(`TRUNCATE ${table}`))).rejects.toThrow();
+    }
+    // Report files (SALES-31): expiry clears the file; the row is never deleted.
+    await expect(appDb.db.execute(sql`DELETE FROM sales.report_exports`)).rejects.toThrow();
+    await expect(
+      appDb.db.execute(sql`UPDATE sales.report_exports SET employee_id = gen_random_uuid()`),
+    ).rejects.toThrow();
+    await expect(
+      adminDb.db.execute(sql`SELECT count(*) FROM sales.report_exports`),
+    ).rejects.toThrow();
+    // Report tables (SALES-28): the app role only reads what was published.
+    for (const table of ["sales.report_definitions", "sales.report_versions"]) {
+      await expect(
+        appDb.db.execute(sql.raw(`SELECT count(*) FROM ${table}`)),
+      ).resolves.toBeDefined();
+      await expect(
+        appDb.db.execute(sql.raw(`INSERT INTO ${table} DEFAULT VALUES`)),
+      ).rejects.toThrow();
+      await expect(
+        appDb.db.execute(sql.raw(`UPDATE ${table} SET created_at = now()`)),
+      ).rejects.toThrow();
+      await expect(appDb.db.execute(sql.raw(`DELETE FROM ${table}`))).rejects.toThrow();
     }
     await expect(
       adminDb.db.execute(sql`UPDATE sales.overdue_upload_batches SET reason = 'tampered'`),

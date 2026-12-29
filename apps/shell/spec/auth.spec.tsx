@@ -2,6 +2,7 @@ import { afterAll, afterEach, beforeAll, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { setupServer } from "msw/node";
 import { http, HttpResponse } from "msw";
+import { setGeoFix } from "@rd/api-client";
 import { createHandlers, type AuthMockScenario } from "@rd/api-client/mocks";
 import {
   ApiErrorToasts,
@@ -32,26 +33,30 @@ const server = setupServer();
 beforeAll(() => {
   server.listen({ onUnhandledRequest: "error" });
   Object.defineProperty(window, "isSecureContext", { value: true, configurable: true });
+  const locate = (ok: PositionCallback) => {
+    const stamp = Date.now();
+    ok({
+      coords: {
+        latitude: 12.9716,
+        longitude: 77.5946,
+        accuracy: 10,
+        altitude: null,
+        altitudeAccuracy: null,
+        heading: null,
+        speed: null,
+        toJSON: () => ({}),
+      },
+      timestamp: stamp,
+      toJSON: () => ({}),
+    });
+  };
   Object.defineProperty(navigator, "geolocation", {
     value: {
       watchPosition: (ok: PositionCallback) => {
-        const stamp = Date.now();
-        ok({
-          coords: {
-            latitude: 12.9716,
-            longitude: 77.5946,
-            accuracy: 10,
-            altitude: null,
-            altitudeAccuracy: null,
-            heading: null,
-            speed: null,
-            toJSON: () => ({}),
-          },
-          timestamp: stamp,
-          toJSON: () => ({}),
-        });
+        locate(ok);
         return 1;
       },
+      getCurrentPosition: locate,
       clearWatch: () => {},
     },
     configurable: true,
@@ -970,6 +975,32 @@ function renderShell(initialEntries: string[] = ["/"], customRuntime: RemoteRunt
     </ThemeModeProvider>,
   );
 }
+
+it.each([
+  ["leaves a missing location to the location gate", false],
+  ["reports a location refused although there is a fix", true],
+])("%s", async (_name, hasFix) => {
+  start();
+  const refused = vi.fn();
+  server.use(
+    http.get(`${url}/portal/dashboard/v1/home`, () => {
+      refused();
+      // Revoked while the request was on its way: the gate takes over.
+      if (!hasFix) setGeoFix(null);
+      return HttpResponse.json({ code: "LOCATION_STALE" }, { status: 428 });
+    }),
+  );
+  await login();
+  expect(
+    await screen.findByRole("heading", { name: "Dashboard page", hidden: true }),
+  ).toBeVisible();
+  await waitFor(() => expect(refused).toHaveBeenCalled());
+  if (hasFix) expect(await screen.findByRole("alertdialog")).toBeVisible();
+  else {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+  }
+});
 
 it("shows the expired notice once after reload when the session expired, and not on a first visit or new tab", async () => {
   const expiredMessage = "Your session has expired. Please sign in again.";

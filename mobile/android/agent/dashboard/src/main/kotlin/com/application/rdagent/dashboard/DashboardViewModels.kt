@@ -127,7 +127,6 @@ class HomeViewModel(private val host: AgentHost) {
     val state: StateFlow<HomeUiState> = _state.asStateFlow()
 
     suspend fun load(isRefresh: Boolean = false) {
-        if (_state.value.loading || _state.value.refreshing) return
         _state.update {
             if (isRefresh) it.copy(refreshing = true, error = null)
             else it.copy(loading = true, error = null)
@@ -168,6 +167,10 @@ class HomeViewModel(private val host: AgentHost) {
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                _state.update { it.copy(refreshing = false, loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             val err = t.toUiError()
             _state.update {
@@ -632,6 +635,10 @@ class StatementViewModel(
             val w = host.call(AppRoutes.appGetWallet(), AppGetWalletResponse.serializer())
             _state.update { it.copy(wallet = w, refreshingWallet = false) }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                _state.update { it.copy(refreshingWallet = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(refreshingWallet = false) }
         }
@@ -774,8 +781,9 @@ class ProfileViewModel(private val host: AgentHost) {
     )
     val state: StateFlow<ProfileUiState> = _state.asStateFlow()
 
+    private var referralsRequest = 0
+
     suspend fun load() {
-        if (_state.value.loading) return
         val agentCode = (host.session.state.value as? SessionState.Active)?.agentCode
         _state.update { it.copy(loading = true, error = null, sessionAgentCode = agentCode) }
         try {
@@ -797,6 +805,10 @@ class ProfileViewModel(private val host: AgentHost) {
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             val err = t.toUiError()
             _state.update {
@@ -869,7 +881,7 @@ class ProfileViewModel(private val host: AgentHost) {
     }
 
     suspend fun loadReferrals(page: Int = 1) {
-        if (_state.value.referralsLoading) return
+        val request = ++referralsRequest
         _state.update { it.copy(referralsLoading = true, error = null) }
         try {
             val path = buildQueryPath(
@@ -881,9 +893,15 @@ class ProfileViewModel(private val host: AgentHost) {
                 AppGetProfileReferralsResponse.serializer(),
                 pathOverride = path,
             )
+            if (request != referralsRequest) return
             _state.update { it.copy(referralsLoading = false, referrals = res, error = null) }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == referralsRequest) { _state.update { it.copy(referralsLoading = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != referralsRequest) return
             val err = t.toUiError()
             _state.update { it.copy(referralsLoading = false, error = err, outcomeError = err) }
         }
@@ -921,14 +939,17 @@ class ReceiptViewModel(private val host: AgentHost) {
     private val _state = MutableStateFlow(ReceiptUiState())
     val state: StateFlow<ReceiptUiState> = _state.asStateFlow()
 
+    private var loadRequest = 0
+
     suspend fun load(transactionId: String) {
-        if (_state.value.loading) return
+        val request = ++loadRequest
         _state.update { it.copy(loading = true, error = null) }
         try {
             val response = host.call(
                 AppRoutes.appGetTransaction(transactionId),
                 AppGetTransactionResponse.serializer(),
             )
+            if (request != loadRequest) return
             _state.update {
                 it.copy(
                     loading = false,
@@ -939,7 +960,12 @@ class ReceiptViewModel(private val host: AgentHost) {
                 )
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == loadRequest) { _state.update { it.copy(loading = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != loadRequest) return
             _state.update {
                 it.copy(
                     loading = false,
@@ -973,13 +999,15 @@ class CommissionViewModel(private val host: AgentHost) {
     private val _state = MutableStateFlow(CommissionUiState())
     val state: StateFlow<CommissionUiState> = _state.asStateFlow()
 
+    private var loadRequest = 0
+
     fun selectTab(tab: CommissionTab) {
         _state.update { it.copy(selectedTab = tab) }
     }
 
     suspend fun load(preset: DatePreset = _state.value.preset) {
-        if (_state.value.loading) return
         val range = istRange(preset)
+        val request = ++loadRequest
         _state.update { it.copy(loading = true, preset = preset, range = range, error = null) }
         try {
             coroutineScope {
@@ -999,6 +1027,7 @@ class CommissionViewModel(private val host: AgentHost) {
                 }
                 val plan = planDef.await()
                 val earnings = earningsDef.await()
+                if (request != loadRequest) return@coroutineScope
                 _state.update {
                     it.copy(
                         loading = false,
@@ -1009,7 +1038,12 @@ class CommissionViewModel(private val host: AgentHost) {
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == loadRequest) { _state.update { it.copy(loading = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != loadRequest) return
             _state.update {
                 it.copy(
                     loading = false,
@@ -1106,8 +1140,13 @@ class DevicesViewModel(private val host: AgentHost) {
 
     private fun strings(): DashboardMessageSet = DashboardStrings.forLang(host.language.value)
 
+    private var subscriptionsRequest = 0
+
+    private var dispatchesRequest = 0
+
+    private var dispatchDetailRequest = 0
+
     suspend fun load() {
-        if (_state.value.loading) return
         _state.update { it.copy(loading = true, error = null) }
         try {
             coroutineScope {
@@ -1170,6 +1209,10 @@ class DevicesViewModel(private val host: AgentHost) {
                 }
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update {
                 it.copy(
@@ -1187,9 +1230,9 @@ class DevicesViewModel(private val host: AgentHost) {
 
     suspend fun loadSubscriptions(reset: Boolean = true) {
         val current = _state.value
-        if (reset && current.subscriptionsLoading) return
         if (!reset && (current.subscriptionsLoading || current.subscriptionsLoadingMore)) return
         val cursor = if (reset) null else current.subscriptionsNextCursor ?: return
+        val request = ++subscriptionsRequest
         _state.update {
             it.copy(
                 subscriptionsLoading = reset,
@@ -1210,6 +1253,7 @@ class DevicesViewModel(private val host: AgentHost) {
                 AppListDeviceSubscriptionsResponse.serializer(),
                 pathOverride = path,
             )
+            if (request != subscriptionsRequest) return
             _state.update { cur ->
                 val merged = LinkedHashMap<String, AppListDeviceSubscriptionsResponseItemsItem>()
                 if (!reset) cur.subscriptions.forEach { merged[it.id] = it }
@@ -1224,7 +1268,12 @@ class DevicesViewModel(private val host: AgentHost) {
                 )
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == subscriptionsRequest) { _state.update { it.copy(subscriptionsLoading = false, subscriptionsLoadingMore = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != subscriptionsRequest) return
             _state.update {
                 it.copy(
                     subscriptionsLoading = false,
@@ -1242,9 +1291,9 @@ class DevicesViewModel(private val host: AgentHost) {
     suspend fun loadDispatches(reset: Boolean = true) {
         if (!_state.value.isDistributor) return
         val current = _state.value
-        if (reset && current.dispatchesLoading) return
         if (!reset && (current.dispatchesLoading || current.dispatchesLoadingMore)) return
         val cursor = if (reset) null else current.dispatchesNextCursor ?: return
+        val request = ++dispatchesRequest
         _state.update {
             it.copy(
                 dispatchesLoading = reset,
@@ -1265,6 +1314,7 @@ class DevicesViewModel(private val host: AgentHost) {
                 AppListDeviceDispatchesResponse.serializer(),
                 pathOverride = path,
             )
+            if (request != dispatchesRequest) return
             _state.update { cur ->
                 val merged = LinkedHashMap<String, AppListDeviceDispatchesResponseItemsItem>()
                 if (!reset) cur.dispatches.forEach { merged[it.id] = it }
@@ -1279,7 +1329,12 @@ class DevicesViewModel(private val host: AgentHost) {
                 )
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == dispatchesRequest) { _state.update { it.copy(dispatchesLoading = false, dispatchesLoadingMore = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != dispatchesRequest) return
             _state.update {
                 it.copy(
                     dispatchesLoading = false,
@@ -1524,13 +1579,14 @@ class DevicesViewModel(private val host: AgentHost) {
     }
 
     suspend fun openDispatchDetail(id: String) {
-        if (_state.value.dispatchDetailLoading) return
+        val request = ++dispatchDetailRequest
         _state.update { it.copy(dispatchDetailLoading = true, dispatchOutcomeError = null) }
         try {
             val detail = host.call(
                 route = AppRoutes.appGetDeviceDispatch(id),
                 responseSerializer = AppGetDeviceDispatchResponse.serializer(),
             )
+            if (request != dispatchDetailRequest) return
             _state.update {
                 it.copy(
                     dispatchDetailLoading = false,
@@ -1549,7 +1605,12 @@ class DevicesViewModel(private val host: AgentHost) {
                 )
             }
         } catch (t: Throwable) {
+            if (t is CancellationException) {
+                if (request == dispatchDetailRequest) { _state.update { it.copy(dispatchDetailLoading = false) } }
+                throw t
+            }
             handlePossibleExpiry(host, t)
+            if (request != dispatchDetailRequest) return
             _state.update {
                 it.copy(
                     dispatchDetailLoading = false,
@@ -1568,13 +1629,15 @@ class DevicesViewModel(private val host: AgentHost) {
     // -----------------------------------------------------------------------
 
     suspend fun refreshWallet() {
-        if (_state.value.walletLoading) return
         _state.update { it.copy(walletLoading = true) }
         try {
             val wallet = host.call(AppRoutes.appGetWallet(), AppGetWalletResponse.serializer())
             _state.update { it.copy(walletLoading = false, walletAvailablePaise = wallet.available ?: wallet.balance) }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(walletLoading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(walletLoading = false) }
         }
@@ -1904,7 +1967,10 @@ class DevicesViewModel(private val host: AgentHost) {
                 else it.copy(detailBookingLoading = false, detailBooking = detail, detailBookingError = null)
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(detailBookingLoading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update {
                 if (it.detailBookingId != id) it

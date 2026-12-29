@@ -168,7 +168,7 @@ fun SalesOverdueRoute(
 }
 
 @Composable
-private fun OverduePage(
+internal fun OverduePage(
     title: String,
     backLabel: String,
     tag: String,
@@ -207,7 +207,7 @@ private fun OverduePage(
 }
 
 @Composable
-private fun OverdueCard(tag: String, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun OverdueCard(tag: String, onClick: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val body: @Composable () -> Unit = {
         Column(
             modifier = Modifier
@@ -224,7 +224,7 @@ private fun OverdueCard(tag: String, onClick: (() -> Unit)? = null, content: @Co
 }
 
 @Composable
-private fun Heading(text: String) = Text(
+internal fun Heading(text: String) = Text(
     text = text,
     style = KitTheme.type.sectionTitle,
     color = KitTheme.colors.textPrimary,
@@ -232,7 +232,7 @@ private fun Heading(text: String) = Text(
 )
 
 @Composable
-private fun Caption(text: String, color: Color = KitTheme.colors.textSecondary, tag: String? = null) = Text(
+internal fun Caption(text: String, color: Color = KitTheme.colors.textSecondary, tag: String? = null) = Text(
     text = text,
     style = KitTheme.type.caption,
     color = color,
@@ -245,7 +245,7 @@ private fun FieldError(errors: Map<String, String>, field: String) {
 }
 
 @Composable
-private fun ActionButton(
+internal fun ActionButton(
     label: String,
     tag: String,
     modifier: Modifier = Modifier.fillMaxWidth(),
@@ -267,7 +267,7 @@ private fun ActionButton(
 )
 
 @Composable
-private fun Chip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) = FilterChip(
+internal fun Chip(label: String, selected: Boolean, tag: String, onClick: () -> Unit) = FilterChip(
     selected = selected,
     onClick = onClick,
     label = { Text(label) },
@@ -277,7 +277,7 @@ private fun Chip(label: String, selected: Boolean, tag: String, onClick: () -> U
 )
 
 @Composable
-private fun Loading(tag: String) = Box(
+internal fun Loading(tag: String) = Box(
     modifier = Modifier
         .fillMaxWidth()
         .padding(vertical = 32.dp)
@@ -329,7 +329,7 @@ fun SalesOverdueListScreen(
         QueuedVisitsSection(state.queued, records, actions::retryQueued, actions::removeQueued)
 
         OverdueCard("sales-overdue-search-form") {
-            Heading(j.searchHeading)
+            Heading(o.searchHeading)
             KitTextField(
                 value = state.searchInput,
                 onValueChange = actions::search,
@@ -351,7 +351,7 @@ fun SalesOverdueListScreen(
         }
 
         OverdueCard("sales-overdue-filters") {
-            Heading(j.filtersHeading)
+            Heading(o.filtersHeading)
             if (canReadTeam && state.teamMembers.isNotEmpty()) {
                 Caption(j.ownerLabel)
                 Row(

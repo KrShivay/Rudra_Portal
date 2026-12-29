@@ -26,7 +26,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeUpiHost(
+internal class FakeUpiHost(
     private val getHandler: (String) -> RawHttpResponse = { ok("{}") },
     private val postHandler: (String, String, String?) -> RawHttpResponse = { _, _, _ -> ok("{}") },
     tpinHandler: suspend () -> String? = { "123456" },

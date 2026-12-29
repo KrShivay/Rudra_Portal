@@ -3561,6 +3561,214 @@ const injectedRtkApi = api.injectEndpoints({
     >({
       query: (queryArg) => ({ url: `/field/visits/v1/${queryArg.id}/photo` }),
     }),
+    salesDsrList: build.query<SalesDsrListApiResponse, SalesDsrListApiArg>({
+      query: (queryArg) => ({
+        url: `/sales/dsr/v1/`,
+        params: {
+          fromDate: queryArg.fromDate,
+          toDate: queryArg.toDate,
+          employeeId: queryArg.employeeId,
+          managerId: queryArg.managerId,
+          limit: queryArg.limit,
+          cursor: queryArg.cursor,
+        },
+      }),
+    }),
+    salesDsrDetail: build.query<
+      SalesDsrDetailApiResponse,
+      SalesDsrDetailApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/dsr/v1/${queryArg.employeeId}`,
+        params: {
+          fromDate: queryArg.fromDate,
+          toDate: queryArg.toDate,
+        },
+      }),
+    }),
+    salesDsrActivities: build.query<
+      SalesDsrActivitiesApiResponse,
+      SalesDsrActivitiesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/dsr/v1/${queryArg.employeeId}/activities`,
+        params: {
+          date: queryArg.date,
+          limit: queryArg.limit,
+          cursor: queryArg.cursor,
+        },
+      }),
+    }),
+    fieldDsrList: build.query<FieldDsrListApiResponse, FieldDsrListApiArg>({
+      query: (queryArg) => ({
+        url: `/field/dsr/v1/`,
+        params: {
+          fromDate: queryArg.fromDate,
+          toDate: queryArg.toDate,
+          employeeId: queryArg.employeeId,
+          managerId: queryArg.managerId,
+          limit: queryArg.limit,
+          cursor: queryArg.cursor,
+        },
+      }),
+    }),
+    fieldDsrDetail: build.query<
+      FieldDsrDetailApiResponse,
+      FieldDsrDetailApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/dsr/v1/${queryArg.employeeId}`,
+        params: {
+          fromDate: queryArg.fromDate,
+          toDate: queryArg.toDate,
+        },
+      }),
+    }),
+    fieldDsrActivities: build.query<
+      FieldDsrActivitiesApiResponse,
+      FieldDsrActivitiesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/dsr/v1/${queryArg.employeeId}/activities`,
+        params: {
+          date: queryArg.date,
+          limit: queryArg.limit,
+          cursor: queryArg.cursor,
+        },
+      }),
+    }),
+    salesReportsList: build.query<
+      SalesReportsListApiResponse,
+      SalesReportsListApiArg
+    >({
+      query: () => ({ url: `/sales/reports/v1/` }),
+    }),
+    salesReportsDetail: build.query<
+      SalesReportsDetailApiResponse,
+      SalesReportsDetailApiArg
+    >({
+      query: (queryArg) => ({ url: `/sales/reports/v1/${queryArg.id}` }),
+    }),
+    salesReportsRun: build.mutation<
+      SalesReportsRunApiResponse,
+      SalesReportsRunApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/reports/v1/${queryArg.id}/run`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    salesReportsLookup: build.mutation<
+      SalesReportsLookupApiResponse,
+      SalesReportsLookupApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/reports/v1/${queryArg.id}/lookup`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    salesReportsDownload: build.mutation<
+      SalesReportsDownloadApiResponse,
+      SalesReportsDownloadApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/reports/v1/${queryArg.id}/download`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    salesReportsExportCreate: build.mutation<
+      SalesReportsExportCreateApiResponse,
+      SalesReportsExportCreateApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/reports/v1/${queryArg.id}/exports`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    salesReportsExportList: build.query<
+      SalesReportsExportListApiResponse,
+      SalesReportsExportListApiArg
+    >({
+      query: () => ({ url: `/sales/reports/v1/exports` }),
+    }),
+    salesReportsExportFile: build.query<
+      SalesReportsExportFileApiResponse,
+      SalesReportsExportFileApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/sales/reports/v1/exports/${queryArg.id}/file`,
+      }),
+    }),
+    fieldReportsList: build.query<
+      FieldReportsListApiResponse,
+      FieldReportsListApiArg
+    >({
+      query: () => ({ url: `/field/reports/v1/` }),
+    }),
+    fieldReportsDetail: build.query<
+      FieldReportsDetailApiResponse,
+      FieldReportsDetailApiArg
+    >({
+      query: (queryArg) => ({ url: `/field/reports/v1/${queryArg.id}` }),
+    }),
+    fieldReportsRun: build.mutation<
+      FieldReportsRunApiResponse,
+      FieldReportsRunApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/reports/v1/${queryArg.id}/run`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldReportsLookup: build.mutation<
+      FieldReportsLookupApiResponse,
+      FieldReportsLookupApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/reports/v1/${queryArg.id}/lookup`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldReportsDownload: build.mutation<
+      FieldReportsDownloadApiResponse,
+      FieldReportsDownloadApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/reports/v1/${queryArg.id}/download`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldReportsExportCreate: build.mutation<
+      FieldReportsExportCreateApiResponse,
+      FieldReportsExportCreateApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/reports/v1/${queryArg.id}/exports`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    fieldReportsExportList: build.query<
+      FieldReportsExportListApiResponse,
+      FieldReportsExportListApiArg
+    >({
+      query: () => ({ url: `/field/reports/v1/exports` }),
+    }),
+    fieldReportsExportFile: build.query<
+      FieldReportsExportFileApiResponse,
+      FieldReportsExportFileApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/field/reports/v1/exports/${queryArg.id}/file`,
+      }),
+    }),
     salesTeamList: build.query<SalesTeamListApiResponse, SalesTeamListApiArg>({
       query: (queryArg) => ({
         url: `/sales/team/v1/`,
@@ -33142,6 +33350,560 @@ export type FieldVisitsPhotoApiResponse =
 export type FieldVisitsPhotoApiArg = {
   id: string;
 };
+export type SalesDsrListApiResponse = /** status 200 Default Response */ {
+  fromDate: string;
+  toDate: string;
+  items: {
+    employeeId: string;
+    employeeCode: string;
+    name: string;
+    status: "active" | "inactive";
+    totals: {
+      daysPresent: number;
+      firstInAt: string | null;
+      lastOutAt: string | null;
+      leadsCreated: number;
+      leadsMovedToOnboarding: number;
+      kycSubmitted: number;
+      approved: number;
+      rejected: number;
+      leadVisits: number;
+      agentVisits: number;
+      overdueCalls: number;
+      overdueVisits: number;
+      customerReportedPaymentCount: number;
+      customerReportedPaymentPaise: number;
+    };
+  }[];
+  nextCursor: string | null;
+};
+export type SalesDsrListApiArg = {
+  fromDate?: string;
+  toDate?: string;
+  employeeId?: string;
+  managerId?: string;
+  limit?: number;
+  cursor?: string;
+};
+export type SalesDsrDetailApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  employeeCode: string;
+  name: string;
+  status: "active" | "inactive";
+  totals: {
+    daysPresent: number;
+    firstInAt: string | null;
+    lastOutAt: string | null;
+    leadsCreated: number;
+    leadsMovedToOnboarding: number;
+    kycSubmitted: number;
+    approved: number;
+    rejected: number;
+    leadVisits: number;
+    agentVisits: number;
+    overdueCalls: number;
+    overdueVisits: number;
+    customerReportedPaymentCount: number;
+    customerReportedPaymentPaise: number;
+  };
+  fromDate: string;
+  toDate: string;
+  days: {
+    date: string;
+    totals: {
+      daysPresent: number;
+      firstInAt: string | null;
+      lastOutAt: string | null;
+      leadsCreated: number;
+      leadsMovedToOnboarding: number;
+      kycSubmitted: number;
+      approved: number;
+      rejected: number;
+      leadVisits: number;
+      agentVisits: number;
+      overdueCalls: number;
+      overdueVisits: number;
+      customerReportedPaymentCount: number;
+      customerReportedPaymentPaise: number;
+    };
+  }[];
+};
+export type SalesDsrDetailApiArg = {
+  fromDate?: string;
+  toDate?: string;
+  employeeId: string;
+};
+export type SalesDsrActivitiesApiResponse = /** status 200 Default Response */ {
+  date: string;
+  items: {
+    time: string;
+    kind:
+      | "punch_in"
+      | "punch_out"
+      | "lead_created"
+      | "lead_status_change"
+      | "lead_visit"
+      | "agent_visit"
+      | "overdue_call"
+      | "overdue_visit";
+    label: string;
+    outcomeLabel: string | null;
+    subjectHidden: boolean;
+    subjectId?: string;
+    subjectName?: string;
+    distanceM: number | null;
+  }[];
+  nextCursor: string | null;
+};
+export type SalesDsrActivitiesApiArg = {
+  date?: string;
+  limit?: number;
+  cursor?: string;
+  employeeId: string;
+};
+export type FieldDsrListApiResponse = /** status 200 Default Response */ {
+  fromDate: string;
+  toDate: string;
+  items: {
+    employeeId: string;
+    employeeCode: string;
+    name: string;
+    status: "active" | "inactive";
+    totals: {
+      daysPresent: number;
+      firstInAt: string | null;
+      lastOutAt: string | null;
+      leadsCreated: number;
+      leadsMovedToOnboarding: number;
+      kycSubmitted: number;
+      approved: number;
+      rejected: number;
+      leadVisits: number;
+      agentVisits: number;
+      overdueCalls: number;
+      overdueVisits: number;
+      customerReportedPaymentCount: number;
+      customerReportedPaymentPaise: number;
+    };
+  }[];
+  nextCursor: string | null;
+};
+export type FieldDsrListApiArg = {
+  fromDate?: string;
+  toDate?: string;
+  employeeId?: string;
+  managerId?: string;
+  limit?: number;
+  cursor?: string;
+};
+export type FieldDsrDetailApiResponse = /** status 200 Default Response */ {
+  employeeId: string;
+  employeeCode: string;
+  name: string;
+  status: "active" | "inactive";
+  totals: {
+    daysPresent: number;
+    firstInAt: string | null;
+    lastOutAt: string | null;
+    leadsCreated: number;
+    leadsMovedToOnboarding: number;
+    kycSubmitted: number;
+    approved: number;
+    rejected: number;
+    leadVisits: number;
+    agentVisits: number;
+    overdueCalls: number;
+    overdueVisits: number;
+    customerReportedPaymentCount: number;
+    customerReportedPaymentPaise: number;
+  };
+  fromDate: string;
+  toDate: string;
+  days: {
+    date: string;
+    totals: {
+      daysPresent: number;
+      firstInAt: string | null;
+      lastOutAt: string | null;
+      leadsCreated: number;
+      leadsMovedToOnboarding: number;
+      kycSubmitted: number;
+      approved: number;
+      rejected: number;
+      leadVisits: number;
+      agentVisits: number;
+      overdueCalls: number;
+      overdueVisits: number;
+      customerReportedPaymentCount: number;
+      customerReportedPaymentPaise: number;
+    };
+  }[];
+};
+export type FieldDsrDetailApiArg = {
+  fromDate?: string;
+  toDate?: string;
+  employeeId: string;
+};
+export type FieldDsrActivitiesApiResponse = /** status 200 Default Response */ {
+  date: string;
+  items: {
+    time: string;
+    kind:
+      | "punch_in"
+      | "punch_out"
+      | "lead_created"
+      | "lead_status_change"
+      | "lead_visit"
+      | "agent_visit"
+      | "overdue_call"
+      | "overdue_visit";
+    label: string;
+    outcomeLabel: string | null;
+    subjectHidden: boolean;
+    subjectId?: string;
+    subjectName?: string;
+    distanceM: number | null;
+  }[];
+  nextCursor: string | null;
+};
+export type FieldDsrActivitiesApiArg = {
+  date?: string;
+  limit?: number;
+  cursor?: string;
+  employeeId: string;
+};
+export type SalesReportsListApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    versionId: string;
+    name: string;
+    group: string;
+  }[];
+};
+export type SalesReportsListApiArg = void;
+export type SalesReportsDetailApiResponse = /** status 200 Default Response */ {
+  id: string;
+  versionId: string;
+  name: string;
+  group: string;
+  levels: {
+    columns: {
+      label: string;
+      type: "text" | "number" | "money" | "date" | "datetime";
+    }[];
+  }[];
+  filters: {
+    key: string;
+    label: string;
+    kind: "select" | "lookup" | "text" | "number";
+    valueType: "text" | "number" | "money" | "date" | "datetime";
+    required: boolean;
+    options: {
+      value: string;
+      label: string;
+    }[];
+  }[];
+  date: {
+    label: string;
+    mode: "range" | "month";
+    required: boolean;
+    maxDays: number;
+    start: {
+      from?: string;
+      to?: string;
+      month?: string;
+    } | null;
+  } | null;
+  output: {
+    table: boolean;
+    download: boolean;
+    background: boolean;
+  };
+};
+export type SalesReportsDetailApiArg = {
+  id: string;
+};
+export type SalesReportsRunApiResponse = /** status 200 Default Response */ {
+  items: {
+    cells: (string | null)[];
+    key: string | null;
+  }[];
+  nextCursor: number | null;
+  capped: boolean;
+};
+export type SalesReportsRunApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filters?: {
+      key: string;
+      values?: string[];
+      text?: string;
+      min?: number;
+      max?: number;
+    }[];
+    date?: {
+      from?: string;
+      to?: string;
+      month?: string;
+    };
+    path?: string[];
+    limit?: number;
+    cursor?: number;
+  };
+};
+export type SalesReportsLookupApiResponse = /** status 200 Default Response */ {
+  items: {
+    value: string;
+    label: string;
+  }[];
+};
+export type SalesReportsLookupApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filter: string;
+    search?: string;
+  };
+};
+export type SalesReportsDownloadApiResponse =
+  /** status 200 Default Response */ string;
+export type SalesReportsDownloadApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filters?: {
+      key: string;
+      values?: string[];
+      text?: string;
+      min?: number;
+      max?: number;
+    }[];
+    date?: {
+      from?: string;
+      to?: string;
+      month?: string;
+    };
+    path?: string[];
+  };
+};
+export type SalesReportsExportCreateApiResponse =
+  /** status 202 Default Response */ {
+    id: string;
+    reportId: string;
+    name: string;
+    status: "queued" | "running" | "ready" | "failed" | "expired";
+    failure: ("too_large" | "not_allowed" | "error") | null;
+    rowCount: number | null;
+    capped: boolean;
+    createdAt: string;
+    expiresAt: string | null;
+  };
+export type SalesReportsExportCreateApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filters?: {
+      key: string;
+      values?: string[];
+      text?: string;
+      min?: number;
+      max?: number;
+    }[];
+    date?: {
+      from?: string;
+      to?: string;
+      month?: string;
+    };
+    path?: string[];
+  };
+};
+export type SalesReportsExportListApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      reportId: string;
+      name: string;
+      status: "queued" | "running" | "ready" | "failed" | "expired";
+      failure: ("too_large" | "not_allowed" | "error") | null;
+      rowCount: number | null;
+      capped: boolean;
+      createdAt: string;
+      expiresAt: string | null;
+    }[];
+  };
+export type SalesReportsExportListApiArg = void;
+export type SalesReportsExportFileApiResponse =
+  /** status 200 Default Response */ string;
+export type SalesReportsExportFileApiArg = {
+  id: string;
+};
+export type FieldReportsListApiResponse = /** status 200 Default Response */ {
+  items: {
+    id: string;
+    versionId: string;
+    name: string;
+    group: string;
+  }[];
+};
+export type FieldReportsListApiArg = void;
+export type FieldReportsDetailApiResponse = /** status 200 Default Response */ {
+  id: string;
+  versionId: string;
+  name: string;
+  group: string;
+  levels: {
+    columns: {
+      label: string;
+      type: "text" | "number" | "money" | "date" | "datetime";
+    }[];
+  }[];
+  filters: {
+    key: string;
+    label: string;
+    kind: "select" | "lookup" | "text" | "number";
+    valueType: "text" | "number" | "money" | "date" | "datetime";
+    required: boolean;
+    options: {
+      value: string;
+      label: string;
+    }[];
+  }[];
+  date: {
+    label: string;
+    mode: "range" | "month";
+    required: boolean;
+    maxDays: number;
+    start: {
+      from?: string;
+      to?: string;
+      month?: string;
+    } | null;
+  } | null;
+  output: {
+    table: boolean;
+    download: boolean;
+    background: boolean;
+  };
+};
+export type FieldReportsDetailApiArg = {
+  id: string;
+};
+export type FieldReportsRunApiResponse = /** status 200 Default Response */ {
+  items: {
+    cells: (string | null)[];
+    key: string | null;
+  }[];
+  nextCursor: number | null;
+  capped: boolean;
+};
+export type FieldReportsRunApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filters?: {
+      key: string;
+      values?: string[];
+      text?: string;
+      min?: number;
+      max?: number;
+    }[];
+    date?: {
+      from?: string;
+      to?: string;
+      month?: string;
+    };
+    path?: string[];
+    limit?: number;
+    cursor?: number;
+  };
+};
+export type FieldReportsLookupApiResponse = /** status 200 Default Response */ {
+  items: {
+    value: string;
+    label: string;
+  }[];
+};
+export type FieldReportsLookupApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filter: string;
+    search?: string;
+  };
+};
+export type FieldReportsDownloadApiResponse =
+  /** status 200 Default Response */ string;
+export type FieldReportsDownloadApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filters?: {
+      key: string;
+      values?: string[];
+      text?: string;
+      min?: number;
+      max?: number;
+    }[];
+    date?: {
+      from?: string;
+      to?: string;
+      month?: string;
+    };
+    path?: string[];
+  };
+};
+export type FieldReportsExportCreateApiResponse =
+  /** status 202 Default Response */ {
+    id: string;
+    reportId: string;
+    name: string;
+    status: "queued" | "running" | "ready" | "failed" | "expired";
+    failure: ("too_large" | "not_allowed" | "error") | null;
+    rowCount: number | null;
+    capped: boolean;
+    createdAt: string;
+    expiresAt: string | null;
+  };
+export type FieldReportsExportCreateApiArg = {
+  id: string;
+  body: {
+    versionId: string;
+    filters?: {
+      key: string;
+      values?: string[];
+      text?: string;
+      min?: number;
+      max?: number;
+    }[];
+    date?: {
+      from?: string;
+      to?: string;
+      month?: string;
+    };
+    path?: string[];
+  };
+};
+export type FieldReportsExportListApiResponse =
+  /** status 200 Default Response */ {
+    items: {
+      id: string;
+      reportId: string;
+      name: string;
+      status: "queued" | "running" | "ready" | "failed" | "expired";
+      failure: ("too_large" | "not_allowed" | "error") | null;
+      rowCount: number | null;
+      capped: boolean;
+      createdAt: string;
+      expiresAt: string | null;
+    }[];
+  };
+export type FieldReportsExportListApiArg = void;
+export type FieldReportsExportFileApiResponse =
+  /** status 200 Default Response */ string;
+export type FieldReportsExportFileApiArg = {
+  id: string;
+};
 export type SalesTeamListApiResponse = /** status 200 Default Response */ {
   total: number;
   limit: number;
@@ -33632,6 +34394,28 @@ export const {
   useFieldVisitsCreateMutation,
   useFieldVisitsListQuery,
   useFieldVisitsPhotoQuery,
+  useSalesDsrListQuery,
+  useSalesDsrDetailQuery,
+  useSalesDsrActivitiesQuery,
+  useFieldDsrListQuery,
+  useFieldDsrDetailQuery,
+  useFieldDsrActivitiesQuery,
+  useSalesReportsListQuery,
+  useSalesReportsDetailQuery,
+  useSalesReportsRunMutation,
+  useSalesReportsLookupMutation,
+  useSalesReportsDownloadMutation,
+  useSalesReportsExportCreateMutation,
+  useSalesReportsExportListQuery,
+  useSalesReportsExportFileQuery,
+  useFieldReportsListQuery,
+  useFieldReportsDetailQuery,
+  useFieldReportsRunMutation,
+  useFieldReportsLookupMutation,
+  useFieldReportsDownloadMutation,
+  useFieldReportsExportCreateMutation,
+  useFieldReportsExportListQuery,
+  useFieldReportsExportFileQuery,
   useSalesTeamListQuery,
   useFieldTeamListQuery,
   useGetPortalBrandConfigQuery,

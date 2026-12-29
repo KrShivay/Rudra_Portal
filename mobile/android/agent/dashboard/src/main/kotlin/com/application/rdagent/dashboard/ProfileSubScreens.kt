@@ -631,12 +631,12 @@ fun ProfileDevicesScreen(
     LaunchedEffect(state.selectedTab, state.isDistributor) {
         when (state.selectedTab) {
             DevicesTab.SUBSCRIPTION -> {
-                if (!state.subscriptionsLoaded && !state.subscriptionsLoading && state.subscriptionsError == null) {
+                if (!state.subscriptionsLoaded && state.subscriptionsError == null) {
                     onLoadSubscriptions()
                 }
             }
             DevicesTab.DISPATCH -> {
-                if (state.isDistributor && !state.dispatchesLoaded && !state.dispatchesLoading && state.dispatchesError == null) {
+                if (state.isDistributor && !state.dispatchesLoaded && state.dispatchesError == null) {
                     onLoadDispatches()
                 }
             }
@@ -739,7 +739,7 @@ fun ProfileDevicesScreen(
                                 rows = buildList {
                                     add(KitKeyValueRow(strings.currentDeviceLabel, deviceName))
                                     agentCode?.let { add(KitKeyValueRow(strings.agentCodeLabel, it)) }
-                                    add(KitKeyValueRow("Binding", "Active"))
+                                    add(KitKeyValueRow(strings.bindingLabel, strings.bindingActiveValue))
                                 },
                             )
                             KitDivider()

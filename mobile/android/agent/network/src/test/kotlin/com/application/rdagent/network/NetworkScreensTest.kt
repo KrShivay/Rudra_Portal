@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performScrollToNode
+import androidx.navigation.compose.composable
 import com.application.rdagent.common.WalletBalance
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListNetworkMembersResponseItemsItemStatus
@@ -196,6 +197,38 @@ class NetworkScreensTest {
             "Untagged clickable nodes in reversal screen: ${untagged.map { it.config.getOrNull(SemanticsProperties.Text) ?: it.config.getOrNull(SemanticsProperties.ContentDescription) }}",
             untagged.isEmpty(),
         )
+    }
+
+    @Test
+    fun cancellingFirstLoadOnLeaveStillLoadsOnSecondVisit() {
+        var profileCalls = 0
+        val host = FakeNetworkHost(
+            getHandler = { path ->
+                if (path == "/app/dashboard/v1/profile") {
+                    profileCalls++
+                    if (profileCalls == 1) throw kotlinx.coroutines.CancellationException("left screen")
+                    dev.rd.kit.core.http.RawHttpResponse(200, """{"role":"agent","canSend":false,"consented":true}""".toByteArray(), null, "req-1", 5)
+                } else {
+                    dev.rd.kit.core.http.RawHttpResponse(200, """{"items":[],"nextCursor":null}""".toByteArray(), null, "req-1", 5)
+                }
+            },
+        )
+        lateinit var nav: androidx.navigation.NavHostController
+        composeRule.setContent {
+            nav = androidx.navigation.compose.rememberNavController()
+            KitTheme {
+                androidx.navigation.compose.NavHost(navController = nav, startDestination = "start") {
+                    composable("start") {}
+                    NetworkModule.register(this, host)
+                }
+            }
+        }
+        composeRule.runOnIdle { nav.navigate(NetworkRoutes.HOME) }
+        composeRule.waitUntil(3_000L) { profileCalls == 1 }
+        composeRule.runOnIdle { nav.popBackStack() }
+        composeRule.mainClock.advanceTimeBy(1_000L)
+        composeRule.runOnIdle { nav.navigate(NetworkRoutes.HOME) }
+        composeRule.waitUntil(3_000L) { profileCalls == 2 }
     }
 
     private fun hasTaggedAncestor(node: SemanticsNode): Boolean {

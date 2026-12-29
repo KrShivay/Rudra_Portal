@@ -113,3 +113,28 @@ it("keeps Back usable while busy when backDisabled is false", () => {
   fireEvent.click(back);
   expect(onStepChange).toHaveBeenCalledWith(0);
 });
+
+it("spaces the step once and fills the card only when asked", () => {
+  const form = (fill?: boolean) => (
+    <ThemeProvider>
+      <StepperForm
+        steps={[{ label: "Details", content: <p>Content</p> }]}
+        activeStep={0}
+        onStepChange={() => {}}
+        onSubmit={() => {}}
+        submitLabel="Pay now"
+        busy={false}
+        fill={fill}
+      />
+    </ThemeProvider>
+  );
+  const parts = () => [
+    screen.getByRole("region", { name: "Details" }),
+    screen.getByRole("button", { name: "Pay now" }).parentElement!,
+  ];
+  const { rerender } = render(form());
+  expect(getComputedStyle(parts()[0]!).gap).toBe("0px");
+  expect(parts().map((part) => getComputedStyle(part).maxWidth)).toEqual(["560px", "560px"]);
+  rerender(form(true));
+  expect(parts().map((part) => getComputedStyle(part).maxWidth)).toEqual(["none", "none"]);
+});

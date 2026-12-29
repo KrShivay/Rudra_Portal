@@ -139,6 +139,19 @@ class DeviceContextTest {
         assertEquals(2, refreshCalls.get())
         assertNotNull(third.context.geo)
         assertEquals(28.7, third.context.geo!!.latitude, 0.000001)
+
+        // The next requests do not wait again right away; they send the same last fix.
+        clock += 10_000L
+        val fourth = provider.snapshot()
+        assertEquals(2, refreshCalls.get())
+        assertEquals(third.context.geo, fourth.context.geo)
+
+        // A step that needs a fresh location still asks for one, and so does any request after the pause.
+        provider.snapshot(forceFreshLocation = true)
+        assertEquals(3, refreshCalls.get())
+        clock += 30_000L
+        provider.snapshot()
+        assertEquals(4, refreshCalls.get())
     }
 
     @Test

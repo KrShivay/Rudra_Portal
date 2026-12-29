@@ -610,7 +610,11 @@ test("back-office grants isolate staff credentials and preserve append-only audi
   assert.match(admin, /GRANT USAGE ON SCHEMA admin TO admin_app;/);
   assert.match(
     admin,
-    /GRANT SELECT, INSERT, UPDATE, DELETE ON admin\.backoffice_users, admin\.banners, admin\.notices TO admin_app;/,
+    /GRANT SELECT, INSERT, UPDATE ON admin\.backoffice_users, admin\.banners, admin\.notices TO admin_app;/,
+  );
+  assert.match(
+    admin,
+    /REVOKE DELETE ON admin\.backoffice_users, admin\.banners, admin\.notices, admin\.downloads, public\.service_incidents FROM admin_app;/,
   );
   assert.match(admin, /GRANT SELECT, INSERT ON public\.audit_log TO admin_app;/);
   assert.match(admin, /GRANT SELECT, INSERT, UPDATE ON public\.agents TO admin_app;/);
@@ -625,12 +629,24 @@ test("back-office grants isolate staff credentials and preserve append-only audi
   }
 });
 
+test("the BFF heap cap stays above the heap limit of its load guard", () => {
+  const limit = Number(
+    readFileSync("bff/src/platform/config.ts", "utf8")
+      .match(/MAX_HEAP_USED_BYTES: positiveInt\(([\d_]+)\)/)[1]
+      .replaceAll("_", ""),
+  );
+  for (const file of ["deploy/systemd/bff@.service", "deploy/local/launchd/run.sh"]) {
+    const cap = readFileSync(file, "utf8").match(/--max-old-space-size=(\d+) .*dist\/server\.js/);
+    assert.ok(Number(cap?.[1]) * 1024 * 1024 > limit, file);
+  }
+});
+
 test("credit runtime grants keep account management and decision processing separate", () => {
   const creditGrants = (file) => readFileSync(file, "utf8").match(/^GRANT .*public\.credit_.*;$/gm);
   assert.deepEqual(creditGrants("deploy/sql/runtime-grants.sql"), [
     "GRANT SELECT ON public.credit_accounts TO app;",
     "GRANT SELECT, INSERT, UPDATE ON public.credit_requests, public.credit_decisions TO app;",
-    "GRANT SELECT, INSERT, DELETE ON public.credit_slips TO app;",
+    "GRANT SELECT, INSERT ON public.credit_slips TO app;",
     "GRANT SELECT, INSERT ON public.settlement_slips, public.credit_edits TO app;",
     "GRANT UPDATE (status, error_code, processed_at) ON public.credit_edits TO app;",
     "GRANT UPDATE (expired_at) ON public.credit_slips TO app;",
@@ -712,8 +728,8 @@ test("tables created by migrations have a runtime grant or a documented exemptio
   const uncomment = (sql) => sql.replace(/\/\*[\s\S]*?\*\/|--[^\n]*/g, "");
   assert.match(
     read("../sql/runtime-grants.sql"),
-    /GRANT [^;]*\bDELETE\b[^;]* ON public\.onboarding_documents TO app;/i,
-    "Replacing onboarding documents requires DELETE on the BFF runtime role",
+    /REVOKE DELETE ON public\.credit_slips, public\.dmt_beneficiary_accounts, public\.onboarding_documents FROM app;/,
+    "Replaced records are marked removed, never deleted",
   );
   const exemptions = new Map([
     ["public.agent_2fa", "Historical table dropped in 0008"],

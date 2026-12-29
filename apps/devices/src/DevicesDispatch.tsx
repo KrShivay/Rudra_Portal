@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { TextField } from "@mui/material";
 import { useStore } from "react-redux";
 import {
@@ -37,7 +37,7 @@ const prefix = "devices-dispatch";
 const mobilePattern = /^[6-9]\d{9}$/;
 const shippingPattern = /^[ -~]{1,500}$/;
 
-export default function DevicesDispatch() {
+export default function DevicesDispatch({ active = true }: { active?: boolean }) {
   const { language } = useLanguage();
   const msg = deviceStatusMessages[language];
   const support = useOutcomeSupport();
@@ -49,7 +49,10 @@ export default function DevicesDispatch() {
   const [shippingDetails, setShipping] = useState("");
   const [quantity, setQuantity] = useState("");
   const [tpin, setTpin] = useState("");
-  const [recipient, setRecipient] = useState<LookupDispatchRecipientApiResponse>();
+  const [tpinKey, setTpinKey] = useState(0);
+  const [recipient, setRecipient] = useState<
+    LookupDispatchRecipientApiResponse & { mobile: string }
+  >();
   const [receipt, showReceipt] = useState<GetDeviceDispatchApiResponse>();
   const [feedback, setFeedback] = useState<{
     message: string;
@@ -62,18 +65,36 @@ export default function DevicesDispatch() {
   const [pages, setPages] = useState<string[]>([]);
   const key = useRef("");
   const inFlight = useRef(false);
+  const lookupSeq = useRef(0);
+  const latestMobile = useRef(mobile);
+  const wasActive = useRef(active);
   const orders = useListDeviceBookingsQuery({ cursor: orderCursor });
   const history = useListDeviceDispatchesQuery({ cursor: pages.at(-1) });
   const [lookup] = useLookupDispatchRecipientMutation();
   const options = (orders.currentData?.items ?? []).filter(
     (item) => (item.remainingQuantity ?? 0) > 0,
   );
+  const hasOtherOrderPages = Boolean(orderCursor || orders.currentData?.nextCursor);
+  const emptyOrdersPage = Boolean(orders.currentData && !options.length);
+  const isGlobalEmptyOrders =
+    emptyOrdersPage && !orders.currentData?.items.length && !hasOtherOrderPages;
+
+  useEffect(() => {
+    if (wasActive.current && !active) {
+      setTpin("");
+      setTpinKey((count) => count + 1);
+      fields.clearError("tpin");
+    }
+    wasActive.current = active;
+  }, [active, fields]);
 
   function record(dispatch: GetDeviceDispatchApiResponse) {
     showReceipt(dispatch);
     setFeedback(undefined);
     setPending(false);
     key.current = "";
+    lookupSeq.current += 1;
+    latestMobile.current = "";
     setStep(0);
     setOrder(null);
     setMobile("");
@@ -101,12 +122,17 @@ export default function DevicesDispatch() {
       }))
     )
       return false;
-    const call = lookup({ body: { mobile } });
+    const requestedMobile = mobile;
+    const seq = ++lookupSeq.current;
+    const call = lookup({ body: { mobile: requestedMobile } });
     try {
-      setRecipient(await call.unwrap());
+      const found = await call.unwrap();
+      if (seq !== lookupSeq.current || latestMobile.current !== requestedMobile) return false;
+      setRecipient({ ...found, mobile: requestedMobile });
       key.current = crypto.randomUUID();
       return true;
     } catch (error) {
+      if (seq !== lookupSeq.current || latestMobile.current !== requestedMobile) return false;
       const failure = describeApiError(error, language);
       if ((error as { status?: number }).status === 404)
         fields.setFieldError("mobile", failure.message);
@@ -118,7 +144,7 @@ export default function DevicesDispatch() {
   }
 
   async function submit() {
-    if (!order || !recipient || inFlight.current) return;
+    if (!order || !recipient || recipient.mobile !== mobile || inFlight.current) return;
     inFlight.current = true;
     setBusy(true);
     try {
@@ -217,9 +243,14 @@ export default function DevicesDispatch() {
       "data-testid": `${prefix}-${name === "shippingDetails" ? "shipping" : name}-input`,
     },
     onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
-      change(
-        name === "shippingDetails" ? event.target.value : event.target.value.replace(/\D/g, ""),
-      );
+      const nextValue =
+        name === "shippingDetails" ? event.target.value : event.target.value.replace(/\D/g, "");
+      if (name === "mobile") {
+        lookupSeq.current += 1;
+        latestMobile.current = nextValue;
+        setRecipient(undefined);
+      }
+      change(nextValue);
       fields.clearError(name);
     },
   });
@@ -263,8 +294,15 @@ export default function DevicesDispatch() {
                   ) : !orders.currentData ? (
                     <Skeleton data-testid={`${prefix}-orders-loading`} />
                   ) : (
-                    !options.length && (
-                      <EmptyState testId={`${prefix}-orders-empty`} title={msg.noOrders} />
+                    emptyOrdersPage && (
+                      <EmptyState
+                        testId={`${prefix}-orders-empty`}
+                        title={isGlobalEmptyOrders ? msg.noOrders : msg.noOrdersOnPage}
+                      >
+                        {!isGlobalEmptyOrders && hasOtherOrderPages
+                          ? msg.noOrdersOnPageHelp
+                          : undefined}
+                      </EmptyState>
                     )
                   )}
                   <SearchSelect<Order>
@@ -318,6 +356,7 @@ export default function DevicesDispatch() {
                     <KeyValueList
                       rows={[
                         { label: msg.recipient, value: recipient?.name },
+                        { label: msg.mobile, value: recipient?.mobile },
                         { label: msg.device, value: order?.model.name },
                         { label: msg.shippingDetails, value: shippingDetails },
                         { label: msg.quantity, value: quantity },
@@ -325,6 +364,7 @@ export default function DevicesDispatch() {
                     />
                   </Stack>
                   <SensitiveInput
+                    key={tpinKey}
                     {...input("tpin", tpin, setTpin, 6)}
                     testId={`${prefix}-tpin-input`}
                     disabled={busy}

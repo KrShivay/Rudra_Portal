@@ -99,7 +99,6 @@ class DownloadsViewModel(private val host: AgentHost) {
     private val strings get() = App13Strings.downloadsForLang(host.language.value)
 
     suspend fun load() {
-        if (_state.value.loading) return
         _state.update { it.copy(loading = true, error = null) }
         try {
             val response = host.call(
@@ -115,7 +114,10 @@ class DownloadsViewModel(private val host: AgentHost) {
                 )
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(loading = false, error = t.toUiError()) }
         }

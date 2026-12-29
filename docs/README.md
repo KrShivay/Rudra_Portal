@@ -21,7 +21,7 @@ Start with the [handover guide](HANDOVER.md). Open anything else only when the t
 ## Product decisions
 
 - [Parity decisions](PARITY_DECISIONS.md) — what we take from the legacy products, what is dropped or deferred, open questions; web, agent app, onboarding and KYC.
-- [Sales](SALES.md) — requirements and data design for the Sales app, Sales web and lead-to-agent flow.
+- [Sales requirements](SALES.md) — owner requirements and data design. [Sales behaviour](SALES_BEHAVIOUR.md) — what the server, app and web do today.
 
 ## Web
 
@@ -35,9 +35,9 @@ Start with the [handover guide](HANDOVER.md). Open anything else only when the t
 ## Android, onboarding and field SDKs
 
 - [Android workspace](../mobile/android/README.md) — modules, build, run, Play Data safety notes.
-- [Agent app design](P10_AGENT_APP.md) — module map, contracts, money pipeline, security.
-- [Field SDKs](P9_FIELD_SDKS.md) and [SDK config format](../contracts/sdk-config/README.md) — dynamic forms, camera, location, biometric.
-- KYC portal and onboarding SDK — ownership and owner decisions; [approved step flow](p8-onboarding-flow.md); [SDK README](../mobile/android/onboarding/README.md).
+- [Agent app design](AGENT_APP.md) — module map, contracts, money pipeline, security.
+- [Field SDKs](FIELD_SDKS.md) and [SDK config format](../contracts/sdk-config/README.md) — dynamic forms, camera, location, biometric.
+- [KYC portal and onboarding SDK](KYC_ONBOARDING.md) — ownership and owner decisions; [approved step flow](ONBOARDING_FLOW.md); [SDK README](../mobile/android/onboarding/README.md).
 - [Onboarding data inventory](ONBOARDING_DATA.md) — device, network and location data, storage, redaction, Play Data safety.
 
 ## Keeping docs current

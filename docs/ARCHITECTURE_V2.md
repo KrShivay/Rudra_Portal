@@ -57,7 +57,7 @@ Every production stage needs Java Core.
 - Server secrets are sops/age-encrypted files, decrypted at deploy. Each key has a version and two versions are valid during rotation. See [secrets](../deploy/secrets/README.md) and the [runbook](../deploy/RUNBOOK.md).
 - Cookie `__Host-sid`: `Secure; HttpOnly; SameSite=Lax; Path=/`, no `Domain`. CORS allows the exact portal origin only. Writes need `X-Requested-With` and a matching `Origin`.
 - The session ID rotates after password, second factor and factor changes. Idle timeout about 15 minutes; absolute 8–12 hours.
-- The Android app uses bearer tokens with a bound device key. Onboarding applicants use a separate token on `/sdk/onboarding/v1/*` only ([threat model](THREAT_MODEL_AUTH.md#applicant-bearer-tokens-p8-onboarding), [BFF README](../bff/README.md#onboarding-applicant-api-sdkonboardingv1-p8-a2-and-a5)).
+- The Android app uses bearer tokens with a bound device key. Onboarding applicants use a separate token on `/sdk/onboarding/v1/*` only ([threat model](THREAT_MODEL_AUTH.md#applicant-bearer-tokens-onboarding), [BFF README](../bff/README.md#onboarding-applicant-api-sdkonboardingv1)).
 - Staff sign in to the admin module only, with their own cookie. Company SSO is later work. Agent and staff sessions never cross.
 - argon2id for passwords, PINs and TPINs. TPIN on every money submit. Device ID is a risk signal, not a lock. Every auth event is audited.
 - The public login answer for a locked or disabled account is the same `INVALID_CREDENTIALS`, so it does not reveal that an account exists.

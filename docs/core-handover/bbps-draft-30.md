@@ -41,16 +41,4 @@
   A successful debit and reversal cover the quoted total. An accepted pending attempt
   continues through the regular status feed.
 
-## Questions for Java and the owner
-
-- What are the production fees, payer thresholds and document types by biller?
-  The draft supports PAN, passport, voter ID and driving licence, and uses fictional
-  fee and threshold fixtures.
-- Which card billers can accept a safe account reference, and who supplies any
-  partner-required cardholder name or email? The draft routes enrichment through
-  Core and sends only a card network and last four digits to the portal.
-- Should Core expose distinct reason codes for an expired quote and a missing payer?
-  The draft keeps Core's existing BBPS decline code and gives BFF clients field errors.
-- Which ledger accounts receive the bill principal and fee, and when is the fee
-  refundable? The simulator holds, debits and reverses the full quoted total
-  using the existing BBPS ledger path.
+See [Open questions for Java](../CORE_CONTRACT.md#open-questions-for-java) for BBPS production decisions and current behaviour.

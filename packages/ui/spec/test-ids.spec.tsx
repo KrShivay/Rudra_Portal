@@ -141,7 +141,12 @@ const fixtures: Array<{
     ),
     tag: "DIV",
     children: [`${testId}-retry`, `${testId}-details`, `${testId}-action-1`, `${testId}-close`],
-    defaultIds: ["support-details", "support-details-copy", "support-details-toggle"],
+    defaultIds: [
+      "support-details",
+      "support-details-summary",
+      "support-details-copy",
+      "support-details-toggle",
+    ],
   },
   {
     name: "ResultDialog",

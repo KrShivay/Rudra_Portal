@@ -80,7 +80,7 @@ export function ApiStoreProvider({ children }: PropsWithChildren) {
 
 const geoFixAt = () => getGeoFix()?.fixAt ?? null;
 
-function isLocationError(error: unknown): boolean {
+export function isLocationError(error: unknown): boolean {
   if (!error || typeof error !== "object" || !("status" in error) || error.status !== 428)
     return false;
   const data = "data" in error ? error.data : undefined;

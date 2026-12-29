@@ -97,8 +97,7 @@ describe("Portal i18n public routes (/portal/i18n/v1/*)", () => {
             reason: "SDK_I18N_PUBLISHED_PACK_MISSING",
           });
         }
-        const messages =
-          locale === "hi" ? portalHiMessages : { "ui.retry": "Retry" };
+        const messages = locale === "hi" ? portalHiMessages : { "ui.retry": "Retry" };
         const version = locale === "hi" ? portalHiVersion : 1;
         return {
           namespace: "portal",
@@ -213,7 +212,14 @@ describe("Portal i18n public routes (/portal/i18n/v1/*)", () => {
   it("blocks non-portal namespaces and returns 404 with reason code", async () => {
     const { app, sdkI18nStore } = await setup();
 
-    for (const ns of ["sdk.chrome", "sdk.journeys", "sdk.messages", "admin", "portal,sdk.chrome", ""]) {
+    for (const ns of [
+      "sdk.chrome",
+      "sdk.journeys",
+      "sdk.messages",
+      "admin",
+      "portal,sdk.chrome",
+      "",
+    ]) {
       const res = await app.inject({
         method: "GET",
         url: `/portal/i18n/v1/packs/hi?ns=${encodeURIComponent(ns)}`,

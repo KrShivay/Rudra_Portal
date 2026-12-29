@@ -128,6 +128,7 @@ fun SalesHomeShell(
     onSelectLanguage: (String) -> Unit,
     onSignOut: () -> Unit,
     onOpenDestination: (SalesMenuDestination) -> Unit = {},
+    onOpenConsentNotice: () -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableStateOf(SalesTab.HOME) }
     val colors = KitTheme.colors
@@ -219,6 +220,7 @@ fun SalesHomeShell(
                             strings = strings,
                             onSelectLanguage = onSelectLanguage,
                             onSignOut = onSignOut,
+                            onOpenConsentNotice = onOpenConsentNotice,
                         )
                     }
                 }
@@ -283,6 +285,7 @@ private fun SalesProfileTab(
     strings: SalesMessageSet,
     onSelectLanguage: (String) -> Unit,
     onSignOut: () -> Unit,
+    onOpenConsentNotice: () -> Unit,
 ) {
     val rows = remember(profile, strings) {
         buildList {
@@ -361,6 +364,16 @@ private fun SalesProfileTab(
                 }
             }
         }
+
+        KitButton(
+            label = strings.profileConsentButton,
+            onClick = onOpenConsentNotice,
+            variant = KitButtonVariant.Outline,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("sales-profile-consent-notice"),
+        )
 
         KitButton(
             label = strings.signOutButton,

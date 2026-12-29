@@ -31,6 +31,7 @@ export function CustomerOtp({
   const [verify, verifying] = useVerifyPgCustomerOtpMutation();
   const cooldown = useRemainingSeconds(challenge ? Date.parse(challenge.resendAvailableAt) : 0);
   const remaining = useRemainingSeconds(challenge ? Date.parse(challenge.expiresAt) : 0);
+  const expired = Boolean(challenge && remaining === 0);
   const busy = sending.isLoading || verifying.isLoading;
 
   async function sendCode() {
@@ -78,7 +79,12 @@ export function CustomerOtp({
       spacing={2}
       onSubmit={(event) => {
         event.preventDefault();
-        if (!busy) void (challenge ? checkCode() : sendCode());
+        if (busy) return;
+        if (!challenge || expired) {
+          if (cooldown === 0) void sendCode();
+          return;
+        }
+        void checkCode();
       }}
     >
       <Typography variant="h6" component="h3">
@@ -91,22 +97,25 @@ export function CustomerOtp({
           label={msg.otp}
           type="password"
           value={otp}
-          disabled={busy}
+          disabled={busy || expired}
           inputProps={{ "data-testid": "pg-customer-otp", inputMode: "numeric", maxLength: 6 }}
           onChange={(event) => {
             setOtp(event.target.value.replace(/\D/g, ""));
             form.clearError("otp");
           }}
-          feedback={form.helperFor("otp", remaining === 0 ? msg.otpExpired : undefined)}
+          feedback={form.helperFor("otp", expired ? msg.otpExpired : msg.otpExpiresIn(remaining))}
         />
       )}
       <Stack direction="row" flexWrap="wrap" gap={1}>
-        <Button testId="pg-customer-otp-submit" variant="contained" type="submit" disabled={busy}>
-          {challenge ? msg.continue : msg.sendOtp}
-        </Button>
+        {(!challenge || !expired) && (
+          <Button testId="pg-customer-otp-submit" variant="contained" type="submit" disabled={busy}>
+            {challenge ? msg.continue : msg.sendOtp}
+          </Button>
+        )}
         {challenge && (
           <Button
             testId="pg-customer-otp-resend"
+            variant={expired ? "contained" : undefined}
             disabled={busy || cooldown > 0}
             onClick={() => void sendCode()}
           >

@@ -1221,10 +1221,12 @@ fun AddAccountScreen(
                     }
                 }
             } else {
+                val stepNumber = state.addStep.coerceIn(0, 2) + 1
                 KitStepperHeader(
                     stageLabel = steps[state.addStep.coerceIn(0, 2)],
-                    currentStep = state.addStep.coerceIn(0, 2) + 1,
+                    currentStep = stepNumber,
                     totalSteps = steps.size,
+                    stepCountLabel = rememberAgentStrings().stepProgressFormat(stepNumber, steps.size),
                 )
 
                 when (state.addStep) {

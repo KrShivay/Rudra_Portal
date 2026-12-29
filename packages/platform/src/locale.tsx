@@ -5,5 +5,9 @@ export { LocaleProvider, bundledLocales, useLocale, type PackFetcher } from "@rd
 
 /** Public portal routes: `/portal/i18n/v1/locales` and `/portal/i18n/v1/packs/:locale?ns=portal`. */
 export function createPackFetcher(apiUrl: string, fetcher: typeof fetch = fetch): PackFetcher {
-  return createSurfacePackFetcher(`${apiUrl.replace(/\/+$/, "")}/portal/i18n/v1`, "portal", fetcher);
+  return createSurfacePackFetcher(
+    `${apiUrl.replace(/\/+$/, "")}/portal/i18n/v1`,
+    "portal",
+    fetcher,
+  );
 }

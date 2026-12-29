@@ -9,9 +9,11 @@ import {
 import { InvoiceDialog, ServicePageLayout, type ServicePageLayoutProps } from "@rd/history";
 import { extractFieldErrors, useLanguage, useLeaveGuard, WalletBalance } from "@rd/platform";
 import {
+  Alert,
   BankMark,
   Box,
   Button,
+  formatDateTime,
   KeyValueList,
   maskPaymentAccount,
   monoSx,
@@ -125,6 +127,10 @@ export function Payout({
     accounts.length === 1 && !isCoolingDown(accounts[0]) ? accounts[0].id : undefined;
   const effectiveAccountId = accountId !== undefined ? accountId : singleAccountId;
   const account = accounts.find(({ id }) => id === effectiveAccountId);
+  const allWaiting = accounts.length > 0 && accounts.every(isCoolingDown);
+  const earliestCooling = accounts
+    .filter((item) => isCoolingDown(item) && item.payoutAllowedAt)
+    .sort((a, b) => Date.parse(a.payoutAllowedAt!) - Date.parse(b.payoutAllowedAt!))[0];
   const daily = Math.max(0, limits.dailyMaxPaise - limits.dailyUsedPaise);
   const max = mode === "imps" ? limits.impsMaxPaise : limits.neftMaxPaise;
   const balance = wallet.currentData?.available ?? wallet.currentData?.balance;
@@ -138,6 +144,9 @@ export function Payout({
       ? { label: quote ? "After this payout" : "After payout amount (before fees)", delta: -debit }
       : undefined;
   const changeDisabled = busy || Boolean(result) || payment.uncertain;
+  useEffect(() => {
+    if (!allWaiting && account && !isCoolingDown(account)) clearError("account");
+  }, [account, allWaiting, clearError]);
   useEffect(() => {
     if (resultState) onPayoutChanged();
   }, [resultState, onPayoutChanged]);
@@ -305,6 +314,26 @@ export function Payout({
                     })}
                   />
                 </MuiThemeProvider>
+                {allWaiting && (
+                  <Alert
+                    severity="info"
+                    data-testid="settlement-payout-all-waiting"
+                    sx={{ gridColumn: "1 / -1" }}
+                    action={
+                      <Button
+                        testId="settlement-payout-waiting-manage"
+                        size="small"
+                        onClick={onAccounts}
+                      >
+                        {msg.manageAccounts}
+                      </Button>
+                    }
+                  >
+                    {earliestCooling?.payoutAllowedAt
+                      ? msg.allAccountsWaiting(formatDateTime(earliestCooling.payoutAllowedAt))
+                      : msg.payoutUnavailable}
+                  </Alert>
+                )}
               </Box>
             ),
             validate: () =>

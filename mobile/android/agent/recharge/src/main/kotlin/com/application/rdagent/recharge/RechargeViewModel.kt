@@ -159,6 +159,8 @@ class RechargeViewModel(
 
 
     private val pendingPollers = mutableMapOf<String, PendingStatusPoller>()
+    private var catalogueRequest = 0
+    private var plansRequest = 0
 
     private fun strings(): RechargeMessageSet = RechargeStrings.forLang(host.language.value)
 
@@ -198,6 +200,9 @@ class RechargeViewModel(
                     todayLoading = false,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(todayLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -222,6 +227,7 @@ class RechargeViewModel(
     }
 
     suspend fun loadCatalogue(kind: RechargeKind = _state.value.kind) {
+        val request = ++catalogueRequest
         _state.update { it.copy(loadingCatalogue = true, catalogueError = null) }
         try {
             val opPath = "${AppRoutes.appListRechargeOperators().path}?${encodeQuery("kind" to kind.apiValue)}"
@@ -238,6 +244,7 @@ class RechargeViewModel(
             } else {
                 emptyList()
             }
+            if (request != catalogueRequest) return
             _state.update {
                 val validOp = if (ops.any { o -> o.code == it.operatorCode }) it.operatorCode else ""
                 val validCircle = if (kind == RechargeKind.PREPAID && circles.any { c -> c.code == it.circleCode }) {
@@ -255,12 +262,18 @@ class RechargeViewModel(
                     catalogueError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == catalogueRequest) {
+                _state.update { it.copy(loadingCatalogue = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = RechargeNavEvent.SessionExpired
                 return
             }
+            if (request != catalogueRequest) return
             _state.update { it.copy(loadingCatalogue = false, catalogueError = error.message) }
         }
     }
@@ -531,6 +544,9 @@ class RechargeViewModel(
                     it.copy(dthInfoLoading = false)
                 }
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(dthInfoLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
@@ -558,6 +574,7 @@ class RechargeViewModel(
             }
             RechargeKind.POSTPAID, RechargeKind.DTH -> return
         }
+        val request = ++plansRequest
         _state.update { it.copy(plansLoading = true, plansError = null) }
         try {
             val items = if (current.kind == RechargeKind.OTT) {
@@ -586,13 +603,20 @@ class RechargeViewModel(
                     pathOverride = "${AppRoutes.appListRechargePlans().path}?$query",
                 ).items
             }
+            if (request != plansRequest) return
             _state.update { it.copy(plans = items, plansLoading = false, plansError = null) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == plansRequest) {
+                _state.update { it.copy(plansLoading = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (error.isSessionExpired) {
                 host.navigator.sessionExpired()
                 _lastNavEvent.value = RechargeNavEvent.SessionExpired
                 return
             }
+            if (request != plansRequest) return
             _state.update { it.copy(plansLoading = false, plansError = error.message) }
         }
     }

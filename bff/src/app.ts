@@ -128,7 +128,11 @@ import { slipContentTypes } from "./modules/credit/types.js";
 import { createHttpCoreClient } from "./core/http-client.js";
 import { createCoreMetrics } from "./core/metrics.js";
 import { createTransactionService } from "./modules/transactions/service.js";
-import { createSseHub, createTransactionEvents } from "./modules/transactions/events.js";
+import {
+  createSseHub,
+  createSseSubscriber,
+  createTransactionEvents,
+} from "./modules/transactions/events.js";
 import { registerTransactionRoutes } from "./modules/transactions/routes.js";
 import type { TransactionService } from "./modules/transactions/types.js";
 import { registerWalletRoutes } from "./modules/wallet/routes.js";
@@ -185,6 +189,9 @@ import { registerSalesJoinersRoutes } from "./modules/sales/joiners-routes.js";
 import { createSalesLeadsService } from "./modules/sales/leads.js";
 import { registerSalesLeadsRoutes } from "./modules/sales/leads-routes.js";
 import { createSalesOverdueService } from "./modules/sales/overdue.js";
+import { registerSalesDsrRoutes } from "./modules/sales/dsr-routes.js";
+import { createReportExports } from "./modules/sales/report-files.js";
+import { registerSalesReportsRoutes } from "./modules/sales/reports-routes.js";
 import { registerSalesOverdueRoutes } from "./modules/sales/overdue-routes.js";
 import { createSalesVisitsService } from "./modules/sales/visits.js";
 import { registerSalesVisitsRoutes } from "./modules/sales/visits-routes.js";
@@ -346,7 +353,12 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
     if (error instanceof OtpRetryError) reply.header("Retry-After", String(error.retryAfter));
     if (problem.status === 429 && !reply.hasHeader("Retry-After"))
       reply.header("Retry-After", String(config.AUTH_WINDOW_SECONDS));
-    logRequestFailure(request, problem, error instanceof ApplicationError ? error : undefined);
+    logRequestFailure(
+      request,
+      problem,
+      error instanceof ApplicationError ? error : undefined,
+      error,
+    );
     if (problem.status >= 500) {
       reportSentryError(error, {
         requestId: request.id,
@@ -1007,11 +1019,7 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         };
   const hub = createSseHub(
     config,
-    () =>
-      observeRedis(
-        new Redis(config.REDIS_URL, { maxRetriesPerRequest: 1, lazyConnect: true }),
-        "subscriber",
-      ),
+    () => observeRedis(createSseSubscriber(config), "subscriber"),
     sse,
   );
   await mountService("support", (api) =>
@@ -1460,6 +1468,25 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       field ? fieldAppGuard : salesWebGuard,
       field,
       salesVisitsService,
+    ),
+  );
+  await mountSalesService("dsr", (api, field) =>
+    registerSalesDsrRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      dependencies.database.db,
+      audit,
+    ),
+  );
+  await mountSalesService("reports", (api, field) =>
+    registerSalesReportsRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      dependencies.database.db,
+      audit,
+      dependencies.database.db && createReportExports(dependencies.database.db, keyring),
     ),
   );
   await mountSalesService("team", (api, field) =>

@@ -203,7 +203,10 @@ export function createOnboardingConfigRepository(db: DB) {
       return write(async (tx) => {
         const draft = await get(tx, id);
         if (draft.status !== "draft")
-          conflict("STAFF_ONBOARDING_CONFIG_CONVERT_TARGET_NOT_DRAFT", "Only drafts can be edited.");
+          conflict(
+            "STAFF_ONBOARDING_CONFIG_CONVERT_TARGET_NOT_DRAFT",
+            "Only drafts can be edited.",
+          );
         if (expectedChecksum && draft.checksum !== expectedChecksum) {
           conflict(
             "STAFF_ONBOARDING_CONFIG_CONVERT_DRAFT_CHECKSUM_CHANGED",

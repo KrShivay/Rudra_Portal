@@ -74,7 +74,11 @@ it("uses the numeric agent code and masked mobile for support", async () => {
   );
   expect(
     await screen.findByText(
-      JSON.stringify({ agentCode: agent.agentCode, maskedMobile: "••••0001" }),
+      JSON.stringify({
+        agentCode: agent.agentCode,
+        maskedMobile: "••••0001",
+        mobile: agent.mobile,
+      }),
     ),
   ).toBeVisible();
 });

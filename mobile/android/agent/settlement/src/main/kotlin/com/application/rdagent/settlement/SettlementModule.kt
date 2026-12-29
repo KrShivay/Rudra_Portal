@@ -61,7 +61,7 @@ object SettlementModule : AgentModule {
 
             LaunchedEffect(vm) {
                 vm.checkStoredPendingRecords()
-                if (state.accountsData == null && !state.loadingAccounts) {
+                if (state.accountsData == null) {
                     vm.loadAccounts()
                 }
             }

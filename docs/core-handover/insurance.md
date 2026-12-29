@@ -15,6 +15,7 @@ Search the insurance renewal report
 | path   | `agentId`      | Yes      | string, uuid                              | —            |
 | header | `X-Request-ID` | Yes      | string                                    | —            |
 | header | `traceparent`  | No       | string                                    | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`                         | —            |
 | Body   | `cursor`       | No       | string, uuid                              | —            |
 | Body   | `limit`        | Yes      | integer, min `1`, max `100`, default `25` | —            |
 | Body   | `search`       | No       | string, min length `1`, max length `100`  | —            |
@@ -185,12 +186,13 @@ Resolve partner renewal redirect URL for a policy
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `agentId`      | Yes      | string, uuid | —            |
-| path   | `id`           | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid      | —            |
+| path   | `id`           | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
 
 ### Request example
 
@@ -288,6 +290,7 @@ Fetch the next payable LIC premium
 | path   | `agentId`      | Yes      | string, uuid                   | —            |
 | header | `X-Request-ID` | Yes      | string                         | —            |
 | header | `traceparent`  | No       | string                         | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo`              | —            |
 | Body   | `policyNumber` | Yes      | string, pattern `^\d{1,20}$`   | —            |
 | Body   | `email`        | Yes      | string, email, max length `50` | —            |
 | Body   | `dateOfBirth`  | Yes      | string, date                   | —            |
@@ -425,12 +428,13 @@ Quote the LIC service fee
 
 ### Request schema
 
-| In     | Field          | Required | Schema       | Applies when |
-| ------ | -------------- | -------- | ------------ | ------------ |
-| path   | `agentId`      | Yes      | string, uuid | —            |
-| header | `X-Request-ID` | Yes      | string       | —            |
-| header | `traceparent`  | No       | string       | —            |
-| Body   | `fetchRef`     | Yes      | string, uuid | —            |
+| In     | Field          | Required | Schema            | Applies when |
+| ------ | -------------- | -------- | ----------------- | ------------ |
+| path   | `agentId`      | Yes      | string, uuid      | —            |
+| header | `X-Request-ID` | Yes      | string            | —            |
+| header | `traceparent`  | No       | string            | —            |
+| header | `X-Agent-Geo`  | No       | JSON `CaptureGeo` | —            |
+| Body   | `fetchRef`     | Yes      | string, uuid      | —            |
 
 ### Request example
 
@@ -551,6 +555,7 @@ Create or replay an LIC premium payment
 | header | `X-Request-ID`    | Yes      | string                                            | —            |
 | header | `traceparent`     | No       | string                                            | —            |
 | header | `Idempotency-Key` | Yes      | string, uuid                                      | —            |
+| header | `X-Agent-Geo`     | No       | JSON `CaptureGeo`                                 | —            |
 | Body   | `fetchRef`        | Yes      | string, uuid                                      | —            |
 | Body   | `expectedTotal`   | Yes      | integer, max `9007199254740991`, greater than `0` | —            |
 | Body   | `clientRef`       | Yes      | string, uuid                                      | —            |

@@ -32,9 +32,30 @@ let currentGeoFix: GeoFix | null = null;
 
 const geoListeners = new Set<() => void>();
 
-export function setGeoFix(fix: GeoFix | null): void {
+// Set while an outdated fix is being replaced. Requests wait for it instead of failing without X-Geo.
+let geoRenewal: { promise: Promise<void>; done: () => void } | undefined;
+
+export function setGeoFix(fix: GeoFix | null, renewing = false): void {
   currentGeoFix = fix;
+  if (renewing && !fix) {
+    if (!geoRenewal) {
+      let done = () => {};
+      const promise = new Promise<void>((resolve) => (done = resolve));
+      geoRenewal = { promise, done };
+    }
+  } else {
+    geoRenewal?.done();
+    geoRenewal = undefined;
+  }
   geoListeners.forEach((listener) => listener());
+}
+
+// The location gate checks the age of the fix here, so the first request after a sleep cannot
+// leave with an outdated one before the gate's timer runs.
+let geoCheck: (() => void) | undefined;
+
+export function setGeoCheck(check: (() => void) | undefined): void {
+  geoCheck = check;
 }
 
 export function subscribeGeoFix(listener: () => void): () => void {
@@ -95,6 +116,8 @@ export const portalBaseQuery: BaseQueryFn<
   FetchBaseQueryMeta
 > = async (args, api, options) => {
   const settings = api.extra as ClientOptions;
+  geoCheck?.();
+  if (geoRenewal) await geoRenewal.promise;
   const query = fetchBaseQuery({
     baseUrl: settings.apiUrl,
     credentials: "include",
@@ -103,7 +126,9 @@ export const portalBaseQuery: BaseQueryFn<
       headers.set("X-Requested-With", "portal");
       headers.set("X-Client", clientHeader);
       const baseLanguage =
-        typeof document !== "undefined" ? document.documentElement.dataset?.rdBaseLanguage : undefined;
+        typeof document !== "undefined"
+          ? document.documentElement.dataset?.rdBaseLanguage
+          : undefined;
       const language =
         baseLanguage === "hi" || baseLanguage === "en"
           ? baseLanguage

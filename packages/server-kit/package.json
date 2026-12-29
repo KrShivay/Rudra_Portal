@@ -20,6 +20,10 @@
       "types": "./src/shutdown.d.ts",
       "default": "./src/shutdown.js"
     },
+    "./error-tag": {
+      "types": "./src/error-tag.d.ts",
+      "default": "./src/error-tag.js"
+    },
     "./request-id": {
       "types": "./src/request-id.d.ts",
       "default": "./src/request-id.js"
@@ -63,6 +67,14 @@
     "./permissions": {
       "types": "./src/permissions.d.ts",
       "default": "./src/permissions.js"
+    },
+    "./sales-reports": {
+      "types": "./src/sales-reports.d.ts",
+      "default": "./src/sales-reports.js"
+    },
+    "./sales-visibility": {
+      "types": "./src/sales-visibility.d.ts",
+      "default": "./src/sales-visibility.js"
     },
     "./csv": {
       "types": "./src/csv.d.ts",

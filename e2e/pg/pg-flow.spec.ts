@@ -27,6 +27,8 @@ async function fillPayment(page: Page, amount: string, method: "card" | "net-ban
   await panel.getByTestId("pg-collect-mobile").fill("9876543210");
   if (method === "card") {
     await panel.getByTestId("pg-collect-bin").fill("400000");
+    await panel.getByTestId("pg-collect-biller").click();
+    await page.getByTestId("pg-collect-biller-other").click();
     await panel.getByTestId("pg-collect-last-four").fill("1234");
   } else {
     await panel.getByTestId("pg-collect-method").click();

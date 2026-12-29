@@ -511,7 +511,8 @@ export async function registerDmtRoutes(
       );
       if (!done) return;
       await deps.database.db
-        .delete(dmtBeneficiaryAccounts)
+        .update(dmtBeneficiaryAccounts)
+        .set({ removedAt: new Date() })
         .where(eq(dmtBeneficiaryAccounts.beneficiaryId, r.params.id))
         .catch(() => undefined);
       return reply.code(204).send(null);

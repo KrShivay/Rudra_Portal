@@ -69,19 +69,19 @@ object UpiModule : AgentModule {
                 if (handoffAmount != null && handoffAmount > 0L) {
                     vm.prefillFromHandoff(handoffAmount)
                 }
-                if (state.limits == null && !state.loadingLimits) {
+                if (state.limits == null) {
                     vm.loadLimits()
                 }
-                if (state.dynamicQrLimits == null && !state.loadingDynamicQrLimits) {
+                if (state.dynamicQrLimits == null) {
                     vm.loadDynamicQrLimits()
                 }
             }
 
             LaunchedEffect(state.tab) {
-                if (state.tab == UpiTab.HISTORY && state.historyItems.isEmpty() && !state.loadingHistory) {
+                if (state.tab == UpiTab.HISTORY && state.historyItems.isEmpty()) {
                     vm.loadHistory()
                 }
-                if (state.tab == UpiTab.DYNAMIC_QR && state.dynamicQrLimits == null && !state.loadingDynamicQrLimits) {
+                if (state.tab == UpiTab.DYNAMIC_QR && state.dynamicQrLimits == null) {
                     vm.loadDynamicQrLimits()
                 }
             }

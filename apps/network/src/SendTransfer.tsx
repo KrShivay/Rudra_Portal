@@ -30,6 +30,7 @@ import {
 } from "@rd/platform";
 import {
   Alert,
+  AmountBreakdown,
   ApiOutcomeDialog,
   Button,
   fieldWidth,
@@ -331,11 +332,11 @@ export function SendTransfer({
             <SummaryCard
               testId={reversal ? "network-reversal-member" : "network-transfer-recipient"}
               title={reversal ? msg.member : "Recipient"}
-              name={recipient.name ?? recipient.id}
+              name={(step === 2 && quote?.recipient.name) || recipient.name || recipient.id}
               avatar={<ServiceIcon name="hub" />}
               detail={
                 <Box component="span" sx={monoSx}>
-                  {recipient.mobile}
+                  {(step === 2 && quote?.recipient.mobile) || recipient.mobile}
                   {reversal && memberBalance !== undefined && ` · ${money(memberBalance)}`}
                 </Box>
               }
@@ -630,31 +631,39 @@ export function SendTransfer({
             label: reversal ? msg.review : "Review and confirm",
             content: quote && (
               <Stack data-testid="network-transfer-review" ref={formRef} spacing={2}>
-                <KeyValueList
+                <AmountBreakdown
+                  testId={reversal ? "network-reversal-breakdown" : "network-transfer-breakdown"}
+                  label={reversal ? msg.review : "Transfer breakdown"}
                   rows={
                     reversal
                       ? [
-                          { label: msg.member, value: quote.recipient.name },
-                          { label: msg.memberDebit, value: money(quote.total) },
-                          { label: msg.walletCredit, value: money(quote.total) },
-                          ...(remarks.trim()
-                            ? [{ label: msg.remarks, value: remarks.trim() }]
-                            : []),
+                          { label: msg.memberDebit, value: quote.total },
+                          { label: msg.walletCredit, value: quote.total, emphasized: true },
                         ]
                       : [
-                          { label: "Recipient", value: quote.recipient.name },
-                          { label: "Mobile number", value: quote.recipient.mobile },
-                          { label: "Amount", value: money(quote.amount) },
-                          { label: "Service fee", value: money(quote.fee) },
-                          { label: "Total wallet debit", value: money(quote.total) },
-                          {
-                            label: "Transfer limits",
-                            value: `${money(quote.minAmount)}–${money(quote.maxAmount)}`,
-                          },
-                          ...(remarks.trim() ? [{ label: "Remarks", value: remarks.trim() }] : []),
+                          { label: "Amount", value: quote.amount },
+                          { label: "Service fee", value: quote.fee },
+                          { label: "Total wallet debit", value: quote.total, emphasized: true },
                         ]
                   }
                 />
+                {(!reversal || remarks.trim()) && (
+                  <KeyValueList
+                    rows={[
+                      ...(reversal
+                        ? []
+                        : [
+                            {
+                              label: "Transfer limits",
+                              value: `${money(quote.minAmount)}–${money(quote.maxAmount)}`,
+                            },
+                          ]),
+                      ...(remarks.trim()
+                        ? [{ label: reversal ? msg.remarks : "Remarks", value: remarks.trim() }]
+                        : []),
+                    ]}
+                  />
+                )}
                 <SensitiveInput
                   testId={reversal ? "network-reversal-tpin" : "network-transfer-tpin"}
                   name="tpin"

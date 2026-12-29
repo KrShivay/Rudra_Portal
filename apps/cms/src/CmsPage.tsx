@@ -104,7 +104,7 @@ function CmsPage() {
         sx={{ minWidth: 0 }}
       >
         <Box hidden={tab !== "collect"}>
-          <Collect />
+          <Collect active={tab === "collect"} />
         </Box>
         <CashPickup active={tab === "pickup"} />
         {tab === "today" && <CmsReports />}

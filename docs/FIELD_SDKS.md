@@ -1,4 +1,4 @@
-# P9 Field SDKs: dynamic forms, camera and location
+# Field SDKs: dynamic forms, camera and location
 
 Design and decisions for the Android field SDKs. The open queue is only in the project plan. Rules are in the project rules. Gradle modules are under `mobile/android` ([README](../mobile/android/README.md)). Config semantics are in [contracts/sdk-config](../contracts/sdk-config/README.md).
 

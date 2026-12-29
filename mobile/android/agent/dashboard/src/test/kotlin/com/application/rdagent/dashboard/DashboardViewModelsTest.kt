@@ -282,6 +282,23 @@ class DashboardViewModelsTest {
     }
 
     @Test
+    fun olderReceiptAnswerCannotReplaceTheNewerOne() = runTest {
+        lateinit var vm: ReceiptViewModel
+        val host = FakeDashboardHost(
+            handler = { path ->
+                val id = path.substringAfterLast("/")
+                // The agent opens t2 while the answer for t1 is still on its way.
+                if (id == "t1") kotlinx.coroutines.runBlocking { vm.load("t2") }
+                okJson("""{"id":"$id","service":"recharge","amount":19900,"state":"success","reason":null,"partnerRef":"OP1","createdAt":"2026-12-12T10:00:00Z","updatedAt":"2026-12-12T10:00:00Z","completedAt":"2026-12-12T10:00:00Z","reversedAt":null}""")
+            },
+        )
+        vm = ReceiptViewModel(host)
+        vm.load("t1")
+        assertEquals("t2", vm.state.value.transactionId)
+        assertFalse(vm.state.value.loading)
+    }
+
+    @Test
     fun receiptLoadsAndMapsError() = runTest {
         var fail = false
         val host = FakeDashboardHost(
@@ -468,5 +485,56 @@ class DashboardViewModelsTest {
         val host = FakeDashboardHost({ error("no call expected") }, enabledServices = setOf("recharge", "dmt"))
 
         assertEquals(setOf("recharge", "bc", "credit"), ReportsViewModel(host).availableServices.toSet())
+    }
+
+    @Test
+    fun homeAndProfileReloadAfterCancellation() = runTest {
+        var cancelHome = true
+        var cancelProfile = true
+        val host = FakeDashboardHost(
+            handler = { path ->
+                when {
+                    path.startsWith("/app/wallet/v1/wallet") -> {
+                        if (cancelHome) {
+                            cancelHome = false
+                            throw kotlinx.coroutines.CancellationException("left home")
+                        }
+                        okJson("""{"currency":"INR","balance":1000,"held":0,"available":1000,"asOf":"2026-12-12T10:00:00Z"}""")
+                    }
+                    path.startsWith("/app/dashboard/v1/dashboard/summary") ->
+                        okJson("""{"asOf":"2026-12-12T10:00:00Z","today":{"volume":20000,"count":2,"success":1,"pending":1,"failed":0,"reversed":0,"successRate":0.5},"yesterday":{"volume":10000,"count":1},"last7Days":[],"serviceMix":[],"todayReview":[]}""")
+                    path.startsWith("/app/dashboard/v1/home") ->
+                        okJson("""{"tiles":[],"banners":[],"notices":[],"recentTransactions":[]}""")
+                    path.startsWith("/app/transactions/v1/transactions") -> okJson("""{"items":[],"nextCursor":null}""")
+                    path.startsWith("/app/dashboard/v1/profile") -> {
+                        if (cancelProfile) {
+                            cancelProfile = false
+                            throw kotlinx.coroutines.CancellationException("left profile")
+                        }
+                        okJson("""{"id":"u1","name":"Agent","mobile":"9876543210","status":"active","role":"agent","createdAt":"2026-01-01T00:00:00Z","entitlements":["recharge"],"factors":{"pinSet":true,"tpinSet":true,"tpinChangedAt":null},"moneyBlockedUntil":null}""")
+                    }
+                    path.startsWith("/app/profile/v1/me/profile/details") ->
+                        okJson("""{"ownerName":"Agent","mobileLast4":"3210","businessName":"Shop","email":null,"address":null,"updatedAt":null}""")
+                    path.startsWith("/app/profile/v1/me/profile/terms") ->
+                        okJson("""{"documents":[{"document":"terms","currentVersion":"2.0","acceptedVersion":"2.0","acceptedAt":"2026-12-12T10:00:00Z"}]}""")
+                    else -> okJson("{}")
+                }
+            },
+        )
+        val homeVm = HomeViewModel(host)
+        runCatching { homeVm.load(isRefresh = false) }
+        assertFalse(homeVm.state.value.loading)
+        assertNull(homeVm.state.value.error)
+        homeVm.load(isRefresh = false)
+        assertFalse(homeVm.state.value.loading)
+        assertEquals(1000L, homeVm.state.value.wallet?.available)
+
+        val profileVm = ProfileViewModel(host)
+        runCatching { profileVm.load() }
+        assertNull(profileVm.state.value.error)
+        assertNull(profileVm.state.value.outcomeError)
+        profileVm.load()
+        assertFalse(profileVm.state.value.loading)
+        assertEquals("u1", profileVm.state.value.profile?.id)
     }
 }

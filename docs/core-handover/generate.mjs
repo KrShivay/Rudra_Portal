@@ -312,7 +312,13 @@ function renderOperation(operation, method, path, example) {
   assert(example, `${label}: missing example for ${operation.operationId}`);
   const requestId = example.request.headers["X-Request-ID"];
   const rows = operation.parameters.map((p) =>
-    tableRow(p.in, code(p.name), p.required ? "Yes" : "No", describe(p.schema), "—"),
+    tableRow(
+      p.in,
+      code(p.name),
+      p.required ? "Yes" : "No",
+      p.schema ? describe(p.schema) : "JSON " + describe(p.content["application/json"].schema),
+      "—",
+    ),
   );
   const bodySchema = operation.requestBody?.content["application/json"].schema;
   if (bodySchema) rows.push(...bodyRows(bodySchema));
@@ -324,7 +330,13 @@ function renderOperation(operation, method, path, example) {
   let behavior = "The Core contract defines no idempotency key for this operation.";
   const isReviewWrite = isCreate && path.startsWith("/v1/kyc/reviews/");
   const isOnboardingWrite = isCreate && path.startsWith("/v1/onboarding/");
-  if (isReviewWrite)
+  if (isCreate && (path.startsWith("/v1/kyc/reasons") || path.includes("/registration/")))
+    behavior =
+      "Send an idempotency key equal to `clientRef`. Replay the same step or catalogue write with the same key and body to recover the original result.";
+  else if (isCreate && (path.endsWith("/dispatches") || path.endsWith("/depositions")))
+    behavior =
+      "Send an idempotency key equal to `clientRef`. Replay the same request or read the resource using `clientRef` as its ID.";
+  else if (isReviewWrite)
     behavior =
       "Send an idempotency key equal to `clientRef`. Replay the same request with the same key to recover the original successful response. The key is scoped to the review.";
   else if (isOnboardingWrite)

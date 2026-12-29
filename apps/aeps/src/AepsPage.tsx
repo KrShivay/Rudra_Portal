@@ -121,20 +121,54 @@ function Aeps() {
                   sx={{ alignSelf: "flex-start" }}
                 />
               )}
-              <SegmentedTabs
-                testId="aeps-navigation"
-                revealOptions
-                label={msg.servicesLabel}
-                value={tab}
-                onChange={selectTab}
-                tabs={tabs.map((value) => ({
-                  value,
-                  label: value === "today" ? msg.today : msg.kindLabels[value],
-                  id: id + value,
-                  panelId: id + "-panel",
-                  disabled: busy && value !== tab,
-                }))}
-              />
+              <Stack
+                direction={{ xs: "column", md: "row" }}
+                spacing={1.5}
+                alignItems={{ xs: "stretch", md: "flex-end" }}
+                justifyContent="space-between"
+                sx={{ minWidth: 0, maxWidth: "100%" }}
+              >
+                <Stack spacing={0.5} sx={{ minWidth: 0, flex: 1 }}>
+                  <Typography
+                    component="h2"
+                    variant="body2"
+                    fontWeight={600}
+                    color="text.secondary"
+                    data-testid="aeps-transaction-type-heading"
+                  >
+                    {msg.transactionType}
+                  </Typography>
+                  <SegmentedTabs
+                    testId="aeps-navigation"
+                    revealOptions
+                    label={msg.servicesLabel}
+                    value={tab === "today" ? false : tab}
+                    onChange={selectTab}
+                    tabs={kinds.map((value) => ({
+                      value,
+                      label: msg.kindLabels[value],
+                      id: id + value,
+                      panelId: id + "-panel",
+                      disabled: busy && value !== tab,
+                    }))}
+                  />
+                </Stack>
+                <SegmentedTabs
+                  testId="aeps-history-navigation"
+                  label={msg.today}
+                  value={tab === "today" && "today"}
+                  onChange={selectTab}
+                  tabs={[
+                    {
+                      value: "today",
+                      label: msg.today,
+                      id: id + "today",
+                      panelId: id + "-panel",
+                      disabled: busy && tab !== "today",
+                    },
+                  ]}
+                />
+              </Stack>
             </Stack>
           )
         }

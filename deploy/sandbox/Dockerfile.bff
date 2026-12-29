@@ -14,4 +14,4 @@ RUN groupadd -r -g 10001 rudra \
 WORKDIR /app
 COPY --from=builder --chown=rudra:rudra /out /app
 USER rudra
-CMD ["node", "dist/server.js"]
+CMD ["node", "--max-old-space-size=640", "dist/server.js"]

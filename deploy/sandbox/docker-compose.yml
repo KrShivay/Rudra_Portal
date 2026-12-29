@@ -197,7 +197,7 @@ services:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
-    command: ["node", "dist/server.js"]
+    command: ["node", "--max-old-space-size=640", "dist/server.js"]
     healthcheck:
       test:
         [

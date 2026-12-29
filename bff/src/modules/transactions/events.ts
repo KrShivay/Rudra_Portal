@@ -80,9 +80,18 @@ export interface SseSubscriber {
   quit(): Promise<unknown>;
 }
 
+// The ready check sends INFO, which fails once a first subscription has gone through and then
+// drops the others that were waiting for the connection.
+export const createSseSubscriber = (config: Config) =>
+  new Redis(config.REDIS_URL, {
+    maxRetriesPerRequest: 1,
+    lazyConnect: true,
+    enableReadyCheck: false,
+  });
+
 export function createSseHub(
   config: Config,
-  factory: () => SseSubscriber = () => new Redis(config.REDIS_URL, { maxRetriesPerRequest: 1 }),
+  factory: () => SseSubscriber = () => createSseSubscriber(config),
   connections?: Pick<Gauge, "inc" | "dec">,
 ) {
   const subscriber = factory();

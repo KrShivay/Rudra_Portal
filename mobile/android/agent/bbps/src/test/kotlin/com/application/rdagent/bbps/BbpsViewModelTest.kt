@@ -21,6 +21,7 @@ import com.application.rdagent.common.net.AppTransport
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -467,6 +468,63 @@ class BbpsViewModelTest {
         vm.resumePending(PendingMoneyRecord("bbps", "key-1", "/app/transactions/v1/transactions", "not json", 0L))
         assertEquals(BbpsStrings.en.cannotResumeTitle, vm.state.value.outcomeDialog?.title)
         assertFalse(vm.state.value.submitting)
+    }
+
+    @Test
+    fun loadConsentResetsLoadingWhenCancelledAndSecondVisitLoads() = runTest {
+        var cancelFirst = true
+        val host = FakeBbpsHost(
+            getHandler = { path ->
+                if (path == "/app/bbps/v1/consent") {
+                    if (cancelFirst) {
+                        cancelFirst = false
+                        throw kotlinx.coroutines.CancellationException("left screen")
+                    }
+                    ok("""{"status":"accepted","message":"Accepted","acceptedAt":"2026-12-14T10:00:00Z"}""")
+                } else if (path == "/app/bbps/v1/categories") {
+                    ok("""{"items":[{"code":"ELEC","name":"Electricity"}]}""")
+                } else {
+                    ok("""{"items":[]}""")
+                }
+            },
+        )
+        val vm = BbpsViewModel(host)
+        runCatching { vm.loadConsent() }
+        assertFalse(vm.state.value.consentLoading)
+        vm.loadConsent()
+        assertEquals(BbpsConsentStatus.ACCEPTED, vm.state.value.consentStatus)
+        assertEquals(listOf("ELEC"), vm.state.value.categories.map { it.code })
+    }
+
+    @Test
+    fun loadCategoriesIgnoresStaleResponseWhenOverlapped() = runTest {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var callIndex = 0
+        val host = FakeBbpsHost(
+            getHandler = { path ->
+                if (path == "/app/bbps/v1/categories") {
+                    val idx = ++callIndex
+                    if (idx == 1) {
+                        started.countDown()
+                        release.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                        ok("""{"items":[{"code":"OLD","name":"Old"}]}""")
+                    } else {
+                        ok("""{"items":[{"code":"NEW","name":"New"}]}""")
+                    }
+                } else {
+                    ok("""{"items":[]}""")
+                }
+            },
+        )
+        val vm = BbpsViewModel(host)
+        val first = launch(kotlinx.coroutines.Dispatchers.IO) { vm.loadCategories() }
+        started.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        vm.loadCategories()
+        assertEquals(listOf("NEW"), vm.state.value.categories.map { it.code })
+        release.countDown()
+        first.join()
+        assertEquals(listOf("NEW"), vm.state.value.categories.map { it.code })
     }
 
     private fun withoutTpin(body: String) =

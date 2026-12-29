@@ -254,3 +254,59 @@ it("shows all required profile field errors on empty submit, focuses first field
   expect(screen.getByText("Enter a 6 digit PIN code.")).toBeVisible();
   expect(document.activeElement).toBe(businessInput);
 });
+
+it("distinguishes loading, empty and failed postal lookups and keeps typed address on retry", async () => {
+  let attempt = 0;
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await open(DetailsPage, {
+    url: "/profile/details",
+    requireActive: true,
+    handlers: [
+      http.get(`${apiUrl}/portal/profile/v1/me/profile/postal/:pinCode`, async ({ params }) => {
+        if (params.pinCode === "222222") {
+          return HttpResponse.json({ pinCode: "222222", offices: [] });
+        }
+        attempt += 1;
+        if (attempt === 1) {
+          await hold;
+          return HttpResponse.json({ code: "SERVICE_UNAVAILABLE" }, { status: 503 });
+        }
+        return HttpResponse.json({
+          pinCode: "110001",
+          offices: [{ postOffice: "Parliament Street", district: "New Delhi", state: "Delhi" }],
+        });
+      }),
+    ],
+  });
+  const business = await screen.findByLabelText(/Business or shop name/);
+  const line1 = screen.getByLabelText(/Address line 1/);
+  const pin = screen.getByLabelText(/PIN code/);
+  fireEvent.change(business, { target: { value: "Fixture Traders" } });
+  fireEvent.change(line1, { target: { value: "12 Market Road" } });
+  fireEvent.change(pin, { target: { value: "110001" } });
+
+  expect((await screen.findAllByText("Checking PIN code…")).length).toBeGreaterThan(0);
+  fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+  expect(await screen.findByText("Wait for the PIN code lookup to finish.")).toBeVisible();
+  expect(screen.queryByText("Choose a post office.")).toBeNull();
+
+  release();
+  expect(await screen.findByText("Could not look up this PIN code. Try again.")).toBeVisible();
+  expect(screen.queryByText("We could not find this PIN code.")).toBeNull();
+  expect(line1).toHaveValue("12 Market Road");
+  expect(business).toHaveValue("Fixture Traders");
+  expect(pin).toHaveValue("110001");
+
+  fireEvent.click(screen.getByTestId("profile-details-pin-retry"));
+  const select = await screen.findByRole("button", { name: /Post office/ });
+  await waitFor(() => expect(select).not.toHaveAttribute("aria-disabled", "true"));
+  expect(line1).toHaveValue("12 Market Road");
+  expect(business).toHaveValue("Fixture Traders");
+
+  fireEvent.change(pin, { target: { value: "222222" } });
+  expect(await screen.findByText("We could not find this PIN code.")).toBeVisible();
+  expect(screen.queryByTestId("profile-details-pin-retry")).toBeNull();
+});

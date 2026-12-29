@@ -110,9 +110,15 @@ export default function SecuritySettingsPage() {
                   )
                 }
               >
-                <MenuItem value="off" data-testid="admin-security-enforcement-off">off</MenuItem>
-                <MenuItem value="log_only" data-testid="admin-security-enforcement-log-only">log_only</MenuItem>
-                <MenuItem value="enforce" data-testid="admin-security-enforcement-enforce">enforce</MenuItem>
+                <MenuItem value="off" data-testid="admin-security-enforcement-off">
+                  off
+                </MenuItem>
+                <MenuItem value="log_only" data-testid="admin-security-enforcement-log-only">
+                  log_only
+                </MenuItem>
+                <MenuItem value="enforce" data-testid="admin-security-enforcement-enforce">
+                  enforce
+                </MenuItem>
               </TextField>
               <FormControlLabel
                 control={

@@ -309,10 +309,23 @@ export function PaymentBreakdown({
     { label: "Collect from customer", value: total, emphasized: true },
     { label: "Wallet debit", value: total, emphasized: true },
   ];
+  return <AmountBreakdown label="Payment breakdown" rows={rows} testId={testId} />;
+}
+
+/** Amounts in paise in one right-aligned column; emphasized rows are the totals. */
+export function AmountBreakdown({
+  label,
+  rows,
+  testId,
+}: {
+  label: string;
+  rows: readonly { label: string; value: number; emphasized?: boolean }[];
+  testId?: string;
+}) {
   return (
     <Paper
       component="section"
-      aria-label="Payment breakdown"
+      aria-label={label}
       data-testid={testId}
       variant="outlined"
       sx={{

@@ -12,6 +12,7 @@ import {
 import { describeApiError, useLanguage, useLeaveGuard, useOutcomeSupport } from "@rd/platform";
 import {
   Alert,
+  BankMark,
   Box,
   Button,
   KeyValueList,
@@ -19,6 +20,8 @@ import {
   Stack,
   StatusBadge,
   SupportStrip,
+  tabularNumerals,
+  TickMeter,
   Typography,
   useRemainingSeconds,
 } from "@rd/ui";
@@ -110,7 +113,21 @@ export function QrPanel({
   const [cancel, cancelling] = useCancelUpiCollectionMutation();
   const collection = newest(initial, local, current) ?? initial;
   const { status } = collection;
-  const remaining = useRemainingSeconds(Date.parse(collection.expiresAt));
+  const [, setVisibilityTick] = useState(0);
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (!document.hidden) setVisibilityTick((tick) => tick + 1);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
+  }, []);
+  const expiresMs = Date.parse(collection.expiresAt);
+  const createdMs = Date.parse(collection.createdAt);
+  const remaining = useRemainingSeconds(status === "pending" ? expiresMs : 0);
+  const totalSeconds =
+    Number.isFinite(createdMs) && Number.isFinite(expiresMs) && expiresMs > createdMs
+      ? Math.max(1, Math.round((expiresMs - createdMs) / 1000))
+      : Math.max(1, remaining);
   const interval = pollInterval(collection);
   const unresolved = status === "pending" || status === "expired";
   const monitoringEnded = unresolved && interval === 0;
@@ -180,7 +197,7 @@ export function QrPanel({
 
   return frame(
     <Paper data-testid="upi-qr-result" variant="outlined" sx={{ p: { xs: 2, sm: 3 }, minWidth: 0 }}>
-      <Stack spacing={2.5} alignItems="center">
+      <Stack spacing={2} alignItems="center">
         <Stack
           direction="row"
           gap={1}
@@ -195,37 +212,115 @@ export function QrPanel({
           <StatusBadge status={badge.badge} label={badge.label} />
         </Stack>
         {status === "pending" ? (
-          <>
-            {remaining > 0 ? (
+          remaining > 0 ? (
+            <Stack
+              direction={{ xs: "column", sm: "row" }}
+              spacing={2.5}
+              alignItems={{ xs: "center", sm: "flex-start" }}
+              width="100%"
+            >
               <Box
                 role="img"
                 data-testid="upi-qr-image"
                 aria-label={`UPI QR code for ${amountLabel(collection.payable)}`}
-                sx={{ bgcolor: "common.white", p: 2, borderRadius: 2, lineHeight: 0 }}
+                sx={{
+                  bgcolor: "common.white",
+                  p: 2,
+                  borderRadius: 2,
+                  lineHeight: 0,
+                  flexShrink: 0,
+                }}
               >
                 <QRCode value={collection.qrPayload} size={220} />
               </Box>
-            ) : (
+              <Stack spacing={1.5} sx={{ flex: 1, minWidth: 0, width: "100%" }}>
+                <Typography variant="h4" component="p" fontWeight={700} sx={tabularNumerals}>
+                  {amountLabel(collection.payable)}
+                </Typography>
+                <Stack spacing={0.75} data-testid="upi-qr-expiry-group">
+                  <Typography
+                    variant="h6"
+                    component="p"
+                    role="timer"
+                    data-testid="upi-qr-timer"
+                    fontWeight={700}
+                    color={remaining <= 20 ? "warning.main" : "text.primary"}
+                    sx={tabularNumerals}
+                  >
+                    {`Expires in ${clock(remaining)}`}
+                  </Typography>
+                  <TickMeter
+                    label={msg.qrValidityRemaining}
+                    value={remaining}
+                    max={totalSeconds}
+                    valueText={clock(remaining)}
+                  />
+                  {remaining <= 20 && (
+                    <Typography
+                      variant="body2"
+                      fontWeight={600}
+                      color="warning.main"
+                      data-testid="upi-qr-expiring-soon"
+                    >
+                      {msg.qrExpiringSoon}
+                    </Typography>
+                  )}
+                </Stack>
+                <Box sx={{ width: "100%" }}>
+                  <KeyValueList rows={rows} />
+                </Box>
+                <Stack
+                  direction="row"
+                  spacing={1}
+                  alignItems="center"
+                  flexWrap="wrap"
+                  data-testid="upi-qr-scan-instructions"
+                >
+                  <Stack direction="row" spacing={0.5} alignItems="center" aria-hidden="true">
+                    <BankMark name="HDFC Bank" code="HDFC" size="small" />
+                    <BankMark name="ICICI Bank" code="ICIC" size="small" />
+                    <BankMark name="State Bank of India" code="SBIN" size="small" />
+                    <BankMark name="Paytm Payments Bank" code="PYTM" size="small" />
+                  </Stack>
+                  <Typography
+                    variant="body2"
+                    color="text.secondary"
+                    sx={{ flex: 1, minWidth: 180 }}
+                  >
+                    The customer scans this QR with any UPI app. Please do not refresh this page.
+                  </Typography>
+                </Stack>
+              </Stack>
+            </Stack>
+          ) : (
+            <>
               <Alert severity="warning" data-testid="upi-qr-validity-ended" sx={{ width: "100%" }}>
                 Expired. Do not collect payment.
               </Alert>
-            )}
-            <Typography variant="h4" component="p" fontWeight={700}>
-              {amountLabel(collection.payable)}
-            </Typography>
-            <Typography
-              role="timer"
-              data-testid="upi-qr-timer"
-              color={remaining <= 20 ? "warning.main" : "text.secondary"}
-            >
-              {remaining > 0 ? `Expires in ${clock(remaining)}` : "QR validity ended"}
-            </Typography>
-            {remaining > 0 && (
-              <Typography variant="body2" color="text.secondary" textAlign="center">
-                The customer scans this QR with any UPI app. Please do not refresh this page.
+              <Typography variant="h4" component="p" fontWeight={700} sx={tabularNumerals}>
+                {amountLabel(collection.payable)}
               </Typography>
-            )}
-          </>
+              <Stack spacing={0.75} width="100%" data-testid="upi-qr-expiry-group">
+                <Typography
+                  variant="h6"
+                  component="p"
+                  role="timer"
+                  data-testid="upi-qr-timer"
+                  fontWeight={700}
+                  color="warning.main"
+                  sx={tabularNumerals}
+                >
+                  QR validity ended
+                </Typography>
+                <TickMeter
+                  label={msg.qrValidityRemaining}
+                  value={0}
+                  max={totalSeconds}
+                  valueText={clock(0)}
+                />
+              </Stack>
+            </>
+          )
         ) : (
           (done || collection.message) && (
             <Alert
@@ -293,9 +388,11 @@ export function QrPanel({
             Automatic status checks have ended.
           </Alert>
         )}
-        <Box sx={{ width: "100%" }}>
-          <KeyValueList rows={rows} />
-        </Box>
+        {(status !== "pending" || remaining === 0) && (
+          <Box sx={{ width: "100%" }}>
+            <KeyValueList rows={rows} />
+          </Box>
+        )}
         {failure && (
           <Alert severity="error" data-testid="upi-qr-error" sx={{ width: "100%" }}>
             {failure}

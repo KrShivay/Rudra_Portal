@@ -51,8 +51,10 @@ test("admin creates, edits, previews, publishes, and rolls back SDK brand config
   await expect(page.getByTestId("admin-sdk-brand-preview-dark")).toBeVisible();
 
   // Update palette and app name, then save draft.
-  await page.getByTestId("admin-sdk-brand-app-name-en").fill("RudraPay E2E");
-  await page.getByTestId("admin-sdk-brand-palette-select").selectOption("petrol-teal");
+  // A new name each run: publishing the same content again would have no changes to list.
+  await page.getByTestId("admin-sdk-brand-app-name-en").fill(`RudraPay E2E ${Date.now()}`);
+  await page.getByTestId("admin-sdk-brand-palette-field").getByRole("button").click();
+  await page.getByTestId("admin-sdk-brand-palette-option-petrol-teal").click();
   await page.getByTestId("admin-sdk-config-save").click();
   await expect(page.getByTestId("admin-sdk-config-notice")).toBeVisible();
 

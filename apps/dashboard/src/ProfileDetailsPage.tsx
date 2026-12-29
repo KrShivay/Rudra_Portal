@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { MenuItem, TextField } from "@mui/material";
 import {
@@ -44,9 +44,24 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
   const [message, setMessage] = useState<{ severity: "success" | "error"; text: string }>();
   const pinReady = /^[1-9][0-9]{5}$/.test(pinCode);
   const postal = useLookupPostalCodeQuery({ pinCode }, { skip: !pinReady });
-  const offices = pinReady && !postal.isFetching ? (postal.currentData?.offices ?? []) : [];
+  const pinLoading = pinReady && postal.isFetching;
+  const offices = pinReady && !pinLoading ? (postal.currentData?.offices ?? []) : [];
   const office = offices.find((item) => item.postOffice === postOffice);
-  const pinUnknown = pinReady && postal.isError;
+  const postalStatus =
+    postal.error && typeof postal.error === "object" && "status" in postal.error
+      ? postal.error.status
+      : undefined;
+  const pinNotFound =
+    pinReady &&
+    !pinLoading &&
+    ((postal.isError && postalStatus === 404) ||
+      (!postal.isError && Boolean(postal.currentData) && offices.length === 0));
+  const pinFailed = pinReady && !pinLoading && postal.isError && postalStatus !== 404;
+  const prevPinLoading = useRef(false);
+  useEffect(() => {
+    if (prevPinLoading.current && !pinLoading) clearError("pinCode");
+    prevPinLoading.current = pinLoading;
+  }, [pinLoading, clearError]);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -56,8 +71,17 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
       businessName: businessName.trim().length < 2 ? msg.businessNameRequired : undefined,
       email: email.trim() && !emailPattern.test(email.trim()) ? msg.emailInvalid : undefined,
       line1: line1.trim().length < 3 ? msg.line1Required : undefined,
-      pinCode: !pinReady ? msg.pinCodeInvalid : pinUnknown ? msg.pinCodeNotFound : undefined,
-      postOffice: !office ? msg.postOfficeRequired : undefined,
+      pinCode: !pinReady
+        ? msg.pinCodeInvalid
+        : pinLoading
+          ? msg.pinCodeWait
+          : pinNotFound
+            ? msg.pinCodeNotFound
+            : pinFailed
+              ? msg.pinCodeLookupFailed
+              : undefined,
+      postOffice:
+        !pinLoading && !pinNotFound && !pinFailed && !office ? msg.postOfficeRequired : undefined,
     }));
     if (!ok) return;
     try {
@@ -168,28 +192,50 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
             error={errorFor("line2")}
             helperText={helperFor("line2")}
           />
-          {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
-          <TextField
-            name="pinCode"
-            label="PIN code"
-            required
-            autoComplete="off"
-            value={pinCode}
-            onChange={(event) => {
-              setPinCode(event.target.value.replace(/\D/g, "").slice(0, 6));
-              setPostOffice("");
-              clearError("pinCode");
-              clearError("postOffice");
-            }}
-            inputProps={{
-              inputMode: "numeric",
-              maxLength: 6,
-              "data-testid": "profile-details-pin-code",
-            }}
-            sx={{ maxWidth: fieldWidth.pinCode }}
-            error={errorFor("pinCode") || pinUnknown}
-            helperText={pinUnknown ? msg.pinCodeNotFound : helperFor("pinCode")}
-          />
+          <Stack direction="row" spacing={1} alignItems="flex-start" flexWrap="wrap">
+            {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
+            <TextField
+              name="pinCode"
+              label="PIN code"
+              required
+              autoComplete="off"
+              value={pinCode}
+              onChange={(event) => {
+                setPinCode(event.target.value.replace(/\D/g, "").slice(0, 6));
+                setPostOffice("");
+                clearError("pinCode");
+                clearError("postOffice");
+              }}
+              inputProps={{
+                inputMode: "numeric",
+                maxLength: 6,
+                "data-testid": "profile-details-pin-code",
+              }}
+              sx={{ maxWidth: fieldWidth.pinCode }}
+              error={errorFor("pinCode") || pinNotFound || pinFailed}
+              helperText={helperFor(
+                "pinCode",
+                pinLoading
+                  ? msg.pinCodeChecking
+                  : pinNotFound
+                    ? msg.pinCodeNotFound
+                    : pinFailed
+                      ? msg.pinCodeLookupFailed
+                      : undefined,
+              )}
+            />
+            {pinFailed && (
+              <Button
+                testId="profile-details-pin-retry"
+                type="button"
+                variant="outlined"
+                onClick={() => void postal.refetch()}
+                sx={{ mt: 0.75 }}
+              >
+                {msg.retry}
+              </Button>
+            )}
+          </Stack>
           {/* eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget. */}
           <TextField
             select
@@ -206,9 +252,9 @@ function DetailsForm({ details }: { details: GetProfileDetailsApiResponse }) {
               setPostOffice(event.target.value);
               clearError("postOffice");
             }}
-            disabled={!offices.length}
+            disabled={!offices.length || pinLoading}
             error={errorFor("postOffice")}
-            helperText={helperFor("postOffice")}
+            helperText={pinLoading ? msg.pinCodeChecking : helperFor("postOffice")}
           >
             {offices.map((item) => (
               // eslint-disable-next-line rd/require-test-id -- Dashboard async bundle budget.

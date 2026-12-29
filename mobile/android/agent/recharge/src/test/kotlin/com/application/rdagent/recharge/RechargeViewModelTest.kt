@@ -22,6 +22,7 @@ import com.application.rdagent.common.net.AppTransport
 import dev.rd.kit.core.http.RawHttpResponse
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -29,7 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-private class FakeRechargeHost(
+internal class FakeRechargeHost(
     private val getHandler: (String) -> RawHttpResponse = { ok("{}") },
     private val postHandler: (String, String, String?) -> RawHttpResponse = { _, _, _ -> ok("{}") },
     tpinHandler: suspend () -> String? = { "123456" },
@@ -407,6 +408,49 @@ class RechargeViewModelTest {
         vm.resumePending(PendingMoneyRecord("recharge", "key-1", "/app/transactions/v1/transactions", "not json", 0L))
         assertEquals(RechargeStrings.en.cannotResumeTitle, vm.state.value.outcomeDialog?.title)
         assertFalse(vm.state.value.submitting)
+    }
+
+    @Test
+    fun loadPlansResetsLoadingWhenCancelled() = runTest {
+        val host = FakeRechargeHost(getHandler = { route ->
+            if (route.contains("plans")) throw kotlinx.coroutines.CancellationException("left screen")
+            ok("""{"items":[]}""")
+        })
+        val vm = RechargeViewModel(host)
+        vm.selectOperator("OP1")
+        vm.selectCircle("C1")
+        runCatching { vm.loadPlans() }
+        assertFalse(vm.state.value.plansLoading)
+    }
+
+    @Test
+    fun loadPlansIgnoresStaleResponseWhenOverlapped() = runTest {
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        var callCount = 0
+        val host = FakeRechargeHost(getHandler = { route ->
+            if (route.contains("plans")) {
+                if (++callCount == 1) {
+                    started.countDown()
+                    release.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                    ok("""{"items":[{"id":"plan-old","category":"Topup","amount":1000,"validity":"28d","description":"Old"}],"version":"v1"}""")
+                } else {
+                    ok("""{"items":[{"id":"plan-new","category":"Topup","amount":2000,"validity":"28d","description":"New"}],"version":"v1"}""")
+                }
+            } else {
+                ok("""{"items":[]}""")
+            }
+        })
+        val vm = RechargeViewModel(host)
+        vm.selectOperator("OP1")
+        vm.selectCircle("C1")
+        val stale = launch(kotlinx.coroutines.Dispatchers.IO) { vm.loadPlans() }
+        started.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        vm.loadPlans()
+        assertEquals(listOf("plan-new"), vm.state.value.plans.map { it.id })
+        release.countDown()
+        stale.join()
+        assertEquals(listOf("plan-new"), vm.state.value.plans.map { it.id })
     }
 
     private fun withoutTpin(body: String) =

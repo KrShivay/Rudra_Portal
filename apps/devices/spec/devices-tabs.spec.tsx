@@ -297,3 +297,173 @@ it("handles explicit recorded dispatch response directly", async () => {
   expect(within(receipt).getByText("Dispatch recorded.")).toBeVisible();
   expect(within(receipt).getByText("45 Station Road, Nashik")).toBeVisible();
 });
+
+it("UX-4.36 drops stale lookup responses and shows recipient mobile in review", async () => {
+  let resolveA!: (value: Response) => void;
+  let submittedRecipientId: string | undefined;
+
+  await open(Screen, {
+    requireActive: true,
+    handlers: [
+      distributorMe,
+      ...baseHandlers,
+      http.get(`${apiUrl}/portal/devices/v1/dispatches`, () =>
+        HttpResponse.json({ items: [], nextCursor: null }),
+      ),
+      http.post(`${apiUrl}/portal/devices/v1/dispatch-recipients/lookup`, async ({ request }) => {
+        const { mobile } = (await request.json()) as { mobile: string };
+        if (mobile === "9876543211") {
+          return await new Promise<Response>((resolve) => {
+            resolveA = resolve;
+          });
+        }
+        return HttpResponse.json({ id: "sub-agent-b", name: "Same Name" });
+      }),
+      http.post(`${apiUrl}/portal/devices/v1/dispatches`, async ({ request }) => {
+        const body = (await request.json()) as { recipientId: string };
+        submittedRecipientId = body.recipientId;
+        return HttpResponse.json(
+          {
+            id: "disp-b",
+            bookingId: bookingWithStock.id,
+            recipientId: body.recipientId,
+            recipientName: "Same Name",
+            device: "RD Fingerprint Scanner",
+            quantity: 1,
+            status: "recorded",
+            createdAt: "2026-12-22T07:05:00.000Z",
+            shippingDetails: "45 Station Road, Nashik",
+            message: "Dispatch recorded.",
+          },
+          { status: 201 },
+        );
+      }),
+    ],
+  });
+
+  fireEvent.click(await screen.findByTestId("devices-dispatch-tab"));
+  const orderInput = await screen.findByTestId("devices-dispatch-order");
+  fireEvent.mouseDown(orderInput);
+  fireEvent.click(await screen.findByRole("option", { name: /RD Fingerprint Scanner/ }));
+
+  fireEvent.change(screen.getByTestId("devices-dispatch-mobile-input"), {
+    target: { value: "9876543211" },
+  });
+  fireEvent.change(screen.getByTestId("devices-dispatch-shipping-input"), {
+    target: { value: "45 Station Road, Nashik" },
+  });
+  fireEvent.change(screen.getByTestId("devices-dispatch-quantity-input"), {
+    target: { value: "1" },
+  });
+  fireEvent.click(screen.getByTestId("devices-dispatch-form-next"));
+  await waitFor(() => expect(resolveA).toBeTypeOf("function"));
+
+  // Edit mobile to B while lookup A is still pending
+  fireEvent.change(screen.getByTestId("devices-dispatch-mobile-input"), {
+    target: { value: "9876543222" },
+  });
+
+  // Resolve stale lookup A — must be discarded and must not advance
+  resolveA(HttpResponse.json({ id: "sub-agent-a", name: "Same Name" }));
+  await waitFor(() => expect(screen.queryByTestId("devices-dispatch-review")).toBeNull());
+
+  // Continue with mobile B -> review shows name and mobile B
+  fireEvent.click(screen.getByTestId("devices-dispatch-form-next"));
+  const review = await screen.findByTestId("devices-dispatch-review");
+  expect(within(review).getByText("Same Name")).toBeVisible();
+  expect(within(review).getByText("9876543222")).toBeVisible();
+
+  fireEvent.change(screen.getByTestId("devices-dispatch-tpin-input"), {
+    target: { value: "135790" },
+  });
+  fireEvent.click(screen.getByTestId("devices-dispatch-form-submit"));
+  await screen.findByTestId("devices-dispatch-receipt");
+  expect(submittedRecipientId).toBe("sub-agent-b");
+});
+
+it("UX-4.37 clears and re-masks TPIN when leaving Dispatch tab while keeping draft details", async () => {
+  await open(Screen, {
+    requireActive: true,
+    handlers: [
+      distributorMe,
+      ...baseHandlers,
+      http.get(`${apiUrl}/portal/devices/v1/dispatches`, () =>
+        HttpResponse.json({ items: [], nextCursor: null }),
+      ),
+      http.post(`${apiUrl}/portal/devices/v1/dispatch-recipients/lookup`, () =>
+        HttpResponse.json({ id: "sub-agent-1", name: "Asha Subagent" }),
+      ),
+    ],
+  });
+
+  fireEvent.click(await screen.findByTestId("devices-dispatch-tab"));
+  const orderInput = await screen.findByTestId("devices-dispatch-order");
+  fireEvent.mouseDown(orderInput);
+  fireEvent.click(await screen.findByRole("option", { name: /RD Fingerprint Scanner/ }));
+
+  fireEvent.change(screen.getByTestId("devices-dispatch-mobile-input"), {
+    target: { value: "9876543211" },
+  });
+  fireEvent.change(screen.getByTestId("devices-dispatch-shipping-input"), {
+    target: { value: "12 MG Road, Pune" },
+  });
+  fireEvent.change(screen.getByTestId("devices-dispatch-quantity-input"), {
+    target: { value: "1" },
+  });
+  fireEvent.click(screen.getByTestId("devices-dispatch-form-next"));
+
+  const tpin = (await screen.findByTestId("devices-dispatch-tpin-input")) as HTMLInputElement;
+  fireEvent.change(tpin, { target: { value: "1234" } });
+  fireEvent.click(screen.getByTestId("devices-dispatch-tpin-input-visibility"));
+  expect(tpin.type).toBe("text");
+  expect(tpin.value).toBe("1234");
+
+  // Switch away and return
+  fireEvent.click(screen.getByTestId("devices-orders-tab"));
+  fireEvent.click(screen.getByTestId("devices-dispatch-tab"));
+
+  const tpinAfter = (await screen.findByTestId("devices-dispatch-tpin-input")) as HTMLInputElement;
+  expect(tpinAfter.value).toBe("");
+  expect(tpinAfter.type).toBe("password");
+  // Ordinary draft details are still on the review screen
+  const review = screen.getByTestId("devices-dispatch-review");
+  expect(within(review).getByText("Asha Subagent")).toBeVisible();
+  expect(within(review).getByText("12 MG Road, Pune")).toBeVisible();
+});
+
+it("UX-4.40 shows page-scoped empty state when page has no remaining orders but next page exists", async () => {
+  const fullyDispatched = {
+    ...bookingWithStock,
+    id: "00000000-0000-4000-8000-0000000000b1",
+    remainingQuantity: 0,
+  };
+  await open(Screen, {
+    requireActive: true,
+    handlers: [
+      distributorMe,
+      http.get(`${apiUrl}/portal/devices/v1/catalogue`, () => HttpResponse.json({ items: [rd] })),
+      http.get(`${apiUrl}/portal/devices/v1/bookings`, ({ request }) => {
+        const cursor = new URL(request.url).searchParams.get("cursor");
+        if (!cursor) {
+          return HttpResponse.json({ items: [fullyDispatched], nextCursor: "page-2" });
+        }
+        return HttpResponse.json({ items: [bookingWithStock], nextCursor: null });
+      }),
+      http.get(`${apiUrl}/portal/devices/v1/dispatches`, () =>
+        HttpResponse.json({ items: [], nextCursor: null }),
+      ),
+    ],
+  });
+
+  fireEvent.click(await screen.findByTestId("devices-dispatch-tab"));
+  const empty = await screen.findByTestId("devices-dispatch-orders-empty");
+  expect(empty).toHaveTextContent("No orders with remaining devices on this page");
+  expect(empty).toHaveTextContent("Check the next page");
+
+  fireEvent.click(screen.getByTestId("devices-dispatch-orders-next"));
+  await waitFor(() => expect(screen.queryByTestId("devices-dispatch-orders-empty")).toBeNull());
+  fireEvent.click(screen.getByTestId("devices-dispatch-orders-first"));
+  expect(await screen.findByTestId("devices-dispatch-orders-empty")).toHaveTextContent(
+    "No orders with remaining devices on this page",
+  );
+});

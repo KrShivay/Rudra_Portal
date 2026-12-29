@@ -102,8 +102,14 @@ export function createRspackConfig({
     },
     // maxSize counts module source before tree-shaking: the whole @rd/ui barrel (~190 KB) made
     // rspack split admin-web chunks early and lose gzip efficiency, although the unused UI is dropped.
-    ...(!federation && mode === "production"
-      ? { optimization: { splitChunks: { chunks: "async", maxSize: 500000 } } }
+    ...(mode === "production"
+      ? {
+          optimization: {
+            // Shorter export names keep the shared fallbacks inside their budget.
+            mangleExports: "size",
+            ...(!federation && { splitChunks: { chunks: "async", maxSize: 500000 } }),
+          },
+        }
       : {}),
     resolve: {
       extensions: [".tsx", ".ts", ".js", ".json"],

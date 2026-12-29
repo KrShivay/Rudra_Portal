@@ -1,5 +1,5 @@
 import { expect, test as base, type Page } from "@playwright/test";
-import { fixtures } from "../support/helpers";
+import { fixtures, resetFixtures } from "../support/helpers";
 import { adminOrigin, kycOrigin, localSecrets } from "../support/local-deploy";
 import { credential, signInAgent, signInStaff, type Credentials } from "../support/session";
 import { assertNoLayoutFindings, collectLayoutFindings } from "./checks";
@@ -12,6 +12,9 @@ const test = base.extend<{}, { credentials: Credentials }>({
 });
 
 const main = (page: Page) => page.getByRole("main");
+
+// Another suite may have done the day's AePS authentication, which hides the prompt checked here.
+test.beforeAll(resetFixtures);
 
 test("signed-out login and recovery pages", async ({ page }) => {
   const findings: string[] = [];
@@ -114,7 +117,7 @@ test("signed-in agent portal pages", async ({ page, credentials }) => {
       name: "service-aeps",
       prepare: async () => {
         const dialog = page.getByRole("dialog", { name: "Authenticate for today" });
-        const inline = main(page).getByRole("button", { name: "Authenticate for today" });
+        const inline = main(page).getByTestId("aeps-customer-authenticate");
         await expect(dialog.or(inline)).toBeVisible();
         if (await dialog.isVisible()) {
           await dialog.getByRole("button", { name: "Cancel" }).click();
@@ -122,7 +125,7 @@ test("signed-in agent portal pages", async ({ page, credentials }) => {
           await page.evaluate(() => window.scrollTo(0, 0));
         }
       },
-      primary: () => main(page).getByRole("button", { name: "Authenticate for today" }),
+      primary: () => main(page).getByTestId("aeps-customer-authenticate"),
     },
     {
       path: "/settlement",

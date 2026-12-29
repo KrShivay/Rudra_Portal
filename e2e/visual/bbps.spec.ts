@@ -95,7 +95,7 @@ test("BBPS category, biller, details, fetched bill, review, success, Today and i
   const today = main(page).getByRole("tabpanel", { name: "Today" });
   const mobile = test.info().project.name.startsWith("mobile");
   if (mobile) {
-    await today.getByRole("listitem").first().getByText("Details", { exact: true }).click();
+    await today.getByRole("listitem").first().getByText("Show fields", { exact: true }).click();
   }
   await expect(today.getByRole("button", { name: "Invoice" }).first()).toBeVisible();
   await expect(today.getByText(/1200345678/).first()).toBeVisible();

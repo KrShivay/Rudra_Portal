@@ -32,9 +32,9 @@ function memoryRedis() {
 describe("image captcha", () => {
   it("renders a valid PNG with IHDR, IDAT, and IEND chunks", () => {
     const png = renderCaptchaPng("48291");
-    expect(png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(
-      true,
-    );
+    expect(
+      png.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    ).toBe(true);
     expect(png.subarray(12, 16).toString("ascii")).toBe("IHDR");
     expect(png.readUInt32BE(16)).toBe(160);
     expect(png.readUInt32BE(20)).toBe(52);
@@ -43,9 +43,9 @@ describe("image captcha", () => {
     const uri = renderCaptchaDataUri("01234");
     expect(uri.startsWith("data:image/png;base64,")).toBe(true);
     const decoded = Buffer.from(uri.slice("data:image/png;base64,".length), "base64");
-    expect(decoded.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))).toBe(
-      true,
-    );
+    expect(
+      decoded.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+    ).toBe(true);
   });
 
   it("issues 5-digit PNG captchas with SHA-256 in Redis and no plaintext digits in response", async () => {

@@ -102,7 +102,6 @@ class KycViewModel(
     private val words get() = App13Strings.kycForLang(host.language.value)
 
     suspend fun load() {
-        if (_state.value.loading) return
         _state.update { it.copy(loading = true, loadError = null) }
         try {
             val status = host.call(AppRoutes.appGetAgentKyc(), AppGetAgentKycResponse.serializer())
@@ -130,7 +129,10 @@ class KycViewModel(
                 )
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(loading = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update { it.copy(loading = false, loadError = t.toUiError()) }
         }
@@ -199,7 +201,10 @@ class KycViewModel(
                 )
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(busy = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             val callError = t as? AgentCallException
             val code = callError?.code
@@ -252,7 +257,10 @@ class KycViewModel(
                 )
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(busy = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update {
                 it.copy(
@@ -284,7 +292,10 @@ class KycViewModel(
                 )
             }
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(busy = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             _state.update {
                 it.copy(
@@ -364,7 +375,10 @@ class KycViewModel(
             _state.update { it.copy(busy = false, captured = null, formError = null) }
             load()
         } catch (t: Throwable) {
-            if (t is CancellationException) throw t
+            if (t is CancellationException) {
+                _state.update { it.copy(busy = false) }
+                throw t
+            }
             handlePossibleExpiry(host, t)
             // PID block is single-use, so clear on error (matches web KycFlow.tsx).
             _state.update {

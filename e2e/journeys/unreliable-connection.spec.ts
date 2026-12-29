@@ -670,7 +670,9 @@ test.describe("Live acceptance: money movement on an unreliable connection", () 
     await expect(pendingDialog).toHaveAccessibleName("Bill payment pending");
     await pendingDialog.getByTestId("bbps-receipt-check-status").click();
     await expect(
-      pendingDialog.getByText("Couldn't get the latest status. Check again before retrying."),
+      pendingDialog.getByText(
+        "Couldn't get the latest status. The payment may have gone through — check Today before trying again.",
+      ),
     ).toBeVisible();
 
     blockPolling = false;

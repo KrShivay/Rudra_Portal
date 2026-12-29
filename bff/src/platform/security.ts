@@ -136,10 +136,23 @@ export async function registerSecurity(
         reason: "PLATFORM_GLOBAL_RATE_LIMIT_EXCEEDED",
       }),
   });
+  let nextPressureLogAt = 0;
   await app.register(underPressure, {
     maxEventLoopDelay: config.MAX_EVENT_LOOP_DELAY_MS,
     maxHeapUsedBytes: config.MAX_HEAP_USED_BYTES,
     maxRssBytes: config.MAX_RSS_BYTES,
-    retryAfter: 1,
+    // Same answer as the plugin's own, but the log says which limit was hit.
+    pressureHandler: (request, reply, limit, value) => {
+      if (Date.now() >= nextPressureLogAt) {
+        nextPressureLogAt = Date.now() + 5_000;
+        request.log.warn({ limit, value }, "Refusing requests: load limit reached");
+      }
+      reply.header("Retry-After", "1");
+      return Promise.reject(
+        new ApplicationError(503, "SERVICE_UNAVAILABLE", "Service Unavailable", {
+          reason: "FRAMEWORK_UNAVAILABLE",
+        }),
+      );
+    },
   });
 }

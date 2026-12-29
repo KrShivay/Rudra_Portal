@@ -4,6 +4,8 @@
 /packages/tokens/src/index.ts
 /packages/tokens/portal.css
 /packages/tokens/fintech.css
+/packages/tokens/palettes.css
+/packages/tokens/src/palettes.ts
 
 # Generated migration snapshots and federation diagnostics.
 /bff/drizzle*/meta/*_snapshot.json

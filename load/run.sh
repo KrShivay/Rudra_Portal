@@ -34,8 +34,10 @@ fi
 
 image=grafana/k6:1.0.0
 docker image inspect "$image" >/dev/null 2>&1 || docker pull "$image"
+umask 077
 mkdir -p load/results
 results=$(mktemp -d "$root/load/results/$(date -u +%Y%m%dT%H%M%SZ)-$profile-XXXXXX")
+sessions_file="$results/k6-sessions.json"
 name=rudra-load-${results##*/}
 echo "Results: $results"
 sse_pid=
@@ -49,12 +51,14 @@ cleanup() {
     kill -TERM "$sse_pid" 2>/dev/null || true
     wait "$sse_pid" || true
   fi
+  rm -f "$sessions_file"
 }
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-NODE_EXTRA_CA_CERTS="$ca" node load/sse-holders.mjs "$profile" "$results" &
+NODE_EXTRA_CA_CERTS="$ca" LOAD_SESSIONS_OUT="$sessions_file" \
+  node load/sse-holders.mjs "$profile" "$results" &
 sse_pid=$!
 deadline=$((SECONDS + 480))
 while [[ ! -f $results/sse-ready ]]; do
@@ -67,6 +71,7 @@ done
 
 docker run --rm --name "$name" --network host --user "$(id -u):$(id -g)" \
   -e LOAD_PROFILE -e LOAD_API_ORIGIN -e LOAD_PORTAL_ORIGIN -e LOAD_K6_DIAL_ADDRESS \
+  -e LOAD_SESSIONS_FILE=/results/k6-sessions.json \
   -e SSL_CERT_FILE=/rudra-ca.pem \
   -v "$root/load:/load:ro" -v "$results:/results" -v "$ca:/rudra-ca.pem:ro" \
   "$image" run /load/k6/main.js &

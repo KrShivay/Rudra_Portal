@@ -88,6 +88,7 @@ class PgViewModel(
     /** Idempotency keys of sent payments that were still pending, by payment ID. */
     private val pendingKeys = mutableMapOf<String, String>()
     private val pollers = mutableMapOf<String, PendingStatusPoller>()
+    private var todayRequest = 0
 
     /** One poller per payment: it keeps checking until the status is final. */
     fun pendingPoller(paymentId: String): PendingStatusPoller = pollers.getOrPut(paymentId) {
@@ -158,6 +159,9 @@ class PgViewModel(
                     initialError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingInitial = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(loadingInitial = false, initialError = error.message) }
@@ -172,6 +176,9 @@ class PgViewModel(
                 responseSerializer = AppGetPgWalletResponse.serializer(),
             )
             _state.update { it.copy(pgWalletBalancePaise = wallet.balance, pgWalletLoading = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(pgWalletLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(pgWalletLoading = false) }
@@ -187,6 +194,9 @@ class PgViewModel(
                 pathOverride = "${AppRoutes.appGetPgStats().path}?period=${period.apiValue}",
             )
             _state.update { it.copy(stats = stats, statsLoading = false) }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(statsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(statsLoading = false) }
@@ -595,6 +605,9 @@ class PgViewModel(
                     selectedCustomerAccountId = selected,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(loadingCustomerAccounts = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(loadingCustomerAccounts = false) }
@@ -1037,7 +1050,8 @@ class PgViewModel(
     suspend fun loadToday(loadMore: Boolean = false) {
         val current = _state.value
         val cursor = if (loadMore) current.todayNextCursor else null
-        if (current.todayLoading || (loadMore && cursor == null)) return
+        if (loadMore && (cursor == null || current.todayLoading)) return
+        val request = ++todayRequest
         _state.update { it.copy(todayLoading = true, todayError = null) }
         val today = currentIstDateString()
         val query = buildList {
@@ -1052,6 +1066,7 @@ class PgViewModel(
                 responseSerializer = AppListPgPaymentsResponse.serializer(),
                 pathOverride = "${AppRoutes.appListPgPayments().path}?$query",
             )
+            if (request != todayRequest) return
             // Standing rule: success-only lists.
             val rows = res.items.filter { it.status == AppListPgPaymentsResponseItemsItemStatus.SUCCESS }
             _state.update {
@@ -1061,8 +1076,14 @@ class PgViewModel(
                     todayLoading = false,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            if (request == todayRequest) {
+                _state.update { it.copy(todayLoading = false) }
+            }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
+            if (request != todayRequest) return
             _state.update { it.copy(todayLoading = false, todayError = error.message) }
         }
     }
@@ -1128,6 +1149,9 @@ class PgViewModel(
                 )
                 _state.update { it.copy(accounts = res.items, accountsLoading = false, accountsError = null) }
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(accountsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(accountsLoading = false, accountsError = error.message) }
@@ -1616,6 +1640,9 @@ class PgViewModel(
             if (firstId != null) {
                 loadReport(loadMore = false, strings = strings)
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(reportsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             _state.update { it.copy(reportsLoading = false, reportsError = error.message) }
@@ -1716,6 +1743,9 @@ class PgViewModel(
                     reportsError = null,
                 )
             }
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            _state.update { it.copy(reportsLoading = false) }
+            throw cancelled
         } catch (error: AgentCallException) {
             if (handleSessionExpired(error)) return
             val mapped = PgValidation.mapServerFieldErrors(error.fieldErrors, strings)

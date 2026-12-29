@@ -1,3 +1,4 @@
+import { errorTag } from "@rd/server-kit/error-tag";
 import { STATUS_CODES } from "node:http";
 import type { FastifyRequest } from "fastify";
 import { z } from "zod";
@@ -167,6 +168,7 @@ export function logRequestFailure(
   request: Pick<FastifyRequest, "id" | "log" | "routeOptions">,
   problem: { code: string; status: number; reason?: string },
   error?: ApplicationError,
+  thrown?: unknown,
 ) {
   const session = error?.extras.session;
   const revokedReason = session?.revokedReason;
@@ -183,6 +185,7 @@ export function logRequestFailure(
       ["admin", "user", "replaced", "reuse", "logout", "single_session"].includes(revokedReason)
         ? revokedReason
         : undefined,
+    ...(problem.reason === "UNHANDLED_EXCEPTION" ? errorTag(thrown) : {}),
   };
   if (problem.status >= 500) request.log.error(fields, "Request failed");
   else request.log.warn(fields, "Request failed");

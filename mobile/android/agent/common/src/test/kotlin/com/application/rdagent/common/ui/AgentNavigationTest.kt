@@ -159,4 +159,10 @@ class AgentNavigationTest {
             assertEquals("pg/home", nav.currentDestination?.route)
         }
     }
+
+    @Test
+    fun stepProgressFormatIsLocalizedInEnglishAndHindi() {
+        assertEquals("1 of 4", AgentStrings.en.stepProgressFormat(1, 4))
+        assertEquals("4 में से 1", AgentStrings.hi.stepProgressFormat(1, 4))
+    }
 }

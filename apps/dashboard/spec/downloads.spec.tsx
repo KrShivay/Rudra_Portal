@@ -84,3 +84,37 @@ it("shows only entitled categories and handles an empty list", async () => {
   await open(Downloads, { auth: "empty-list", requireActive: true });
   expect(await screen.findByText("No downloads available.")).toBeVisible();
 });
+
+it("enables category overflow controls for a long list and selects the last category", async () => {
+  const categories = Array.from({ length: 8 }, (_, index) => `Category ${index + 1}`);
+  await open(Downloads, {
+    url: "/downloads",
+    requireActive: true,
+    handlers: [
+      http.get(`${apiUrl}/portal/downloads/v1`, () =>
+        HttpResponse.json({
+          groups: categories.map((category, index) => ({
+            category,
+            items: [
+              {
+                id: `10000000-0000-4000-8000-00000000001${index}`,
+                title: `Document ${index + 1}`,
+                description: `Guide for ${category}`,
+                service: "general",
+                contentType: "application/pdf",
+                size: 512,
+              },
+            ],
+          })),
+        }),
+      ),
+    ],
+  });
+  const tabs = await screen.findByTestId("downloads-categories");
+  expect(tabs).toHaveClass("rd-segmented-tabs--reveal");
+  const lastTab = screen.getByRole("tab", { name: "Category 8" });
+  fireEvent.click(lastTab);
+  expect(lastTab).toHaveAttribute("aria-selected", "true");
+  expect(screen.getByText("Document 8")).toBeVisible();
+  expect(screen.queryByText("Document 1")).toBeNull();
+});

@@ -16,7 +16,7 @@ export function HomeBand({
       aria-label="Today at a glance"
       sx={{
         bgcolor: "var(--rd-fx-band)",
-        color: "var(--rd-fx-primary-foreground)",
+        color: "var(--rd-p-navigation-active-text)",
         border: "1px solid var(--rd-fx-band-border)",
         borderRadius: "20px",
         p: 3,
@@ -57,7 +57,7 @@ export function HomeBand({
             "& > *": { borderRadius: "var(--rd-fx-radius-pill)", px: 2 },
             "& > a": { borderColor: "var(--rd-fx-band-muted)" },
             "& > button": {
-              bgcolor: "var(--rd-fx-primary-foreground)",
+              bgcolor: "var(--rd-p-navigation-active-text)",
               color: "var(--rd-fx-band)",
               "&:hover": { bgcolor: "var(--rd-fx-band-link)" },
               "&.Mui-disabled": {
@@ -97,7 +97,7 @@ export function HomeBand({
               right: 0,
               bottom: 0,
               borderRadius: "var(--rd-fx-radius-pill)",
-              bgcolor: "var(--rd-fx-primary-foreground)",
+              bgcolor: "var(--rd-p-navigation-active-text)",
               color: "var(--rd-fx-band)",
               "&:hover": { bgcolor: "var(--rd-fx-band-link)" },
             },
