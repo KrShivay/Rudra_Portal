@@ -6,17 +6,28 @@ import {
   Button,
   focusFirstError,
   SearchSelect,
+  useLanguage,
   usePackMessages,
   useToast,
 } from "@rd/ui";
 import { ActionDialog } from "../forms";
 import { salesApi } from "./api";
-import { fieldMessage, salesMessages } from "./messages";
+import { fieldMessage, salesErrorsHindi, salesHindi, salesMessages } from "./messages";
 
 export const zones = ["North", "South", "East", "West", "Central"] as const;
 export type Zone = (typeof zones)[number];
 
-export const useSalesMessages = () => usePackMessages("admin.sales", salesMessages);
+export function useSalesMessages() {
+  const { language } = useLanguage();
+  const copy = usePackMessages("admin.sales", language === "hi" ? salesHindi : salesMessages);
+  return {
+    ...copy,
+    fieldMessage: (code: string) =>
+      fieldMessage(code, language === "hi" ? salesErrorsHindi : undefined),
+    optionLabel: (item: { labelEn: string; labelHi: string }) =>
+      (language === "hi" && item.labelHi) || item.labelEn,
+  };
+}
 
 export function problem(error: unknown) {
   const data = (error as { data?: Record<string, unknown> } | undefined)?.data;
@@ -111,7 +122,7 @@ export function SalesDialog({
     return {
       name,
       error: Boolean(code),
-      helperText: code ? fieldMessage(code) : undefined,
+      helperText: code ? m.fieldMessage(code) : undefined,
       ...(code && { FormHelperTextProps: { "data-testid": `${testId}-${name}-error` } }),
     };
   };
@@ -127,7 +138,8 @@ export function SalesDialog({
     <ActionDialog
       testId={testId}
       title={title}
-      label={label}
+      label={label ?? m.save}
+      cancelLabel={m.cancelPickUp}
       destructive={destructive}
       twoColumns={twoColumns}
       validate={false}
@@ -145,7 +157,7 @@ export function SalesDialog({
         >
           {(serverMessage || other.length > 0) && (
             <Alert severity="error" data-testid={`${testId}-detail`} sx={{ gridColumn: "1 / -1" }}>
-              {serverMessage ?? other.map(([, code]) => fieldMessage(code)).join(" ")}
+              {serverMessage ?? other.map(([, code]) => m.fieldMessage(code)).join(" ")}
             </Alert>
           )}
           {failure?.code === "VERSION_CONFLICT" && reload && (

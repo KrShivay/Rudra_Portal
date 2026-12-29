@@ -598,9 +598,23 @@ fun ProfileDevicesScreen(
     onOpenDispatchDetail: (String) -> Unit = {},
     onDismissDispatchReceipt: () -> Unit = {},
     onDismissDispatchOutcomeError: () -> Unit = {},
+    // APP-14 device booking callbacks
+    sessionLocked: Boolean = false,
+    onRefreshWallet: () -> Unit = {},
+    onStartBooking: (com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItem) -> Unit = {},
+    onDismissBookingDialog: () -> Unit = {},
+    onBookingQuantityChange: (Int) -> Unit = {},
+    onBookingFieldChange: (String, String) -> Unit = { _, _ -> },
+    onSubmitBooking: () -> Unit = {},
+    onResumePendingBooking: () -> Unit = {},
+    onCheckPendingBookingStatus: () -> Unit = {},
+    onDismissBookingResult: () -> Unit = {},
+    onOpenBookingDetail: (String) -> Unit = {},
+    onCloseBookingDetail: () -> Unit = {},
 ) {
     val colors = KitTheme.colors
     val strings = rememberDashboardStrings()
+    val bookingStrings = rememberDeviceBookingStrings()
     val spacing = KitTheme.spacing
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -671,6 +685,47 @@ fun ProfileDevicesScreen(
                     contentPadding = PaddingValues(spacing.lg),
                     verticalArrangement = Arrangement.spacedBy(spacing.lg),
                 ) {
+                    val pendingBooking = state.pendingBooking
+                    if (pendingBooking != null) {
+                        item(key = "pending-booking") {
+                            KitCard(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("device-booking-pending-banner"),
+                            ) {
+                                Text(
+                                    text = bookingStrings.pendingBannerTitle,
+                                    style = KitTheme.type.sectionTitle,
+                                    color = colors.textPrimary,
+                                )
+                                KitAlertBanner(
+                                    severity = KitAlertSeverity.Warning,
+                                    message = bookingStrings.pendingBannerMessage,
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                                ) {
+                                    KitButton(
+                                        label = if (pendingBooking.checking) bookingStrings.pendingCheckingLabel else bookingStrings.pendingCheckStatusLabel,
+                                        onClick = onCheckPendingBookingStatus,
+                                        variant = KitButtonVariant.Outline,
+                                        enabled = !pendingBooking.checking && !state.bookingSubmitting,
+                                        loading = pendingBooking.checking,
+                                        modifier = Modifier.weight(1f).testTag("device-booking-pending-check"),
+                                    )
+                                    KitButton(
+                                        label = bookingStrings.pendingResumeLabel,
+                                        onClick = onResumePendingBooking,
+                                        enabled = !pendingBooking.checking && !state.bookingSubmitting,
+                                        loading = state.bookingSubmitting,
+                                        modifier = Modifier.weight(1f).testTag("device-booking-pending-retry"),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item(key = "current-device") {
                         KitCard(modifier = Modifier.fillMaxWidth().testTag("profile-devices-current-card")) {
                             Text(
@@ -793,6 +848,14 @@ fun ProfileDevicesScreen(
                                                 }
                                             },
                                         )
+                                        KitButton(
+                                            label = bookingStrings.trackAction,
+                                            onClick = { onOpenBookingDetail(booking.id) },
+                                            variant = KitButtonVariant.Outline,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("device-orders-track-${booking.id}"),
+                                        )
                                     }
                                 }
                             }
@@ -839,6 +902,28 @@ fun ProfileDevicesScreen(
                                                 label = if (model.available) strings.deviceStatusAvailable else strings.deviceStatusUnavailable,
                                             )
                                         }
+                                        KitDivider()
+                                        KitKeyValueList(
+                                            rows = buildList {
+                                                add(KitKeyValueRow(bookingStrings.priceLabel, formatRupees(model.price)))
+                                                if (model.deposit > 0L) {
+                                                    add(KitKeyValueRow(bookingStrings.depositLabel, formatRupees(model.deposit)))
+                                                }
+                                                model.subscription?.let { sub ->
+                                                    add(KitKeyValueRow("${sub.name} (${sub.durationMonths}m)", formatRupees(sub.price)))
+                                                }
+                                                add(KitKeyValueRow(bookingStrings.gstLabel, formatRupees(model.gst)))
+                                                add(KitKeyValueRow(bookingStrings.totalPerUnitLabel, formatRupees(model.total)))
+                                            },
+                                        )
+                                        KitButton(
+                                            label = if (model.available) bookingStrings.bookAction else bookingStrings.unavailableAction,
+                                            onClick = { onStartBooking(model) },
+                                            enabled = model.available,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("devices-book-${model.id}"),
+                                        )
                                     }
                                 }
                             }
@@ -1236,6 +1321,44 @@ fun ProfileDevicesScreen(
                 requestId = err.requestId,
             ),
             onClose = onDismissDispatchOutcomeError,
+        )
+    }
+
+    state.bookingDraft?.let { draft ->
+        DeviceBookingDialog(
+            draft = draft,
+            errors = state.bookingFieldErrors,
+            problem = state.bookingProblem,
+            submitting = state.bookingSubmitting,
+            hasPendingKey = !state.bookingAttemptKey.isNullOrBlank(),
+            walletAvailablePaise = state.walletAvailablePaise,
+            walletLoading = state.walletLoading,
+            sessionLocked = sessionLocked,
+            onRefreshWallet = onRefreshWallet,
+            onQuantityChange = onBookingQuantityChange,
+            onFieldChange = onBookingFieldChange,
+            onSubmit = onSubmitBooking,
+            onDismiss = onDismissBookingDialog,
+        )
+    }
+
+    state.bookingResult?.let { result ->
+        DeviceBookingResultDialog(
+            result = result,
+            onCheckStatus = onCheckPendingBookingStatus,
+            onRetry = onResumePendingBooking,
+            onDismiss = onDismissBookingResult,
+        )
+    }
+
+    state.detailBookingId?.let { id ->
+        DeviceBookingDetailDialog(
+            bookingId = id,
+            loading = state.detailBookingLoading,
+            detail = state.detailBooking,
+            error = state.detailBookingError,
+            onRetry = { onOpenBookingDetail(id) },
+            onDismiss = onCloseBookingDetail,
         )
     }
 }

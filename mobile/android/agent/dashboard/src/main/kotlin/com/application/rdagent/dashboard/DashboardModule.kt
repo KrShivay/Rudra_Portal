@@ -179,6 +179,18 @@ object DashboardModule : AgentModule {
                 onOpenDispatchDetail = { dispatchId -> scope.launch { vm.openDispatchDetail(dispatchId) } },
                 onDismissDispatchReceipt = vm::dismissDispatchReceipt,
                 onDismissDispatchOutcomeError = vm::dismissDispatchOutcomeError,
+                sessionLocked = sessionState !is SessionState.Active,
+                onRefreshWallet = { scope.launch { vm.refreshWallet() } },
+                onStartBooking = vm::startBooking,
+                onDismissBookingDialog = vm::dismissBookingDialog,
+                onBookingQuantityChange = vm::updateBookingQuantity,
+                onBookingFieldChange = vm::updateBookingField,
+                onSubmitBooking = { scope.launch { vm.submitBooking() } },
+                onResumePendingBooking = { scope.launch { vm.resumePendingBooking() } },
+                onCheckPendingBookingStatus = { scope.launch { vm.checkPendingBookingStatus() } },
+                onDismissBookingResult = vm::dismissBookingResult,
+                onOpenBookingDetail = { bookingId -> scope.launch { vm.openBookingDetail(bookingId) } },
+                onCloseBookingDetail = vm::closeBookingDetail,
             )
         }
 
@@ -337,6 +349,18 @@ object DashboardModule : AgentModule {
             )
         }
 
+        graph.composable(DashboardRoutes.DOWNLOADS) {
+            DashboardDownloadsRoute(host)
+        }
+
+        graph.composable(DashboardRoutes.REFUNDS) {
+            DashboardRefundsRoute(host)
+        }
+
+        graph.composable(DashboardRoutes.KYC) {
+            DashboardKycRoute(host)
+        }
+
         graph.composable(
             route = DashboardRoutes.RECEIPT_PATTERN,
             arguments = listOf(navArgument(DashboardRoutes.RECEIPT_ARG_ID) { type = NavType.StringType }),
@@ -401,8 +425,14 @@ fun DashboardHomeRoute(
         homeShortcuts(services.enabledServices + services.registerServices + unfinished, host.moduleIds)
     }
 
+    val kycVm = remember(host) { KycViewModel(host) }
+    val kycState by kycVm.state.collectAsState()
+
     LaunchedEffect(vm) {
         vm.load(isRefresh = false)
+    }
+    LaunchedEffect(kycVm) {
+        kycVm.load()
     }
 
     HomeScreen(
@@ -411,6 +441,8 @@ fun DashboardHomeRoute(
         registerServiceCodes = services.registerServices - services.enabledServices,
         agentCode = agentCode,
         sessionLocked = sessionState !is SessionState.Active,
+        kycBanner = kycState.kyc,
+        onOpenKyc = { host.navigator.openService(DashboardModule.id, DashboardRoutes.KYC) },
         onBack = onBack,
         frameActions = frameActions,
         onOpenDrawer = onOpenDrawer,
@@ -550,5 +582,8 @@ fun DashboardProfileRoute(
         onOpenSupport = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_SUPPORT) },
         onOpenReferrals = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_REFERRALS) },
         onOpenNetworkConsent = { host.navigator.openService(DashboardModule.id, DashboardRoutes.PROFILE_NETWORK_CONSENT) },
+        onOpenDownloads = { host.navigator.openService(DashboardModule.id, DashboardRoutes.DOWNLOADS) },
+        onOpenRefunds = { host.navigator.openService(DashboardModule.id, DashboardRoutes.REFUNDS) },
+        onOpenKyc = { host.navigator.openService(DashboardModule.id, DashboardRoutes.KYC) },
     )
 }

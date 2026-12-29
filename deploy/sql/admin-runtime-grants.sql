@@ -61,3 +61,17 @@ GRANT SELECT, INSERT, UPDATE ON public.default_services TO admin_app;
 GRANT USAGE ON SCHEMA sales TO admin_app;
 GRANT SELECT, INSERT, UPDATE ON sales.levels, sales.employees, sales.tail_mappings TO admin_app;
 GRANT SELECT, INSERT ON sales.employee_history, sales.level_history TO admin_app;
+-- Sales leads transfer on employee deactivation & SDK dropdown option lists (SALES-11). No DELETE.
+GRANT SELECT ON sales.leads TO admin_app;
+GRANT UPDATE (owner_employee_id, version, updated_at) ON sales.leads TO admin_app;
+GRANT SELECT, INSERT ON sales.lead_events TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON public.sdk_option_lists, public.sdk_option_items TO admin_app;
+GRANT SELECT, INSERT ON public.sdk_option_history TO admin_app;
+-- KYC case detail resolves assistedByRef to employee & lead metadata (SALES-16). Read-only, column-scoped.
+GRANT SELECT (application_id, assisted_by_ref, assist_lead_id, assist_employee_id, assist_ticket_id) ON public.onboarding_bindings TO admin_app;
+GRANT SELECT (id, created_at) ON sales.assist_tickets TO admin_app;
+-- Sales visits (SALES-21): read-only, no UPDATE or DELETE.
+GRANT SELECT ON sales.visits TO admin_app;
+-- Sales overdue loans (SALES-22): admin writes batches/history (append-only) and loans (no DELETE).
+GRANT SELECT, INSERT ON sales.overdue_upload_batches, sales.overdue_loan_history TO admin_app;
+GRANT SELECT, INSERT, UPDATE ON sales.overdue_loans TO admin_app;

@@ -180,6 +180,24 @@ import {
   rejectFieldTokensOutsideField,
 } from "./modules/sales/auth.js";
 import { registerSalesAttendanceRoutes } from "./modules/sales/attendance.js";
+import { createSalesJoinersService } from "./modules/sales/joiners.js";
+import { registerSalesJoinersRoutes } from "./modules/sales/joiners-routes.js";
+import { createSalesLeadsService } from "./modules/sales/leads.js";
+import { registerSalesLeadsRoutes } from "./modules/sales/leads-routes.js";
+import { createSalesOverdueService } from "./modules/sales/overdue.js";
+import { registerSalesOverdueRoutes } from "./modules/sales/overdue-routes.js";
+import { createSalesVisitsService } from "./modules/sales/visits.js";
+import { registerSalesVisitsRoutes } from "./modules/sales/visits-routes.js";
+import {
+  createAssistTicketService,
+  registerFieldOnboardingRoutes,
+} from "./modules/sales/assist-tickets.js";
+import {
+  linkLeadOnApplicationCreated,
+  linkLeadOnCorrectionCreated,
+  linkLeadOnSubmitted,
+} from "./modules/sales/leads-link.js";
+import { registerSalesTeamRoutes } from "./modules/sales/team.js";
 import { registerSalesTrailRoutes } from "./modules/sales/trail.js";
 import { createSalesRepository } from "./modules/sales/repository.js";
 import { registerSalesAuthRoutes, registerSalesMeRoutes } from "./modules/sales/routes.js";
@@ -1283,6 +1301,15 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
       await onboardingConfigStore.stopSubscriber();
     });
   }
+  const assistTicketService = createAssistTicketService({
+    db: dependencies.database.db,
+    audit,
+    core,
+  });
+  await app.register(
+    async (api) => registerFieldOnboardingRoutes(api, fieldAppGuard, assistTicketService),
+    { prefix: "/field/onboarding/v1" },
+  );
   await app.register(
     async (api) =>
       registerOnboardingRoutes(api, {
@@ -1294,6 +1321,9 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
         count: (event) => onboardingEvents.inc({ event }),
         repository: createOnboardingRepository(dependencies.database.db),
         configStore: onboardingConfigStore,
+        linkLeadSubmitted: dependencies.database.db
+          ? (input) => linkLeadOnSubmitted(dependencies.database.db!, input)
+          : undefined,
         auth: createOnboardingAuth(
           config,
           dependencies.redis,
@@ -1312,6 +1342,15 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
           (mobile) => factorRepository.findMobile(mobile),
           undefined,
           () => onboardingConfigStore.getPublished().then((snapshot) => snapshot.version),
+          {
+            assistTickets: assistTicketService,
+            linkLeadCreated: dependencies.database.db
+              ? (input) => linkLeadOnApplicationCreated(dependencies.database.db!, input)
+              : undefined,
+            linkLeadCorrectionCreated: dependencies.database.db
+              ? (input) => linkLeadOnCorrectionCreated(dependencies.database.db!, input)
+              : undefined,
+          },
         ),
       }),
     { prefix: "/sdk/onboarding/v1" },
@@ -1375,6 +1414,56 @@ export async function buildApp(config: Config, dependencies: Dependencies) {
   );
   await mountSalesService("trail", (api, field) =>
     registerSalesTrailRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      dependencies.database.db,
+      audit,
+    ),
+  );
+  const salesLeadsService = createSalesLeadsService({
+    db: dependencies.database.db,
+    keyring,
+    audit,
+  });
+  await mountSalesService("leads", (api, field) =>
+    registerSalesLeadsRoutes(api, field ? fieldAppGuard : salesWebGuard, field, salesLeadsService),
+  );
+  const salesJoinersService = createSalesJoinersService({
+    db: dependencies.database.db,
+    audit,
+  });
+  await mountSalesService("joiners", (api, field) =>
+    registerSalesJoinersRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      salesJoinersService,
+    ),
+  );
+  const overdueService = createSalesOverdueService({
+    db: dependencies.database.db,
+    keyring,
+    audit,
+  });
+  await mountSalesService("overdue", (api, field) =>
+    registerSalesOverdueRoutes(api, field ? fieldAppGuard : salesWebGuard, field, overdueService),
+  );
+  const salesVisitsService = createSalesVisitsService({
+    db: dependencies.database.db,
+    keyring,
+    audit,
+  });
+  await mountSalesService("visits", (api, field) =>
+    registerSalesVisitsRoutes(
+      api,
+      field ? fieldAppGuard : salesWebGuard,
+      field,
+      salesVisitsService,
+    ),
+  );
+  await mountSalesService("team", (api, field) =>
+    registerSalesTeamRoutes(
       api,
       field ? fieldAppGuard : salesWebGuard,
       field,

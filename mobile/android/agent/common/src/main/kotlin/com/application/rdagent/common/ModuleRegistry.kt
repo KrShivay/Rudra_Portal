@@ -5,7 +5,7 @@ val REGISTRABLE_SERVICES: Set<String> = setOf("dmt", "aeps")
 
 /** Module ids that can hold an unfinished payment. */
 val PAYMENT_SERVICE_IDS: List<String> =
-    listOf("recharge", "bbps", "settlement", "dmt", "aeps", "upi", "pg", "cms", "network", "credit")
+    listOf("recharge", "bbps", "settlement", "dmt", "aeps", "upi", "pg", "cms", "network", "credit", "devices")
 
 /** How a service is offered. The server is the judge; this only explains. */
 enum class ServiceOffer { OPEN, RESUME_ONLY, REGISTER, UNAVAILABLE }

@@ -338,7 +338,12 @@ internal data class IfscDto(val ifsc: String, val bank: String, val branch: Stri
 // ---- Requests
 
 @Serializable
-internal data class StartBody(val mobile: String, val pan: String, val locale: ApiLocale) {
+internal data class StartBody(
+    val mobile: String,
+    val pan: String,
+    val locale: ApiLocale,
+    val assistTicket: String? = null,
+) {
     override fun toString() = "StartBody"
 }
 

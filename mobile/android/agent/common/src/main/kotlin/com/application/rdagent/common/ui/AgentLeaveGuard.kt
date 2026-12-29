@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.application.rdagent.common.AgentNavigator
+import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitModalDialog
 import dev.rd.kit.ui.theme.KitTheme
 
@@ -48,6 +49,8 @@ fun AgentLeaveGuard(navigator: AgentNavigator, policy: AgentLeavePolicy?) {
                 if (confirm) leave()
             },
             dismissLabel = if (confirm) strings.stay else null,
+            confirmVariant = if (confirm) KitButtonVariant.Danger else KitButtonVariant.Primary,
+            dismissVariant = KitButtonVariant.Primary,
         ) {
             Text(text = policy.explanation, style = KitTheme.type.body, color = KitTheme.colors.textPrimary)
         }

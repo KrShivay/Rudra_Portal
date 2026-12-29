@@ -138,6 +138,17 @@ export interface OnboardingDependencies {
   keyring: ReturnType<typeof createKeyring>;
   audit: AuditWriter;
   count?: (event: string) => void;
+  linkLeadSubmitted?: (input: {
+    leadId?: string;
+    applicationId: string;
+    correction?: {
+      mobile: string;
+      sourceReviewId: string;
+      verifySourceApplication: (leadApplicationId: string) => Promise<boolean>;
+    };
+    kycSubmittedAt?: Date;
+    requestId?: string;
+  }) => Promise<unknown>;
 }
 
 type State = ReturnType<typeof flow>;
@@ -206,6 +217,16 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   };
   const applicants = new WeakMap<FastifyRequest, Applicant & { token: string }>();
   const applicant = (request: FastifyRequest) => applicants.get(request)!;
+  function assertAssistedDraftAccess(request: FastifyRequest, current: OnboardingApplication) {
+    if (applicant(request).assist && current.status !== "draft") {
+      throw new ApplicationError(
+        403,
+        "ASSIST_APPLICATION_SUBMITTED",
+        "Submitted application details cannot be viewed in an assisted session.",
+        { reason: "ONBOARDING_ASSIST_POST_SUBMIT_FORBIDDEN" },
+      );
+    }
+  }
 
   // Agent cookies are never read here: only an applicant bearer token authorizes these routes.
   async function authorize(request: FastifyRequest) {
@@ -383,6 +404,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
   ) {
     if (options.bucket) await limit(request, ...options.bucket);
     const { current, email, onboardingConfig } = await load(request, reply);
+    assertAssistedDraftAccess(request, current);
     options.gate?.(flow(current, email, onboardingConfig), current, email);
     const clientRef = scopedClientRef(current.applicationId, idempotencyKey(request));
     const updated = await callCore(reply, () =>
@@ -478,9 +500,13 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       },
     },
     async (request, reply) => {
-      const { mobile, pan, locale } = request.body;
+      const { mobile, pan, locale, assistTicket } = request.body;
       const result = await callCore(reply, () =>
-        auth.start({ kind: "new", mobile, pan, locale }, request.ip, coreContext(request)),
+        auth.start(
+          { kind: "new", mobile, pan, locale, assistTicket },
+          request.ip,
+          coreContext(request),
+        ),
       );
       link(request, result);
       await record(request, "session.started", null, { kind: "new" });
@@ -586,9 +612,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       });
       if (state === "registered") return { state, policy };
       if (state === "new")
-        return { state, policy, ...(await auth.createEntryToken(result.identity)) };
+        return { state, policy, ...(await auth.createEntryToken(result.identity, result.assist)) };
       if (state === "submitted") {
-        const token = current && (await auth.createToken(current.applicationId, current.mobile));
+        const token =
+          current && (await auth.createToken(current.applicationId, current.mobile, result.assist));
         return {
           state,
           policy,
@@ -598,7 +625,11 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         };
       }
       const { application } = result;
-      const token = await auth.createToken(application.applicationId, application.mobile);
+      const token = await auth.createToken(
+        application.applicationId,
+        application.mobile,
+        result.assist,
+      );
       const [email, onboardingConfig] = await Promise.all([
         auth.verifiedEmail(application.applicationId),
         pinnedConfig(application.applicationId),
@@ -660,11 +691,16 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       }
       await auth.requestQuota(session.mobileKey);
       const current = await callCore(reply, () =>
-        auth.createApplication(session.entryEnc, request.body.agentType, coreContext(request)),
+        auth.createApplication(
+          session.entryEnc,
+          request.body.agentType,
+          coreContext(request),
+          session.assist,
+        ),
       );
       link(request, { applicationId: current.applicationId });
       setRequestActor("applicant", current.applicationId, request);
-      const token = await auth.createToken(current.applicationId, current.mobile);
+      const token = await auth.createToken(current.applicationId, current.mobile, session.assist);
       await auth.revoke(session.token);
       const [email, onboardingConfig] = await Promise.all([
         auth.verifiedEmail(current.applicationId),
@@ -690,6 +726,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     },
     async (request, reply) => {
       const { current, email, onboardingConfig } = await load(request, reply);
+      assertAssistedDraftAccess(request, current);
       return applicationView(current, email, config, onboardingConfig);
     },
   );
@@ -800,6 +837,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     async (request, reply) => {
       await limit(request, "email-otp", 10, 600);
       const { current, email, onboardingConfig } = await load(request, reply);
+      assertAssistedDraftAccess(request, current);
       allow((state) => state.canVerifyEmail)(flow(current, email, onboardingConfig));
       const result = await auth.sendEmail(
         current.applicationId,
@@ -825,6 +863,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     async (request, reply) => {
       await limit(request, "email-verify", 20, 600);
       const { current, email, onboardingConfig } = await load(request, reply);
+      assertAssistedDraftAccess(request, current);
       allow((state) => state.canVerifyEmail)(flow(current, email, onboardingConfig));
       await auth.verifyEmail(current.applicationId, request.body.challengeId, request.body.otp);
       await record(request, "email.verified", current.applicationId);
@@ -1036,6 +1075,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       },
     },
     async (request, reply) => {
+      if (applicant(request).assist) {
+        const { current } = await load(request, reply);
+        assertAssistedDraftAccess(request, current);
+      }
       const wallet = await callCore(reply, () =>
         core.getOnboardingWallet(
           applicant(request).applicationId,
@@ -1105,14 +1148,19 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
         response: { 200: bankStatusSchema, ...errors },
       },
     },
-    (request, reply) =>
-      callCore(reply, () =>
+    async (request, reply) => {
+      if (applicant(request).assist) {
+        const { current } = await load(request, reply);
+        assertAssistedDraftAccess(request, current);
+      }
+      return callCore(reply, () =>
         core.getOnboardingBankCheck(
           applicant(request).applicationId,
           request.params.attemptId,
           coreContext(request),
         ),
-      ),
+      );
+    },
   );
   api.post(
     "/application/bank-mismatch-consent",
@@ -1214,6 +1262,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       },
     },
     async (request, reply) => {
+      if (applicant(request).assist) {
+        const { current } = await load(request, reply);
+        assertAssistedDraftAccess(request, current);
+      }
       const file = await callCore(reply, () =>
         core.getOnboardingAgreement(
           applicant(request).applicationId,
@@ -1270,6 +1322,10 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
       },
     },
     async (request, reply) => {
+      if (applicant(request).assist) {
+        const { current } = await load(request, reply);
+        assertAssistedDraftAccess(request, current);
+      }
       const esign = await callCore(reply, () =>
         core.getOnboardingEsign(
           applicant(request).applicationId,
@@ -1405,6 +1461,7 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
     },
     async (request, reply) => {
       const { current } = await load(request, reply);
+      assertAssistedDraftAccess(request, current);
       // Only documents registered on this applicant's own application can be read.
       const document = current.documents.find(
         (item) => item.documentId === request.params.documentId,
@@ -1449,12 +1506,48 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
           "Consent time is not current",
           { reason: "ONBOARDING_CONSENT_TIMESTAMP_OUTSIDE_WINDOW" },
         );
+      const healSubmittedLead = async (
+        applicationId: string,
+        mobile: string,
+        sourceReviewId: string | null,
+      ) => {
+        try {
+          await deps.linkLeadSubmitted?.({
+            leadId: applicant(request).assist?.leadId,
+            applicationId,
+            ...(sourceReviewId
+              ? {
+                  correction: {
+                    mobile,
+                    sourceReviewId,
+                    verifySourceApplication: async (leadAppId: string) => {
+                      const leadApp = await core.getOnboardingApplication(
+                        leadAppId,
+                        coreContext(request),
+                      );
+                      return leadApp.reviewId === sourceReviewId;
+                    },
+                  },
+                }
+              : {}),
+            kycSubmittedAt: new Date(),
+            requestId: request.id,
+          });
+        } catch (error) {
+          // The application is already submitted: a lead that cannot move must not fail it.
+          if (!(error instanceof ApplicationError)) throw error;
+          await record(request, "lead.link_failed", applicationId);
+        }
+      };
       const { current, email, onboardingConfig } = await load(request, reply);
       // A retry after a lost response reads the committed result.
-      if (current.status === "submitted")
+      if (current.status === "submitted") {
+        await healSubmittedLead(current.applicationId, current.mobile, current.sourceReviewId);
+        assertAssistedDraftAccess(request, current);
         return applicationView(current, email, config, onboardingConfig);
+      }
       const { consentTimestamp, ...write } = request.body;
-      return mutate(request, reply, {
+      const view = await mutate(request, reply, {
         event: "application.submitted",
         meta: { consentTimestamp },
         gate: (state) => {
@@ -1475,6 +1568,8 @@ export async function registerOnboardingRoutes(app: FastifyInstance, deps: Onboa
             coreContext(request),
           ),
       });
+      await healSubmittedLead(current.applicationId, current.mobile, current.sourceReviewId);
+      return view;
     },
   );
 }

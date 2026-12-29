@@ -1343,5 +1343,105 @@
     "reason": "STAFF_KYC_REASON_RETIRE_OTHER_PROTECTED",
     "code": "KYC_REASON_PROTECTED",
     "meaning": "Admin API refused to retire the protected OTHER KYC rejection reason."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_NEW_OWNER_REQUIRED_FOR_LEADS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee deactivation refused without a new owner while open leads exist."
+  },
+  {
+    "reason": "LEAD_OPTIONS_LIST_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested lead option list key was not found."
+  },
+  {
+    "reason": "LEAD_OPTIONS_INVALID_VALUE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Lead option item value failed format validation."
+  },
+  {
+    "reason": "LEAD_OPTIONS_DUPLICATE_VALUE",
+    "code": "CONFLICT",
+    "meaning": "Lead option item value already exists in the list."
+  },
+  {
+    "reason": "LEAD_OPTIONS_ITEM_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested lead option item was not found in the list."
+  },
+  {
+    "reason": "LEAD_OPTIONS_REORDER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Reorder payload did not match the exact set of items in the list."
+  },
+  {
+    "reason": "EMPLOYEES_DEACTIVATE_NEW_OWNER_REQUIRED_FOR_OVERDUE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Employee deactivation refused without a new owner while listed overdue loans exist."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_HEADER_EMPTY",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV import header row is empty."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_INVALID_HEADERS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV import headers are missing, unknown, or repeated."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_MALFORMED_CSV",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV import contains malformed quoting."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_EMPTY_FILE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV import file contains no non-blank rows."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_NO_ROWS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV import file contains headers but no data rows."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_TOO_MANY_ROWS",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV import exceeds the maximum allowed row limit."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_DIGEST_MISMATCH",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV commit digest does not match the uploaded CSV."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV commit failed row validation."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_OLDER_AS_OF_DATE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV commit refused because as_of_date is older than the last committed batch."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_CONFIRM_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue CSV commit refused because more than half of listed loans would be removed without explicit confirm."
+  },
+  {
+    "reason": "OVERDUE_IMPORT_CONFLICT",
+    "code": "CONFLICT",
+    "meaning": "Another overdue CSV commit is already running."
+  },
+  {
+    "reason": "OVERDUE_BATCHES_INVALID_CURSOR",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Overdue upload batch list pagination cursor is invalid."
+  },
+  {
+    "reason": "OVERDUE_BATCH_NOT_FOUND",
+    "code": "NOT_FOUND",
+    "meaning": "Requested overdue upload batch was not found."
   }
 ]

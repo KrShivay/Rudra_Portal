@@ -154,6 +154,9 @@ data class AppMessageSet(
     val helpline: String,
     val drawerSecurity: String,
     val drawerDevices: String,
+    val drawerDownloads: String,
+    val drawerRefunds: String,
+    val drawerKyc: String,
     val drawerSupport: String,
     val drawerTerms: String,
     val drawerPrivacy: String,
@@ -349,6 +352,9 @@ object AppStrings {
     const val helpline = "Helpline: %s"
     const val drawerSecurity = "Security"
     const val drawerDevices = "Devices"
+    const val drawerDownloads = "Downloads"
+    const val drawerRefunds = "Refunds"
+    const val drawerKyc = "KYC"
     const val drawerSupport = "Help & support"
     const val drawerTerms = "Terms & conditions"
     const val drawerPrivacy = "Privacy policy"
@@ -530,6 +536,9 @@ object AppStrings {
         helpline = helpline,
         drawerSecurity = drawerSecurity,
         drawerDevices = drawerDevices,
+        drawerDownloads = drawerDownloads,
+        drawerRefunds = drawerRefunds,
+        drawerKyc = drawerKyc,
         drawerSupport = drawerSupport,
         drawerTerms = drawerTerms,
         drawerPrivacy = drawerPrivacy,
@@ -711,6 +720,9 @@ object AppStrings {
         helpline = "हेल्पलाइन: %s",
         drawerSecurity = "सुरक्षा",
         drawerDevices = "डिवाइस",
+        drawerDownloads = "डाउनलोड",
+        drawerRefunds = "रिफंड",
+        drawerKyc = "KYC",
         drawerSupport = "सहायता और समर्थन",
         drawerTerms = "नियम एवं शर्तें",
         drawerPrivacy = "गोपनीयता नीति",

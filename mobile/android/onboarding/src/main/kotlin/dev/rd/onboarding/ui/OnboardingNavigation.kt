@@ -561,9 +561,15 @@ private fun StepPage(
                             onContinue = { mobile, pan -> submit(StepInput.Identity(mobile, pan)) },
                             onBack = onBack,
                             bffErrors = state.fieldErrors,
+                            mobileLocked = state.isAssisted,
                         )
                         MOBILE_OTP, EMAIL_OTP -> {
-                            step.otp?.let { ApplicationOtp(it, state.busy, step.currentStep, viewModel, state.smsDelivery) }
+                            step.otp?.let {
+                                ApplicationOtp(
+                                    it, state.busy, step.currentStep, viewModel, state.smsDelivery,
+                                    isAssisted = state.isAssisted,
+                                )
+                            }
                         }
                         EMAIL -> EmailScreen(
                             viewModel.draft(EMAIL, DraftField.EMAIL, step.details.personal.email.ifBlank { viewModel.email }),

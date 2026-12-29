@@ -10,6 +10,9 @@ const writes = {
 export const salesApi = api.enhanceEndpoints({
   addTagTypes: ["Sales"],
   endpoints: {
+    downloadAdminOverdueImportTemplate: {
+      query: () => ({ url: "/admin/overdue/v1/import/template", responseHandler: "content-type" }),
+    },
     listAdminEmployees: reads,
     getAdminEmployee: reads,
     listAdminEmployeeHistory: reads,

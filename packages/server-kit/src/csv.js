@@ -30,11 +30,14 @@ export function parseCsv(input) {
   return { ok: true, rows };
 }
 
+const FORMULA_PREFIX = /^[=+\-@\t\r]/;
+
 export function formatCsvCell(value) {
-  if (/[",\r\n]/.test(value)) {
-    return `"${value.replace(/"/g, '""')}"`;
+  const safe = FORMULA_PREFIX.test(value) ? `'${value}` : value;
+  if (/[",\r\n]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
   }
-  return value;
+  return safe;
 }
 
 export function formatCsvRow(cells) {

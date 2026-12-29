@@ -33,8 +33,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import kotlinx.coroutines.launch
 import dev.rd.kit.core.applyKitFlagSecure
 import dev.rd.onboarding.bff.BffClient
 import dev.rd.onboarding.bff.BffOnboardingRepository
@@ -112,6 +114,7 @@ internal class OnboardingActivity : ComponentActivity() {
     }
     private var restoring = false
     private var secureWindow = true
+    private var isAssisted = false
     private var pendingBrowserStep: OnboardingStep? = null
     private var pendingBrowserUrl: String? = null
 
@@ -156,6 +159,11 @@ internal class OnboardingActivity : ComponentActivity() {
         restoring = savedInstanceState != null
         val debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         val initialRequest = if (restoring) null else OnboardingContract.readRequest(intent)
+        isAssisted = if (restoring) {
+            savedInstanceState?.getBoolean(STATE_ASSISTED, false) ?: false
+        } else {
+            initialRequest?.assist != null
+        }
         secureWindow = (if (restoring) {
             savedInstanceState?.getBoolean(STATE_SECURE_WINDOW, true) ?: true
         } else {
@@ -171,12 +179,25 @@ internal class OnboardingActivity : ComponentActivity() {
             !splashCapElapsed && current.step == null && current.result == null && !current.sdkUpdateRequired
         }
         OnboardingContract.clearRequest(intent)
+        if (isAssisted) {
+            lifecycleScope.launch {
+                OnboardingAssistSession.generation.collect { gen ->
+                    if (gen != model.assistSessionGeneration) {
+                        model.terminateForHostSessionEnd()
+                    }
+                }
+            }
+        }
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_START) {
                     model.refreshConfig()
                 }
                 if (event == Lifecycle.Event.ON_RESUME) {
+                    if (isAssisted && OnboardingAssistSession.currentGeneration() != model.assistSessionGeneration) {
+                        model.terminateForHostSessionEnd()
+                        return@LifecycleEventObserver
+                    }
                     locationGranted = hasLocationPermission()
                     locationServiceEnabled = isLocationServiceEnabled()
                     if (locationGranted && locationServiceEnabled && model.state.value.result == null) {
@@ -266,6 +287,7 @@ internal class OnboardingActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_SECURE_WINDOW, secureWindow)
+        outState.putBoolean(STATE_ASSISTED, isAssisted)
     }
 
     private fun returnResult(result: OnboardingResult) {
@@ -294,6 +316,7 @@ internal class OnboardingActivity : ComponentActivity() {
 
     private companion object {
         const val STATE_SECURE_WINDOW = "onboarding.secureWindow"
+        const val STATE_ASSISTED = "onboarding.assisted"
         const val SPLASH_HOLD_CAP_MS = 400L
     }
 }

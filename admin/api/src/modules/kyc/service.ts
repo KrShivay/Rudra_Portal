@@ -95,6 +95,9 @@ export function createKycService(
         coreDetail(id, context.requestId),
         repository.assignments(id),
       ]);
+      const assistedBy = detail.assistedByRef
+        ? await repository.resolveAssistedBy(detail.assistedByRef)
+        : undefined;
       const rawEntryMode = detail.captured
         .find((entry) => entry.key === "address")
         ?.fields.find((entry) => entry.key === "entry_mode")?.value;
@@ -107,6 +110,7 @@ export function createKycService(
         status: localReviewStatus(detail.status, officer?.id ?? null),
         officer,
         assignments,
+        ...(assistedBy ? { assistedBy } : {}),
       };
     },
     async document(context: AuditContext, id: string, doc: string) {

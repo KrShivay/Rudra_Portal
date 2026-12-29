@@ -131,6 +131,9 @@ data class TrackingPoint(
     val provider: String,
     val isMock: Boolean,
     val precision: String,
+    val address: String? = null,
+    val ownerId: String? = null,
+    val deviceBindingId: String? = null,
 ) {
     override fun toString(): String = "TrackingPoint(sequence=$sequence, <redacted>)"
 }

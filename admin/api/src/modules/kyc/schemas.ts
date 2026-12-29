@@ -180,9 +180,31 @@ export const assignment = z.object({
   reason: z.string(),
   at: z.iso.datetime(),
 });
+const assistedByEarlierHelper = z.object({
+  employeeCode: z.string(),
+  employeeName: z.string(),
+  employeeStatus: z.string(),
+  managerName: z.string().nullable(),
+});
+export const assistedBySchema = z.discriminatedUnion("status", [
+  z.object({
+    status: z.literal("resolved"),
+    employeeCode: z.string(),
+    employeeName: z.string(),
+    employeeStatus: z.string(),
+    managerName: z.string().nullable(),
+    leadId: z.uuid(),
+    leadCreatedAt: z.iso.datetime(),
+    earlierHelpers: z.array(assistedByEarlierHelper),
+  }),
+  z.object({
+    status: z.literal("unknown"),
+  }),
+]);
 export const detailResponse = kycReviewDetailSchema.extend({
   ...localStatus,
   assignments: z.array(assignment),
+  assistedBy: assistedBySchema.optional(),
 });
 export const dashboardResponse = z.object({
   counts,

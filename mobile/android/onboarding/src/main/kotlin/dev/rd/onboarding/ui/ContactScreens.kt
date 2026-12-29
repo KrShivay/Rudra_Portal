@@ -51,8 +51,9 @@ internal fun MobilePanScreen(
     onContinue: (String, String) -> Unit,
     onBack: () -> Unit,
     bffErrors: Map<String, String> = emptyMap(),
+    mobileLocked: Boolean = false,
 ) {
-    var mobile by remember { mutableStateOf(initialMobile) }
+    var mobile by remember(initialMobile, mobileLocked) { mutableStateOf(initialMobile) }
     var pan by remember { mutableStateOf(initialPan) }
     var submitted by remember { mutableStateOf(false) }
     var attemptTrigger by remember { mutableStateOf(0) }
@@ -61,14 +62,15 @@ internal fun MobilePanScreen(
     val focusTrigger = attemptTrigger + bffTrigger
     val mobileBff = resolveServerFieldError(SdkFieldErrorMapper.firstMessage(bffErrors, "mobile", "data.mobile"))
     val panBff = resolveServerFieldError(SdkFieldErrorMapper.firstMessage(bffErrors, "pan", "data.pan"))
-    val mobileError = mobileBff ?: if (submitted && !Validators.isMobile(mobile)) stringResource(R.string.rd_invalid_mobile) else null
+    val effectiveMobile = if (mobileLocked) initialMobile else mobile
+    val mobileError = mobileBff ?: if (submitted && !Validators.isMobile(effectiveMobile)) stringResource(R.string.rd_invalid_mobile) else null
     val panError = panBff ?: if (submitted && !Validators.isPan(pan)) stringResource(R.string.rd_invalid_pan) else null
     val submit: () -> Unit = {
         if (!busy) {
             submitted = true
-            if (Validators.isMobile(mobile) && Validators.isPan(pan)) {
+            if (Validators.isMobile(effectiveMobile) && Validators.isPan(pan)) {
                 focus.clearFocus()
-                onContinue(mobile, pan)
+                onContinue(effectiveMobile, pan)
             } else {
                 attemptTrigger++
             }
@@ -76,15 +78,23 @@ internal fun MobilePanScreen(
     }
 
     RdSectionCard {
+        if (mobileLocked) {
+            Text(
+                stringResource(R.string.rd_assist_mobile_locked_notice),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("assist-mobile-locked-notice"),
+            )
+        }
         ContactField(
-            value = mobile,
-            onValueChange = { mobile = Validators.mobileInput(it) },
+            value = effectiveMobile,
+            onValueChange = { if (!mobileLocked) mobile = Validators.mobileInput(it) },
             label = R.string.rd_mobile,
             errorText = mobileError,
             keyboard = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Next),
-            enabled = !busy,
+            enabled = !busy && !mobileLocked,
             tag = "mobile",
-            focused = mobileError != null,
+            focused = !mobileLocked && mobileError != null,
             focusTrigger = focusTrigger,
         )
         ContactField(
@@ -280,6 +290,7 @@ internal fun OtpScreen(
     onBack: () -> Unit,
     canResend: Boolean = true,
     resumeNotice: Boolean = false,
+    assistedNotice: Boolean = false,
     deliveryError: String? = null,
     onChangeNumber: (() -> Unit)? = null,
 ) {
@@ -312,7 +323,18 @@ internal fun OtpScreen(
                 modifier = Modifier.testTag("resume-otp-notice"),
             )
         }
-        Text(stringResource(R.string.rd_otp_hint), style = MaterialTheme.typography.bodyMedium)
+        if (assistedNotice) {
+            Text(
+                stringResource(R.string.rd_assist_otp_notice),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.testTag("assist-otp-notice"),
+            )
+        }
+        Text(
+            stringResource(if (assistedNotice) R.string.rd_assist_otp_hint else R.string.rd_otp_hint),
+            style = MaterialTheme.typography.bodyMedium,
+        )
         BasicTextField(
             value = code,
             onValueChange = { code = Validators.otpInput(it) },

@@ -70,6 +70,8 @@ fun KitModalDialog(
     onDismiss: (() -> Unit)? = null,
     dismissible: Boolean = false,
     scrollableContent: Boolean = false,
+    confirmVariant: KitButtonVariant = KitButtonVariant.Primary,
+    dismissVariant: KitButtonVariant = KitButtonVariant.Text,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = KitTheme.colors
@@ -113,7 +115,7 @@ fun KitModalDialog(
                         KitButton(
                             label = dismissLabel,
                             onClick = onDismiss ?: onDismissRequest,
-                            variant = KitButtonVariant.Text,
+                            variant = dismissVariant,
                             size = KitButtonSize.Sm,
                             modifier = Modifier.testTag("kit-modal-dismiss"),
                         )
@@ -121,7 +123,7 @@ fun KitModalDialog(
                     KitButton(
                         label = confirmLabel,
                         onClick = onConfirm,
-                        variant = KitButtonVariant.Primary,
+                        variant = confirmVariant,
                         size = KitButtonSize.Sm,
                         modifier = Modifier.testTag("kit-modal-confirm"),
                     )

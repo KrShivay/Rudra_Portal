@@ -74,6 +74,8 @@ export function registerSalesAttendanceRoutes(
         response: {
           200: z.object({
             employeeId: z.uuid(),
+            employeeName: z.string(),
+            employeeCode: z.string(),
             eventDate: z.iso.date(),
             punches: z.array(attendanceSummaryItemSchema),
             open: z.boolean(),
@@ -98,6 +100,8 @@ export function registerSalesAttendanceRoutes(
         db!
           .select({
             employeeId: salesEmployees.id,
+            employeeName: salesEmployees.fullName,
+            employeeCode: salesEmployees.employeeCode,
             eventId: events.id,
             eventType: events.eventType,
             geofenceStatus: events.geofenceStatus,
@@ -128,6 +132,8 @@ export function registerSalesAttendanceRoutes(
         throw new ApplicationError(404, "SALES_ATTENDANCE_NOT_FOUND", "Attendance unavailable", {
           reason: "SALES_ATTENDANCE_HIDDEN_OR_UNKNOWN",
         });
+      const employeeName = rows[0]!.employeeName;
+      const employeeCode = rows[0]!.employeeCode;
       const punches = rows.flatMap((row) =>
         row.eventId
           ? [
@@ -152,6 +158,8 @@ export function registerSalesAttendanceRoutes(
       });
       return {
         employeeId,
+        employeeName,
+        employeeCode,
         eventDate,
         punches,
         open,

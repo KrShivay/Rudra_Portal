@@ -65,6 +65,9 @@ private object DebugSalesBackendFactory : SalesBackendFactory, SalesDeveloperPan
     override fun allowScreenshotsFlow(context: Context): StateFlow<Boolean> =
         mutableAllowScreenshots.asStateFlow()
 
+    override val onboardingDebugHostAddress: String?
+        get() = if (mode == SalesBackendMode.LOCAL_DEPLOY) BuildConfig.DEBUG_HOST_ADDRESS else null
+
     override fun setAllowScreenshots(context: Context, allowed: Boolean) {
         mutableAllowScreenshots.value = allowed
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

@@ -96,3 +96,12 @@ GRANT UPDATE (status, revoked_reason, revoked_at, last_seen_at) ON sales.devices
 GRANT UPDATE (status, ended_reason, last_seen_at, ended_at) ON sales.sessions TO app;
 GRANT UPDATE (status, revoked_reason, revoked_at) ON sales.refresh_tokens TO app;
 GRANT SELECT ON admin.backoffice_roles, admin.backoffice_role_responsibilities, admin.backoffice_responsibilities, admin.backoffice_responsibility_permissions TO app;
+-- Sales leads (SALES-11): no DELETE on leads or append-only lead_events.
+GRANT SELECT, INSERT, UPDATE ON sales.leads TO app;
+GRANT SELECT, INSERT ON sales.lead_events TO app;
+GRANT SELECT, INSERT, UPDATE ON sales.assist_tickets TO app;
+-- Sales visits (SALES-21): append-only, no UPDATE or DELETE.
+GRANT SELECT, INSERT ON sales.visits TO app;
+-- Sales overdue loans: read and lock for capture, never change uploaded figures.
+GRANT EXECUTE ON FUNCTION sales.lock_overdue_loan(uuid) TO app;
+GRANT SELECT ON sales.overdue_upload_batches, sales.overdue_loans, sales.overdue_loan_history TO app;

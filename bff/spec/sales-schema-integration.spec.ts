@@ -109,7 +109,9 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
           'admin.employees.read',
           'admin.employees.manage',
           'admin.hierarchy.read',
-          'admin.hierarchy.manage'
+          'admin.hierarchy.manage',
+          'admin.overdue.read',
+          'admin.overdue.manage'
         )
       ORDER BY p.permission
     `);
@@ -120,6 +122,8 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
       "admin.employees.read",
       "admin.hierarchy.manage",
       "admin.hierarchy.read",
+      "admin.overdue.manage",
+      "admin.overdue.read",
     ]);
 
     const salesRoles = await owner.db.execute(sql`
@@ -135,7 +139,16 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
       {
         name: "sales_executive",
         portal: "sales",
-        perms: ["sales.attendance.self", "sales.leads.create", "sales.leads.read"],
+        perms: [
+          "sales.attendance.self",
+          "sales.joiners.read",
+          "sales.leads.create",
+          "sales.leads.read",
+          "sales.overdue.capture",
+          "sales.overdue.read",
+          "sales.visits.create",
+          "sales.visits.read",
+        ],
       },
       {
         name: "sales_manager",
@@ -143,10 +156,15 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
         perms: [
           "sales.attendance.self",
           "sales.attendance.team",
+          "sales.joiners.read",
           "sales.leads.create",
           "sales.leads.read",
           "sales.leads.remap",
+          "sales.overdue.capture",
+          "sales.overdue.read",
           "sales.team.read",
+          "sales.visits.create",
+          "sales.visits.read",
         ],
       },
     ]);
@@ -193,6 +211,25 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
 
       const [levelCount] = await client`SELECT count(*)::int AS cnt FROM sales.levels`;
       expect(levelCount?.cnt).toBe(3);
+
+      // A tenant may have configured a matching option before SALES-24.
+      const apply = async (file: string) => {
+        for (const statement of readFileSync(join(drizzleDir, file), "utf8").split(
+          "--> statement-breakpoint",
+        )) {
+          if (statement.trim()) await client.unsafe(statement).simple();
+        }
+      };
+      for (const file of files.filter((name) => name >= "0066_" && name < "0073_"))
+        await apply(file);
+      await client`INSERT INTO sdk_option_lists (key,title_key,owner_role_ids,status) VALUES ('overdueCallOutcomeData','tenant.outcome','{}','active')`;
+      await client`INSERT INTO sdk_option_items (list_key,value,label_key,label_en,label_hi,sort,status) VALUES ('overdueCallOutcomeData','paid','tenant.paid','Custom','भुगतान',1,'active')`;
+      const migration = "0073_sales_overdue_capture.sql";
+      await apply(migration);
+      await apply("down/" + migration);
+      expect(
+        await client`SELECT label_en FROM sdk_option_items WHERE list_key='overdueCallOutcomeData' AND value='paid'`,
+      ).toEqual([{ label_en: "Custom" }]);
     } finally {
       await client.end();
     }
@@ -443,6 +480,27 @@ describe.skipIf(!available)("Sales Schema, Constraints, Migrations & Grants (Pos
     ).rejects.toThrow();
     await expect(
       adminDb.db.update(salesLevelHistory).set({ reason: "tampered" }),
+    ).rejects.toThrow();
+
+    // Overdue tables (SALES-22): app only reads; admin_app writes without DELETE/TRUNCATE or history UPDATE.
+    for (const table of [
+      "sales.overdue_upload_batches",
+      "sales.overdue_loans",
+      "sales.overdue_loan_history",
+    ]) {
+      await expect(
+        appDb.db.execute(sql.raw(`SELECT count(*) FROM ${table}`)),
+      ).resolves.toBeDefined();
+      await expect(appDb.db.execute(sql.raw(`DELETE FROM ${table}`))).rejects.toThrow();
+      await expect(appDb.db.execute(sql.raw(`TRUNCATE ${table}`))).rejects.toThrow();
+      await expect(adminDb.db.execute(sql.raw(`DELETE FROM ${table}`))).rejects.toThrow();
+      await expect(adminDb.db.execute(sql.raw(`TRUNCATE ${table}`))).rejects.toThrow();
+    }
+    await expect(
+      adminDb.db.execute(sql`UPDATE sales.overdue_upload_batches SET reason = 'tampered'`),
+    ).rejects.toThrow();
+    await expect(
+      adminDb.db.execute(sql`UPDATE sales.overdue_loan_history SET reason = 'tampered'`),
     ).rejects.toThrow();
   });
 });

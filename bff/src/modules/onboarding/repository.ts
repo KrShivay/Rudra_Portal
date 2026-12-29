@@ -82,21 +82,49 @@ export function createOnboardingRepository(db?: Database["db"]) {
         );
       return !!row;
     },
-    async reserve(scope: string, pendingEnc: string, panHash?: string) {
+    async reserve(
+      scope: string,
+      pendingEnc: string,
+      panHash?: string,
+      assist?: {
+        assistedByRef: string;
+        assistLeadId: string;
+        assistEmployeeId: string;
+        assistTicketId: string;
+      },
+    ) {
       const [reserved] = await database()
         .insert(onboardingBindings)
-        .values({ scope, pendingEnc, ...(panHash ? { panHash } : {}) })
+        .values({
+          scope,
+          pendingEnc,
+          ...(panHash ? { panHash } : {}),
+          ...(assist ?? {}),
+        })
         .onConflictDoNothing()
         .returning();
       return reserved ?? (await get(scope));
     },
-    async attach(scope: string, applicationId: string, configVersion?: number) {
+    async attach(
+      scope: string,
+      applicationId: string,
+      configVersion?: number,
+      assist?: {
+        assistedByRef: string;
+        assistLeadId: string;
+        assistEmployeeId: string;
+        assistTicketId: string;
+      },
+      verifiedEmailEnc?: string | null,
+    ) {
       await database()
         .update(onboardingBindings)
         .set({
           applicationId,
           pendingEnc: null,
           ...(configVersion !== undefined ? { configVersion } : {}),
+          ...(assist ?? {}),
+          ...(verifiedEmailEnc ? { verifiedEmailEnc } : {}),
         })
         .where(eq(onboardingBindings.scope, scope));
     },

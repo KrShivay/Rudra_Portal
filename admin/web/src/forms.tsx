@@ -79,6 +79,7 @@ export function ActionDialog({
   close,
   submit,
   label = m.save,
+  cancelLabel = m.cancel,
   validate = true,
   twoColumns = false,
   destructive = false,
@@ -89,6 +90,7 @@ export function ActionDialog({
   close: () => void;
   submit: (data: FormData) => Promise<void>;
   label?: string;
+  cancelLabel?: string;
   validate?: boolean;
   twoColumns?: boolean;
   destructive?: boolean;
@@ -176,7 +178,7 @@ export function ActionDialog({
             onClick={close}
             disabled={busy}
           >
-            {m.cancel}
+            {cancelLabel}
           </Button>
           <Button
             type="submit"

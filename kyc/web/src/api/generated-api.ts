@@ -711,6 +711,26 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
     previousOfficerId: string | null;
     reason: string;
   }[];
+  assistedBy?:
+    | {
+        earlierHelpers: {
+          employeeCode: string;
+          employeeName: string;
+          employeeStatus: string;
+          managerName: string | null;
+        }[];
+        employeeCode: string;
+        employeeName: string;
+        employeeStatus: string;
+        leadCreatedAt: string;
+        leadId: string;
+        managerName: string | null;
+        status: "resolved";
+      }
+    | {
+        status: "unknown";
+      };
+  assistedByRef?: string;
   captureContext?: {
     device: {
       appVersion: string | null;

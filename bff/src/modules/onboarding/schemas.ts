@@ -55,6 +55,7 @@ export const entryIdentitySchema = onboardingCreateSchema.pick({
 });
 export const startSchema = entryIdentitySchema.extend({
   agentType: z.unknown().optional(),
+  assistTicket: z.string().min(1).max(128).optional(),
   ...bodyContext,
 });
 export const createApplicationBody = onboardingCreateSchema
@@ -75,6 +76,7 @@ const resumeIdentifierSchema = z
   );
 export const resumeSchema = z.strictObject({
   identifier: resumeIdentifierSchema,
+  assistTicket: z.string().min(1).max(128).optional(),
   ...bodyContext,
 });
 export const sessionParams = z.object({ id: z.uuid() });
@@ -181,7 +183,7 @@ export const esignStatusSchema = z.discriminatedUnion("status", [
 ]);
 
 export const applicationSchema = onboardingApplicationSchema
-  .omit({ agentId: true, mobile: true, wallet: true, esign: true })
+  .omit({ agentId: true, assistedByRef: true, mobile: true, wallet: true, esign: true })
   .extend({
     wallet: walletStatusSchema.nullable(),
     esign: esignStatusSchema.nullable(),

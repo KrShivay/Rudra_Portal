@@ -108,6 +108,14 @@ export function assertRealRequestLocation() {
   if (error) throw error;
 }
 
+// A lead or visit saved without a network is sent later with its real fix; the record keeps that fix time.
+const lateFixMaxAgeSeconds = new Map([
+  ["fieldLeadsCreate", 7 * 24 * 60 * 60],
+  ["fieldVisitsCreate", 7 * 24 * 60 * 60],
+  ["fieldOverdueCaptureCall", 7 * 24 * 60 * 60],
+  ["fieldOverdueCaptureVisit", 7 * 24 * 60 * 60],
+]);
+
 export function enforceLocation(maxAgeSeconds: number): onRequestHookHandler {
   return (request, _reply, done) => {
     const route = request.routeOptions.url;
@@ -121,13 +129,15 @@ export function enforceLocation(maxAgeSeconds: number): onRequestHookHandler {
             reason: "REQUEST_LOCATION_MISSING_OR_INVALID",
           }),
         );
-      if (now - Date.parse(geo.fixAt) > maxAgeSeconds * 1000)
+      const operationId = request.routeOptions.schema?.operationId;
+      const maxAge = lateFixMaxAgeSeconds.get(operationId ?? "") ?? maxAgeSeconds;
+      if (now - Date.parse(geo.fixAt) > maxAge * 1000)
         return done(
           new ApplicationError(428, "LOCATION_STALE", "A fresh device location is required.", {
             reason: "REQUEST_LOCATION_FIX_EXPIRED",
           }),
         );
-      if (requiresRealLocation(request.routeOptions.schema?.operationId)) {
+      if (requiresRealLocation(operationId)) {
         const error = mockLocationError(geo);
         if (error) return done(error);
       }

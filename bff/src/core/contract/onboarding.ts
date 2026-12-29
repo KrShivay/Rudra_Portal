@@ -38,6 +38,7 @@ export const onboardingCreateSchema = z.strictObject({
   pan,
   agentType,
   locale: z.enum(["en", "hi"]),
+  assistedByRef: z.uuid().optional(),
 });
 
 export const onboardingWriteSchema = z.strictObject({
@@ -185,6 +186,7 @@ export const onboardingCreateRekycSchema = z.strictObject({
       (items) => new Set(items.map(({ kind, key }) => `${kind}:${key}`)).size === items.length,
       "Correction targets must be unique",
     ),
+  assistedByRef: z.uuid().optional(),
 });
 
 export const onboardingPanCheckSchema = onboardingWriteSchema.extend({ name, pan: pan.optional() });
@@ -373,6 +375,7 @@ export const onboardingApplicationSchema = z.object({
   panMasked: panMasked.nullable(),
   agentType,
   locale: onboardingCreateSchema.shape.locale,
+  assistedByRef: z.uuid().nullable().optional(),
   version,
   status: z.enum(["draft", "submitted"]),
   sourceReviewId: kycReviewParamsSchema.shape.reviewId.nullable(),

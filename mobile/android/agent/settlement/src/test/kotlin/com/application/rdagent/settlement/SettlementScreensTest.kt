@@ -148,8 +148,15 @@ class SettlementScreensTest {
         }
 
         composeRule.onNodeWithTag("settlement-home-list").performScrollToIndex(3)
+        composeRule.onNodeWithText("₹10,000.00").assertDoesNotExist()
         composeRule.onNodeWithTag("settlement-use-available").performClick()
+        // While hidden, tapping "Use available" asks for confirmation before revealing and filling.
+        assertTrue(!applied)
+        composeRule.onNodeWithTag("settlement-reveal-fill-dialog").assertIsDisplayed()
+        composeRule.onNodeWithText("Show and fill").performClick()
         assertTrue(applied)
+        composeRule.onNodeWithTag("settlement-home-list").performScrollToIndex(0)
+        composeRule.onNodeWithText("₹10,000.00").assertIsDisplayed()
     }
 
     @Test

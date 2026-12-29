@@ -1,26 +1,19 @@
 import { useRef, useState } from "react";
-import { TableCell, TableRow, TextField } from "@mui/material";
+
+import { Alert, Button, downloadBlob, PageHeader, Panel, Stack, Typography } from "@rd/ui";
 import {
-  Alert,
-  Button,
-  DataTable,
-  downloadBlob,
-  PageHeader,
-  Panel,
-  Stack,
-  Typography,
-} from "@rd/ui";
-import { parseCsv } from "@rd/server-kit/csv";
+  bodyTooLarge,
+  csvError,
+  maxBodyBytes,
+  CsvSource,
+  CsvReason,
+  CsvIssues,
+} from "./csv-import";
 import { Link } from "react-router-dom";
 import type { PreviewAdminEmployeeImportApiResponse as Preview } from "../api/generated-api";
 import { employeesPath } from "./access";
 import { salesApi } from "./api";
 import { problem, reasonError, useSalesMessages } from "./common";
-import { fieldMessage } from "./messages";
-
-// Match the API body limit and the number of nonblank data records (excluding the header).
-const maxBodyBytes = 4 * 1024 * 1024;
-const maxRows = 5_000;
 
 const columns = new Set([
   "employee_id",
@@ -42,22 +35,6 @@ const columns = new Set([
   "tail_mapped_employee_ids",
   "row",
 ]);
-
-function bodyTooLarge(body: object) {
-  return new TextEncoder().encode(JSON.stringify(body)).length > maxBodyBytes;
-}
-
-function csvError(csv: string) {
-  if (bodyTooLarge({ csv })) return "PAYLOAD_TOO_LARGE";
-  const parsed = parseCsv(csv);
-  if (!parsed.ok || parsed.rows.every((row) => row.every((value) => !value)))
-    return "FIELD_INVALID_CSV";
-  const count = parsed.rows.slice(1).filter((row) => row.some(Boolean)).length;
-  if (count === 0) return "FIELD_NO_ROWS";
-  if (count > maxRows) return "FIELD_TOO_MANY_ROWS";
-  // Header validation belongs to the API, which also checks all row contents.
-  return undefined;
-}
 
 function requestMessage(
   error: unknown,
@@ -81,9 +58,9 @@ function requestMessage(
   if (committing && (typeof status !== "number" || status === 408 || status >= 500))
     return m.importUnknown;
   if (status === 403) return m.importForbidden;
-  if (codes.length) return codes.map(fieldMessage).join(" ");
+  if (codes.length) return codes.map(m.fieldMessage).join(" ");
   if (typeof reason === "string" && reason.startsWith("EMPLOYEES_IMPORT_"))
-    return fieldMessage(reason);
+    return m.fieldMessage(reason);
   return m.importRequestError;
 }
 
@@ -166,7 +143,7 @@ export default function EmployeeImportPage() {
       }
       const code = csvError(csv);
       if (code) {
-        setError(fieldMessage(code));
+        setError(m.fieldMessage(code));
         return;
       }
       try {
@@ -216,34 +193,14 @@ export default function EmployeeImportPage() {
           </Link>
         }
       />
-      <Panel title={m.importTemplate}>
-        <Button
-          variant="outlined"
-          testId="admin-employee-import-template"
-          disabled={locked}
-          onClick={() => void downloadTemplate()}
-        >
-          {m.downloadTemplate}
-        </Button>
-      </Panel>
-      <Panel title={m.importChoose} description={m.importHint}>
-        <Stack spacing={1}>
-          <input
-            type="file"
-            accept=".csv,text/csv"
-            aria-label={m.importChoose}
-            data-testid="admin-employee-import-file"
-            disabled={locked}
-            onChange={(event) => choose(event.target.files?.[0])}
-          />
-          <Typography
-            data-testid={file ? "admin-employee-import-selected" : "admin-employee-import-empty"}
-            role="status"
-          >
-            {file ? m.importSelected : m.importEmpty}
-          </Typography>
-        </Stack>
-      </Panel>
+      <CsvSource
+        prefix="admin-employee-import"
+        hint={m.importHint}
+        locked={locked}
+        file={file}
+        choose={choose}
+        downloadTemplate={downloadTemplate}
+      />
       <Panel title={m.importPreview} description={m.importPreviewHint}>
         <Stack spacing={2} alignItems="flex-start">
           <Button
@@ -274,58 +231,30 @@ export default function EmployeeImportPage() {
               >
                 {valid ? m.importReady : m.importBlocked}
               </Alert>
-              {preview.result.totalErrors > 0 && (
-                <>
-                  <Typography role="status" data-testid="admin-employee-import-error-count">
-                    {preview.result.errorsTruncated
-                      ? m.importCapped(preview.result.errors.length, preview.result.totalErrors)
-                      : m.importErrors(preview.result.totalErrors)}
-                  </Typography>
-                  <DataTable
-                    title={m.importErrors(preview.result.totalErrors)}
-                    testId="admin-employee-import-errors"
-                    columns={[m.importRow, m.importColumn, m.importMessage]}
-                  >
-                    {preview.result.errors.map((item, index) => (
-                      <TableRow
-                        key={index}
-                        data-testid={`admin-employee-import-error-row-${index}`}
-                      >
-                        <TableCell>{item.row}</TableCell>
-                        <TableCell>
-                          {columns.has(item.column) ? item.column : m.importOtherColumn}
-                        </TableCell>
-                        <TableCell>{fieldMessage(item.code)}</TableCell>
-                      </TableRow>
-                    ))}
-                  </DataTable>
-                </>
-              )}
+              <CsvIssues
+                prefix="admin-employee-import"
+                columns={columns}
+                issues={preview.result.errors}
+                total={preview.result.totalErrors}
+                truncated={preview.result.errorsTruncated}
+                message={m.fieldMessage}
+              />
             </Stack>
           )}
         </Stack>
       </Panel>
       <Panel title={m.importCommit} description={m.importCommitHint}>
         <Stack spacing={2} alignItems="flex-start">
-          <TextField
-            data-testid="admin-employee-import-reason-field"
-            label={m.reason}
-            value={reason}
-            onChange={(event) => {
-              setReason(event.target.value);
+          <CsvReason
+            prefix="admin-employee-import"
+            reason={reason}
+            disabled={!valid || locked}
+            invalid={reasonInvalid}
+            inputRef={reasonInput}
+            change={(value) => {
+              setReason(value);
               setReasonInvalid(false);
             }}
-            inputRef={reasonInput}
-            required
-            multiline
-            disabled={!valid || locked}
-            autoComplete="off"
-            error={reasonInvalid}
-            helperText={reasonInvalid ? fieldMessage("FIELD_REASON_LENGTH") : m.reasonHint}
-            inputProps={{ maxLength: 500, "data-testid": "admin-employee-import-reason" }}
-            FormHelperTextProps={
-              { "data-testid": "admin-employee-import-reason-message" } as object
-            }
           />
           <Button
             variant="contained"

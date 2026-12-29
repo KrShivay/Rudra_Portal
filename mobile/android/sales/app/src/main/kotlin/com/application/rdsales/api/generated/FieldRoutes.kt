@@ -43,14 +43,129 @@ object FieldRoutes {
     /** POST /field/auth/v1/refresh */
     fun fieldAuthRefresh(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/auth/v1/refresh", requiresAuth = false, requiresIntegrity = false)
 
+    /** GET /field/joiners/v1/{agentId} */
+    fun fieldJoinersDetail(agentId: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/joiners/v1/${pathSegment(agentId)}", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/joiners/v1/
+     * // query: ownerId, fromDate, toDate, cursor, limit
+     */
+    fun fieldJoinersList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/joiners/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/joiners/v1/search */
+    fun fieldJoinersSearch(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/joiners/v1/search", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/leads/v1/ */
+    fun fieldLeadsCreate(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/leads/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/leads/v1/{id} */
+    fun fieldLeadsDetail(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/leads/v1/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
+
+    /** PATCH /field/leads/v1/{id} */
+    fun fieldLeadsEdit(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.PATCH, "/field/leads/v1/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/leads/v1/
+     * // query: status, fromDate, toDate, limit, offset
+     */
+    fun fieldLeadsList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/leads/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/leads/v1/{id}/not-interested */
+    fun fieldLeadsMarkNotInterested(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/leads/v1/${pathSegment(id)}/not-interested", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/leads/v1/options */
+    fun fieldLeadsOptions(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/leads/v1/options", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/leads/v1/{id}/photo */
+    fun fieldLeadsPhoto(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/leads/v1/${pathSegment(id)}/photo", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/leads/v1/remap */
+    fun fieldLeadsRemapBulk(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/leads/v1/remap", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/leads/v1/{id}/remap */
+    fun fieldLeadsRemapOne(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/leads/v1/${pathSegment(id)}/remap", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/leads/v1/{id}/reopen */
+    fun fieldLeadsReopen(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/leads/v1/${pathSegment(id)}/reopen", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/leads/v1/search */
+    fun fieldLeadsSearch(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/leads/v1/search", requiresAuth = true, requiresIntegrity = false)
+
     /** GET /field/me/v1/ */
     fun fieldMe(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/me/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/onboarding/v1/assist-tickets */
+    fun fieldOnboardingAssistTicket(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/onboarding/v1/assist-tickets", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/overdue/v1/{id}/call */
+    fun fieldOverdueCaptureCall(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/overdue/v1/${pathSegment(id)}/call", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/overdue/v1/{id}/visit */
+    fun fieldOverdueCaptureVisit(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.POST, "/field/overdue/v1/${pathSegment(id)}/visit", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/overdue/v1/{id} */
+    fun fieldOverdueDetail(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/overdue/v1/${pathSegment(id)}", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/overdue/v1/{id}/history
+     * // query: cursor, limit
+     */
+    fun fieldOverdueHistory(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/overdue/v1/${pathSegment(id)}/history", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/overdue/v1/
+     * // query: cursor, limit, ownerId, minDpd, maxDpd, disbursalMonth, notContactedSince
+     */
+    fun fieldOverdueList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/overdue/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/overdue/v1/options */
+    fun fieldOverdueOptions(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/overdue/v1/options", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/overdue/v1/interactions/{id}/photo/{kind} */
+    fun fieldOverduePhoto(id: String, kind: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/overdue/v1/interactions/${pathSegment(id)}/photo/${pathSegment(kind)}", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/overdue/v1/search */
+    fun fieldOverdueSearch(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/overdue/v1/search", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/team/v1/
+     * // query: search, managerId, status, limit, offset
+     */
+    fun fieldTeamList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/team/v1/", requiresAuth = true, requiresIntegrity = false)
 
     /**
      * GET /field/trail/v1/day
      * // query: employeeId, date, limit, offset
      */
     fun fieldTrailDay(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/trail/v1/day", requiresAuth = true, requiresIntegrity = false)
+
+    /** POST /field/visits/v1/ */
+    fun fieldVisitsCreate(): FieldRoute = FieldRoute(FieldHttpMethod.POST, "/field/visits/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /**
+     * GET /field/visits/v1/
+     * // query: subjectType, subjectId, cursor, limit
+     */
+    fun fieldVisitsList(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/visits/v1/", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/visits/v1/options */
+    fun fieldVisitsOptions(): FieldRoute = FieldRoute(FieldHttpMethod.GET, "/field/visits/v1/options", requiresAuth = true, requiresIntegrity = false)
+
+    /** GET /field/visits/v1/{id}/photo */
+    fun fieldVisitsPhoto(id: String): FieldRoute =
+        FieldRoute(FieldHttpMethod.GET, "/field/visits/v1/${pathSegment(id)}/photo", requiresAuth = true, requiresIntegrity = false)
 
     private fun pathSegment(value: String): String = java.net.URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 }

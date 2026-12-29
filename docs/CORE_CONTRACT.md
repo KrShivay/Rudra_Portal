@@ -8,7 +8,7 @@ balance, statement, transaction model, change feed and wallet funding through cr
 requests, recharge, BBPS, BC (money transfer), settlement, AePS, agent refunds and
 agent commission reporting, device booking, agent KYC, FOS sub-agents and UPI QR cash
 withdrawal, card payments, insurance renewals, LIC premiums, cash collection, network transfers,
-back-office KYC reviews and profile corrections, agent onboarding, and registration. The current version is `1.0.0-draft.51`.
+back-office KYC reviews and profile corrections, agent onboarding, and registration. The current version is `1.0.0-draft.53`.
 The [generated OpenAPI](../contracts/core-api/openapi.json) describes the HTTP
 operations; the [schemas](../bff/src/core/contract/schemas.ts) are the source of truth.
 
@@ -36,6 +36,9 @@ API values are English. Send codes for enumerated choices, Latin-script free tex
 English geocoding. Localized labels and hints belong in the client UI.
 
 ## Changelog
+
+- `1.0.0-draft.53` adds optional opaque `assistedByRef` to `OnboardingCreateRekyc` (`POST /v1/onboarding/applications/rekyc`): when supplied (e.g. a new/remapped employee helping a correction), Core stores the new ref; when omitted, Core preserves the source application's `assistedByRef`.
+- `1.0.0-draft.52` adds optional opaque `assistedByRef` (UUID created by the BFF, not an employee ID) to `OnboardingCreate`, stored and returned on `OnboardingApplication` (`nullable`, immutable after creation) and `KycReviewDetail` (`optional`). Core receives no employee name, code, mobile or lead ID.
 
 - `1.0.0-draft.51` adds PG-scoped credit-card biller listing (`GET /v1/agents/{agentId}/pg/billers`), PG credit-card bill fetch (`POST /v1/agents/{agentId}/pg/bills/fetch`) returning only `fetchRef` and `expiresAt` (keeping the bill snapshot server-side without storing card last-4 and mobile together in clear), and optional `billerId` + `fetchRef` on `sendPgCustomerOtp` (`purpose: "payment"`) and `createPgSession` (`method: "card"`).
 - `1.0.0-draft.50` adds optional `previousDecision` on unchanged entries in `changes.documents` and `changes.previousField` (the field named by the source review's case rejection) (`GET /v1/kyc/reviews/{reviewId}`), requires a rejected document or `field` on `POST /v1/kyc/reviews/{reviewId}/decision` rejections, protects `OTHER` from retirement (`KYC_REASON_PROTECTED`), and adds specific 422 error codes (`KYC_REASON_UNKNOWN`, `KYC_REASON_RETIRED`, `KYC_REASON_SCOPE_INVALID`) for invalid decision reasons.
@@ -1172,33 +1175,33 @@ ID. The service API uses the approved [P8 flow](p8-onboarding-flow.md).
 Paths in the table are relative to `/v1/onboarding`. In application-scoped paths,
 `{id}` is the `applicationId`.
 
-| Method and path                                  | Result                                                                           |
-| ------------------------------------------------ | -------------------------------------------------------------------------------- |
-| `POST /applications`                             | Create a draft with mobile, PAN, agent type and locale `en` or `hi`.             |
-| `POST /applications/rekyc`                       | Create a correction draft from the agent's latest approved or rejected review.   |
-| `GET /applications/{id}`                         | Read the current draft or the submitted application with its live review status. |
-| `PUT /applications/{id}/sections`                | Replace the personal, address, declarations or business section in full.         |
-| `POST /applications/{id}/documents`              | Register or replace evidence of one type.                                        |
-| `POST /applications/{id}/pan-check`              | Check PAN status and compare the supplied name with the partner name.            |
-| `POST /applications/{id}/pan-declaration`        | Record the chosen name and consent after a PAN mismatch.                         |
-| `POST /applications/{id}/aadhaar-otp`            | Start online Aadhaar eKYC with consent.                                          |
-| `POST /applications/{id}/aadhaar-otp/resend`     | Reissue an OTP for the active session reference.                                 |
-| `POST /applications/{id}/aadhaar-otp/verify`     | Verify the OTP and save the masked identity result.                              |
-| `POST /applications/{id}/wallet`                 | Start a pending hosted identity wallet attempt with consent.                     |
-| `GET /applications/{id}/wallet/{attemptId}`      | Read the wallet outcome and masked identity result on success.                   |
-| `POST /applications/{id}/gstin-check`            | Check the saved GSTIN and return the legal name and status.                      |
-| `GET /lookups/pincodes/{pincode}`                | Read state, district and tehsil choices.                                         |
-| `GET /lookups/ifsc/{ifsc}`                       | Read bank and branch.                                                            |
-| `POST /applications/{id}/bank-checks`            | Confirm applicant-entered or OCR-prefilled details and start penny drop.         |
-| `GET /applications/{id}/bank-checks/{attemptId}` | Read penny-drop status, returned name, match result and score.                   |
-| `POST /applications/{id}/bank-mismatch-consent`  | Record acceptance of the current verified account's mismatched name.             |
-| `POST /applications/{id}/bank-ocr`               | Extract provisional bank fields from the current registered bank proof.          |
-| `POST /applications/{id}/agreement-consent`      | Record accepted terms version and Core timestamp.                                |
-| `POST /applications/{id}/agreement`              | Generate the PDF for the accepted terms and return its metadata.                 |
-| `GET /applications/{id}/agreement/{documentId}`  | Read the current agreement PDF with its decoded size and SHA-256.                |
-| `POST /applications/{id}/esign`                  | Start a pending hosted signature attempt against the generated PDF.              |
-| `GET /applications/{id}/esign/{attemptId}`       | Read the signature outcome and signed document metadata on success.              |
-| `POST /applications/{id}/submit`                 | Validate the application and create a pending KYC review atomically.             |
+| Method and path                                  | Result                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `POST /applications`                             | Create a draft with mobile, PAN, agent type, locale `en` or `hi`, and optional `assistedByRef`.               |
+| `POST /applications/rekyc`                       | Create a correction draft from the agent's latest approved or rejected review, with optional `assistedByRef`. |
+| `GET /applications/{id}`                         | Read the current draft or the submitted application with its live review status.                              |
+| `PUT /applications/{id}/sections`                | Replace the personal, address, declarations or business section in full.                                      |
+| `POST /applications/{id}/documents`              | Register or replace evidence of one type.                                                                     |
+| `POST /applications/{id}/pan-check`              | Check PAN status and compare the supplied name with the partner name.                                         |
+| `POST /applications/{id}/pan-declaration`        | Record the chosen name and consent after a PAN mismatch.                                                      |
+| `POST /applications/{id}/aadhaar-otp`            | Start online Aadhaar eKYC with consent.                                                                       |
+| `POST /applications/{id}/aadhaar-otp/resend`     | Reissue an OTP for the active session reference.                                                              |
+| `POST /applications/{id}/aadhaar-otp/verify`     | Verify the OTP and save the masked identity result.                                                           |
+| `POST /applications/{id}/wallet`                 | Start a pending hosted identity wallet attempt with consent.                                                  |
+| `GET /applications/{id}/wallet/{attemptId}`      | Read the wallet outcome and masked identity result on success.                                                |
+| `POST /applications/{id}/gstin-check`            | Check the saved GSTIN and return the legal name and status.                                                   |
+| `GET /lookups/pincodes/{pincode}`                | Read state, district and tehsil choices.                                                                      |
+| `GET /lookups/ifsc/{ifsc}`                       | Read bank and branch.                                                                                         |
+| `POST /applications/{id}/bank-checks`            | Confirm applicant-entered or OCR-prefilled details and start penny drop.                                      |
+| `GET /applications/{id}/bank-checks/{attemptId}` | Read penny-drop status, returned name, match result and score.                                                |
+| `POST /applications/{id}/bank-mismatch-consent`  | Record acceptance of the current verified account's mismatched name.                                          |
+| `POST /applications/{id}/bank-ocr`               | Extract provisional bank fields from the current registered bank proof.                                       |
+| `POST /applications/{id}/agreement-consent`      | Record accepted terms version and Core timestamp.                                                             |
+| `POST /applications/{id}/agreement`              | Generate the PDF for the accepted terms and return its metadata.                                              |
+| `GET /applications/{id}/agreement/{documentId}`  | Read the current agreement PDF with its decoded size and SHA-256.                                             |
+| `POST /applications/{id}/esign`                  | Start a pending hosted signature attempt against the generated PDF.                                           |
+| `GET /applications/{id}/esign/{attemptId}`       | Read the signature outcome and signed document metadata on success.                                           |
+| `POST /applications/{id}/submit`                 | Validate the application and create a pending KYC review atomically.                                          |
 
 Writes return the application at the committed version. Creation returns HTTP 201
 at version 1, and an identical replay returns HTTP 200 (draft.24). All writes carry `X-Request-ID` and an `Idempotency-Key` UUID equal
@@ -1864,3 +1867,5 @@ Can Java Core populate `problem.reason` with a stable identifier at each throw s
 103. KYC review `changes` diff block (`ONB-2` slice E, `draft.49`): Core computes and stores `changes` (`sourceReviewId`, `documents`, `removedDocumentTypes`, `fields` paths only) at review creation time against the direct source review for onboarding resubmissions, re-KYC, and staff profile corrections (omitted on initial reviews). Confirm that document equality is decided by SHA-256 content hash of the decoded file bytes (not filename or `documentId`), so an unchanged re-upload is marked `unchanged`. Compare real values, never masked ones: two bank accounts can share their last four digits. The simulator keeps only masked values, so it lists a masked field as changed whenever the applicant entered that section again.
 104. KYC review follow-ups (`ONB-2` slice G, `draft.50`): confirm that Java Core (a) includes `previousDecision` on each `unchanged` entry in `changes.documents` (outcome, reasonCode, reasonLabel, remark, field when rejected) and `changes.previousField`, (b) refuses to retire `OTHER` with 422 `KYC_REASON_PROTECTED`, (c) returns 422 `KYC_REASON_UNKNOWN` / `KYC_REASON_RETIRED` / `KYC_REASON_SCOPE_INVALID` when a decision or correction names an unknown, retired, or wrong-scope reason, and (d) refuses a rejection with no rejected document and no case `field`.
 105. PG credit-card bill fetch (`PG-1`, `draft.51`): confirm (a) which bill snapshot fields the payment gateway actually requires Core to forward from `fetchRef` at session creation, (b) the `fetchRef` TTL and whether `createPgSession` should reject expired references with 409 `PG_BILL_FETCH_EXPIRED` while preserving idempotent replays after expiry, (c) whether any amount restriction applies against the fetched bill amount, and (d) that omitting both `billerId` and `fetchRef` ("Other") remains supported without a fetch reference.
+106. Assisted onboarding (`SALES-13`, `draft.52`): confirm that Java Core accepts optional opaque `assistedByRef` (UUID generated by the BFF) on `POST /v1/onboarding/applications`, stores it immutably on the application, and returns it on `OnboardingApplication` and `KycReviewDetail` (and preserves it on re-KYC reviews if needed) without expecting employee name, code, mobile or lead ID.
+107. Assisted correction (`SALES-17`, `draft.53`): confirm that Java Core accepts optional opaque `assistedByRef` on `POST /v1/onboarding/applications/rekyc`, stores it on the new correction application (replacing the source application's `assistedByRef` when provided, or preserving the source application's `assistedByRef` when omitted), and returns it on `OnboardingApplication` and `KycReviewDetail`.

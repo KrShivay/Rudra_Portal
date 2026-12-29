@@ -110,6 +110,7 @@ test("nginx rendering preserves server defaults and accepts loopback overrides",
     assert.ok(sales.includes("root /srv/local/sales/web/current;"));
     assert.ok(sales.includes("https://sales.example.test:8443$request_uri"));
     assert.ok(sales.includes("server_name sales.example.test;"));
+    assert.match(sales, /; img-src 'self' data: blob:;/); // lead photos are object URLs
     const admin = readFileSync(resolve(local, "admin.conf"), "utf8");
     assert.match(admin, /root \/tmp\/local\/admin\/web\/current;/);
     assert.match(admin, /connect-src 'self' https:\/\/admin-api\.example\.test:8443;/);

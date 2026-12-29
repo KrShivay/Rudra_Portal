@@ -26,10 +26,12 @@ import com.application.rdagent.common.api.generated.AppQuoteDmtResponse
 import com.application.rdagent.common.ui.AgentAmountFieldWithPresets
 import com.application.rdagent.common.ui.AgentOutcomeDialog
 import com.application.rdagent.common.ui.AgentStrings
+import com.application.rdagent.common.ui.MaskedBalance
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.rememberAmountInWords
+import com.application.rdagent.common.ui.rememberBalanceRevealState
 import com.application.rdagent.common.ui.formatRupees
 import dev.rd.kit.ui.components.KitAlertBanner
 import dev.rd.kit.ui.components.KitAlertSeverity
@@ -62,16 +64,23 @@ fun DmtAmountScreen(
     onSelectMode: (DmtMode) -> Unit,
     onRefreshQuote: () -> Unit,
     onContinueToConfirm: () -> Unit,
+    sessionLocked: Boolean = false,
 ) {
     val colors = KitTheme.colors
     val dmtStrings = rememberDmtStrings()
     val strings = dmtStrings
+    val balanceRevealState = rememberBalanceRevealState(sessionLocked = sessionLocked)
     val sender = state.sender
     val beneficiary = state.selectedBeneficiary
     val available = minOf(
         sender?.availableLimitPaise ?: 0L,
         wallet?.availablePaise ?: Long.MAX_VALUE,
     )
+    val displayHelperLimit = if (balanceRevealState.value) {
+        available
+    } else {
+        sender?.availableLimitPaise ?: 0L
+    }
     val coolingDown = state.isCoolingDown(beneficiary?.id)
     val paise = DmtValidation.parseRupeesToPaise(state.amountInput)
     val words = paise?.let { rememberAmountInWords(it) }?.takeIf { it.isNotBlank() }
@@ -151,7 +160,7 @@ fun DmtAmountScreen(
                             fieldModifier = Modifier.testTag("dmt-amount-input"),
                             placeholder = "0.00",
                             helperText = if (state.amountError == null && state.quoteError == null) {
-                                strings.upToAmount(formatRupees(available))
+                                strings.upToAmount(formatRupees(displayHelperLimit))
                             } else {
                                 null
                             },
@@ -161,10 +170,14 @@ fun DmtAmountScreen(
                             onPresetSelected = onApplyQuickAmount,
                         )
                         if (wallet != null) {
-                            Text(
-                                text = "${strings.availableToSpendLabel} ${formatRupees(wallet.availablePaise)}",
-                                style = KitTheme.type.small,
-                                color = colors.textSecondary,
+                            MaskedBalance(
+                                amountPaise = wallet.availablePaise,
+                                onRefresh = null,
+                                sessionLocked = sessionLocked,
+                                label = strings.availableToSpendLabel,
+                                textStyle = KitTheme.type.small,
+                                revealState = balanceRevealState,
+                                modifier = Modifier.testTag("dmt-available-to-spend"),
                             )
                         }
                         if (words != null) {
@@ -227,10 +240,16 @@ fun DmtAmountScreen(
                     KitCard(modifier = Modifier.fillMaxWidth()) {
                         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
                             if (wallet != null && state.transferQuote != null) {
+                                val afterTransferDisplay = if (balanceRevealState.value) {
+                                    formatRupees(wallet.availablePaise - state.transferQuote.total)
+                                } else {
+                                    AgentStrings.balanceMask
+                                }
                                 Text(
-                                    text = dmtStrings.afterTransfer(formatRupees(wallet.availablePaise - state.transferQuote.total)),
+                                    text = dmtStrings.afterTransfer(afterTransferDisplay),
                                     style = KitTheme.type.small,
                                     color = colors.textSecondary,
+                                    modifier = Modifier.testTag("dmt-after-transfer"),
                                 )
                                 HorizontalDivider(color = colors.border)
                             }

@@ -18,4 +18,7 @@
     <string name="rd_gps_off_body">Location services (GPS) are turned off on this device. Turn on Location in device settings to continue onboarding.</string>
     <string name="rd_gps_off_open_settings">Open location settings</string>
     <string name="rd_gps_off_exit">Exit</string>
+    <string name="rd_assist_mobile_locked_notice">This mobile number is from the lead and cannot be changed. The OTP will go to the merchant\'s phone — ask the merchant for it.</string>
+    <string name="rd_assist_otp_notice">The OTP goes to the merchant\'s phone. Ask the merchant for the 6-digit code.</string>
+    <string name="rd_assist_otp_hint">Enter the 6-digit code received on the merchant\'s phone.</string>
 </resources>

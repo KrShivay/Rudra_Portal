@@ -9,6 +9,7 @@ import {
   isNotNull,
   isNull,
   lt,
+  ne,
   sql,
   type SQL,
 } from "drizzle-orm";
@@ -21,17 +22,23 @@ import {
   kycAssignments,
   kycReviews,
   kycSync,
+  onboardingBindings,
+  salesAssistTickets,
+  salesEmployees,
+  salesLeads,
 } from "../../platform/db-schema.js";
 import { ApplicationError } from "../../platform/errors.js";
 import type { ReviewDetail, ReviewSummary } from "./core-schemas.js";
 import {
   localReviewStatus,
+  type assistedBySchema,
   type Counts,
   type ReportFilters,
   type QueueSort,
   decodeCursor,
   submissionRange,
 } from "./schemas.js";
+import type { z } from "zod";
 
 type Db = Database["db"];
 type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -493,5 +500,112 @@ export function createKycRepository(db: Db) {
     auditExport: (context: AuditContext) => appendAudit(db, context, "kyc.report.exported"),
     auditDocument: (context: AuditContext, id: string) =>
       appendAudit(db, context, "kyc.document.viewed", id),
+    async resolveAssistedBy(assistedByRef: string): Promise<z.infer<typeof assistedBySchema>> {
+      const [binding] = await db
+        .select({
+          assistLeadId: onboardingBindings.assistLeadId,
+          assistEmployeeId: onboardingBindings.assistEmployeeId,
+          assistTicketId: onboardingBindings.assistTicketId,
+        })
+        .from(onboardingBindings)
+        .where(eq(onboardingBindings.assistedByRef, assistedByRef))
+        .limit(1);
+      if (!binding?.assistLeadId || !binding.assistEmployeeId) {
+        return { status: "unknown" };
+      }
+
+      const [lead] = await db
+        .select({ id: salesLeads.id, createdAt: salesLeads.createdAt })
+        .from(salesLeads)
+        .where(eq(salesLeads.id, binding.assistLeadId))
+        .limit(1);
+      const [employee] = await db
+        .select({
+          id: salesEmployees.id,
+          employeeCode: salesEmployees.employeeCode,
+          employeeName: salesEmployees.fullName,
+          employeeStatus: salesEmployees.status,
+          managerId: salesEmployees.managerId,
+        })
+        .from(salesEmployees)
+        .where(eq(salesEmployees.id, binding.assistEmployeeId))
+        .limit(1);
+      if (!lead || !employee) {
+        return { status: "unknown" };
+      }
+
+      let earlierIds: string[] = [];
+      if (binding.assistTicketId) {
+        const [currentTicket] = await db
+          .select({ createdAt: salesAssistTickets.createdAt })
+          .from(salesAssistTickets)
+          .where(eq(salesAssistTickets.id, binding.assistTicketId))
+          .limit(1);
+        if (currentTicket) {
+          const earlierRows = await db
+            .selectDistinct({ assistEmployeeId: onboardingBindings.assistEmployeeId })
+            .from(onboardingBindings)
+            .innerJoin(
+              salesAssistTickets,
+              eq(salesAssistTickets.id, onboardingBindings.assistTicketId),
+            )
+            .where(
+              and(
+                eq(onboardingBindings.assistLeadId, binding.assistLeadId),
+                isNotNull(onboardingBindings.assistEmployeeId),
+                ne(onboardingBindings.assistEmployeeId, binding.assistEmployeeId),
+                lt(salesAssistTickets.createdAt, currentTicket.createdAt),
+              ),
+            );
+          earlierIds = earlierRows
+            .map((r) => r.assistEmployeeId)
+            .filter((id): id is string => Boolean(id));
+        }
+      }
+      const earlierEmployees = earlierIds.length
+        ? await db
+            .select({
+              id: salesEmployees.id,
+              employeeCode: salesEmployees.employeeCode,
+              employeeName: salesEmployees.fullName,
+              employeeStatus: salesEmployees.status,
+              managerId: salesEmployees.managerId,
+            })
+            .from(salesEmployees)
+            .where(inArray(salesEmployees.id, earlierIds))
+            .orderBy(asc(salesEmployees.employeeCode))
+        : [];
+
+      const managerIds = [
+        ...new Set(
+          [employee.managerId, ...earlierEmployees.map((e) => e.managerId)].filter(
+            (id): id is string => Boolean(id),
+          ),
+        ),
+      ];
+      const managers = managerIds.length
+        ? await db
+            .select({ id: salesEmployees.id, fullName: salesEmployees.fullName })
+            .from(salesEmployees)
+            .where(inArray(salesEmployees.id, managerIds))
+        : [];
+      const managerNameById = new Map(managers.map((m) => [m.id, m.fullName]));
+
+      return {
+        status: "resolved",
+        employeeCode: employee.employeeCode,
+        employeeName: employee.employeeName,
+        employeeStatus: employee.employeeStatus,
+        managerName: employee.managerId ? (managerNameById.get(employee.managerId) ?? null) : null,
+        leadId: lead.id,
+        leadCreatedAt: lead.createdAt.toISOString(),
+        earlierHelpers: earlierEmployees.map((h) => ({
+          employeeCode: h.employeeCode,
+          employeeName: h.employeeName,
+          employeeStatus: h.employeeStatus,
+          managerName: h.managerId ? (managerNameById.get(h.managerId) ?? null) : null,
+        })),
+      };
+    },
   };
 }

@@ -371,8 +371,8 @@ export function applicationView(
   config: Config,
   onboardingConfig: OnboardingConfig = defaultOnboardingConfig,
 ) {
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- agentId must not reach the applicant
-  const { agentId: _agentId, mobile, ...application } = app;
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- agentId and assistedByRef must not reach the applicant
+  const { agentId: _agentId, assistedByRef: _assistedByRef, mobile, ...application } = app;
   const state = flow(app, email, onboardingConfig);
   const support = supportFromConfig(config);
   return {

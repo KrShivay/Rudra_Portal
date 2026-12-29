@@ -492,6 +492,30 @@ internal fun AppNavigationDrawerBody(
                 modifier = Modifier.testTag("drawer-item-devices"),
             )
             NavigationDrawerItem(
+                label = { Text(strings.drawerDownloads, style = KitTheme.type.bodyMedium) },
+                selected = false,
+                onClick = { onNavigateSubPage(DashboardRoutes.DOWNLOADS) },
+                icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.testTag("drawer-item-downloads"),
+            )
+            NavigationDrawerItem(
+                label = { Text(strings.drawerRefunds, style = KitTheme.type.bodyMedium) },
+                selected = false,
+                onClick = { onNavigateSubPage(DashboardRoutes.REFUNDS) },
+                icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.testTag("drawer-item-refunds"),
+            )
+            NavigationDrawerItem(
+                label = { Text(strings.drawerKyc, style = KitTheme.type.bodyMedium) },
+                selected = false,
+                onClick = { onNavigateSubPage(DashboardRoutes.KYC) },
+                icon = { Icon(Icons.Default.CheckCircle, contentDescription = null) },
+                colors = itemColors,
+                modifier = Modifier.testTag("drawer-item-kyc"),
+            )
+            NavigationDrawerItem(
                 label = { Text(strings.drawerSupport, style = KitTheme.type.bodyMedium) },
                 selected = false,
                 onClick = { onNavigateSubPage(DashboardRoutes.PROFILE_SUPPORT) },

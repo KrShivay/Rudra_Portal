@@ -15,3 +15,9 @@ it("reports the row with broken quotes", () => {
 it("quotes only the cells that need it", () => {
   expect(formatCsvRow(["a", "b,c", 'd"e'])).toBe('a,"b,c","d""e"');
 });
+
+it("neutralizes leading spreadsheet formula characters", () => {
+  expect(formatCsvRow(["=SUM(A1)", "+1+2", "-10", "@cmd", "\ttab", "\rcr", "safe"])).toBe(
+    "'\=SUM(A1),'+1+2,'-10,'@cmd,'\ttab,\"'\rcr\",safe".replace("\\=", "="),
+  );
+});

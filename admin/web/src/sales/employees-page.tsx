@@ -161,7 +161,7 @@ export default function EmployeesPage({ profile }: { profile: Profile }) {
           m.zone,
           zone,
           filtered((value: string) => setZone(value as typeof zone)),
-          zones.map((value) => ({ value, label: value })),
+          zones.map((value) => ({ value, label: m[value] })),
         )}
         <Stack sx={{ width: { xs: "100%", sm: 320 } }}>
           <EmployeePicker
@@ -213,7 +213,8 @@ export default function EmployeesPage({ profile }: { profile: Profile }) {
             <TableCell sx={{ whiteSpace: "nowrap" }}>{employee.mobileMasked}</TableCell>
             <TableCell>{employee.levelLabel}</TableCell>
             <TableCell>
-              {[employee.zone, employee.state].filter(Boolean).join(", ") || m.none}
+              {[employee.zone && m[employee.zone], employee.state].filter(Boolean).join(", ") ||
+                m.none}
             </TableCell>
             <TableCell>
               <StatusBadge

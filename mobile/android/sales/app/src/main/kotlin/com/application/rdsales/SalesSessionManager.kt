@@ -32,6 +32,7 @@ class SalesSessionManager(
     private val tokens: TokenStore,
     private val keys: DeviceKeys,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val onSessionEnded: (replaced: Boolean) -> Unit = {},
 ) {
     private val refresher = SignedNonceRefresher(tokens, keys, clock)
     private val mutableState = MutableStateFlow<SalesSessionState>(
@@ -79,8 +80,9 @@ class SalesSessionManager(
                             clearBinding(cause, error.requestId)
                             Diagnostics.shared.sessionEnded(error.toSessionEnd("sales_refresh_401"))
                         }
-                        // Network drop (status == null): keep the employee signed in so Retry works.
-                        error.status == null -> Unit
+                        // Network drop or server fault: keep the employee signed in so Retry works
+                        // and tracking goes on.
+                        error.status == null || error.status!! >= 500 -> Unit
                         else -> clearAccessKeepBinding(cause, error.requestId)
                     }
                 },
@@ -153,8 +155,10 @@ class SalesSessionManager(
             LogLevel.INFO,
             buildMap { requestId?.let { put("requestId", it) } },
         )
+        val replaced = refresher.lastSessionReplaced
         refresher.clearAccessAndBumpGeneration()
         mutableState.value = SalesSessionState.SignedOut
+        onSessionEnded(replaced)
     }
 
     private fun clearBinding(cause: String, requestId: String? = null) {

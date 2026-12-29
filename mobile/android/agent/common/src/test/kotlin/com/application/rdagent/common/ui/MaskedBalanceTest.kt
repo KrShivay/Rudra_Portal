@@ -10,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import dev.rd.kit.ui.theme.KitTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -86,5 +87,34 @@ class MaskedBalanceTest {
         rule.mainClock.advanceTimeBy(200L)
         rule.waitForIdle()
         rule.onNodeWithText("₹ ••••").assertIsDisplayed()
+    }
+
+    @Test
+    fun eyeAndRefreshHaveSeparate48dpTouchTargetsAndRefreshNeverReveals() {
+        var refreshCalls = 0
+        rule.setContent {
+            KitTheme {
+                MaskedBalance(
+                    amountPaise = 1_460_050L,
+                    onRefresh = { refreshCalls += 1 },
+                    label = "Wallet:",
+                )
+            }
+        }
+
+        val toggleBounds = rule.onNodeWithTag("masked-balance-toggle").fetchSemanticsNode().boundsInRoot
+        val refreshBounds = rule.onNodeWithTag("masked-balance-refresh").fetchSemanticsNode().boundsInRoot
+        // Minimum 48dp touch targets (1dp == 1px under default Robolectric density).
+        assertTrue("Expected toggle width >= 48, was ${toggleBounds.width}", toggleBounds.width >= 47.5f)
+        assertTrue("Expected toggle height >= 48, was ${toggleBounds.height}", toggleBounds.height >= 47.5f)
+        assertTrue("Expected refresh width >= 48, was ${refreshBounds.width}", refreshBounds.width >= 47.5f)
+        assertTrue("Expected refresh height >= 48, was ${refreshBounds.height}", refreshBounds.height >= 47.5f)
+        assertTrue("Expected gap between toggle and refresh", refreshBounds.left >= toggleBounds.right)
+
+        // Clicking refresh while masked must never reveal the balance.
+        rule.onNodeWithTag("masked-balance-refresh").performClick()
+        assertEquals(1, refreshCalls)
+        rule.onNodeWithText("₹ ••••").assertIsDisplayed()
+        rule.onNodeWithText("₹14,600.50").assertDoesNotExist()
     }
 }

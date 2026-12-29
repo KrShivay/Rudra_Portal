@@ -10,10 +10,14 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import com.application.rdagent.common.WalletBalance
+import com.application.rdagent.common.api.generated.AppFetchCmsReferenceResponse
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItem
 import com.application.rdagent.common.api.generated.AppListCmsBillersResponseItemsItemFieldsItemFormat
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import dev.rd.kit.ui.theme.KitTheme
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -183,5 +187,44 @@ class CmsScreensTest {
             cur = cur.parent
         }
         return false
+    }
+
+    @Test
+    fun amountScreenMasksWalletBalanceUntilRevealed() {
+        val ref = AppFetchCmsReferenceResponse(
+            billerId = "b1",
+            billerName = "Demo Biller",
+            reference = "REF-12345",
+            fetchRef = "00000000-0000-0000-0000-000000000001",
+            customerName = "Ravi Kumar",
+            dueDate = "2026-12-31",
+            amountRule = buildJsonObject {
+                put("kind", "fixed")
+                put("amount", 50_000L)
+            },
+            expiresAt = "2099-01-01T00:00:00Z",
+        )
+        rule.setContent {
+            KitTheme {
+                CmsAmountScreen(
+                    state = CmsUiState(
+                        reference = ref,
+                        amountRule = CmsAmountRule.Fixed(50_000L),
+                    ),
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    agentCode = "10000001",
+                    onBack = {},
+                    onAmountChange = {},
+                    onContinue = {},
+                    onDismissOutcome = {},
+                )
+            }
+        }
+
+        // Transaction amount stays readable; wallet balance stays hidden until revealed.
+        rule.onNodeWithText("₹500.00").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithText("₹14,600.50").assertDoesNotExist()
+        rule.onNodeWithTag("masked-balance-toggle").performScrollTo().performClick()
+        rule.onNodeWithText("₹14,600.50").assertIsDisplayed()
     }
 }

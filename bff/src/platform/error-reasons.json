@@ -1853,6 +1853,11 @@
     "meaning": "The latest review does not match the resume binding."
   },
   {
+    "reason": "ONBOARDING_RESUME_SUBMITTED_REVIEW_IDENTITY_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The latest review on a submitted bound onboarding resume does not match the applicant identity."
+  },
+  {
     "reason": "ONBOARDING_RESUME_ENTRY_AGENT_MISMATCH",
     "code": "ONBOARDING_NOT_ELIGIBLE",
     "meaning": "The local agent and saved entry identify different agents."
@@ -5352,5 +5357,605 @@
     "reason": "SALES_TRAIL_HIDDEN_OR_UNKNOWN",
     "code": "SALES_TRAIL_NOT_FOUND",
     "meaning": "Employee absent from the visible hierarchy when reading trail."
+  },
+  {
+    "reason": "SALES_LEADS_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Sales leads database is unavailable."
+  },
+  {
+    "reason": "SALES_LEAD_TRANSITION_NOT_FOUND",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead was not found during status transition."
+  },
+  {
+    "reason": "SALES_LEAD_STATUS_MOVE_FORBIDDEN",
+    "code": "SALES_LEAD_TRANSITION_FORBIDDEN",
+    "meaning": "Requested lead status transition is not allowed for this actor."
+  },
+  {
+    "reason": "SALES_LEAD_NOT_INTERESTED_REMARK_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Marking a lead not interested requires a non-empty remark."
+  },
+  {
+    "reason": "SALES_LEAD_REOPEN_RMN_EXISTS",
+    "code": "LEAD_RMN_EXISTS",
+    "meaning": "Reopening lead failed because another open lead already holds this RMN."
+  },
+  {
+    "reason": "SALES_LEAD_CREATE_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Lead creation payload failed field validation."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Lead edit payload failed field validation."
+  },
+  {
+    "reason": "SALES_LEAD_PHOTO_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Shop photo file is missing, used, not an image, or owned by another employee."
+  },
+  {
+    "reason": "SALES_LEAD_IDEMPOTENCY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Idempotency-Key reused on lead creation with a different request body."
+  },
+  {
+    "reason": "SALES_LEAD_IDEMPOTENCY_RACE_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Concurrent Idempotency-Key reuse on lead creation with a different request body."
+  },
+  {
+    "reason": "SALES_LEAD_RMN_EXISTS",
+    "code": "LEAD_RMN_EXISTS",
+    "meaning": "An open lead already exists for this RMN."
+  },
+  {
+    "reason": "SALES_LEAD_SEARCH_CRITERIA_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Lead search requires an RMN or submission date."
+  },
+  {
+    "reason": "SALES_LEAD_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead does not exist or is outside caller visibility."
+  },
+  {
+    "reason": "SALES_LEAD_PHOTO_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead photo requested for an unknown or hidden lead."
+  },
+  {
+    "reason": "SALES_LEAD_PHOTO_MISSING",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Shop photo file record is missing or unreadable."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead edit requested for an unknown or hidden lead."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_NOT_ALLOWED",
+    "code": "SALES_LEAD_NOT_EDITABLE",
+    "meaning": "Lead cannot be edited after KYC submission or closure."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_VERSION_CONFLICT",
+    "code": "VERSION_CONFLICT",
+    "meaning": "Lead edit version did not match current record version."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_RMN_EXISTS",
+    "code": "LEAD_RMN_EXISTS",
+    "meaning": "Lead edit failed because another open lead already holds this RMN."
+  },
+  {
+    "reason": "SALES_LEAD_NOT_INTERESTED_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Mark not interested requested for an unknown or hidden lead."
+  },
+  {
+    "reason": "SALES_LEAD_REOPEN_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Reopen requested for an unknown or hidden lead."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_REMARK_REQUIRED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Remapping leads requires a non-empty remark."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_BATCH_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Remap batch size was empty or exceeded the maximum."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_TARGET_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Remap target employee is inactive or outside caller visibility."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_BATCH_REJECTED",
+    "code": "SALES_LEAD_REMAP_REJECTED",
+    "meaning": "One or more leads in remap batch were invalid or closed."
+  },
+  {
+    "reason": "SALES_LEAD_OPTIONS_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks permission to read lead dropdown options."
+  },
+  {
+    "reason": "SALES_LEAD_CREATE_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.create permission."
+  },
+  {
+    "reason": "SALES_LEAD_CREATE_LOCATION_MISSING",
+    "code": "LOCATION_REQUIRED",
+    "meaning": "Device location was missing on lead creation."
+  },
+  {
+    "reason": "SALES_LEAD_LIST_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.read permission for list."
+  },
+  {
+    "reason": "SALES_LEAD_SEARCH_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.read permission for search."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_BULK_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.remap permission for bulk remap."
+  },
+  {
+    "reason": "SALES_LEAD_DETAIL_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.read permission for detail."
+  },
+  {
+    "reason": "SALES_LEAD_PHOTO_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.read permission for photo."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.create permission for edit."
+  },
+  {
+    "reason": "SALES_LEAD_NOT_INTERESTED_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.create permission to mark not interested."
+  },
+  {
+    "reason": "SALES_LEAD_REOPEN_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.create permission to reopen."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_ONE_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.remap permission for single remap."
+  },
+  {
+    "reason": "SALES_LEAD_CREATOR_INACTIVE",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Creator employee became inactive before lead creation."
+  },
+  {
+    "reason": "SALES_LEAD_EDIT_TAIL_READ_ONLY",
+    "code": "SALES_LEAD_TAIL_READ_ONLY",
+    "meaning": "Lead edit refused because lead is visible only via tail mapping."
+  },
+  {
+    "reason": "SALES_LEAD_NOT_INTERESTED_TAIL_READ_ONLY",
+    "code": "SALES_LEAD_TAIL_READ_ONLY",
+    "meaning": "Mark not interested refused because lead is visible only via tail mapping."
+  },
+  {
+    "reason": "SALES_LEAD_REOPEN_ACTOR_INACTIVE",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Reopen refused because caller employee is inactive."
+  },
+  {
+    "reason": "SALES_LEAD_REOPEN_TAIL_READ_ONLY",
+    "code": "SALES_LEAD_TAIL_READ_ONLY",
+    "meaning": "Reopen refused because lead is visible only via tail mapping."
+  },
+  {
+    "reason": "SALES_LEAD_REOPEN_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Reopen failed validation because prospect requires nextVisitAt."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_TARGET_TAIL_READ_ONLY",
+    "code": "SALES_LEAD_TAIL_READ_ONLY",
+    "meaning": "Remap refused because target employee is visible only via tail mapping."
+  },
+  {
+    "reason": "SALES_LEAD_REMAP_LEAD_TAIL_READ_ONLY",
+    "code": "SALES_LEAD_TAIL_READ_ONLY",
+    "meaning": "Remap refused because one or more leads are visible only via tail mapping."
+  },
+  {
+    "reason": "SALES_TEAM_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Sales team database is unavailable."
+  },
+  {
+    "reason": "SALES_TEAM_LIST_FORBIDDEN",
+    "code": "SALES_TEAM_FORBIDDEN",
+    "meaning": "Caller lacks sales.team.read permission."
+  },
+  {
+    "reason": "SALES_TEAM_MANAGER_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_TEAM_MANAGER_NOT_FOUND",
+    "meaning": "Manager filter employee was unknown or outside caller visibility."
+  },
+  {
+    "reason": "SALES_ASSIST_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Sales assist ticket database is unavailable."
+  },
+  {
+    "reason": "SALES_ASSIST_DEVICE_REQUIRED",
+    "code": "SESSION_EXPIRED",
+    "meaning": "Assist ticket requested without a bound field device."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_LEAD_NOT_FOUND",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead was not found or not visible when requesting an assist ticket."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_LEAD_MISSING",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead row disappeared before locking for assist ticket issuance."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_NOT_OWNER",
+    "code": "SALES_ASSIST_NOT_OWNER",
+    "meaning": "Caller is not the current owner of the lead."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_CORRECTION_CORE_MISSING",
+    "code": "SALES_ASSIST_STATUS_UNAVAILABLE",
+    "meaning": "Core client unavailable when issuing a correction assist ticket."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_REVIEW_NOT_REJECTED",
+    "code": "SALES_ASSIST_STATUS_UNAVAILABLE",
+    "meaning": "Rejected lead does not have a rejected KYC review in Core."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_STATE_CHANGED",
+    "code": "SALES_ASSIST_STATUS_UNAVAILABLE",
+    "meaning": "Lead state or application changed while issuing a correction assist ticket."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_LEAD_STATUS_INVALID",
+    "code": "SALES_ASSIST_STATUS_UNAVAILABLE",
+    "meaning": "Lead status does not allow assisted onboarding."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_EMPLOYEE_RMN",
+    "code": "SALES_ASSIST_EMPLOYEE_RMN_FORBIDDEN",
+    "meaning": "Lead RMN belongs to an employee (own-number fraud prevention)."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_AGENT_EXISTS",
+    "code": "SALES_ASSIST_AGENT_ALREADY_EXISTS",
+    "meaning": "Lead RMN already belongs to a registered agent."
+  },
+  {
+    "reason": "SALES_ASSIST_TICKET_FORBIDDEN",
+    "code": "SALES_LEAD_FORBIDDEN",
+    "meaning": "Caller lacks sales.leads.create permission for assist ticket."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_CREATE_NOT_FOUND",
+    "code": "SALES_LEAD_NOT_FOUND",
+    "meaning": "Lead not found when linking created onboarding application."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_CREATE_CONFLICT",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "Lead already linked to a different application on create."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_SUBMIT_CONFLICT",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "Lead already linked to a different application on submit."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_DECISION_CONFLICT",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "Lead already linked to a different application on KYC decision."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_DECISION_AGENT_CONFLICT",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "Approved lead already linked to a different agent ID."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_TICKET_INVALID",
+    "code": "ASSIST_TICKET_INVALID",
+    "meaning": "Assist ticket was forged, used, expired, or from an invalid/foreign session."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_TICKET_RMN_MISMATCH",
+    "code": "ASSIST_TICKET_RMN_MISMATCH",
+    "meaning": "Onboarding session mobile did not match the lead RMN."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_RESUME_RMN_MISMATCH",
+    "code": "ASSIST_TICKET_RMN_MISMATCH",
+    "meaning": "Resume session mobile did not match the lead RMN."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_VERIFY_SESSION_ENDED",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "Assisted employee session or lead ownership ended before OTP verification."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_RESEND_SESSION_ENDED",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "Assisted employee session or lead ownership ended before OTP resend."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_APPLICANT_SESSION_ENDED",
+    "code": "APPLICANT_REQUIRED",
+    "meaning": "Assisted applicant session ended because employee became inactive, signed out, or lost lead ownership."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_POST_SUBMIT_FORBIDDEN",
+    "code": "ASSIST_APPLICATION_SUBMITTED",
+    "meaning": "Assisted session attempted to read or modify a submitted application."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_MERCHANT_MISMATCH",
+    "code": "ONBOARDING_NOT_ELIGIBLE",
+    "meaning": "The assisted session is for another merchant's mobile, or the employee's session or lead ownership ended."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_CORRECTION_UNAVAILABLE",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "An assisted session without a rejected-lead ticket tried to open a correction."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_AGENT_REKYC_FORBIDDEN",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "An assisted session tried to open a re-KYC correction for an approved, active agent."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_RESUME_AGENT_REKYC_FORBIDDEN",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "An assisted resume session tried to open a re-KYC correction for an approved, active agent."
+  },
+  {
+    "reason": "ONBOARDING_ASSIST_UNBOUND_PAN_REKYC_FORBIDDEN",
+    "code": "ONBOARDING_STEP_UNAVAILABLE",
+    "meaning": "An assisted unbound-PAN resume session tried to open a re-KYC correction for an approved, active agent."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_CORRECTION_CONFLICT",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "Lead does not hold the source application of the correction application."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_CORRECTION_STATUS_CONFLICT",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "Lead is not in rejected status when linking a correction application."
+  },
+  {
+    "reason": "SALES_LEAD_LINK_APPLICATION_TAKEN",
+    "code": "SALES_LEAD_APPLICATION_CONFLICT",
+    "meaning": "The onboarding application is already linked to another lead."
+  },
+  {
+    "reason": "SALES_JOINERS_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Database is not configured for sales joiners."
+  },
+  {
+    "reason": "SALES_JOINER_LIST_FORBIDDEN",
+    "code": "SALES_JOINER_FORBIDDEN",
+    "meaning": "Caller lacks sales.joiners.read permission for joiner list."
+  },
+  {
+    "reason": "SALES_JOINER_SEARCH_FORBIDDEN",
+    "code": "SALES_JOINER_FORBIDDEN",
+    "meaning": "Caller lacks sales.joiners.read permission for joiner search."
+  },
+  {
+    "reason": "SALES_JOINER_DETAIL_FORBIDDEN",
+    "code": "SALES_JOINER_FORBIDDEN",
+    "meaning": "Caller lacks sales.joiners.read permission for joiner detail."
+  },
+  {
+    "reason": "SALES_JOINER_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_JOINER_NOT_FOUND",
+    "meaning": "Joiner does not exist or is outside the caller's visibility scope."
+  },
+  {
+    "reason": "SALES_JOINER_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Joiner list paging cursor is malformed."
+  },
+  {
+    "reason": "SALES_JOINER_OWNER_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Joiner owner filter is not a visible employee."
+  },
+  {
+    "reason": "SALES_VISITS_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Database is not configured for sales visits."
+  },
+  {
+    "reason": "SALES_VISIT_OPTIONS_FORBIDDEN",
+    "code": "SALES_VISIT_FORBIDDEN",
+    "meaning": "Caller lacks sales.visits.read or sales.visits.create permission for visit options."
+  },
+  {
+    "reason": "SALES_VISIT_CREATE_FORBIDDEN",
+    "code": "SALES_VISIT_FORBIDDEN",
+    "meaning": "Caller lacks sales.visits.create permission to record a visit."
+  },
+  {
+    "reason": "SALES_VISIT_CREATE_LOCATION_MISSING",
+    "code": "LOCATION_REQUIRED",
+    "meaning": "Visit creation reached handler without a validated request geo."
+  },
+  {
+    "reason": "SALES_VISIT_CREATOR_INACTIVE",
+    "code": "SALES_VISIT_FORBIDDEN",
+    "meaning": "Inactive employee cannot record a visit."
+  },
+  {
+    "reason": "SALES_VISIT_IDEMPOTENCY_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Visit client key was reused with a different payload."
+  },
+  {
+    "reason": "SALES_VISIT_IDEMPOTENCY_RACE_MISMATCH",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Concurrent visit request reused client key with a different payload."
+  },
+  {
+    "reason": "SALES_VISIT_VALIDATION_FAILED",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Visit create payload failed field validation."
+  },
+  {
+    "reason": "SALES_VISIT_PHOTO_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Visit shop photo file is missing, unowned, already attached, or not an image."
+  },
+  {
+    "reason": "SALES_VISIT_SUBJECT_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_VISIT_NOT_FOUND",
+    "meaning": "Visit subject does not exist or is outside the caller's visibility scope."
+  },
+  {
+    "reason": "SALES_VISIT_SUBJECT_TAIL_READ_ONLY",
+    "code": "SALES_VISIT_TAIL_READ_ONLY",
+    "meaning": "Employee attempted to record a visit on a tail-mapped subject."
+  },
+  {
+    "reason": "SALES_VISIT_SUBJECT_CLOSED",
+    "code": "SALES_VISIT_SUBJECT_CLOSED",
+    "meaning": "Visit cannot be recorded on a closed lead."
+  },
+  {
+    "reason": "SALES_VISIT_LIST_FORBIDDEN",
+    "code": "SALES_VISIT_FORBIDDEN",
+    "meaning": "Caller lacks sales.visits.read permission to list visits."
+  },
+  {
+    "reason": "SALES_VISIT_LIST_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_VISIT_NOT_FOUND",
+    "meaning": "Visit subject does not exist or is outside the caller's visibility scope when listing."
+  },
+  {
+    "reason": "SALES_VISIT_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Visit list paging cursor is malformed."
+  },
+  {
+    "reason": "SALES_VISIT_PHOTO_FORBIDDEN",
+    "code": "SALES_VISIT_FORBIDDEN",
+    "meaning": "Caller lacks sales.visits.read permission to fetch visit photo."
+  },
+  {
+    "reason": "SALES_VISIT_PHOTO_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_VISIT_NOT_FOUND",
+    "meaning": "Visit does not exist or has no shop photo."
+  },
+  {
+    "reason": "SALES_VISIT_PHOTO_SUBJECT_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_VISIT_NOT_FOUND",
+    "meaning": "Visit photo's subject does not exist or is outside the caller's visibility scope."
+  },
+  {
+    "reason": "SALES_VISIT_PHOTO_MISSING",
+    "code": "SALES_VISIT_NOT_FOUND",
+    "meaning": "Encrypted visit shop photo payload is missing from storage."
+  },
+  {
+    "reason": "SALES_OVERDUE_CURSOR_INVALID",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Invalid paging cursor."
+  },
+  {
+    "reason": "SALES_OVERDUE_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_OVERDUE_NOT_FOUND",
+    "meaning": "Loan not available to this viewer."
+  },
+  {
+    "reason": "SALES_OVERDUE_DATABASE_MISSING",
+    "code": "NOT_READY",
+    "meaning": "Sales database unavailable."
+  },
+  {
+    "reason": "SALES_OVERDUE_DPD_RANGE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Reversed DPD range."
+  },
+  {
+    "reason": "SALES_OVERDUE_PHOTO_HIDDEN_OR_UNKNOWN",
+    "code": "SALES_OVERDUE_NOT_FOUND",
+    "meaning": "Photo unavailable."
+  },
+  {
+    "reason": "SALES_OVERDUE_INACTIVE",
+    "code": "SALES_OVERDUE_FORBIDDEN",
+    "meaning": "Inactive employee."
+  },
+  {
+    "reason": "SALES_OVERDUE_KEY_CONFLICT",
+    "code": "IDEMPOTENCY_CONFLICT",
+    "meaning": "Different capture for this key."
+  },
+  {
+    "reason": "SALES_OVERDUE_STALE_ASSIGNMENT",
+    "code": "SALES_OVERDUE_CHANGED",
+    "meaning": "Loan removed or reassigned."
+  },
+  {
+    "reason": "SALES_OVERDUE_READ_ONLY",
+    "code": "SALES_OVERDUE_FORBIDDEN",
+    "meaning": "Read-only loan."
+  },
+  {
+    "reason": "SALES_OVERDUE_INVALID_CAPTURE",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Invalid overdue capture."
+  },
+  {
+    "reason": "SALES_OVERDUE_INVALID_SHOP_PHOTO",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Invalid shop photo."
+  },
+  {
+    "reason": "SALES_OVERDUE_INVALID_PROOF",
+    "code": "VALIDATION_ERROR",
+    "meaning": "Invalid payment proof."
+  },
+  {
+    "reason": "SALES_OVERDUE_PERMISSION_DENIED",
+    "code": "SALES_OVERDUE_FORBIDDEN",
+    "meaning": "Permission denied."
+  },
+  {
+    "reason": "SALES_OVERDUE_LOCATION_MISSING",
+    "code": "LOCATION_REQUIRED",
+    "meaning": "Device location required."
   }
 ]

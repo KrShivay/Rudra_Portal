@@ -151,8 +151,11 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":session"))
     implementation(project(":location"))
+    implementation(project(":camera"))
+    implementation(project(":onboarding"))
 
     implementation(libs.activity.compose)
+    implementation(libs.work.runtime.ktx)
     implementation(libs.lifecycle.process)
     implementation(libs.lifecycle.runtime.compose)
     implementation(libs.lifecycle.viewmodel.ktx)

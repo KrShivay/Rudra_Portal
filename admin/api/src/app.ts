@@ -45,6 +45,8 @@ import { createIncidentService } from "./modules/incidents/service.js";
 import { createOnboardingConfigRepository } from "./modules/onboarding-config/repository.js";
 import { registerOnboardingConfigRoutes } from "./modules/onboarding-config/routes.js";
 import { registerServiceRoutes } from "./modules/services/routes.js";
+import { createLeadOptionsRepository } from "./modules/lead-options/repository.js";
+import { registerLeadOptionsRoutes } from "./modules/lead-options/routes.js";
 import { createRolesRepository } from "./modules/roles/repository.js";
 import { registerRolesRoutes } from "./modules/roles/routes.js";
 import { createSdkConfigRepository } from "./modules/sdk-config/repository.js";
@@ -60,6 +62,8 @@ import { createEmployeesRepository } from "./modules/employees/repository.js";
 import { registerEmployeeRoutes } from "./modules/employees/routes.js";
 import { createHierarchyRepository } from "./modules/hierarchy/repository.js";
 import { registerHierarchyRoutes } from "./modules/hierarchy/routes.js";
+import { createOverdueRepository } from "./modules/overdue/repository.js";
+import { registerOverdueRoutes } from "./modules/overdue/routes.js";
 import { createCoreReviews, type CoreReviews } from "./modules/kyc/core.js";
 import { registerKycRoutes } from "./modules/kyc/routes.js";
 import { createCoreTransport } from "./platform/core.js";
@@ -298,6 +302,9 @@ export async function buildApp(
   await mountWithValidation("/admin/hierarchy/v1", (api) =>
     registerHierarchyRoutes(api, createHierarchyRepository(db), auth),
   );
+  await mountWithValidation("/admin/overdue/v1", (api) =>
+    registerOverdueRoutes(api, createOverdueRepository(db), auth),
+  );
   const transport = createCoreTransport(config);
   app.addHook("onClose", transport.close);
   const reviewsClient = coreReviews ?? createCoreReviews(transport);
@@ -416,6 +423,15 @@ export async function buildApp(
       registerRolesRoutes(api, createRolesRepository(db), auth);
     },
     { prefix: "/admin/roles/v1" },
+  );
+  await app.register(
+    async (api) => {
+      api.addHook("onRoute", (route) => {
+        if (route.preHandler) route.attachValidation = true;
+      });
+      registerLeadOptionsRoutes(api, createLeadOptionsRepository(db), auth);
+    },
+    { prefix: "/admin/lead-options/v1" },
   );
   await app.register(
     async (api) => {

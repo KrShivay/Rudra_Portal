@@ -18,10 +18,12 @@ import {
 } from "../../platform/db-schema.js";
 import type { createKeyring } from "../../platform/keyring.js";
 import { redisPrefix } from "../../platform/redis.js";
+import { ApplicationError } from "../../platform/errors.js";
 import { unseal } from "../../platform/sealed.js";
 import type { SmsSender } from "../auth/otp.js";
 import type { EmailMessageSender } from "../notifications/smtp-email.js";
 import { renderTemporaryPasswordEmail } from "../notifications/templates.js";
+import { linkLeadOnDecision } from "../sales/leads-link.js";
 import { createTemporaryCredential } from "@rd/server-kit/password";
 import { onboardingSmsTopic } from "./repository.js";
 
@@ -60,7 +62,8 @@ export function createOnboardingProvisioning({
   emailBackoffMs = defaultEmailBackoffMs,
 }: {
   database: Database;
-  core: Pick<CoreClient, "listKycReviewChanges" | "getKycReview">;
+  core: Pick<CoreClient, "listKycReviewChanges" | "getKycReview"> &
+    Partial<Pick<CoreClient, "getOnboardingApplication">>;
   config: Pick<Config, "TEMP_CREDENTIAL_TTL_HOURS">;
   keyring: Pick<ReturnType<typeof createKeyring>, "encrypt" | "decrypt">;
   sms: SmsSender;
@@ -85,9 +88,75 @@ export function createOnboardingProvisioning({
     channels,
   });
 
+  async function syncLeadDecision(
+    applicationId: string,
+    outcome: "approved" | "rejected",
+    agentId: string,
+    requestId: string,
+    applicationKind: KycReviewDecided["applicationKind"],
+  ) {
+    try {
+      await linkLeadOnDecision(db, {
+        applicationId,
+        outcome,
+        agentId,
+        resolveCorrection:
+          applicationKind === "rekyc" && core.getOnboardingApplication
+            ? async () => {
+                const app = await core.getOnboardingApplication!(applicationId, { requestId });
+                if (!app.sourceReviewId) return null;
+                const sourceReviewId = app.sourceReviewId;
+                return {
+                  mobile: app.mobile,
+                  sourceReviewId,
+                  verifySourceApplication: async (leadAppId: string) => {
+                    const leadApp = await core.getOnboardingApplication!(leadAppId, { requestId });
+                    return leadApp.reviewId === sourceReviewId;
+                  },
+                };
+              }
+            : undefined,
+        requestId,
+      });
+    } catch (error) {
+      // Only a lead that cannot move is skipped; the feed retries a database failure.
+      if (!(error instanceof ApplicationError)) throw error;
+      logger?.warn(
+        {
+          applicationId,
+          outcome,
+          reason: error.message,
+        },
+        "Lead status update after KYC decision failed; continuing",
+      );
+      await db
+        .insert(auditLog)
+        .values({
+          target: applicationId,
+          action: "sales.lead.decision_link_failed",
+          requestId,
+          meta: { applicationId, outcome },
+        })
+        .catch(() => {});
+    }
+  }
+
   async function applyDecision(event: KycReviewDecided, context: CoreCallContext) {
     const { agentId, applicationId, reviewId } = event;
-    if (event.outcome !== "approved" || event.applicationKind !== "onboarding") return;
+    if (event.applicationKind !== "onboarding" && event.applicationKind !== "rekyc") return;
+    if (event.outcome === "rejected") {
+      if (applicationId) {
+        await syncLeadDecision(
+          applicationId,
+          "rejected",
+          agentId,
+          context.requestId,
+          event.applicationKind,
+        );
+      }
+      return;
+    }
+    if (event.outcome !== "approved") return;
     if (!applicationId) throw new Error("Missing onboarding application ID");
 
     const [existing] = await db
@@ -163,6 +232,14 @@ export function createOnboardingProvisioning({
         });
       });
     }
+
+    await syncLeadDecision(
+      applicationId,
+      "approved",
+      agentId,
+      context.requestId,
+      event.applicationKind,
+    );
 
     // An SMS failure still throws so the feed retries it, but the email does not wait for it.
     try {

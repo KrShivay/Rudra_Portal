@@ -28,13 +28,19 @@ import com.application.rdagent.common.api.generated.AppGetWalletResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponse
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItem
 import com.application.rdagent.common.api.generated.AppGetWalletStatementResponseItemsItemDirection
+import com.application.rdagent.common.api.generated.AppCreateDeviceBookingRequest
+import com.application.rdagent.common.api.generated.AppCreateDeviceBookingResponse
+import com.application.rdagent.common.api.generated.AppCreateDeviceBookingResponseStatus
 import com.application.rdagent.common.api.generated.AppDispatchDevicesRequest
 import com.application.rdagent.common.api.generated.AppDispatchDevicesResponse
 import com.application.rdagent.common.api.generated.AppFindDeviceDispatchResponse
+import com.application.rdagent.common.api.generated.AppGetDeviceBookingResponse
+import com.application.rdagent.common.api.generated.AppGetDeviceBookingResponseStatus
 import com.application.rdagent.common.api.generated.AppGetDeviceDispatchResponse
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponse
 import com.application.rdagent.common.api.generated.AppListDeviceBookingsResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponse
+import com.application.rdagent.common.api.generated.AppListDeviceCatalogueResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListDeviceDispatchesResponse
 import com.application.rdagent.common.api.generated.AppListDeviceDispatchesResponseItemsItem
 import com.application.rdagent.common.api.generated.AppListDeviceSubscriptionsResponse
@@ -52,6 +58,7 @@ import com.application.rdagent.common.api.generated.AppRoutes
 import com.application.rdagent.common.auth.NewPasswordRule
 import com.application.rdagent.common.money.MoneyAction
 import com.application.rdagent.common.money.MoneyOutcome
+import com.application.rdagent.common.money.PendingMoneyRecord
 import com.application.rdagent.common.money.TxnState
 import com.application.rdagent.common.net.AgentCallException
 import com.application.rdagent.common.net.AppJson
@@ -1068,6 +1075,21 @@ data class DevicesUiState(
     val dispatchOutcomeError: UiError? = null,
     val activeDispatchReceipt: ReceiptModel? = null,
     val dispatchDetailLoading: Boolean = false,
+    // APP-14 device booking state
+    val agentName: String = "",
+    val walletAvailablePaise: Long? = null,
+    val walletLoading: Boolean = false,
+    val bookingDraft: DeviceBookingDraft? = null,
+    val bookingFieldErrors: DeviceBookingFieldErrors = DeviceBookingFieldErrors(),
+    val bookingProblem: String? = null,
+    val bookingSubmitting: Boolean = false,
+    val bookingAttemptKey: String? = null,
+    val bookingResult: DeviceBookingResult? = null,
+    val pendingBooking: PendingDeviceBookingUi? = null,
+    val detailBookingId: String? = null,
+    val detailBookingLoading: Boolean = false,
+    val detailBooking: AppGetDeviceBookingResponse? = null,
+    val detailBookingError: UiError? = null,
 ) {
     val eligibleBookings: List<AppListDeviceBookingsResponseItemsItem>
         get() = bookings?.items.orEmpty().filter { (it.remainingQuantity ?: 0L) > 0L }
@@ -1077,6 +1099,10 @@ class DevicesViewModel(private val host: AgentHost) {
     private val _state = MutableStateFlow(DevicesUiState())
     val state: StateFlow<DevicesUiState> = _state.asStateFlow()
     private var lastDispatchAction: MoneyAction<AppDispatchDevicesRequest, AppDispatchDevicesResponse>? = null
+    private var bookingAttemptPayload: String? = null
+    /** Booking id per idempotency key, so a status check never reads another booking. */
+    private val bookingIds = mutableMapOf<String, String>()
+    private val bookingStrings get() = DeviceBookingStrings.forLang(host.language.value)
 
     private fun strings(): DashboardMessageSet = DashboardStrings.forLang(host.language.value)
 
@@ -1105,10 +1131,20 @@ class DevicesViewModel(private val host: AgentHost) {
                         )
                     }.getOrNull()
                 }
+                val walletDef = async {
+                    runCatching {
+                        host.call(
+                            AppRoutes.appGetWallet(),
+                            AppGetWalletResponse.serializer(),
+                        )
+                    }.getOrNull()
+                }
                 val bookings = bookingsDef.await()
                 val catalogue = catalogueDef.await()
                 val profile = profileDef.await()
+                val wallet = walletDef.await()
                 val isDistributor = profile?.role == "distributor"
+                val savedPending = host.money.pendingRecords("devices").firstOrNull()
                 _state.update { cur ->
                     val eligible = bookings.items.filter { (it.remainingQuantity ?: 0L) > 0L }
                     val selectedOrder = cur.selectedBookingId
@@ -1122,10 +1158,13 @@ class DevicesViewModel(private val host: AgentHost) {
                     cur.copy(
                         loading = false,
                         isDistributor = isDistributor,
+                        agentName = profile?.name.orEmpty(),
+                        walletAvailablePaise = wallet?.available ?: wallet?.balance,
                         selectedTab = nextTab,
                         bookings = bookings,
                         catalogue = catalogue,
                         selectedBookingId = selectedOrder,
+                        pendingBooking = savedPending?.let { PendingDeviceBookingUi(record = it) },
                         error = null,
                     )
                 }
@@ -1523,6 +1562,385 @@ class DevicesViewModel(private val host: AgentHost) {
     fun dismissDispatchReceipt() {
         _state.update { it.copy(activeDispatchReceipt = null) }
     }
+
+    // -----------------------------------------------------------------------
+    // APP-14 Device Booking (money flow)
+    // -----------------------------------------------------------------------
+
+    suspend fun refreshWallet() {
+        if (_state.value.walletLoading) return
+        _state.update { it.copy(walletLoading = true) }
+        try {
+            val wallet = host.call(AppRoutes.appGetWallet(), AppGetWalletResponse.serializer())
+            _state.update { it.copy(walletLoading = false, walletAvailablePaise = wallet.available ?: wallet.balance) }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            handlePossibleExpiry(host, t)
+            _state.update { it.copy(walletLoading = false) }
+        }
+    }
+
+    fun startBooking(model: AppListDeviceCatalogueResponseItemsItem) {
+        if (!model.available) return
+        val recipient = _state.value.agentName
+        _state.update {
+            it.copy(
+                bookingDraft = DeviceBookingDraft(model = model, quantity = 1, recipient = recipient),
+                bookingFieldErrors = DeviceBookingFieldErrors(),
+                bookingProblem = null,
+                bookingResult = null,
+            )
+        }
+    }
+
+    fun dismissBookingDialog() {
+        if (_state.value.bookingSubmitting) return
+        _state.update { it.copy(bookingDraft = null, bookingFieldErrors = DeviceBookingFieldErrors(), bookingProblem = null) }
+    }
+
+    fun updateBookingQuantity(quantity: Int) {
+        val clamped = quantity.coerceIn(1, 10)
+        _state.update { cur ->
+            val draft = cur.bookingDraft ?: return@update cur
+            cur.copy(bookingDraft = draft.copy(quantity = clamped), bookingProblem = null)
+        }
+    }
+
+    fun updateBookingField(field: String, value: String) {
+        _state.update { cur ->
+            val draft = cur.bookingDraft ?: return@update cur
+            val nextDraft = when (field) {
+                "recipient" -> draft.copy(recipient = value)
+                "line1" -> draft.copy(line1 = value)
+                "line2" -> draft.copy(line2 = value)
+                "city" -> draft.copy(city = value)
+                "state" -> draft.copy(state = value)
+                "postalCode" -> draft.copy(postalCode = value)
+                else -> draft
+            }
+            val nextErrors = when (field) {
+                "recipient" -> cur.bookingFieldErrors.copy(recipient = null)
+                "line1" -> cur.bookingFieldErrors.copy(line1 = null)
+                "city" -> cur.bookingFieldErrors.copy(city = null)
+                "state" -> cur.bookingFieldErrors.copy(state = null)
+                "postalCode" -> cur.bookingFieldErrors.copy(postalCode = null)
+                else -> cur.bookingFieldErrors
+            }
+            cur.copy(bookingDraft = nextDraft, bookingFieldErrors = nextErrors, bookingProblem = null)
+        }
+    }
+
+    suspend fun submitBooking() {
+        val cur = _state.value
+        val draft = cur.bookingDraft ?: return
+        if (cur.bookingSubmitting) return
+        val errors = validateDeviceBookingDraft(draft, bookingStrings)
+        if (errors.hasAny) {
+            _state.update { it.copy(bookingFieldErrors = errors, bookingProblem = null) }
+            return
+        }
+        // The same order is still unconfirmed: continue it with its own key, never as a new payment.
+        val unfinished = host.money.pendingRecords("devices")
+            .firstOrNull { it.bookingRequest()?.copy(tpin = "") == draft.toRequest("") }
+        if (unfinished != null) {
+            _state.update { it.copy(pendingBooking = PendingDeviceBookingUi(record = unfinished)) }
+            resumePendingBooking()
+            return
+        }
+        val sig = draft.payloadSignature()
+        val key = if (bookingAttemptPayload == sig && !cur.bookingAttemptKey.isNullOrBlank()) {
+            cur.bookingAttemptKey
+        } else {
+            UUID.randomUUID().toString().also {
+                bookingAttemptPayload = sig
+            }
+        }
+        _state.update {
+            it.copy(
+                bookingSubmitting = true,
+                bookingAttemptKey = key,
+                bookingProblem = null,
+            )
+        }
+        val action = bookingAction(draft.totalPaise) { tpin -> draft.toRequest(tpin) }
+        val outcome = host.money.submit(action, key)
+        handleBookingOutcome(outcome, fallbackKey = key)
+    }
+
+    suspend fun resumePendingBooking() {
+        val cur = _state.value
+        val pending = cur.pendingBooking ?: return
+        if (cur.bookingSubmitting) return
+        val savedReq = pending.record.bookingRequest() ?: return
+        _state.update { it.copy(bookingSubmitting = true, bookingProblem = null) }
+        val action = bookingAction(savedReq.total) { tpin -> savedReq.copy(tpin = tpin) }
+        val outcome = host.money.resume(pending.record, action)
+        handleBookingOutcome(outcome, fallbackKey = pending.record.idempotencyKey)
+    }
+
+    private fun PendingMoneyRecord.bookingRequest(): AppCreateDeviceBookingRequest? = runCatching {
+        AppJson.decodeFromString(AppCreateDeviceBookingRequest.serializer(), bodyWithoutTpinJson)
+    }.getOrNull()
+
+    private fun bookingAction(
+        amountPaise: Long,
+        buildBody: (String) -> AppCreateDeviceBookingRequest,
+    ) = MoneyAction(
+        serviceId = "devices",
+        route = AppRoutes.appCreateDeviceBooking(),
+        title = bookingStrings.confirmTpinTitle,
+        amountPaise = amountPaise,
+        buildBody = buildBody,
+        serializer = AppCreateDeviceBookingRequest.serializer(),
+        responseSerializer = AppCreateDeviceBookingResponse.serializer(),
+        stateOf = { res ->
+            when (res.status) {
+                AppCreateDeviceBookingResponseStatus.PENDING -> TxnState.PENDING
+                AppCreateDeviceBookingResponseStatus.FAILED,
+                AppCreateDeviceBookingResponseStatus.CANCELLED,
+                -> TxnState.FAILED
+                AppCreateDeviceBookingResponseStatus.BOOKED,
+                AppCreateDeviceBookingResponseStatus.DISPATCHED,
+                AppCreateDeviceBookingResponseStatus.DELIVERED,
+                AppCreateDeviceBookingResponseStatus.REFUNDED,
+                -> TxnState.SUCCESS
+            }
+        },
+        referenceOf = { it.id },
+        messageOf = { it.message },
+    )
+
+    /** The unfinished booking to show: the one just tried, else the next one still saved. */
+    private fun pendingBookingUi(preferredKey: String? = null): PendingDeviceBookingUi? {
+        val records = host.money.pendingRecords("devices")
+        val record = records.firstOrNull { it.idempotencyKey == preferredKey } ?: records.firstOrNull()
+        return record?.let { PendingDeviceBookingUi(record = it) }
+    }
+
+    private suspend fun handleBookingOutcome(
+        outcome: MoneyOutcome<AppCreateDeviceBookingResponse>,
+        fallbackKey: String,
+    ) {
+        when (outcome) {
+            is MoneyOutcome.Cancelled -> {
+                _state.update { it.copy(bookingSubmitting = false) }
+            }
+            is MoneyOutcome.SessionExpired -> {
+                _state.update { it.copy(bookingSubmitting = false) }
+                host.navigator.sessionExpired()
+            }
+            is MoneyOutcome.Success -> {
+                bookingAttemptPayload = null
+                bookingIds.remove(fallbackKey)
+                val detail = outcome.response.toBookingDetailFallback()
+                _state.update {
+                    it.copy(
+                        bookingSubmitting = false,
+                        bookingDraft = null,
+                        bookingAttemptKey = null,
+                        pendingBooking = pendingBookingUi(),
+                        bookingProblem = null,
+                        bookingResult = DeviceBookingResult(
+                            kind = DeviceBookingOutcomeKind.SUCCESS,
+                            booking = detail,
+                            message = outcome.message ?: outcome.response.message,
+                            requestId = outcome.requestId,
+                        ),
+                    )
+                }
+                reloadBookingsAndCatalogue()
+                refreshWallet()
+            }
+            is MoneyOutcome.Pending -> {
+                outcome.response?.id?.let { bookingIds[fallbackKey] = it }
+                _state.update {
+                    it.copy(
+                        bookingSubmitting = false,
+                        bookingDraft = null,
+                        bookingAttemptKey = fallbackKey,
+                        pendingBooking = pendingBookingUi(fallbackKey),
+                        bookingResult = DeviceBookingResult(
+                            kind = DeviceBookingOutcomeKind.PENDING,
+                            booking = outcome.response?.toBookingDetailFallback(),
+                            message = outcome.message ?: outcome.response?.message ?: bookingStrings.pendingBannerMessage,
+                            requestId = outcome.requestId,
+                        ),
+                    )
+                }
+            }
+            is MoneyOutcome.Failed -> {
+                val code = outcome.code
+                val keepKey = code in setOf("REQUEST_IN_PROGRESS", "SERVICE_UNAVAILABLE", "SERVICE_NOT_ENABLED")
+                if (!keepKey) {
+                    bookingAttemptPayload = null
+                }
+                val isCatalogueStale = code in setOf("DEVICE_PRICE_CHANGED", "DEVICE_UNAVAILABLE", "DEVICE_NOT_FOUND")
+                val isInsufficient = code == "INSUFFICIENT_BALANCE"
+                val isTpinLocked = code == "TPIN_LOCKED"
+                val problemText = when {
+                    code == "DEVICE_PRICE_CHANGED" -> outcome.message ?: bookingStrings.priceChangedNotice
+                    isInsufficient -> outcome.message ?: bookingStrings.insufficientBalanceNotice
+                    isTpinLocked -> outcome.message ?: bookingStrings.tpinLockedNotice
+                    else -> outcome.message ?: code
+                }
+                val mappedErrors = DeviceBookingFieldErrors(
+                    recipient = outcome.fieldErrors["address.recipient"]?.firstOrNull() ?: outcome.fieldErrors["recipient"]?.firstOrNull(),
+                    line1 = outcome.fieldErrors["address.line1"]?.firstOrNull() ?: outcome.fieldErrors["line1"]?.firstOrNull(),
+                    city = outcome.fieldErrors["address.city"]?.firstOrNull() ?: outcome.fieldErrors["city"]?.firstOrNull(),
+                    state = outcome.fieldErrors["address.state"]?.firstOrNull() ?: outcome.fieldErrors["state"]?.firstOrNull(),
+                    postalCode = outcome.fieldErrors["address.postalCode"]?.firstOrNull() ?: outcome.fieldErrors["postalCode"]?.firstOrNull(),
+                )
+                if (isCatalogueStale || outcome.fieldErrors.isEmpty()) {
+                    reloadBookingsAndCatalogue()
+                }
+                _state.update { now ->
+                    // Show the current price: an old one would be refused again.
+                    val draft = now.bookingDraft?.let { open ->
+                        val latest = now.catalogue?.items?.firstOrNull { it.id == open.model.id && it.available }
+                        if (isCatalogueStale) latest?.let { open.copy(model = it) } else open
+                    }?.takeUnless { isTpinLocked }
+                    now.copy(
+                        bookingSubmitting = false,
+                        bookingAttemptKey = if (keepKey) fallbackKey else null,
+                        bookingFieldErrors = if (mappedErrors.hasAny) mappedErrors else now.bookingFieldErrors,
+                        bookingProblem = if (mappedErrors.hasAny || draft == null) null else problemText,
+                        bookingDraft = draft,
+                        pendingBooking = pendingBookingUi(),
+                        // With no form open (a retry from the banner), the result dialog carries the reason.
+                        bookingResult = if (draft == null) {
+                            DeviceBookingResult(
+                                kind = DeviceBookingOutcomeKind.FAILED,
+                                message = problemText,
+                                requestId = outcome.requestId,
+                                code = code,
+                            )
+                        } else {
+                            now.bookingResult
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    suspend fun checkPendingBookingStatus() {
+        val pending = _state.value.pendingBooking
+        if (pending?.checking == true) return
+        val bookingId = pending?.record?.idempotencyKey?.let { bookingIds[it] }
+        if (pending != null) {
+            _state.update { it.copy(pendingBooking = pending.copy(checking = true)) }
+        }
+        try {
+            if (bookingId != null) {
+                val detail = host.call(
+                    AppRoutes.appGetDeviceBooking(bookingId),
+                    AppGetDeviceBookingResponse.serializer(),
+                )
+                val isFinal = detail.status != AppGetDeviceBookingResponseStatus.PENDING
+                if (isFinal && pending != null) {
+                    host.money.clearAfterFinalStatus(pending.record)
+                    bookingAttemptPayload = null
+                }
+                val kind = when (detail.status) {
+                    AppGetDeviceBookingResponseStatus.PENDING -> DeviceBookingOutcomeKind.PENDING
+                    AppGetDeviceBookingResponseStatus.FAILED,
+                    AppGetDeviceBookingResponseStatus.CANCELLED,
+                    -> DeviceBookingOutcomeKind.FAILED
+                    AppGetDeviceBookingResponseStatus.BOOKED,
+                    AppGetDeviceBookingResponseStatus.DISPATCHED,
+                    AppGetDeviceBookingResponseStatus.DELIVERED,
+                    AppGetDeviceBookingResponseStatus.REFUNDED,
+                    -> DeviceBookingOutcomeKind.SUCCESS
+                }
+                _state.update {
+                    it.copy(
+                        pendingBooking = if (isFinal) pendingBookingUi() else pending?.copy(checking = false),
+                        bookingAttemptKey = if (isFinal) null else it.bookingAttemptKey,
+                        bookingResult = DeviceBookingResult(kind = kind, booking = detail),
+                    )
+                }
+                if (isFinal) {
+                    reloadBookingsAndCatalogue()
+                    refreshWallet()
+                }
+            } else {
+                reloadBookingsAndCatalogue()
+                _state.update {
+                    it.copy(pendingBooking = pending?.copy(checking = false))
+                }
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            handlePossibleExpiry(host, t)
+            _state.update {
+                it.copy(
+                    pendingBooking = pending?.copy(checking = false),
+                    bookingProblem = t.toUiError().message,
+                )
+            }
+        }
+    }
+
+    fun dismissBookingResult() {
+        _state.update { it.copy(bookingResult = null) }
+    }
+
+    suspend fun openBookingDetail(id: String) {
+        _state.update {
+            it.copy(
+                detailBookingId = id,
+                detailBookingLoading = true,
+                detailBooking = null,
+                detailBookingError = null,
+            )
+        }
+        try {
+            val detail = host.call(
+                AppRoutes.appGetDeviceBooking(id),
+                AppGetDeviceBookingResponse.serializer(),
+            )
+            _state.update {
+                if (it.detailBookingId != id) it
+                else it.copy(detailBookingLoading = false, detailBooking = detail, detailBookingError = null)
+            }
+        } catch (t: Throwable) {
+            if (t is CancellationException) throw t
+            handlePossibleExpiry(host, t)
+            _state.update {
+                if (it.detailBookingId != id) it
+                else it.copy(detailBookingLoading = false, detailBookingError = t.toUiError())
+            }
+        }
+    }
+
+    fun closeBookingDetail() {
+        _state.update {
+            it.copy(
+                detailBookingId = null,
+                detailBookingLoading = false,
+                detailBooking = null,
+                detailBookingError = null,
+            )
+        }
+    }
+
+    private suspend fun reloadBookingsAndCatalogue() {
+        runCatching {
+            coroutineScope {
+                val bDef = async { host.call(AppRoutes.appListDeviceBookings(), AppListDeviceBookingsResponse.serializer()) }
+                val cDef = async { host.call(AppRoutes.appListDeviceCatalogue(), AppListDeviceCatalogueResponse.serializer()) }
+                val b = bDef.await()
+                val c = cDef.await()
+                _state.update { it.copy(bookings = b, catalogue = c) }
+            }
+        }
+    }
+
+    private fun AppCreateDeviceBookingResponse.toBookingDetailFallback(): AppGetDeviceBookingResponse =
+        AppJson.decodeFromString(
+            AppGetDeviceBookingResponse.serializer(),
+            AppJson.encodeToString(AppCreateDeviceBookingResponse.serializer(), this),
+        )
 
     fun dismissDispatchOutcomeError() {
         _state.update { it.copy(dispatchOutcomeError = null) }

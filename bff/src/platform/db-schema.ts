@@ -4,6 +4,7 @@ import type { IntegrityAuditRecord, LocationCheckSummary } from "./integrity/typ
 import { sql } from "drizzle-orm";
 import type { CashBranch, DepositDetails } from "../modules/credit/deposit-schemas.js";
 import type { OnboardingConfig } from "../modules/onboarding/config-schema.js";
+import { sdkFiles } from "../modules/sdk/schema.js";
 import {
   pgTable,
   pgSchema,
@@ -1028,6 +1029,10 @@ export const onboardingBindings = pgTable("onboarding_bindings", {
   verifiedEmailEnc: text("verified_email_enc"),
   panHash: text("pan_hash").unique(),
   configVersion: integer("config_version"),
+  assistedByRef: uuid("assisted_by_ref"),
+  assistLeadId: uuid("assist_lead_id").references(() => salesLeads.id),
+  assistEmployeeId: uuid("assist_employee_id").references(() => salesEmployees.id),
+  assistTicketId: uuid("assist_ticket_id").references(() => salesAssistTickets.id),
 });
 
 export const onboardingDocuments = pgTable(
@@ -1641,6 +1646,401 @@ export const salesRefreshTokens = salesSchema.table(
     check(
       "sales_refresh_tokens_status_check",
       sql`${table.status} in ('active', 'rotated', 'revoked')`,
+    ),
+  ],
+);
+
+export const salesLeads = salesSchema.table(
+  "leads",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    customerType: text("customer_type", { enum: ["agent", "merchant"] }).notNull(),
+    outcome: text({ enum: ["prospect", "onboarding", "not_interested"] }).notNull(),
+    status: text({
+      enum: [
+        "new",
+        "onboarding_in_progress",
+        "kyc_submitted",
+        "approved",
+        "rejected",
+        "not_interested",
+      ],
+    }).notNull(),
+    customerName: text("customer_name").notNull(),
+    shopName: text("shop_name").notNull(),
+    rmn: text().notNull(),
+    shopPhotoFileId: uuid("shop_photo_file_id")
+      .notNull()
+      .references(() => sdkFiles.id),
+    latitude: doublePrecision().notNull(),
+    longitude: doublePrecision().notNull(),
+    accuracyM: doublePrecision("accuracy_m").notNull(),
+    locationFixAt: timestamp("location_fix_at", { withTimezone: true }).notNull(),
+    shopAddress: text("shop_address").notNull(),
+    pincode: text().notNull(),
+    city: text().notNull(),
+    district: text().notNull(),
+    state: text().notNull(),
+    businessType: text("business_type").notNull(),
+    businessPotential: text("business_potential").notNull(),
+    remarks: text(),
+    nextVisitAt: timestamp("next_visit_at", { withTimezone: true }),
+    email: text(),
+    alternateMobile: text("alternate_mobile"),
+    productsInterested: text("products_interested").array().notNull().default([]),
+    competitor: text(),
+    ownerEmployeeId: uuid("owner_employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    createdByEmployeeId: uuid("created_by_employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    applicationId: uuid("application_id"),
+    agentId: uuid("agent_id"),
+    formSubmittedAt: timestamp("form_submitted_at", { withTimezone: true }).notNull().defaultNow(),
+    kycSubmittedAt: timestamp("kyc_submitted_at", { withTimezone: true }),
+    idempotencyKey: uuid("idempotency_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    version: integer().notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_leads_open_rmn_idx")
+      .on(table.rmn)
+      .where(
+        sql`${table.status} in ('new', 'onboarding_in_progress', 'kyc_submitted', 'rejected')`,
+      ),
+    uniqueIndex("sales_leads_creator_idem_idx").on(table.createdByEmployeeId, table.idempotencyKey),
+    index("sales_leads_owner_status_idx").on(
+      table.ownerEmployeeId,
+      table.status,
+      table.createdAt.desc(),
+    ),
+    index("sales_leads_rmn_idx").on(table.rmn),
+    uniqueIndex("sales_leads_application_idx")
+      .on(table.applicationId)
+      .where(sql`${table.applicationId} is not null`),
+    index("sales_leads_form_submitted_idx").on(table.formSubmittedAt.desc()),
+    check("sales_leads_customer_type_check", sql`${table.customerType} in ('agent', 'merchant')`),
+    check(
+      "sales_leads_outcome_check",
+      sql`${table.outcome} in ('prospect', 'onboarding', 'not_interested')`,
+    ),
+    check(
+      "sales_leads_status_check",
+      sql`${table.status} in ('new', 'onboarding_in_progress', 'kyc_submitted', 'approved', 'rejected', 'not_interested')`,
+    ),
+    check("sales_leads_rmn_check", sql`${table.rmn} ~ '^[6-9][0-9]{9}$'`),
+    check(
+      "sales_leads_alternate_mobile_check",
+      sql`${table.alternateMobile} is null or ${table.alternateMobile} ~ '^[6-9][0-9]{9}$'`,
+    ),
+    check("sales_leads_pincode_check", sql`${table.pincode} ~ '^[0-9]{6}$'`),
+    check(
+      "sales_leads_not_interested_remarks_check",
+      sql`${table.status} <> 'not_interested' or (${table.remarks} is not null and length(trim(${table.remarks})) > 0)`,
+    ),
+    check(
+      "sales_leads_prospect_next_visit_check",
+      sql`${table.outcome} <> 'prospect' or ${table.nextVisitAt} is not null`,
+    ),
+    check("sales_leads_version_check", sql`${table.version} >= 1`),
+  ],
+);
+
+export const salesLeadEvents = salesSchema.table(
+  "lead_events",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => salesLeads.id),
+    eventType: text("event_type", {
+      enum: [
+        "created",
+        "edited",
+        "status_changed",
+        "remapped",
+        "reopened",
+        "deactivation_transfer",
+      ],
+    }).notNull(),
+    actorType: text("actor_type", { enum: ["employee", "admin", "system"] }).notNull(),
+    actorEmployeeId: uuid("actor_employee_id").references(() => salesEmployees.id),
+    actorAdminId: uuid("actor_admin_id").references(() => backofficeUsers.id),
+    fromStatus: text("from_status"),
+    toStatus: text("to_status"),
+    fromOwnerId: uuid("from_owner_id").references(() => salesEmployees.id),
+    toOwnerId: uuid("to_owner_id").references(() => salesEmployees.id),
+    changes: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    remark: text(),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sales_lead_events_lead_time_idx").on(
+      table.leadId,
+      table.createdAt.asc(),
+      table.id.asc(),
+    ),
+    check(
+      "sales_lead_events_type_check",
+      sql`${table.eventType} in ('created', 'edited', 'status_changed', 'remapped', 'reopened', 'deactivation_transfer')`,
+    ),
+    check(
+      "sales_lead_events_actor_type_check",
+      sql`${table.actorType} in ('employee', 'admin', 'system')`,
+    ),
+  ],
+);
+
+export const salesAssistTickets = salesSchema.table(
+  "assist_tickets",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    ticketHash: text("ticket_hash").notNull().unique(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => salesLeads.id),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    employeeSessionId: uuid("employee_session_id")
+      .notNull()
+      .references(() => salesSessions.id),
+    deviceId: uuid("device_id")
+      .notNull()
+      .references(() => salesDevices.id),
+    status: text({ enum: ["issued", "consumed", "superseded"] })
+      .notNull()
+      .default("issued"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    consumedAt: timestamp("consumed_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+  },
+  (table) => [
+    index("sales_assist_tickets_lead_status_idx").on(table.leadId, table.status),
+    index("sales_assist_tickets_employee_idx").on(table.employeeId, table.createdAt.desc()),
+    check(
+      "sales_assist_tickets_status_check",
+      sql`${table.status} in ('issued', 'consumed', 'superseded')`,
+    ),
+  ],
+);
+
+export const salesVisits = salesSchema.table(
+  "visits",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    subjectType: text("subject_type", { enum: ["lead", "joiner", "overdue_loan"] }).notNull(),
+    subjectId: uuid("subject_id").notNull(),
+    interactionType: text("interaction_type", { enum: ["visit", "call"] })
+      .notNull()
+      .default("visit"),
+    employeeId: uuid("employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    shopPhotoFileId: uuid("shop_photo_file_id").references(() => sdkFiles.id),
+    latitude: doublePrecision(),
+    longitude: doublePrecision(),
+    accuracyM: doublePrecision("accuracy_m"),
+    locationFixAt: timestamp("location_fix_at", { withTimezone: true }),
+    distanceM: doublePrecision("distance_m"),
+    outcome: text().notNull(),
+    remarks: text(),
+    nextVisitAt: timestamp("next_visit_at", { withTimezone: true }),
+    paymentMade: boolean("payment_made"),
+    paymentAmountPaise: bigint("payment_amount_paise", { mode: "number" }),
+    paymentProofFileId: uuid("payment_proof_file_id").references(() => sdkFiles.id),
+    nonPaymentReason: text("non_payment_reason"),
+    shopAddress: text("shop_address"),
+    pincode: text(),
+    alternateMobile: text("alternate_mobile"),
+    clientKey: uuid("client_key").notNull(),
+    requestHash: text("request_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("sales_visits_employee_client_key_idx").on(table.employeeId, table.clientKey),
+    index("sales_visits_subject_created_idx").on(
+      table.subjectType,
+      table.subjectId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index("sales_visits_employee_created_idx").on(table.employeeId, table.createdAt.desc()),
+    check(
+      "sales_visits_subject_type_check",
+      sql`${table.subjectType} in ('lead', 'joiner', 'overdue_loan')`,
+    ),
+    check(
+      "sales_visits_interaction_type_check",
+      sql`${table.interactionType} in ('visit', 'call')`,
+    ),
+    check("sales_visits_outcome_check", sql`length(trim(${table.outcome})) > 0`),
+    check(
+      "sales_visits_visit_photo_check",
+      sql`${table.interactionType} <> 'visit' OR ${table.shopPhotoFileId} IS NOT NULL`,
+    ),
+    check(
+      "sales_visits_overdue_payment_check",
+      sql`${table.subjectType} <> 'overdue_loan' OR (${table.paymentMade} IS NOT NULL AND ((${table.paymentMade} = true AND ${table.paymentAmountPaise} IS NOT NULL AND ${table.paymentAmountPaise} > 0 AND ${table.paymentProofFileId} IS NOT NULL AND ${table.nonPaymentReason} IS NULL) OR (${table.paymentMade} = false AND ${table.paymentAmountPaise} IS NULL AND ${table.paymentProofFileId} IS NULL AND ${table.nonPaymentReason} IS NOT NULL AND length(trim(${table.nonPaymentReason})) > 0)))`,
+    ),
+  ],
+);
+
+export const salesOverdueUploadBatches = salesSchema.table(
+  "overdue_upload_batches",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    fileDigest: text("file_digest").notNull(),
+    asOfDate: date("as_of_date").notNull(),
+    isCorrection: boolean("is_correction").notNull().default(false),
+    reason: text().notNull(),
+    totalRows: integer("total_rows").notNull(),
+    addedCount: integer("added_count").notNull(),
+    updatedCount: integer("updated_count").notNull(),
+    unchangedCount: integer("unchanged_count").notNull(),
+    removedCount: integer("removed_count").notNull(),
+    warningCount: integer("warning_count").notNull().default(0),
+    uploadedBy: uuid("uploaded_by").references(() => backofficeUsers.id),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sales_overdue_batches_created_idx").on(table.createdAt.desc(), table.id.desc()),
+    index("sales_overdue_batches_as_of_idx").on(table.asOfDate.desc(), table.createdAt.desc()),
+    check("sales_overdue_batches_digest_check", sql`${table.fileDigest} ~ '^[0-9a-f]{64}$'`),
+    check(
+      "sales_overdue_batches_counts_check",
+      sql`${table.totalRows} > 0 AND ${table.addedCount} >= 0 AND ${table.updatedCount} >= 0 AND ${table.unchangedCount} >= 0 AND ${table.removedCount} >= 0 AND ${table.warningCount} >= 0`,
+    ),
+  ],
+);
+
+export const salesOverdueLoans = salesSchema.table(
+  "overdue_loans",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    loanId: text("loan_id").notNull().unique(),
+    customerName: text("customer_name").notNull(),
+    customerMobile: text("customer_mobile").notNull(),
+    customerType: text("customer_type", { enum: ["agent", "merchant"] }).notNull(),
+    overdueAmountPaise: bigint("overdue_amount_paise", { mode: "number" }).notNull(),
+    dpd: integer().notNull(),
+    assignedEmployeeId: uuid("assigned_employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    asOfDate: date("as_of_date").notNull(),
+    shopAddress: text("shop_address").notNull(),
+    pincode: text().notNull(),
+    agentCode: text("agent_code"),
+    agentId: uuid("agent_id").references(() => agents.id),
+    shopName: text("shop_name"),
+    alternateMobile: text("alternate_mobile"),
+    lender: text(),
+    loanAmountPaise: bigint("loan_amount_paise", { mode: "number" }),
+    ediPaise: bigint("edi_paise", { mode: "number" }),
+    disbursalDate: date("disbursal_date"),
+    lastPaymentDate: date("last_payment_date"),
+    latitude: doublePrecision(),
+    longitude: doublePrecision(),
+    listed: boolean().notNull().default(true),
+    firstSeenBatchId: uuid("first_seen_batch_id")
+      .notNull()
+      .references(() => salesOverdueUploadBatches.id),
+    lastSeenBatchId: uuid("last_seen_batch_id")
+      .notNull()
+      .references(() => salesOverdueUploadBatches.id),
+    version: integer().notNull().default(1),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sales_overdue_loans_listed_employee_idx")
+      .on(table.assignedEmployeeId, table.dpd.desc(), table.id.desc())
+      .where(sql`${table.listed} = true`),
+    index("sales_overdue_loans_agent_idx")
+      .on(table.agentId)
+      .where(sql`${table.agentId} IS NOT NULL`),
+    check(
+      "sales_overdue_loans_customer_type_check",
+      sql`${table.customerType} in ('agent', 'merchant')`,
+    ),
+    check("sales_overdue_loans_amount_check", sql`${table.overdueAmountPaise} > 0`),
+    check("sales_overdue_loans_dpd_check", sql`${table.dpd} >= 0`),
+    check(
+      "sales_overdue_loans_loan_amount_check",
+      sql`${table.loanAmountPaise} IS NULL OR ${table.loanAmountPaise} > 0`,
+    ),
+    check("sales_overdue_loans_edi_check", sql`${table.ediPaise} IS NULL OR ${table.ediPaise} > 0`),
+  ],
+);
+
+export const salesOverdueLoanHistory = salesSchema.table(
+  "overdue_loan_history",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    overdueLoanId: uuid("overdue_loan_id")
+      .notNull()
+      .references(() => salesOverdueLoans.id),
+    loanId: text("loan_id").notNull(),
+    batchId: uuid("batch_id").references(() => salesOverdueUploadBatches.id),
+    eventType: text("event_type", {
+      enum: [
+        "upload_add",
+        "upload_update",
+        "upload_remove",
+        "upload_return",
+        "deactivation_transfer",
+      ],
+    }).notNull(),
+    customerName: text("customer_name").notNull(),
+    customerMobile: text("customer_mobile").notNull(),
+    customerType: text("customer_type", { enum: ["agent", "merchant"] }).notNull(),
+    overdueAmountPaise: bigint("overdue_amount_paise", { mode: "number" }).notNull(),
+    dpd: integer().notNull(),
+    assignedEmployeeId: uuid("assigned_employee_id")
+      .notNull()
+      .references(() => salesEmployees.id),
+    asOfDate: date("as_of_date").notNull(),
+    shopAddress: text("shop_address").notNull(),
+    pincode: text().notNull(),
+    agentCode: text("agent_code"),
+    agentId: uuid("agent_id").references(() => agents.id),
+    shopName: text("shop_name"),
+    alternateMobile: text("alternate_mobile"),
+    lender: text(),
+    loanAmountPaise: bigint("loan_amount_paise", { mode: "number" }),
+    ediPaise: bigint("edi_paise", { mode: "number" }),
+    disbursalDate: date("disbursal_date"),
+    lastPaymentDate: date("last_payment_date"),
+    latitude: doublePrecision(),
+    longitude: doublePrecision(),
+    listed: boolean().notNull(),
+    actorId: uuid("actor_id").references(() => backofficeUsers.id),
+    reason: text(),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("sales_overdue_history_loan_time_idx").on(
+      table.overdueLoanId,
+      table.createdAt.desc(),
+      table.id.desc(),
+    ),
+    index("sales_overdue_history_batch_idx")
+      .on(table.batchId)
+      .where(sql`${table.batchId} IS NOT NULL`),
+    check(
+      "sales_overdue_history_event_type_check",
+      sql`${table.eventType} in ('upload_add', 'upload_update', 'upload_remove', 'upload_return', 'deactivation_transfer')`,
+    ),
+    check(
+      "sales_overdue_history_customer_type_check",
+      sql`${table.customerType} in ('agent', 'merchant')`,
     ),
   ],
 );

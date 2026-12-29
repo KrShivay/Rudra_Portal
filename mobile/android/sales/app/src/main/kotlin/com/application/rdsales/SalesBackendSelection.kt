@@ -23,6 +23,8 @@ interface SalesDeveloperPanel {
 interface SalesBackendFactory {
     val developerPanel: SalesDeveloperPanel? get() = null
     val allowScreenshotsAvailable: Boolean get() = false
+    val onboardingBaseUrl: String get() = BuildConfig.DEFAULT_BASE_URL
+    val onboardingDebugHostAddress: String? get() = null
     fun allowScreenshotsFlow(context: Context): StateFlow<Boolean> = ALWAYS_FALSE
     fun setAllowScreenshots(context: Context, allowed: Boolean) {}
     fun initialize(context: Context) {}

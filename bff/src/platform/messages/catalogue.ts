@@ -1671,5 +1671,281 @@ export const messages = {
     en: "This token cannot be used on this service.",
     hi: "यह टोकन इस सेवा पर उपयोग नहीं किया जा सकता।",
   },
+  LEAD_RMN_EXISTS: {
+    en: "This mobile number already exists.",
+    hi: "यह मोबाइल नंबर पहले से मौजूद है।",
+  },
+  SALES_LEAD_NOT_FOUND: {
+    en: "Lead not found.",
+    hi: "लीड नहीं मिली।",
+  },
+  SALES_LEAD_NOT_EDITABLE: {
+    en: "This lead can no longer be edited.",
+    hi: "इस लीड में अब बदलाव नहीं किया जा सकता।",
+  },
+  SALES_LEAD_TRANSITION_FORBIDDEN: {
+    en: "This lead status change is not allowed.",
+    hi: "लीड की स्थिति में यह बदलाव अनुमत नहीं है।",
+  },
+  SALES_LEAD_REMAP_REJECTED: {
+    en: "One or more selected leads cannot be remapped.",
+    hi: "चुनी गई एक या अधिक लीड को रीमैप नहीं किया जा सकता।",
+  },
+  SALES_LEAD_FORBIDDEN: {
+    en: "You do not have permission for this lead action.",
+    hi: "आपको इस लीड कार्रवाई की अनुमति नहीं है।",
+  },
+  FIELD_LEAD_CUSTOMER_TYPE: {
+    en: "Choose agent or merchant.",
+    hi: "एजेंट या मर्चेंट चुनें।",
+  },
+  FIELD_LEAD_OUTCOME: {
+    en: "Choose prospect, onboarding, or not interested.",
+    hi: "प्रॉस्पेक्ट, ऑनबोर्डिंग, या रुचि नहीं चुनें।",
+  },
+  FIELD_LEAD_CUSTOMER_NAME: {
+    en: "Enter a valid customer name.",
+    hi: "मान्य ग्राहक नाम दर्ज करें।",
+  },
+  FIELD_LEAD_SHOP_NAME: {
+    en: "Enter a valid shop name.",
+    hi: "मान्य दुकान का नाम दर्ज करें।",
+  },
+  FIELD_LEAD_RMN: {
+    en: "Enter a valid 10-digit mobile number starting with 6 to 9.",
+    hi: "6 से 9 से शुरू होने वाला 10 अंकों का मान्य मोबाइल नंबर दर्ज करें।",
+  },
+  FIELD_LEAD_SHOP_PHOTO: {
+    en: "Upload a valid shop photo.",
+    hi: "दुकान की मान्य फ़ोटो अपलोड करें।",
+  },
+  FIELD_LEAD_SHOP_ADDRESS: {
+    en: "Enter a valid shop address.",
+    hi: "दुकान का मान्य पता दर्ज करें।",
+  },
+  FIELD_LEAD_PINCODE: {
+    en: "Enter a valid 6-digit pincode.",
+    hi: "6 अंकों का मान्य पिनकोड दर्ज करें।",
+  },
+  FIELD_LEAD_CITY: {
+    en: "Enter a valid city.",
+    hi: "मान्य शहर दर्ज करें।",
+  },
+  FIELD_LEAD_DISTRICT: {
+    en: "Enter a valid district.",
+    hi: "मान्य ज़िला दर्ज करें।",
+  },
+  FIELD_LEAD_STATE: {
+    en: "Enter a valid state.",
+    hi: "मान्य राज्य दर्ज करें।",
+  },
+  FIELD_LEAD_BUSINESS_TYPE: {
+    en: "Choose a valid business type.",
+    hi: "मान्य व्यवसाय प्रकार चुनें।",
+  },
+  FIELD_LEAD_BUSINESS_POTENTIAL: {
+    en: "Choose a valid business potential.",
+    hi: "मान्य व्यवसाय क्षमता चुनें।",
+  },
+  FIELD_LEAD_REMARKS: {
+    en: "Enter valid remarks.",
+    hi: "मान्य टिप्पणी दर्ज करें।",
+  },
+  FIELD_LEAD_NEXT_VISIT_AT: {
+    en: "Enter a valid next visit date and time.",
+    hi: "अगली विज़िट की मान्य तारीख और समय दर्ज करें।",
+  },
+  FIELD_LEAD_EMAIL: {
+    en: "Enter a valid email address.",
+    hi: "मान्य ईमेल पता दर्ज करें।",
+  },
+  FIELD_LEAD_ALTERNATE_MOBILE: {
+    en: "Enter a valid 10-digit alternate mobile number.",
+    hi: "10 अंकों का मान्य वैकल्पिक मोबाइल नंबर दर्ज करें।",
+  },
+  FIELD_LEAD_PRODUCTS_INTERESTED: {
+    en: "Choose valid products.",
+    hi: "मान्य उत्पाद चुनें।",
+  },
+  FIELD_LEAD_COMPETITOR: {
+    en: "Enter a valid competitor name.",
+    hi: "मान्य प्रतिस्पर्धी का नाम दर्ज करें।",
+  },
+  FIELD_LEAD_SEARCH_CRITERIA: {
+    en: "Enter a mobile number or submission date to search.",
+    hi: "खोजने के लिए मोबाइल नंबर या सबमिशन तारीख दर्ज करें।",
+  },
+  FIELD_NEW_OWNER_INVALID: {
+    en: "Choose an active employee in your visible line.",
+    hi: "अपनी दृश्य रेखा में एक सक्रिय कर्मचारी चुनें।",
+  },
+  FIELD_LEAD_REMAP_BATCH: {
+    en: "Select between 1 and 100 leads to remap.",
+    hi: "रीमैप करने के लिए 1 से 100 लीड चुनें।",
+  },
+  FIELD_LEAD_REMAP_NOT_FOUND: {
+    en: "Lead not found or not visible.",
+    hi: "लीड नहीं मिली या दृश्य नहीं है।",
+  },
+  FIELD_LEAD_REMAP_CLOSED: {
+    en: "Closed leads cannot be remapped.",
+    hi: "बंद लीड को रीमैप नहीं किया जा सकता।",
+  },
+  SALES_LEAD_TAIL_READ_ONLY: {
+    en: "Tail-mapped leads are read-only.",
+    hi: "टेल-मैप्ड लीड केवल देखने के लिए हैं।",
+  },
+  FIELD_LEAD_RMN_LOCKED: {
+    en: "Mobile number can only be changed while the lead is new.",
+    hi: "मोबाइल नंबर केवल तब बदला जा सकता है जब लीड नई हो।",
+  },
+  SALES_TEAM_FORBIDDEN: {
+    en: "You do not have permission to view the sales team.",
+    hi: "आपको सेल्स टीम देखने की अनुमति नहीं है।",
+  },
+  SALES_TEAM_MANAGER_NOT_FOUND: {
+    en: "Manager not found.",
+    hi: "मैनेजर नहीं मिला।",
+  },
+  SALES_ASSIST_NOT_OWNER: {
+    en: "Only the lead owner can start assisted onboarding.",
+    hi: "केवल लीड का मालिक ही असिस्टेड ऑनबोर्डिंग शुरू कर सकता है।",
+  },
+  SALES_ASSIST_STATUS_UNAVAILABLE: {
+    en: "Assisted onboarding is not available for this lead status.",
+    hi: "इस लीड स्थिति के लिए असिस्टेड ऑनबोर्डिंग उपलब्ध नहीं है।",
+  },
+  SALES_ASSIST_EMPLOYEE_RMN_FORBIDDEN: {
+    en: "This mobile number belongs to an employee and cannot be onboarded.",
+    hi: "यह मोबाइल नंबर एक कर्मचारी का है और इसे ऑनबोर्ड नहीं किया जा सकता।",
+  },
+  SALES_ASSIST_AGENT_ALREADY_EXISTS: {
+    en: "An agent is already registered with this mobile number.",
+    hi: "इस मोबाइल नंबर से पहले से एक एजेंट पंजीकृत है।",
+  },
+  SALES_LEAD_APPLICATION_CONFLICT: {
+    en: "This lead is already linked to another application.",
+    hi: "यह लीड पहले से किसी अन्य आवेदन से जुड़ी हुई है।",
+  },
+  ASSIST_TICKET_INVALID: {
+    en: "This assisted onboarding ticket is invalid or expired.",
+    hi: "यह असिस्टेड ऑनबोर्डिंग टिकट अमान्य या समाप्त हो गया है।",
+  },
+  ASSIST_TICKET_RMN_MISMATCH: {
+    en: "The mobile number does not match the lead.",
+    hi: "मोबाइल नंबर लीड से मेल नहीं खाता।",
+  },
+  ASSIST_APPLICATION_SUBMITTED: {
+    en: "Submitted application details cannot be viewed in an assisted session.",
+    hi: "सबमिट किए गए आवेदन का विवरण असिस्टेड सत्र में नहीं देखा जा सकता।",
+  },
+  SALES_JOINER_FORBIDDEN: {
+    en: "You do not have permission to view joiners.",
+    hi: "आपको जॉइनर देखने की अनुमति नहीं है।",
+  },
+  SALES_JOINER_NOT_FOUND: {
+    en: "Joiner not found.",
+    hi: "जॉइनर नहीं मिला।",
+  },
+  SALES_OVERDUE_FORBIDDEN: {
+    en: "You cannot perform this action on this loan.",
+    hi: "आप इस ऋण पर यह कार्रवाई नहीं कर सकते।",
+  },
+  SALES_OVERDUE_NOT_FOUND: {
+    en: "This loan or photo is no longer available to you. Refresh the list.",
+    hi: "यह ऋण या फ़ोटो अब आपके लिए उपलब्ध नहीं है। सूची रीफ़्रेश करें।",
+  },
+  SALES_OVERDUE_CHANGED: {
+    en: "This loan left the list or moved to another employee. Refresh the list.",
+    hi: "यह ऋण सूची से हट गया है या किसी दूसरे कर्मचारी को सौंप दिया गया है। सूची रीफ़्रेश करें।",
+  },
+  FIELD_OVERDUE_DPD: {
+    en: "Maximum DPD must be at least the minimum.",
+    hi: "अधिकतम डीपीडी न्यूनतम से कम नहीं हो सकता।",
+  },
+  FIELD_OVERDUE_OUTCOME: {
+    en: "Select an active outcome.",
+    hi: "सक्रिय परिणाम चुनें।",
+  },
+  FIELD_OVERDUE_NEXT: {
+    en: "Enter the next follow-up date and time.",
+    hi: "अगले फ़ॉलो-अप की तारीख़ और समय दर्ज करें।",
+  },
+  FIELD_OVERDUE_AMOUNT: {
+    en: "Enter an amount above zero.",
+    hi: "शून्य से अधिक राशि दर्ज करें।",
+  },
+  FIELD_OVERDUE_PROOF: {
+    en: "Upload a valid payment proof photo.",
+    hi: "भुगतान के प्रमाण की सही फ़ोटो अपलोड करें।",
+  },
+  FIELD_OVERDUE_PAID: {
+    en: "Remove the non-payment reason for a payment.",
+    hi: "भुगतान होने पर भुगतान न करने का कारण हटाएँ।",
+  },
+  FIELD_OVERDUE_UNPAID: {
+    en: "Remove the amount and proof if no payment was made.",
+    hi: "भुगतान न होने पर राशि और प्रमाण हटाएँ।",
+  },
+  FIELD_OVERDUE_REASON: {
+    en: "Select a reason for non-payment.",
+    hi: "भुगतान न करने का कारण चुनें।",
+  },
+  FIELD_OVERDUE_REMARKS: {
+    en: "Enter remarks for non-payment.",
+    hi: "भुगतान न करने पर टिप्पणी दर्ज करें।",
+  },
+  SALES_VISIT_FORBIDDEN: {
+    en: "You do not have permission for this visit action.",
+    hi: "आपको इस विज़िट कार्रवाई की अनुमति नहीं है।",
+  },
+  SALES_VISIT_NOT_FOUND: {
+    en: "Visit or subject not found.",
+    hi: "विज़िट या विषय नहीं मिला।",
+  },
+  SALES_VISIT_TAIL_READ_ONLY: {
+    en: "Tail-mapped subjects are read-only.",
+    hi: "टेल-मैप्ड विषय केवल देखने के लिए हैं।",
+  },
+  SALES_VISIT_SUBJECT_CLOSED: {
+    en: "Visits can only be recorded on open leads or joiners.",
+    hi: "विज़िट केवल खुले लीड या जॉइनर पर ही दर्ज की जा सकती है।",
+  },
+  FIELD_JOINER_CURSOR: {
+    en: "Invalid paging cursor.",
+    hi: "अमान्य पेजिंग कर्सर।",
+  },
+  FIELD_JOINER_OWNER: {
+    en: "Select a valid owner.",
+    hi: "सही मालिक चुनें।",
+  },
+  FIELD_VISIT_SUBJECT_TYPE: {
+    en: "Select a valid subject type.",
+    hi: "सही विषय प्रकार चुनें।",
+  },
+  FIELD_VISIT_SUBJECT_ID: {
+    en: "Select a valid subject.",
+    hi: "सही विषय चुनें।",
+  },
+  FIELD_VISIT_SHOP_PHOTO: {
+    en: "Upload a valid shop photo.",
+    hi: "सही दुकान की फ़ोटो अपलोड करें।",
+  },
+  FIELD_VISIT_OUTCOME: {
+    en: "Select a valid visit outcome.",
+    hi: "सही विज़िट परिणाम चुनें।",
+  },
+  FIELD_VISIT_REMARKS: {
+    en: "Remarks must be 500 characters or fewer.",
+    hi: "टिप्पणी 500 अक्षरों या उससे कम की होनी चाहिए।",
+  },
+  FIELD_VISIT_NEXT_VISIT_AT: {
+    en: "Enter a valid next visit date and time.",
+    hi: "अगली विज़िट की सही तारीख़ और समय दर्ज करें।",
+  },
+  FIELD_VISIT_CURSOR: {
+    en: "Invalid paging cursor.",
+    hi: "अमान्य पेजिंग कर्सर।",
+  },
 } satisfies Record<CoreErrorCode, Record<MessageLanguage, string>> &
   Record<string, Record<MessageLanguage, string>>;

@@ -164,6 +164,7 @@ object CmsModule : AgentModule {
                 onAmountChange = vm::updateAmountInput,
                 onContinue = { scope.launch { vm.requestQuote() } },
                 onDismissOutcome = vm::dismissOutcomeDialog,
+                sessionLocked = sessionState !is SessionState.Active,
             )
         }
 

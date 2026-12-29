@@ -100,6 +100,36 @@ describe("X-Geo", () => {
     expect(requiresLocation(method, route)).toBe(required);
   });
 
+  it("accepts a late fix only for a lead or visit saved offline", async () => {
+    const app = Fastify();
+    app.setValidatorCompiler(() => () => true);
+    app.addHook("onRequest", enforceLocation(300));
+    app.setErrorHandler((error, request, reply) =>
+      reply.code(mapError(error, request.id).status).send(),
+    );
+    for (const [url, operationId] of [
+      ["/field/leads/v1/", "fieldLeadsCreate"],
+      ["/sales/leads/v1/", "salesLeadsCreate"],
+      ["/field/visits/v1/", "fieldVisitsCreate"],
+    ] as const)
+      app.post(url, { schema: { operationId } }, async () => ({ fixAt: getRequestGeo()?.fixAt }));
+    const day = 24 * 60 * 60 * 1000;
+    const send = (url: string, fixAt: number) =>
+      app.inject({ method: "POST", url, headers: { "x-geo": header(fixAt) } });
+    try {
+      const fixAt = Date.now() - 6 * day;
+      const lateLead = await send("/field/leads/v1/", fixAt);
+      expect(lateLead.json()).toEqual({ fixAt: new Date(fixAt).toISOString() });
+      const lateVisit = await send("/field/visits/v1/", fixAt);
+      expect(lateVisit.json()).toEqual({ fixAt: new Date(fixAt).toISOString() });
+      expect((await send("/field/leads/v1/", Date.now() - 8 * day)).statusCode).toBe(428);
+      expect((await send("/field/visits/v1/", Date.now() - 8 * day)).statusCode).toBe(428);
+      expect((await send("/sales/leads/v1/", Date.now() - 6 * day)).statusCode).toBe(428);
+    } finally {
+      await app.close();
+    }
+  });
+
   it("isolates concurrent fixes and rejects missing, malformed, stale and mocked writes", async () => {
     const app = Fastify();
     app.setValidatorCompiler(() => () => true);

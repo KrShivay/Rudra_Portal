@@ -6,31 +6,38 @@ import com.application.rdagent.common.ui.rememberAgentStrings
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.ExitToApp
 import androidx.compose.material.icons.filled.Home
@@ -57,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -71,9 +79,14 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -127,16 +140,86 @@ import kotlinx.coroutines.launch
 private fun serviceIcon(code: String): ImageVector = when (code) {
     "recharge" -> Icons.Filled.Phone
     "bbps" -> Icons.AutoMirrored.Filled.List
-    "bc", "dmt" -> Icons.Filled.Send
+    "bc", "dmt" -> Icons.AutoMirrored.Filled.Send
     "settlement" -> Icons.Filled.AccountBox
     "aeps" -> Icons.Filled.Person
-    "upi" -> Icons.Filled.Star
+    "upi" -> QrCodeIcon
     "pg" -> Icons.Filled.ShoppingCart
-    "insurance" -> Icons.Filled.Info
-    "cms" -> Icons.Filled.Call
+    "insurance" -> ShieldIcon
+    "cms" -> CashCollectionIcon
     "network" -> Icons.Filled.Share
     "credit" -> Icons.Filled.AddCircle
     else -> Icons.Filled.Menu
+}
+
+private val QrCodeIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "QrCode",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            // Top-left finder
+            moveTo(3f, 3f); horizontalLineTo(11f); verticalLineTo(11f); horizontalLineTo(3f); close()
+            moveTo(5f, 5f); verticalLineTo(9f); horizontalLineTo(9f); verticalLineTo(5f); close()
+            // Top-right finder
+            moveTo(13f, 3f); horizontalLineTo(21f); verticalLineTo(11f); horizontalLineTo(13f); close()
+            moveTo(15f, 5f); verticalLineTo(9f); horizontalLineTo(19f); verticalLineTo(5f); close()
+            // Bottom-left finder
+            moveTo(3f, 13f); horizontalLineTo(11f); verticalLineTo(21f); horizontalLineTo(3f); close()
+            moveTo(5f, 15f); verticalLineTo(19f); horizontalLineTo(9f); verticalLineTo(15f); close()
+            // Data modules
+            moveTo(13f, 13f); horizontalLineTo(16f); verticalLineTo(16f); horizontalLineTo(13f); close()
+            moveTo(18f, 13f); horizontalLineTo(21f); verticalLineTo(16f); horizontalLineTo(18f); close()
+            moveTo(15f, 18f); horizontalLineTo(21f); verticalLineTo(21f); horizontalLineTo(15f); close()
+        }
+    }.build()
+}
+
+private val ShieldIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "Shield",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(12f, 2f)
+            lineTo(4f, 5f)
+            verticalLineTo(11f)
+            curveTo(4f, 16.5f, 7.4f, 21.6f, 12f, 23f)
+            curveTo(16.6f, 21.6f, 20f, 16.5f, 20f, 11f)
+            verticalLineTo(5f)
+            close()
+        }
+    }.build()
+}
+
+private val CashCollectionIcon: ImageVector by lazy {
+    ImageVector.Builder(
+        name = "CashCollection",
+        defaultWidth = 24.dp,
+        defaultHeight = 24.dp,
+        viewportWidth = 24f,
+        viewportHeight = 24f,
+    ).apply {
+        path(fill = SolidColor(Color.Black)) {
+            moveTo(2f, 6f)
+            horizontalLineTo(22f)
+            verticalLineTo(18f)
+            horizontalLineTo(2f)
+            close()
+            moveTo(12f, 9f)
+            curveTo(10.3f, 9f, 9f, 10.3f, 9f, 12f)
+            reflectiveCurveTo(10.3f, 15f, 12f, 15f)
+            reflectiveCurveTo(15f, 13.7f, 15f, 12f)
+            reflectiveCurveTo(13.7f, 9f, 12f, 9f)
+            close()
+        }
+    }.build()
 }
 
 private fun ReceiptStatus.toKitStatus(): KitStatus = when (this) {
@@ -278,6 +361,8 @@ fun HomeScreen(
     frameActions: (@Composable () -> Unit)? = null,
     onOpenDrawer: (() -> Unit)? = null,
     brandLogo: (@Composable () -> Unit)? = null,
+    kycBanner: com.application.rdagent.common.api.generated.AppGetAgentKycResponse? = null,
+    onOpenKyc: () -> Unit = {},
 ) {
     val strings = rememberDashboardStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -333,105 +418,129 @@ fun HomeScreen(
                 contentPadding = PaddingValues(spacing.lg),
                 verticalArrangement = Arrangement.spacedBy(spacing.lg),
             ) {
-                // Hero wallet + Today summary card
-                item(key = "hero") {
-                    KitCard(modifier = Modifier.fillMaxWidth().testTag("home-hero-card")) {
-                        Text(
-                            text = istGreeting(lang = lang),
-                            style = KitTheme.type.caption,
-                            color = colors.textSecondary,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(spacing.xxs),
-                            ) {
-                                Text(
-                                    text = strings.walletBalance,
-                                    style = KitTheme.type.small,
-                                    color = colors.textSecondary,
-                                )
-                                val walletAmount = state.wallet?.available ?: state.wallet?.balance
-                                MaskedBalance(
-                                    amountPaise = walletAmount,
-                                    onRefresh = onRefresh,
-                                    refreshing = state.refreshing,
-                                    loading = state.loading,
-                                    sessionLocked = sessionLocked,
-                                    heldPaise = state.wallet?.held,
-                                    textStyle = KitTheme.type.numeric,
-                                    modifier = Modifier.testTag("home-wallet-balance"),
-                                )
-                            }
-                            if ("credit" in enabledServiceCodes) {
-                                KitButton(
-                                    label = strings.addMoney,
-                                    onClick = { onOpenService("credit") },
-                                    size = KitButtonSize.Sm,
-                                    leadingIcon = Icons.Filled.Add,
-                                    modifier = Modifier.testTag("home-add-money"),
-                                )
-                            }
-                        }
-
-                        KitDivider()
-
-                        val today = state.summary?.today
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                        ) {
-                            SummaryStatBox(
-                                label = strings.todayVolume,
-                                value = if (today != null) formatRupees(today.volume) else "—",
-                                modifier = Modifier.weight(1f).testTag("home-today-volume"),
-                            )
-                            SummaryStatBox(
-                                label = strings.transactionsToday,
-                                value = today?.count?.toString() ?: "—",
-                                modifier = Modifier.weight(1f).testTag("home-today-count"),
-                            )
-                        }
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(spacing.sm),
-                        ) {
-                            KitButton(
-                                label = strings.todaysStatement,
-                                onClick = onOpenStatement,
-                                variant = KitButtonVariant.Outline,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.weight(1f).testTag("home-open-statement"),
-                            )
-                            KitButton(
-                                label = strings.reportsTitle,
-                                onClick = onOpenReports,
-                                variant = KitButtonVariant.Outline,
-                                size = KitButtonSize.Sm,
-                                modifier = Modifier.weight(1f).testTag("home-open-reports"),
-                            )
-                        }
+                if (kycBanner != null && kycBanner.status != com.application.rdagent.common.api.generated.AppGetAgentKycResponseStatus.VERIFIED) {
+                    item(key = "kyc-banner") {
+                        KycBanner(kyc = kycBanner, onOpenKyc = onOpenKyc)
                     }
                 }
+                // Hero wallet + Today summary card (distinct themed surface, fewer internal borders)
+                item(key = "hero") {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().testTag("home-hero-card"),
+                        shape = KitTheme.shapes.card,
+                        color = colors.primarySubtle,
+                        border = BorderStroke(1.dp, colors.border),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(spacing.md),
+                            verticalArrangement = Arrangement.spacedBy(spacing.sm),
+                        ) {
+                            Text(
+                                text = istGreeting(lang = lang),
+                                style = KitTheme.type.caption,
+                                color = colors.textSecondary,
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(spacing.xxs),
+                                ) {
+                                    Text(
+                                        text = strings.walletBalance,
+                                        style = KitTheme.type.small,
+                                        color = colors.textSecondary,
+                                    )
+                                    val walletAmount = state.wallet?.available ?: state.wallet?.balance
+                                    MaskedBalance(
+                                        amountPaise = walletAmount,
+                                        onRefresh = onRefresh,
+                                        refreshing = state.refreshing,
+                                        loading = state.loading,
+                                        sessionLocked = sessionLocked,
+                                        heldPaise = state.wallet?.held,
+                                        textStyle = KitTheme.type.numeric,
+                                        modifier = Modifier.testTag("home-wallet-balance"),
+                                    )
+                                }
+                                if ("credit" in enabledServiceCodes) {
+                                    KitButton(
+                                        label = strings.addMoney,
+                                        onClick = { onOpenService("credit") },
+                                        size = KitButtonSize.Sm,
+                                        leadingIcon = Icons.Filled.Add,
+                                        modifier = Modifier.testTag("home-add-money"),
+                                    )
+                                }
+                            }
 
-                // Poster carousel: BFF home banners + bundled starter posters (DR3, AU3)
-                item(key = "posters") {
-                    val serverBanners = state.home?.banners.orEmpty().map { b ->
-                        PosterItem(
-                            id = "banner-${b.id}",
-                            title = b.title,
-                            body = b.body,
-                            link = b.linkRoute,
-                        )
+                            KitDivider()
+
+                            val today = state.summary?.today
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.md),
+                            ) {
+                                Column(modifier = Modifier.weight(1f).testTag("home-today-volume")) {
+                                    Text(
+                                        text = strings.todayVolume,
+                                        style = KitTheme.type.caption,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (today != null) formatRupees(today.volume) else "—",
+                                        style = KitTheme.type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f).testTag("home-today-count")) {
+                                    Text(
+                                        text = strings.transactionsToday,
+                                        style = KitTheme.type.caption,
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = today?.count?.toString() ?: "—",
+                                        style = KitTheme.type.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = colors.textPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(spacing.sm),
+                            ) {
+                                KitButton(
+                                    label = strings.todaysStatement,
+                                    onClick = onOpenStatement,
+                                    variant = KitButtonVariant.Text,
+                                    size = KitButtonSize.Sm,
+                                    modifier = Modifier.weight(1f).testTag("home-open-statement"),
+                                )
+                                KitButton(
+                                    label = strings.reportsTitle,
+                                    onClick = onOpenReports,
+                                    variant = KitButtonVariant.Text,
+                                    size = KitButtonSize.Sm,
+                                    modifier = Modifier.weight(1f).testTag("home-open-reports"),
+                                )
+                            }
+                        }
                     }
-                    PosterCarousel(
-                        items = serverBanners + bundledStarterPosters(lang),
-                    )
                 }
 
                 // Error banner (when data missing)
@@ -447,10 +556,36 @@ fun HomeScreen(
                     }
                 }
 
-                // Service shortcuts grid (4 columns)
+                // Urgent notices stay visible above shortcuts
+                val notices = state.home?.notices.orEmpty()
+                val urgentNotices = notices.filter {
+                    it.severity == AppGetHomeResponseNoticesItemSeverity.CRITICAL ||
+                        it.severity == AppGetHomeResponseNoticesItemSeverity.WARNING
+                }
+                if (urgentNotices.isNotEmpty()) {
+                    item(key = "urgent-notices") {
+                        Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                            urgentNotices.forEach { notice ->
+                                val severity = if (notice.severity == AppGetHomeResponseNoticesItemSeverity.CRITICAL) {
+                                    KitAlertSeverity.Error
+                                } else {
+                                    KitAlertSeverity.Warning
+                                }
+                                KitAlertBanner(
+                                    message = notice.body,
+                                    severity = severity,
+                                    title = notice.title,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Service shortcuts grid (adaptive columns for narrow phones and large text)
                 val shortcuts = enabledServiceCodes.filter { it != "dashboard" }
                 if (shortcuts.isNotEmpty()) {
                     item(key = "shortcuts") {
+                        val fontScale = LocalDensity.current.fontScale
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             Text(
                                 text = strings.servicesTitle,
@@ -459,24 +594,34 @@ fun HomeScreen(
                                 modifier = Modifier.semantics { heading() },
                             )
                             KitCard(modifier = Modifier.fillMaxWidth().testTag("home-shortcuts")) {
-                                val rows = shortcuts.chunked(4)
-                                rows.forEach { chunk ->
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                                    ) {
-                                        chunk.forEach { code ->
-                                            ShortcutCell(
-                                                code = code,
-                                                label = DashboardServiceLabels.label(code, lang),
-                                                hint = rememberAgentStrings().serviceRegisterHint
-                                                    .takeIf { code in registerServiceCodes },
-                                                onClick = { onOpenService(code) },
-                                                modifier = Modifier.weight(1f),
-                                            )
-                                        }
-                                        repeat(4 - chunk.size) {
-                                            Box(modifier = Modifier.weight(1f))
+                                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    val columns = when {
+                                        fontScale > 1.6f || maxWidth < 260.dp -> 2
+                                        fontScale >= 1.3f || maxWidth < 340.dp -> 3
+                                        else -> 4
+                                    }
+                                    val rows = shortcuts.chunked(columns)
+                                    Column(verticalArrangement = Arrangement.spacedBy(spacing.xs)) {
+                                        rows.forEach { chunk ->
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                                                verticalAlignment = Alignment.Top,
+                                            ) {
+                                                chunk.forEach { code ->
+                                                    ShortcutCell(
+                                                        code = code,
+                                                        label = DashboardServiceLabels.label(code, lang),
+                                                        hint = rememberAgentStrings().serviceRegisterHint
+                                                            .takeIf { code in registerServiceCodes },
+                                                        onClick = { onOpenService(code) },
+                                                        modifier = Modifier.weight(1f),
+                                                    )
+                                                }
+                                                repeat(columns - chunk.size) {
+                                                    Box(modifier = Modifier.weight(1f))
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -485,9 +630,26 @@ fun HomeScreen(
                     }
                 }
 
-                // Notices
-                val notices = state.home?.notices.orEmpty()
-                if (notices.isNotEmpty()) {
+                // Poster carousel moved below service shortcuts (UX-5.1)
+                item(key = "posters") {
+                    val serverBanners = state.home?.banners.orEmpty().map { b ->
+                        PosterItem(
+                            id = "banner-${b.id}",
+                            title = b.title,
+                            body = b.body,
+                            link = b.linkRoute,
+                        )
+                    }
+                    PosterCarousel(
+                        items = serverBanners + bundledStarterPosters(lang),
+                    )
+                }
+
+                // Informational notices
+                val infoNotices = notices.filter {
+                    it.severity == AppGetHomeResponseNoticesItemSeverity.INFO
+                }
+                if (infoNotices.isNotEmpty()) {
                     item(key = "notices") {
                         Column(verticalArrangement = Arrangement.spacedBy(spacing.sm)) {
                             Text(
@@ -496,15 +658,10 @@ fun HomeScreen(
                                 color = colors.textPrimary,
                                 modifier = Modifier.semantics { heading() },
                             )
-                            notices.forEach { notice ->
-                                val severity = when (notice.severity) {
-                                    AppGetHomeResponseNoticesItemSeverity.CRITICAL -> KitAlertSeverity.Error
-                                    AppGetHomeResponseNoticesItemSeverity.WARNING -> KitAlertSeverity.Warning
-                                    AppGetHomeResponseNoticesItemSeverity.INFO -> KitAlertSeverity.Info
-                                }
+                            infoNotices.forEach { notice ->
                                 KitAlertBanner(
                                     message = notice.body,
-                                    severity = severity,
+                                    severity = KitAlertSeverity.Info,
                                     title = notice.title,
                                 )
                             }
@@ -641,7 +798,7 @@ private fun ShortcutCell(
             text = label,
             style = KitTheme.type.caption,
             color = colors.textPrimary,
-            maxLines = 1,
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,
         )
@@ -781,18 +938,6 @@ fun ReportsScreen(
             onBack = onBack,
             frameActions = frameActions,
             onRefresh = onRefresh,
-            extraAction = {
-                IconButton(
-                    onClick = { filterSheetOpen = true },
-                    modifier = Modifier.testTag("reports-filter-button"),
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Settings,
-                        contentDescription = strings.filtersLabel,
-                        tint = colors.textPrimary,
-                    )
-                }
-            },
         )
 
         // Service chips/groups up top (All + each enabled service), plus Ledger entry + scope strip
@@ -803,44 +948,88 @@ fun ReportsScreen(
                 .padding(horizontal = spacing.lg, vertical = spacing.sm),
             verticalArrangement = Arrangement.spacedBy(spacing.xs),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .testTag("reports-service-chips"),
-                horizontalArrangement = Arrangement.spacedBy(spacing.xs),
-                verticalAlignment = Alignment.CenterVertically,
+            val serviceChoices: List<String?> = listOf(null) + availableServices
+            val chipsListState = rememberLazyListState()
+            LaunchedEffect(state.selectedService, availableServices) {
+                val idx = serviceChoices.indexOf(state.selectedService).coerceAtLeast(0)
+                chipsListState.animateScrollToItem(idx)
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                val serviceChoices: List<String?> = listOf(null) + availableServices
-                serviceChoices.forEach { svc ->
-                    val selected = state.selectedService == svc
-                    FilterChip(
-                        selected = selected,
-                        onClick = {
-                            if (onSelectService != null) {
-                                onSelectService(svc)
+                LazyRow(
+                    state = chipsListState,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("reports-service-chips"),
+                    horizontalArrangement = Arrangement.spacedBy(spacing.xs),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    items(items = serviceChoices, key = { it ?: "__all__" }) { svc ->
+                        val selected = state.selectedService == svc
+                        FilterChip(
+                            selected = selected,
+                            onClick = {
+                                if (onSelectService != null) {
+                                    onSelectService(svc)
+                                } else {
+                                    onApplyFilters(
+                                        svc,
+                                        state.selectedStatus,
+                                        state.selectedPreset,
+                                        if (state.selectedPreset == DatePreset.CUSTOM) state.range else null,
+                                    )
+                                }
+                            },
+                            leadingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Filled.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
                             } else {
-                                onApplyFilters(
-                                    svc,
-                                    state.selectedStatus,
-                                    state.selectedPreset,
-                                    if (state.selectedPreset == DatePreset.CUSTOM) state.range else null,
+                                null
+                            },
+                            label = {
+                                Text(
+                                    text = if (svc == null) strings.allServicesLabel else DashboardServiceLabels.label(svc, lang),
+                                    style = KitTheme.type.caption.copy(
+                                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                                    ),
                                 )
-                            }
-                        },
-                        label = {
-                            Text(
-                                text = if (svc == null) strings.allServicesLabel else DashboardServiceLabels.label(svc, lang),
-                                style = KitTheme.type.caption,
+                            },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.primarySubtle,
+                                selectedLabelColor = colors.primary,
+                                selectedLeadingIconColor = colors.primary,
+                                containerColor = colors.surface,
+                                labelColor = colors.textSecondary,
+                            ),
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = selected,
+                                borderColor = colors.border,
+                                selectedBorderColor = colors.primary,
+                                selectedBorderWidth = 1.5.dp,
+                            ),
+                            modifier = Modifier.testTag("reports-service-chip-${svc ?: "all"}"),
+                        )
+                    }
+                }
+                if (chipsListState.canScrollForward) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .width(28.dp)
+                            .height(40.dp)
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = listOf(Color.Transparent, colors.surface),
+                                ),
                             )
-                        },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colors.primarySubtle,
-                            selectedLabelColor = colors.primary,
-                            containerColor = colors.surface,
-                            labelColor = colors.textSecondary,
-                        ),
-                        modifier = Modifier.testTag("reports-service-chip-${svc ?: "all"}"),
+                            .testTag("reports-service-chips-overflow"),
                     )
                 }
             }
@@ -1576,6 +1765,9 @@ fun ProfileScreen(
     onOpenSupport: () -> Unit = {},
     onOpenReferrals: () -> Unit = {},
     onOpenNetworkConsent: () -> Unit = {},
+    onOpenDownloads: () -> Unit = {},
+    onOpenRefunds: () -> Unit = {},
+    onOpenKyc: () -> Unit = {},
 ) {
     val strings = rememberDashboardStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
@@ -1753,6 +1945,30 @@ fun ProfileScreen(
                                 icon = Icons.Filled.Info,
                                 onClick = onOpenSupport,
                                 testTag = "profile-nav-support",
+                            )
+                            KitDivider()
+                            ProfileHubItem(
+                                title = rememberKycStrings().title,
+                                subtitle = rememberKycStrings().statusDescription,
+                                icon = Icons.Filled.Info,
+                                onClick = onOpenKyc,
+                                testTag = "profile-nav-kyc",
+                            )
+                            KitDivider()
+                            ProfileHubItem(
+                                title = rememberDownloadsStrings().title,
+                                subtitle = rememberDownloadsStrings().subtitle,
+                                icon = Icons.AutoMirrored.Filled.List,
+                                onClick = onOpenDownloads,
+                                testTag = "profile-nav-downloads",
+                            )
+                            KitDivider()
+                            ProfileHubItem(
+                                title = rememberRefundsStrings().title,
+                                subtitle = rememberRefundsStrings().subtitle,
+                                icon = Icons.AutoMirrored.Filled.List,
+                                onClick = onOpenRefunds,
+                                testTag = "profile-nav-refunds",
                             )
                         }
                     }

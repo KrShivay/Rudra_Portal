@@ -60,6 +60,11 @@ export const emptyApi = createApi({
         "downloadAdminEmployeeImportTemplate",
         "previewAdminEmployeeImport",
         "commitAdminEmployeeImport",
+        "downloadAdminOverdueImportTemplate",
+        "previewAdminOverdueImport",
+        "commitAdminOverdueImport",
+        "listAdminOverdueBatches",
+        "getAdminOverdueBatch",
       ].includes(api.endpoint)
     ) {
       notifyApiError(error);

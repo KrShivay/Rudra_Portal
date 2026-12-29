@@ -437,6 +437,7 @@ export const kycReviewChangesSchema = z.object({
     .describe("Changed field paths, never values. A masked value that may have changed is listed."),
 });
 export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
+  assistedByRef: z.uuid().optional(),
   captureContext: captureContextSchema.optional(),
   captured: agentKycRecordSchema.shape.captured,
   addressEntryMode: z.enum(["lookup", "manual"]).optional(),

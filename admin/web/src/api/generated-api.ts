@@ -806,6 +806,47 @@ const injectedRtkApi = api.injectEndpoints({
         body: queryArg.body,
       }),
     }),
+    listAdminLeadOptions: build.query<ListAdminLeadOptionsApiResponse, ListAdminLeadOptionsApiArg>({
+      query: () => ({ url: `/admin/lead-options/v1/` }),
+    }),
+    listAdminLeadOptionHistory: build.query<
+      ListAdminLeadOptionHistoryApiResponse,
+      ListAdminLeadOptionHistoryApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/lead-options/v1/${encodeURIComponent(String(queryArg.listKey))}/history`,
+      }),
+    }),
+    addAdminLeadOptionItem: build.mutation<
+      AddAdminLeadOptionItemApiResponse,
+      AddAdminLeadOptionItemApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/lead-options/v1/${encodeURIComponent(String(queryArg.listKey))}/items`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    updateAdminLeadOptionItem: build.mutation<
+      UpdateAdminLeadOptionItemApiResponse,
+      UpdateAdminLeadOptionItemApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/lead-options/v1/${encodeURIComponent(String(queryArg.listKey))}/items/${encodeURIComponent(String(queryArg.itemId))}`,
+        method: "PATCH",
+        body: queryArg.body,
+      }),
+    }),
+    reorderAdminLeadOptionItems: build.mutation<
+      ReorderAdminLeadOptionItemsApiResponse,
+      ReorderAdminLeadOptionItemsApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/lead-options/v1/${encodeURIComponent(String(queryArg.listKey))}/reorder`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
     getAdminMoneySubmissionsV1ById: build.query<
       GetAdminMoneySubmissionsV1ByIdApiResponse,
       GetAdminMoneySubmissionsV1ByIdApiArg
@@ -918,6 +959,49 @@ const injectedRtkApi = api.injectEndpoints({
         method: "POST",
         body: queryArg.body,
       }),
+    }),
+    listAdminOverdueBatches: build.query<
+      ListAdminOverdueBatchesApiResponse,
+      ListAdminOverdueBatchesApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/overdue/v1/batches`,
+        params: {
+          cursor: queryArg.cursor,
+          limit: queryArg.limit,
+        },
+      }),
+    }),
+    getAdminOverdueBatch: build.query<GetAdminOverdueBatchApiResponse, GetAdminOverdueBatchApiArg>({
+      query: (queryArg) => ({
+        url: `/admin/overdue/v1/batches/${encodeURIComponent(String(queryArg.id))}`,
+      }),
+    }),
+    commitAdminOverdueImport: build.mutation<
+      CommitAdminOverdueImportApiResponse,
+      CommitAdminOverdueImportApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/overdue/v1/import/commit`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    previewAdminOverdueImport: build.mutation<
+      PreviewAdminOverdueImportApiResponse,
+      PreviewAdminOverdueImportApiArg
+    >({
+      query: (queryArg) => ({
+        url: `/admin/overdue/v1/import/preview`,
+        method: "POST",
+        body: queryArg.body,
+      }),
+    }),
+    downloadAdminOverdueImportTemplate: build.query<
+      DownloadAdminOverdueImportTemplateApiResponse,
+      DownloadAdminOverdueImportTemplateApiArg
+    >({
+      query: () => ({ url: `/admin/overdue/v1/import/template` }),
     }),
     getAdminRolesV1Permissions: build.query<
       GetAdminRolesV1PermissionsApiResponse,
@@ -3254,6 +3338,106 @@ export type PutAdminIncidentsV1ByServiceCodeApiArg = {
     status: "degraded" | "down";
   };
 };
+export type ListAdminLeadOptionsApiResponse = /** status 200 Default Response */ {
+  lists: {
+    items: {
+      createdAt: string;
+      id: string;
+      labelEn: string;
+      labelHi: string;
+      labelKey: string;
+      listKey: string;
+      requiresNextDate: boolean;
+      sort: number;
+      status: "active" | "disabled";
+      updatedAt: string;
+      value: string;
+    }[];
+    key: string;
+    labelEn: string;
+    labelHi: string;
+    status: "active" | "disabled";
+    titleKey: string;
+  }[];
+};
+export type ListAdminLeadOptionsApiArg = void;
+export type ListAdminLeadOptionHistoryApiResponse = /** status 200 Default Response */ {
+  items: {
+    actorId: string | null;
+    changes: {
+      [key: string]: any;
+    };
+    createdAt: string;
+    id: string;
+    itemId: string | null;
+    kind: string;
+    listKey: string;
+    reason: string | null;
+  }[];
+  listKey: string;
+};
+export type ListAdminLeadOptionHistoryApiArg = {
+  listKey: string;
+};
+export type AddAdminLeadOptionItemApiResponse = /** status 201 Default Response */ {
+  createdAt: string;
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  labelKey: string;
+  listKey: string;
+  requiresNextDate: boolean;
+  sort: number;
+  status: "active" | "disabled";
+  updatedAt: string;
+  value: string;
+};
+export type AddAdminLeadOptionItemApiArg = {
+  listKey: string;
+  body: {
+    labelEn: string;
+    labelHi?: string;
+    reason: string;
+    requiresNextDate?: boolean;
+    sort?: number;
+    value: string;
+  };
+};
+export type UpdateAdminLeadOptionItemApiResponse = /** status 200 Default Response */ {
+  createdAt: string;
+  id: string;
+  labelEn: string;
+  labelHi: string;
+  labelKey: string;
+  listKey: string;
+  requiresNextDate: boolean;
+  sort: number;
+  status: "active" | "disabled";
+  updatedAt: string;
+  value: string;
+};
+export type UpdateAdminLeadOptionItemApiArg = {
+  listKey: string;
+  itemId: string;
+  body: {
+    labelEn?: string;
+    labelHi?: string;
+    reason: string;
+    requiresNextDate?: boolean;
+    sort?: number;
+    status?: "active" | "disabled";
+  };
+};
+export type ReorderAdminLeadOptionItemsApiResponse = /** status 200 Default Response */ {
+  status: "ok";
+};
+export type ReorderAdminLeadOptionItemsApiArg = {
+  listKey: string;
+  body: {
+    orderedIds: string[];
+    reason: string;
+  };
+};
 export type GetAdminMoneySubmissionsV1ByIdApiResponse = /** status 200 Default Response */ {
   agentId: string;
   createdAt: string;
@@ -5187,6 +5371,105 @@ export type PostAdminOnboardingConfigV1ByIdRollbackApiArg = {
     expectedCurrentVersion: number | null;
   };
 };
+export type ListAdminOverdueBatchesApiResponse = /** status 200 Default Response */ {
+  items: {
+    addedCount: number;
+    asOfDate: string;
+    createdAt: string;
+    digest: string;
+    id: string;
+    isCorrection: boolean;
+    reason: string;
+    removedCount: number;
+    totalRows: number;
+    unchangedCount: number;
+    updatedCount: number;
+    uploadedBy: string | null;
+    warningCount: number;
+  }[];
+  nextCursor: string | null;
+};
+export type ListAdminOverdueBatchesApiArg = {
+  cursor?: string;
+  limit?: number;
+};
+export type GetAdminOverdueBatchApiResponse = /** status 200 Default Response */ {
+  addedCount: number;
+  asOfDate: string;
+  createdAt: string;
+  digest: string;
+  id: string;
+  isCorrection: boolean;
+  reason: string;
+  removedCount: number;
+  totalRows: number;
+  unchangedCount: number;
+  updatedCount: number;
+  uploadedBy: string | null;
+  warningCount: number;
+};
+export type GetAdminOverdueBatchApiArg = {
+  id: string;
+};
+export type CommitAdminOverdueImportApiResponse = /** status 200 Default Response */ {
+  addedCount: number;
+  asOfDate: string;
+  createdAt: string;
+  digest: string;
+  id: string;
+  isCorrection: boolean;
+  reason: string;
+  removedCount: number;
+  totalRows: number;
+  unchangedCount: number;
+  updatedCount: number;
+  uploadedBy: string | null;
+  warningCount: number;
+};
+export type CommitAdminOverdueImportApiArg = {
+  body: {
+    confirm?: boolean;
+    csv: string;
+    digest: string;
+    reason: string;
+  };
+};
+export type PreviewAdminOverdueImportApiResponse = /** status 200 Default Response */ {
+  addedCount: number;
+  asOfDate: string | null;
+  digest: string;
+  errorRows: number;
+  errors: {
+    code: string;
+    column: string;
+    row: number;
+  }[];
+  errorsTruncated: boolean;
+  isCorrection: boolean;
+  olderAsOfDate: boolean;
+  removedCount: number;
+  requiresConfirm: boolean;
+  totalErrors: number;
+  totalRows: number;
+  totalWarnings: number;
+  unchangedCount: number;
+  updatedCount: number;
+  valid: boolean;
+  validRows: number;
+  warnings: {
+    code: string;
+    column: string;
+    row: number;
+  }[];
+  warningsTruncated: boolean;
+};
+export type PreviewAdminOverdueImportApiArg = {
+  body: {
+    csv: string;
+  };
+};
+export type DownloadAdminOverdueImportTemplateApiResponse = /** status 200 Default Response */ Blob;
+export type DownloadAdminOverdueImportTemplateApiArg = void;
 export type GetAdminRolesV1PermissionsApiResponse = /** status 200 Default Response */ {
   permissions: {
     code: string;
@@ -5250,6 +5533,8 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "admin.employees.manage"
         | "admin.hierarchy.read"
         | "admin.hierarchy.manage"
+        | "admin.overdue.read"
+        | "admin.overdue.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -5265,7 +5550,12 @@ export type GetAdminRolesV1ResponsibilitiesApiResponse = /** status 200 Default 
         | "sales.leads.create"
         | "sales.leads.remap"
         | "sales.attendance.self"
-        | "sales.attendance.team";
+        | "sales.attendance.team"
+        | "sales.joiners.read"
+        | "sales.visits.read"
+        | "sales.visits.create"
+        | "sales.overdue.read"
+        | "sales.overdue.capture";
       scopes: string[] | null;
     }[];
     status: "active" | "disabled";
@@ -5324,6 +5614,8 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "admin.employees.manage"
       | "admin.hierarchy.read"
       | "admin.hierarchy.manage"
+      | "admin.overdue.read"
+      | "admin.overdue.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
       | "kyc.cases.decide"
@@ -5339,7 +5631,12 @@ export type PostAdminRolesV1ResponsibilitiesApiResponse = /** status 201 Default
       | "sales.leads.create"
       | "sales.leads.remap"
       | "sales.attendance.self"
-      | "sales.attendance.team";
+      | "sales.attendance.team"
+      | "sales.joiners.read"
+      | "sales.visits.read"
+      | "sales.visits.create"
+      | "sales.overdue.read"
+      | "sales.overdue.capture";
     scopes: string[] | null;
   }[];
   status: "active" | "disabled";
@@ -5394,6 +5691,8 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "admin.employees.manage"
         | "admin.hierarchy.read"
         | "admin.hierarchy.manage"
+        | "admin.overdue.read"
+        | "admin.overdue.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -5409,7 +5708,12 @@ export type PostAdminRolesV1ResponsibilitiesApiArg = {
         | "sales.leads.create"
         | "sales.leads.remap"
         | "sales.attendance.self"
-        | "sales.attendance.team";
+        | "sales.attendance.team"
+        | "sales.joiners.read"
+        | "sales.visits.read"
+        | "sales.visits.create"
+        | "sales.overdue.read"
+        | "sales.overdue.capture";
       scopes: string[] | null;
     }[];
   };
@@ -5465,6 +5769,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "admin.employees.manage"
       | "admin.hierarchy.read"
       | "admin.hierarchy.manage"
+      | "admin.overdue.read"
+      | "admin.overdue.manage"
       | "kyc.cases.read"
       | "kyc.cases.mine"
       | "kyc.cases.decide"
@@ -5480,7 +5786,12 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiResponse = /** status 200 De
       | "sales.leads.create"
       | "sales.leads.remap"
       | "sales.attendance.self"
-      | "sales.attendance.team";
+      | "sales.attendance.team"
+      | "sales.joiners.read"
+      | "sales.visits.read"
+      | "sales.visits.create"
+      | "sales.overdue.read"
+      | "sales.overdue.capture";
     scopes: string[] | null;
   }[];
   status: "active" | "disabled";
@@ -5536,6 +5847,8 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "admin.employees.manage"
         | "admin.hierarchy.read"
         | "admin.hierarchy.manage"
+        | "admin.overdue.read"
+        | "admin.overdue.manage"
         | "kyc.cases.read"
         | "kyc.cases.mine"
         | "kyc.cases.decide"
@@ -5551,7 +5864,12 @@ export type PatchAdminRolesV1ResponsibilitiesByIdApiArg = {
         | "sales.leads.create"
         | "sales.leads.remap"
         | "sales.attendance.self"
-        | "sales.attendance.team";
+        | "sales.attendance.team"
+        | "sales.joiners.read"
+        | "sales.visits.read"
+        | "sales.visits.create"
+        | "sales.overdue.read"
+        | "sales.overdue.capture";
       scopes: string[] | null;
     }[];
     status?: "active" | "disabled";
@@ -5735,6 +6053,8 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "admin.employees.manage"
     | "admin.hierarchy.read"
     | "admin.hierarchy.manage"
+    | "admin.overdue.read"
+    | "admin.overdue.manage"
     | "kyc.cases.read"
     | "kyc.cases.mine"
     | "kyc.cases.decide"
@@ -5750,7 +6070,12 @@ export type GetAdminRolesV1WhoCanApiArg = {
     | "sales.leads.create"
     | "sales.leads.remap"
     | "sales.attendance.self"
-    | "sales.attendance.team";
+    | "sales.attendance.team"
+    | "sales.joiners.read"
+    | "sales.visits.read"
+    | "sales.visits.create"
+    | "sales.overdue.read"
+    | "sales.overdue.capture";
   scope?: string;
 };
 export type ListAdminSdkConfigsApiResponse = /** status 200 Default Response */ {
@@ -14590,6 +14915,26 @@ export type GetKycCasesV1ReviewsByReviewIdApiResponse = /** status 200 Default R
     previousOfficerId: string | null;
     reason: string;
   }[];
+  assistedBy?:
+    | {
+        earlierHelpers: {
+          employeeCode: string;
+          employeeName: string;
+          employeeStatus: string;
+          managerName: string | null;
+        }[];
+        employeeCode: string;
+        employeeName: string;
+        employeeStatus: string;
+        leadCreatedAt: string;
+        leadId: string;
+        managerName: string | null;
+        status: "resolved";
+      }
+    | {
+        status: "unknown";
+      };
+  assistedByRef?: string;
   captureContext?: {
     device: {
       appVersion: string | null;
@@ -14915,6 +15260,11 @@ export const {
   useGetAdminIncidentsV1Query,
   useDeleteAdminIncidentsV1ByServiceCodeMutation,
   usePutAdminIncidentsV1ByServiceCodeMutation,
+  useListAdminLeadOptionsQuery,
+  useListAdminLeadOptionHistoryQuery,
+  useAddAdminLeadOptionItemMutation,
+  useUpdateAdminLeadOptionItemMutation,
+  useReorderAdminLeadOptionItemsMutation,
   useGetAdminMoneySubmissionsV1ByIdQuery,
   useGetAdminNoticesV1Query,
   usePostAdminNoticesV1Mutation,
@@ -14928,6 +15278,11 @@ export const {
   usePostAdminOnboardingConfigV1ByIdConvertMutation,
   usePostAdminOnboardingConfigV1ByIdPublishMutation,
   usePostAdminOnboardingConfigV1ByIdRollbackMutation,
+  useListAdminOverdueBatchesQuery,
+  useGetAdminOverdueBatchQuery,
+  useCommitAdminOverdueImportMutation,
+  usePreviewAdminOverdueImportMutation,
+  useDownloadAdminOverdueImportTemplateQuery,
   useGetAdminRolesV1PermissionsQuery,
   useGetAdminRolesV1ResponsibilitiesQuery,
   usePostAdminRolesV1ResponsibilitiesMutation,

@@ -13,7 +13,7 @@ export const EMPLOYEE_MAX_LENGTHS = {
   territory: 80,
 } as const;
 
-const MOBILE_RE = /^[0-9]{10}$/;
+const MOBILE_RE = /^[6-9][0-9]{9}$/;
 const PINCODE_RE = /^[0-9]{6}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;

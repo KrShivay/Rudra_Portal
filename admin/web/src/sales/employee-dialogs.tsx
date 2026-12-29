@@ -279,7 +279,7 @@ export function EmployeeFormDialog({
             field,
             "zone",
             m.zone,
-            zones.map((zone) => ({ value: zone, label: zone })),
+            zones.map((zone) => ({ value: zone, label: m[zone] })),
             { required: level?.requiresZone },
           )}
           {text(field, "state", m.state, { required: level?.requiresState, maxLength: 80 })}

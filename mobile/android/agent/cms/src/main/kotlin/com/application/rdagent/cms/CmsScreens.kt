@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Refresh
@@ -37,6 +39,7 @@ import com.application.rdagent.common.ui.ReceiptScreen
 import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.ReportList
 import com.application.rdagent.common.ui.SupportDetails
+import com.application.rdagent.common.ui.WalletBalanceRow
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatIstDate
 import com.application.rdagent.common.ui.formatRupees
@@ -585,6 +588,7 @@ fun CmsAmountScreen(
     onAmountChange: (String) -> Unit,
     onContinue: () -> Unit,
     onDismissOutcome: () -> Unit,
+    sessionLocked: Boolean = false,
 ) {
     val colors = KitTheme.colors
     val strings = rememberCmsStrings()
@@ -617,6 +621,7 @@ fun CmsAmountScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(KitTheme.spacing.lg),
             verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.md),
         ) {
@@ -637,12 +642,19 @@ fun CmsAmountScreen(
                     if (rule is CmsAmountRule.Fixed) {
                         add(KitKeyValueRow(strings.amountDueLabel, formatRupees(rule.amountPaise)))
                     }
-                    if (wallet != null) {
-                        add(KitKeyValueRow(strings.availableToSpendLabel, formatRupees(wallet.availablePaise)))
-                    }
                 }
                 KitCard(modifier = Modifier.fillMaxWidth()) {
-                    KitKeyValueList(rows = rows)
+                    Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs)) {
+                        KitKeyValueList(rows = rows)
+                        if (wallet != null) {
+                            WalletBalanceRow(
+                                label = strings.availableToSpendLabel,
+                                amountPaise = wallet.availablePaise,
+                                sessionLocked = sessionLocked,
+                                modifier = Modifier.testTag("cms-available-to-spend"),
+                            )
+                        }
+                    }
                 }
 
                 if (rule is CmsAmountRule.Range) {

@@ -50,7 +50,11 @@ export async function buildAdminKycSeedFromCatalogues(): Promise<{
     securitySettingsMessages: { en: Record<string, unknown>; hi: Record<string, unknown> };
     complaintMessages: { en: Record<string, unknown>; hi: Record<string, unknown> };
     messages: Record<string, unknown>;
+    salesNavigationHindi: Record<string, unknown>;
   };
+  const salesMod = (await import(
+    pathToFileURL(resolve(root, "admin/web/src/sales/messages.ts")).href
+  )) as { salesMessages: Record<string, unknown>; salesHindi: Record<string, unknown> };
   const attendanceMod = (await import(
     pathToFileURL(resolve(root, "admin/web/src/attendance/messages.ts")).href
   )) as {
@@ -93,7 +97,9 @@ export async function buildAdminKycSeedFromCatalogues(): Promise<{
         for (const prop of expr.properties) {
           if (!ts.isPropertyAssignment(prop)) continue;
           const key =
-            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name) ? prop.name.text : undefined;
+            ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)
+              ? prop.name.text
+              : undefined;
           if (!key) continue;
           if (ts.isStringLiteral(prop.initializer)) {
             target[key] = prop.initializer.text;
@@ -124,12 +130,14 @@ export async function buildAdminKycSeedFromCatalogues(): Promise<{
     ["admin.attendance", attendanceMod.attendanceMessages],
     ["admin.roles", rolesMod.rolesMessages],
     ["admin.sdkConfig", sdkConfigMod.sdkConfigMessages],
+    ["admin.sales", { en: salesMod.salesMessages, hi: salesMod.salesHindi }],
   ] as const) {
     flattenPlainStrings(bundle.en, prefix, adminEn);
     flattenPlainStrings(bundle.hi, prefix, adminHi);
   }
   flattenPlainStrings(adminMessagesMod.messages, "admin.messages", adminEn);
   flattenPlainStrings(ADMIN_MESSAGES_HI, "admin.messages", adminHi);
+  flattenPlainStrings(adminMessagesMod.salesNavigationHindi, "admin.messages", adminHi);
 
   const kycEn: Record<string, string> = {};
   const kycHi: Record<string, string> = {};

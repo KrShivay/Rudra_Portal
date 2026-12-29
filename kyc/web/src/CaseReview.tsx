@@ -1685,6 +1685,37 @@ function Review({
               </Stack>
             </Paper>
           )}
+          {current.assistedBy && (
+            <Paper variant="outlined" data-testid="kyc-case-assisted-by" sx={panel}>
+              {current.assistedBy.status === "unknown" ? (
+                <Typography variant="body2">{t.assistanceUnknown}</Typography>
+              ) : (
+                <Stack gap={0.5}>
+                  <Typography component="h2" variant="h3">
+                    {t.assistedTitle}
+                  </Typography>
+                  <Typography variant="body2">
+                    {current.assistedBy.employeeName} ({current.assistedBy.employeeCode}) ·{" "}
+                    {t.employeeStatus}: {sentenceCase(current.assistedBy.employeeStatus)} ·{" "}
+                    {t.employeeManager}: {current.assistedBy.managerName ?? "—"}
+                  </Typography>
+                  <Typography variant="body2">
+                    {t.leadCreated}: {dateTime(current.assistedBy.leadCreatedAt)}
+                  </Typography>
+                  {!!current.assistedBy.earlierHelpers.length && (
+                    <Typography variant="body2">
+                      {t.earlierHelpers}:{" "}
+                      {current.assistedBy.earlierHelpers
+                        .map(
+                          ({ employeeName, employeeCode }) => `${employeeName} (${employeeCode})`,
+                        )
+                        .join(", ")}
+                    </Typography>
+                  )}
+                </Stack>
+              )}
+            </Paper>
+          )}
           {!!current.assignments.length && (
             <Paper variant="outlined" sx={panel}>
               <Typography component="h2" variant="h3">

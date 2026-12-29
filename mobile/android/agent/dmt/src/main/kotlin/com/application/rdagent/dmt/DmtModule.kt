@@ -191,6 +191,7 @@ object DmtModule : AgentModule {
             val vm = remember(host) { viewModelFor(host) }
             val state by vm.state.collectAsState()
             val wallet by host.wallet.collectAsState()
+            val sessionState by host.session.state.collectAsState()
             val navEvent by vm.lastNavEvent.collectAsState()
             val scope = rememberCoroutineScope()
 
@@ -230,6 +231,7 @@ object DmtModule : AgentModule {
                 onSelectMode = vm::selectMode,
                 onRefreshQuote = { scope.launch { vm.fetchTransferQuote(wallet?.availablePaise) } },
                 onContinueToConfirm = { vm.validateAmountForConfirm(wallet?.availablePaise) },
+                sessionLocked = sessionState !is SessionState.Active,
             )
         }
 

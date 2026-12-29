@@ -73,6 +73,7 @@ import com.application.rdagent.common.ui.ReceiptStatus
 import com.application.rdagent.common.ui.SupportDetails
 import com.application.rdagent.common.ui.rememberAgentStrings
 import com.application.rdagent.common.ui.rememberAmountInWords
+import com.application.rdagent.common.ui.rememberBalanceRevealState
 import com.application.rdagent.common.ui.createReceiptImageUri
 import com.application.rdagent.common.ui.formatRupees
 import com.application.rdagent.common.ui.shareReceipt
@@ -125,12 +126,15 @@ fun SettlementHomeScreen(
     onOpenTransaction: (String) -> Unit,
     onResumePending: () -> Unit,
     onDismissOutcome: () -> Unit,
+    sessionLocked: Boolean = false,
 ) {
     val strings = rememberSettlementStrings()
     val agentStrings = rememberAgentStrings()
     val lang = LocalConfiguration.current.locales[0]?.language ?: "en"
     val colors = KitTheme.colors
     var showDeleted by remember { mutableStateOf(false) }
+    val balanceRevealState = rememberBalanceRevealState(sessionLocked = sessionLocked)
+    var confirmRevealAndFill by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = colors.background,
@@ -186,8 +190,10 @@ fun SettlementHomeScreen(
                     MaskedBalance(
                         amountPaise = wallet.availablePaise,
                         onRefresh = {},
+                        sessionLocked = sessionLocked,
                         label = strings.availableBalanceLabel,
                         textStyle = KitTheme.type.small,
+                        revealState = balanceRevealState,
                     )
                 }
             }
@@ -237,9 +243,16 @@ fun SettlementHomeScreen(
                                     state = state,
                                     wallet = wallet,
                                     limits = limits,
+                                    balanceRevealed = balanceRevealState.value,
                                     onSelectAccount = onSelectAccount,
                                     onAmountChange = onAmountChange,
-                                    onApplyAvailable = onApplyAvailable,
+                                    onApplyAvailable = {
+                                        if (balanceRevealState.value) {
+                                            onApplyAvailable()
+                                        } else {
+                                            confirmRevealAndFill = true
+                                        }
+                                    },
                                     onSelectMode = onSelectMode,
                                 )
                             }
@@ -491,6 +504,28 @@ fun SettlementHomeScreen(
         }
     }
 
+    if (confirmRevealAndFill) {
+        KitModalDialog(
+            title = strings.revealAndFillTitle,
+            onDismissRequest = { confirmRevealAndFill = false },
+            confirmLabel = strings.revealAndFillConfirm,
+            onConfirm = {
+                confirmRevealAndFill = false
+                balanceRevealState.value = true
+                onApplyAvailable()
+            },
+            dismissLabel = strings.cancelButton,
+            onDismiss = { confirmRevealAndFill = false },
+            modifier = Modifier.testTag("settlement-reveal-fill-dialog"),
+        ) {
+            Text(
+                text = strings.revealAndFillMessage,
+                style = KitTheme.type.body,
+                color = colors.textSecondary,
+            )
+        }
+    }
+
     state.outcomeDialog?.let { dialog ->
         AgentOutcomeDialog(
             status = dialog.status,
@@ -531,6 +566,7 @@ private fun PayoutFormCard(
     state: SettlementUiState,
     wallet: WalletBalance?,
     limits: AppListSettlementAccountsResponseLimits,
+    balanceRevealed: Boolean,
     onSelectAccount: (AppListSettlementAccountsResponseItemsItem) -> Unit,
     onAmountChange: (String) -> Unit,
     onApplyAvailable: () -> Unit,
@@ -600,7 +636,11 @@ private fun PayoutFormCard(
                     modifier = Modifier.weight(1f),
                 )
                 KitButton(
-                    label = strings.useAvailable(formatRupees(available)),
+                    label = if (balanceRevealed) {
+                        strings.useAvailable(formatRupees(available))
+                    } else {
+                        strings.useAvailableHidden
+                    },
                     variant = KitButtonVariant.Text,
                     size = KitButtonSize.Sm,
                     onClick = onApplyAvailable,

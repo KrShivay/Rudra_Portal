@@ -350,6 +350,22 @@ export const PERMISSION_CATALOGUE = [
     scopeType: null,
   },
   {
+    code: "admin.overdue.read",
+    portal: "admin",
+    labelKey: "perm.admin.overdue.read",
+    label: "View overdue upload batches",
+    description: "View overdue loan upload batches and counts.",
+    scopeType: null,
+  },
+  {
+    code: "admin.overdue.manage",
+    portal: "admin",
+    labelKey: "perm.admin.overdue.manage",
+    label: "Manage overdue loan uploads",
+    description: "Download overdue CSV templates, preview, and commit overdue loan uploads.",
+    scopeType: null,
+  },
+  {
     code: "kyc.cases.read",
     portal: "kyc",
     labelKey: "perm.kyc.cases.read",
@@ -477,6 +493,47 @@ export const PERMISSION_CATALOGUE = [
     description: "View attendance and location trail for subordinate and tail-mapped employees.",
     scopeType: null,
   },
+  {
+    code: "sales.joiners.read",
+    portal: "sales",
+    labelKey: "perm.sales.joiners.read",
+    label: "View joiners",
+    description: "View onboarded agents within permitted visibility scope.",
+    scopeType: null,
+  },
+  {
+    code: "sales.visits.read",
+    portal: "sales",
+    labelKey: "perm.sales.visits.read",
+    label: "View visits",
+    description: "View visit history on leads and joiners within permitted visibility scope.",
+    scopeType: null,
+  },
+  {
+    code: "sales.visits.create",
+    portal: "sales",
+    labelKey: "perm.sales.visits.create",
+    label: "Record visits",
+    description: "Record field visits on open leads and joiners.",
+    scopeType: null,
+  },
+  {
+    code: "sales.overdue.read",
+    portal: "sales",
+    labelKey: "perm.sales.overdue.read",
+    label: "View overdue loans",
+    description:
+      "View overdue loans, call/visit history, and proof photos within permitted visibility scope.",
+    scopeType: null,
+  },
+  {
+    code: "sales.overdue.capture",
+    portal: "sales",
+    labelKey: "perm.sales.overdue.capture",
+    label: "Capture overdue calls and visits",
+    description: "Record calls and visits on listed overdue loans in own reporting line.",
+    scopeType: null,
+  },
 ];
 
 export const PERMISSION_CODES = PERMISSION_CATALOGUE.map((p) => p.code);
@@ -531,6 +588,8 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "admin.employees.manage",
     "admin.hierarchy.read",
     "admin.hierarchy.manage",
+    "admin.overdue.read",
+    "admin.overdue.manage",
     "kyc.reasons.manage",
   ],
   manager: [
@@ -578,7 +637,16 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "kyc.cases.read",
     "kyc.cases.manage",
   ],
-  sales_executive: ["sales.leads.read", "sales.leads.create", "sales.attendance.self"],
+  sales_executive: [
+    "sales.leads.read",
+    "sales.leads.create",
+    "sales.attendance.self",
+    "sales.joiners.read",
+    "sales.visits.read",
+    "sales.visits.create",
+    "sales.overdue.read",
+    "sales.overdue.capture",
+  ],
   sales_manager: [
     "sales.team.read",
     "sales.leads.read",
@@ -586,6 +654,11 @@ export const SYSTEM_ROLE_PERMISSIONS = {
     "sales.leads.remap",
     "sales.attendance.self",
     "sales.attendance.team",
+    "sales.joiners.read",
+    "sales.visits.read",
+    "sales.visits.create",
+    "sales.overdue.read",
+    "sales.overdue.capture",
   ],
 };
 

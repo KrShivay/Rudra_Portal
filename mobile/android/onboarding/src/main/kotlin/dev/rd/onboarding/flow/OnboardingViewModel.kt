@@ -3,6 +3,7 @@ package dev.rd.onboarding.flow
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import dev.rd.onboarding.OnboardingAssistSession
 import dev.rd.onboarding.OnboardingLocale
 import dev.rd.onboarding.OnboardingMode
 import dev.rd.onboarding.OnboardingRequest
@@ -47,6 +48,7 @@ internal data class OnboardingUiState(
     val smsDelivery: SmsDelivery? = null,
     val mockLocationBlocked: Boolean = false,
     val sdkUpdateRequired: Boolean = false,
+    val isAssisted: Boolean = false,
     val result: OnboardingResult? = null,
 )
 
@@ -62,17 +64,26 @@ internal class OnboardingViewModel(
     private val wallClockMillis: () -> Long = System::currentTimeMillis,
 ) : ViewModel() {
     private val launchedHostedAttempts = mutableSetOf<String>()
+    val isAssisted: Boolean = request?.assist != null
+
+    /** Kept here, not in the activity: a theme or font change recreates the activity, not the session. */
+    val assistSessionGeneration: Long = OnboardingAssistSession.currentGeneration()
+    private val assistMobileLocked: String? = request?.assist?.mobile
+    private val assistedDrafts = HashMap<String, String>()
     private val legacyPrefill = ((request?.mode as? OnboardingMode.Resume)?.identifier
         ?: request?.prefillIdentifier)?.let(Validators::normalizeIdentifier)
-    var mobile = (request?.prefillMobile ?: legacyPrefill)?.takeIf(Validators::isMobile).orEmpty()
+    var mobile = (assistMobileLocked ?: request?.prefillMobile ?: legacyPrefill)?.takeIf(Validators::isMobile).orEmpty()
         private set
     var pan = (request?.prefillPan ?: legacyPrefill)?.takeIf(Validators::isPan).orEmpty()
         private set
-    var email = ""
+    var email = request?.assist?.prefill?.email.orEmpty()
         private set
     private val mutableState = MutableStateFlow(
-        OnboardingUiState(locale = request?.locale ?: savedState.get<String>(LOCALE)?.let(OnboardingLocale::valueOf)
-            ?: OnboardingLocale.EN),
+        OnboardingUiState(
+            locale = request?.locale ?: savedState.get<String>(LOCALE)?.let(OnboardingLocale::valueOf)
+                ?: OnboardingLocale.EN,
+            isAssisted = isAssisted || savedState.get<Boolean>(ASSISTED) == true,
+        ),
     )
     val state = mutableState.asStateFlow()
     private var operation: Job? = null
@@ -96,7 +107,12 @@ internal class OnboardingViewModel(
             }
         }
         val checkpoint = savedState.get<String>(CHECKPOINT)
+        val wasAssisted = savedState.get<Boolean>(ASSISTED) == true
+        if (request != null) {
+            savedState[ASSISTED] = isAssisted
+        }
         when {
+            restoring && wasAssisted -> finish(OnboardingResult.Failed("SESSION_EXPIRED"))
             request != null && !request.hasSecureBaseUrl() -> finish(OnboardingResult.Failed("INSECURE_BASE_URL"))
             request != null -> perform(R.string.rd_wait_preparing) { repository.start(request) }
             restoring && checkpoint != null -> {
@@ -379,11 +395,15 @@ internal class OnboardingViewModel(
         }
     }
 
-    fun draft(step: OnboardingStep, field: DraftField, initial: String): String =
-        savedState.get<String>(draftKey(step, field)) ?: initial
+    fun draft(step: OnboardingStep, field: DraftField, initial: String): String {
+        val key = draftKey(step, field)
+        return if (isAssisted) assistedDrafts[key] ?: initial else savedState.get<String>(key) ?: initial
+    }
 
     fun saveDraft(step: OnboardingStep, field: DraftField, value: String) {
-        if (state.value.step?.currentStep == step) savedState[draftKey(step, field)] = value
+        if (state.value.step?.currentStep != step) return
+        val key = draftKey(step, field)
+        if (isAssisted) assistedDrafts[key] = value else savedState[key] = value
     }
 
     fun remainingSeconds(challenge: OtpChallenge): Int =
@@ -441,7 +461,7 @@ internal class OnboardingViewModel(
         when (input) {
             is StepInput.Language -> selectLocale(input.locale)
             is StepInput.Identity -> {
-                mobile = input.mobile
+                mobile = assistMobileLocked ?: input.mobile
                 pan = input.pan
             }
             is StepInput.Email -> email = input.address
@@ -467,7 +487,14 @@ internal class OnboardingViewModel(
                     is StepUpdate.Active -> {
                         val previousStep = state.value.step?.currentStep
                         if (previousStep != null && previousStep != update.state.currentStep) {
-                            DraftField.entries.forEach { savedState.remove<String>(draftKey(previousStep, it)) }
+                            DraftField.entries.forEach {
+                                val key = draftKey(previousStep, it)
+                                assistedDrafts.remove(key)
+                                savedState.remove<String>(key)
+                            }
+                        }
+                        if (isAssisted && update.state.currentStep in ASSISTED_TERMINAL_CLEAR_STEPS) {
+                            wipeAssistedArtifacts()
                         }
                         savedState[CHECKPOINT] = repository.checkpoint()
                         savedState[LOCALE] = state.value.locale.name
@@ -554,10 +581,20 @@ internal class OnboardingViewModel(
         occurredAtMillis = wallClockMillis(),
     )
 
+    fun terminateForHostSessionEnd() = finish(OnboardingResult.Failed("SESSION_EXPIRED"))
+
+    private fun wipeAssistedArtifacts() {
+        captureDirectory?.deleteRecursively()
+        documentBytes.values.forEach { it.fill(0) }
+        documentBytes.clear()
+        assistedDrafts.clear()
+        savedState.keys().filter { it.startsWith("form.") }.forEach { savedState.remove<String>(it) }
+    }
+
     private fun finish(result: OnboardingResult) {
         if (state.value.result != null) return
         clearSession()
-        savedState.keys().filter { it == CHECKPOINT || it == LOCALE || it.startsWith("form.") }
+        savedState.keys().filter { it == CHECKPOINT || it == LOCALE || it == ASSISTED || it.startsWith("form.") }
             .forEach { savedState.remove<String>(it) }
         mutableState.value = OnboardingUiState(result = result)
     }
@@ -569,9 +606,7 @@ internal class OnboardingViewModel(
         postalJob?.cancel()
         activePostalPincode = null
         repository.close()
-        captureDirectory?.deleteRecursively()
-        documentBytes.values.forEach { it.fill(0) }
-        documentBytes.clear()
+        wipeAssistedArtifacts()
         launchedHostedAttempts.clear()
         mobile = ""
         pan = ""
@@ -581,7 +616,13 @@ internal class OnboardingViewModel(
     private companion object {
         const val CHECKPOINT = "onboarding.checkpoint"
         const val LOCALE = "onboarding.locale"
+        const val ASSISTED = "onboarding.assisted"
         const val KEY_BUSINESS_PROOF_SUBTYPE = "onboarding.business_proof_subtype"
+        val ASSISTED_TERMINAL_CLEAR_STEPS = setOf(
+            OnboardingStep.APPLICATION_RECEIVED,
+            OnboardingStep.REKYC_RECEIVED,
+            OnboardingStep.UNDER_REVIEW,
+        )
     }
 }
 

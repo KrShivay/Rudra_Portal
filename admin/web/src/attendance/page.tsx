@@ -21,7 +21,7 @@ import {
   Dialog,
   Panel,
   Stack,
-  StatusPill,
+  StatusBadge,
   Typography,
   useLanguage,
   useToast,
@@ -355,10 +355,22 @@ export default function AttendancePage() {
                       </TableCell>
                       <TableCell>{copy.eventTypes[row.eventType]}</TableCell>
                       <TableCell>
-                        <StatusPill status={row.geofenceStatus} />
+                        <StatusBadge
+                          status={
+                            row.geofenceStatus === "inside"
+                              ? "success"
+                              : row.geofenceStatus === "not_checked"
+                                ? "neutral"
+                                : "failed"
+                          }
+                          label={copy.geofenceStatuses[row.geofenceStatus]}
+                        />
                       </TableCell>
                       <TableCell>
-                        <StatusPill status={row.status} />
+                        <StatusBadge
+                          status={row.status === "voided" ? "failed" : "success"}
+                          label={copy.statuses[row.status]}
+                        />
                       </TableCell>
                       <TableCell>{new Date(row.createdAt).toLocaleString()}</TableCell>
                       <TableCell align="right">
@@ -662,7 +674,10 @@ export default function AttendancePage() {
                       </TableCell>
                       <TableCell>{pt.radiusM}</TableCell>
                       <TableCell>
-                        <StatusPill status={pt.status} />
+                        <StatusBadge
+                          status={pt.status === "active" ? "success" : "neutral"}
+                          label={copy.geofence[pt.status]}
+                        />
                       </TableCell>
                       {canSettings && (
                         <TableCell align="right">

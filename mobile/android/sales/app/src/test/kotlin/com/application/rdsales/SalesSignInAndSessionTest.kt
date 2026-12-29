@@ -265,6 +265,36 @@ class SalesSignInAndSessionTest {
     }
 
     @Test
+    fun signOutTellsTheTrackerOnceAndServerFaultDoesNotSignOut() = runTest(testDispatcher) {
+        val cases = listOf(
+            problemResponse(401, "SESSION_EXPIRED", "Ended") to 1,
+            okResponse("not json") to 1,
+            problemResponse(503, "NOT_READY", "Restarting") to 0,
+        )
+        for ((index, case) in cases.withIndex()) {
+            val (refreshAnswer, expectedEnds) = case
+            val transport = RecordingFieldTransport { call ->
+                if (call.path.endsWith("/nonce")) {
+                    okResponse("""{"nonceId":"n-1","nonce":"proof-1","expiresIn":60}""")
+                } else {
+                    refreshAnswer
+                }
+            }
+            var now = 0L
+            var ended = 0
+            val tokens = TokenStore(testSecureStore(folder.newFolder("end$index")), keyPrefix = "sales") { "inst-1" }
+            val session = SalesSessionManager(
+                SalesAuthApi(transport), tokens, JvmSalesKeys(), clock = { now }, onSessionEnded = { ended++ },
+            )
+            session.activateBoundSession("dev-1", "slfa_" + "a".repeat(43), "old-refresh", 100, "EMP001")
+            now = 90_000L
+            runCatching { session.authHeaders() }
+            assertEquals(expectedEnds, ended)
+            assertEquals(expectedEnds == 1, session.state.value == SalesSessionState.SignedOut)
+        }
+    }
+
+    @Test
     fun failedNonceOnNetworkOrServerErrorKeepsEmployeeSignedIn() = runTest(testDispatcher) {
         for (kind in listOf("network", "500")) {
             val keys = JvmSalesKeys()

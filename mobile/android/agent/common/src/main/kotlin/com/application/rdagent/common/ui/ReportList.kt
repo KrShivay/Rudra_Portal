@@ -175,6 +175,7 @@ private fun ReportRowCard(
     onInvoice: (() -> Unit)?,
 ) {
     val colors = KitTheme.colors
+    val strings = rememberAgentStrings()
     KitCard(
         onClick = onRowClick,
         modifier = Modifier.testTag("report-row-${row.id}"),
@@ -213,10 +214,10 @@ private fun ReportRowCard(
             rows = buildList {
                 addAll(row.fields)
                 row.reference?.takeIf { it.isNotBlank() }?.let {
-                    add(KitKeyValueRow(AgentStrings.receiptReferenceLabel, it))
+                    add(KitKeyValueRow(strings.receiptReferenceLabel, it))
                 }
                 if (row.id.isNotBlank() && row.id != row.reference) {
-                    add(KitKeyValueRow(AgentStrings.reportTransactionId, row.id))
+                    add(KitKeyValueRow(strings.reportTransactionId, row.id))
                 }
             },
         )

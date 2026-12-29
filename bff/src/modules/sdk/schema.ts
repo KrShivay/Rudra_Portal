@@ -89,7 +89,9 @@ export const sdkOptionItems = pgTable(
     value: text().notNull(),
     labelKey: text("label_key").notNull(),
     labelEn: text("label_en").notNull(),
+    labelHi: text("label_hi").notNull().default(""),
     parentValue: text("parent_value"),
+    requiresNextDate: boolean("requires_next_date").notNull().default(false),
     sort: integer().notNull().default(0),
     status: text({ enum: ["active", "disabled"] })
       .notNull()
@@ -101,6 +103,32 @@ export const sdkOptionItems = pgTable(
     check("sdk_option_items_status_check", sql`${t.status} in ('active','disabled')`),
     uniqueIndex("sdk_option_items_list_value_idx").on(t.listKey, t.value),
     index("sdk_option_items_list_sort_idx").on(t.listKey, t.status, t.sort),
+  ],
+);
+
+export const sdkOptionHistory = pgTable(
+  "sdk_option_history",
+  {
+    id: uuid().primaryKey().defaultRandom(),
+    listKey: text("list_key")
+      .notNull()
+      .references(() => sdkOptionLists.key),
+    itemId: uuid("item_id").references(() => sdkOptionItems.id),
+    kind: text({
+      enum: ["list_created", "item_added", "item_updated", "item_reordered", "item_status_changed"],
+    }).notNull(),
+    changes: jsonb().$type<Record<string, unknown>>().notNull().default({}),
+    actorId: uuid("actor_id"),
+    reason: text(),
+    requestId: text("request_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    check(
+      "sdk_option_history_kind_check",
+      sql`${t.kind} in ('list_created', 'item_added', 'item_updated', 'item_reordered', 'item_status_changed')`,
+    ),
+    index("sdk_option_history_list_time_idx").on(t.listKey, t.createdAt.desc(), t.id.desc()),
   ],
 );
 

@@ -39,7 +39,9 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -506,17 +508,17 @@ private fun SignInFormScreen(
                         PosterItem(
                             id = "prelogin-app-intro",
                             title = strings.appDescriptor,
-                            drawableRes = DashboardR.drawable.poster_app_intro,
+                            icon = Icons.Filled.Lock,
                         ),
                         PosterItem(
                             id = "prelogin-bills-recharge",
                             title = strings.posterBillsRecharge,
-                            drawableRes = DashboardR.drawable.poster_bills_recharge,
+                            icon = Icons.Filled.Phone,
                         ),
                         PosterItem(
                             id = "prelogin-money-transfer",
                             title = strings.posterMoneyTransfer,
-                            drawableRes = DashboardR.drawable.poster_money_transfer,
+                            icon = Icons.AutoMirrored.Filled.Send,
                         ),
                     ),
                 )

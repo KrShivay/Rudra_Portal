@@ -26,7 +26,8 @@ export default (_, argv) => {
       splitChunks: {
         chunks: "async",
         cacheGroups: {
-          default: false,
+          // Share code used by multiple lazy pages, including the two config editors.
+          default: { minChunks: 2, minSize: 0, reuseExistingChunk: true },
           defaultVendors: false,
           mui: {
             test: /[\\/]node_modules[\\/](@mui|@emotion|@popperjs|stylis)[\\/]/,

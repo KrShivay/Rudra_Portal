@@ -29,6 +29,8 @@ data class FieldProblem(
 data class FieldAttendanceDayResponse(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val employeeId: String,
+    val employeeName: String,
+    val employeeCode: String,
     /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
     val eventDate: String,
     val punches: List<FieldAttendanceDayResponsePunchesItem>,
@@ -222,6 +224,1202 @@ data class FieldAuthRefreshResponse(
 )
 
 @Serializable
+data class FieldJoinersDetailResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String,
+    val agentCode: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val leadId: String,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val approvedAt: String,
+    val agentStatus: FieldJoinersDetailResponseAgentStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val lastVisitAt: String?,
+    val customerType: FieldJoinersDetailResponseCustomerType,
+    val outcome: FieldJoinersDetailResponseOutcome,
+    val status: FieldJoinersDetailResponseStatus,
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val shopAddress: String,
+    val pincode: String,
+    val city: String,
+    val district: String,
+    val state: String,
+    val businessType: String,
+    val businessTypeLabel: String,
+    val businessPotential: String,
+    val businessPotentialLabel: String,
+    val remarks: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    val email: String?,
+    val alternateMobile: String?,
+    val alternateMobileMasked: String?,
+    val productsInterested: List<String>,
+    val productsInterestedLabels: List<String>,
+    val competitor: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val createdByEmployeeId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val applicationId: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val canRecordVisit: Boolean,
+    val events: List<FieldJoinersDetailResponseEventsItem>,
+)
+
+@Serializable
+enum class FieldJoinersDetailResponseAgentStatus {
+    @SerialName("active")
+    ACTIVE,
+    @SerialName("blocked")
+    BLOCKED,
+}
+
+@Serializable
+enum class FieldJoinersDetailResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldJoinersDetailResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldJoinersDetailResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldJoinersDetailResponseEventsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val eventType: String,
+    val actorType: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val actorEmployeeId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val actorAdminId: String?,
+    val fromStatus: String?,
+    val toStatus: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val fromOwnerId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val toOwnerId: String?,
+    // fallback: additionalProperties map
+    val changes: kotlinx.serialization.json.JsonElement,
+    val remark: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+data class FieldJoinersListResponse(
+    /** value 0..9007199254740991 */
+    val limit: Long,
+    val nextCursor: String?,
+    val items: List<FieldJoinersListResponseItemsItem>,
+)
+
+@Serializable
+data class FieldJoinersListResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String,
+    val agentCode: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val leadId: String,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val approvedAt: String,
+    val agentStatus: FieldJoinersListResponseItemsItemAgentStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val lastVisitAt: String?,
+)
+
+@Serializable
+enum class FieldJoinersListResponseItemsItemAgentStatus {
+    @SerialName("active")
+    ACTIVE,
+    @SerialName("blocked")
+    BLOCKED,
+}
+
+@Serializable
+data class FieldJoinersSearchRequest(
+    /** length 1..100 */
+    val query: String? = null,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerId: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val fromDate: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val toDate: String? = null,
+    /** length 1..200 */
+    val cursor: String? = null,
+    /** value 1..100 */
+    val limit: Long? = null,
+)
+
+@Serializable
+data class FieldJoinersSearchResponse(
+    /** value 0..9007199254740991 */
+    val limit: Long,
+    val nextCursor: String?,
+    val items: List<FieldJoinersSearchResponseItemsItem>,
+)
+
+@Serializable
+data class FieldJoinersSearchResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String,
+    val agentCode: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val leadId: String,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val approvedAt: String,
+    val agentStatus: FieldJoinersSearchResponseItemsItemAgentStatus,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val lastVisitAt: String?,
+)
+
+@Serializable
+enum class FieldJoinersSearchResponseItemsItemAgentStatus {
+    @SerialName("active")
+    ACTIVE,
+    @SerialName("blocked")
+    BLOCKED,
+}
+
+@Serializable
+data class FieldLeadsCreateRequest(
+    val customerType: FieldLeadsCreateRequestCustomerType,
+    val outcome: FieldLeadsCreateRequestOutcome,
+    /** length 1..120 */
+    val customerName: String,
+    /** length 1..160 */
+    val shopName: String,
+    /** pattern ^[6-9]\d{9}$ */
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    /** length 1..300 */
+    val shopAddress: String,
+    /** pattern ^\d{6}$ */
+    val pincode: String,
+    /** length 1..80 */
+    val city: String,
+    /** length 1..80 */
+    val district: String,
+    /** length 1..80 */
+    val state: String,
+    /** length 1..64 */
+    val businessType: String,
+    /** length 1..64 */
+    val businessPotential: String,
+    /** maximum length 500 */
+    val remarks: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String? = null,
+    /** maximum length 254 */
+    val email: String? = null,
+    /** pattern ^[6-9]\d{9}$ */
+    val alternateMobile: String? = null,
+    /** items: length 1..64 */
+    val productsInterested: List<String>? = null,
+    /** maximum length 120 */
+    val competitor: String? = null,
+)
+
+@Serializable
+enum class FieldLeadsCreateRequestCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsCreateRequestOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsCreateResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsCreateResponseCustomerType,
+    val outcome: FieldLeadsCreateResponseOutcome,
+    val status: FieldLeadsCreateResponseStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val shopAddress: String,
+    val district: String,
+    val remarks: String?,
+    val email: String?,
+    val alternateMobile: String?,
+    val alternateMobileMasked: String?,
+    val productsInterested: List<String>,
+    val competitor: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val createdByEmployeeId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val applicationId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String?,
+)
+
+@Serializable
+enum class FieldLeadsCreateResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsCreateResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsCreateResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsDetailResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsDetailResponseCustomerType,
+    val outcome: FieldLeadsDetailResponseOutcome,
+    val status: FieldLeadsDetailResponseStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val shopAddress: String,
+    val district: String,
+    val remarks: String?,
+    val email: String?,
+    val alternateMobile: String?,
+    val alternateMobileMasked: String?,
+    val productsInterested: List<String>,
+    val competitor: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val createdByEmployeeId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val applicationId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String?,
+    val businessTypeLabel: String,
+    val businessPotentialLabel: String,
+    val productsInterestedLabels: List<String>,
+    val canRecordVisit: Boolean,
+    val events: List<FieldLeadsDetailResponseEventsItem>,
+)
+
+@Serializable
+enum class FieldLeadsDetailResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsDetailResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsDetailResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsDetailResponseEventsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val eventType: String,
+    val actorType: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val actorEmployeeId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val actorAdminId: String?,
+    val fromStatus: String?,
+    val toStatus: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val fromOwnerId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val toOwnerId: String?,
+    // fallback: additionalProperties map
+    val changes: kotlinx.serialization.json.JsonElement,
+    val remark: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+data class FieldLeadsEditRequest(
+    /** value 0..9007199254740991 */
+    val expectedVersion: Long,
+    val customerType: FieldLeadsEditRequestCustomerType? = null,
+    val outcome: FieldLeadsEditRequestOutcome? = null,
+    /** length 1..120 */
+    val customerName: String? = null,
+    /** length 1..160 */
+    val shopName: String? = null,
+    /** pattern ^[6-9]\d{9}$ */
+    val rmn: String? = null,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String? = null,
+    /** length 1..300 */
+    val shopAddress: String? = null,
+    /** pattern ^\d{6}$ */
+    val pincode: String? = null,
+    /** length 1..80 */
+    val city: String? = null,
+    /** length 1..80 */
+    val district: String? = null,
+    /** length 1..80 */
+    val state: String? = null,
+    /** length 1..64 */
+    val businessType: String? = null,
+    /** length 1..64 */
+    val businessPotential: String? = null,
+    /** maximum length 500 */
+    val remarks: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String? = null,
+    /** maximum length 254 */
+    val email: String? = null,
+    /** pattern ^[6-9]\d{9}$ */
+    val alternateMobile: String? = null,
+    /** items: length 1..64 */
+    val productsInterested: List<String>? = null,
+    /** maximum length 120 */
+    val competitor: String? = null,
+)
+
+@Serializable
+enum class FieldLeadsEditRequestCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsEditRequestOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsEditResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsEditResponseCustomerType,
+    val outcome: FieldLeadsEditResponseOutcome,
+    val status: FieldLeadsEditResponseStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val shopAddress: String,
+    val district: String,
+    val remarks: String?,
+    val email: String?,
+    val alternateMobile: String?,
+    val alternateMobileMasked: String?,
+    val productsInterested: List<String>,
+    val competitor: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val createdByEmployeeId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val applicationId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String?,
+)
+
+@Serializable
+enum class FieldLeadsEditResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsEditResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsEditResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsListResponse(
+    /** value 0..9007199254740991 */
+    val total: Long,
+    /** value 0..9007199254740991 */
+    val limit: Long,
+    /** value 0..9007199254740991 */
+    val offset: Long,
+    val items: List<FieldLeadsListResponseItemsItem>,
+)
+
+@Serializable
+data class FieldLeadsListResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsListResponseItemsItemCustomerType,
+    val outcome: FieldLeadsListResponseItemsItemOutcome,
+    val status: FieldLeadsListResponseItemsItemStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+)
+
+@Serializable
+enum class FieldLeadsListResponseItemsItemCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsListResponseItemsItemOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsListResponseItemsItemStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsMarkNotInterestedRequest(
+    /** length 1..500 */
+    val remark: String,
+)
+
+@Serializable
+data class FieldLeadsMarkNotInterestedResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsMarkNotInterestedResponseCustomerType,
+    val outcome: FieldLeadsMarkNotInterestedResponseOutcome,
+    val status: FieldLeadsMarkNotInterestedResponseStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val shopAddress: String,
+    val district: String,
+    val remarks: String?,
+    val email: String?,
+    val alternateMobile: String?,
+    val alternateMobileMasked: String?,
+    val productsInterested: List<String>,
+    val competitor: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val createdByEmployeeId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val applicationId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String?,
+)
+
+@Serializable
+enum class FieldLeadsMarkNotInterestedResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsMarkNotInterestedResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsMarkNotInterestedResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsOptionsResponse(
+    val businessTypes: List<FieldLeadsOptionsResponseBusinessTypesItem>,
+    val businessPotentials: List<FieldLeadsOptionsResponseBusinessPotentialsItem>,
+    val productsInterested: List<FieldLeadsOptionsResponseProductsInterestedItem>,
+)
+
+@Serializable
+data class FieldLeadsOptionsResponseBusinessTypesItem(
+    val value: String,
+    val label: String,
+    /** value -9007199254740991..9007199254740991 */
+    val sort: Long,
+)
+
+@Serializable
+data class FieldLeadsOptionsResponseBusinessPotentialsItem(
+    val value: String,
+    val label: String,
+    /** value -9007199254740991..9007199254740991 */
+    val sort: Long,
+)
+
+@Serializable
+data class FieldLeadsOptionsResponseProductsInterestedItem(
+    val value: String,
+    val label: String,
+    /** value -9007199254740991..9007199254740991 */
+    val sort: Long,
+)
+
+// fallback: unsupported schema
+typealias FieldLeadsPhotoResponse = kotlinx.serialization.json.JsonElement
+
+@Serializable
+data class FieldLeadsRemapBulkRequest(
+    /** items: pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val leadIds: List<String>,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val newOwnerId: String,
+    /** length 1..500 */
+    val remark: String,
+)
+
+@Serializable
+data class FieldLeadsRemapBulkResponse(
+    /** value 0..9007199254740991 */
+    val remappedCount: Long,
+    val items: List<FieldLeadsRemapBulkResponseItemsItem>,
+)
+
+@Serializable
+data class FieldLeadsRemapBulkResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsRemapBulkResponseItemsItemCustomerType,
+    val outcome: FieldLeadsRemapBulkResponseItemsItemOutcome,
+    val status: FieldLeadsRemapBulkResponseItemsItemStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+)
+
+@Serializable
+enum class FieldLeadsRemapBulkResponseItemsItemCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsRemapBulkResponseItemsItemOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsRemapBulkResponseItemsItemStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsRemapOneRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val newOwnerId: String,
+    /** length 1..500 */
+    val remark: String,
+)
+
+@Serializable
+data class FieldLeadsRemapOneResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsRemapOneResponseCustomerType,
+    val outcome: FieldLeadsRemapOneResponseOutcome,
+    val status: FieldLeadsRemapOneResponseStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+)
+
+@Serializable
+enum class FieldLeadsRemapOneResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsRemapOneResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsRemapOneResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsReopenRequest(
+    val outcome: FieldLeadsReopenRequestOutcome,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String? = null,
+    /** maximum length 500 */
+    val remark: String? = null,
+)
+
+@Serializable
+enum class FieldLeadsReopenRequestOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+}
+
+@Serializable
+data class FieldLeadsReopenResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsReopenResponseCustomerType,
+    val outcome: FieldLeadsReopenResponseOutcome,
+    val status: FieldLeadsReopenResponseStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+    val rmn: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val shopAddress: String,
+    val district: String,
+    val remarks: String?,
+    val email: String?,
+    val alternateMobile: String?,
+    val alternateMobileMasked: String?,
+    val productsInterested: List<String>,
+    val competitor: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val createdByEmployeeId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val applicationId: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val agentId: String?,
+)
+
+@Serializable
+enum class FieldLeadsReopenResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsReopenResponseOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsReopenResponseStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+data class FieldLeadsSearchRequest(
+    /** pattern ^[6-9]\d{9}$ */
+    val rmn: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val submittedDate: String? = null,
+    /** value 1..100 */
+    val limit: Long? = null,
+    /** value 0..9007199254740991 */
+    val offset: Long? = null,
+)
+
+@Serializable
+data class FieldLeadsSearchResponse(
+    /** value 0..9007199254740991 */
+    val total: Long,
+    /** value 0..9007199254740991 */
+    val limit: Long,
+    /** value 0..9007199254740991 */
+    val offset: Long,
+    val items: List<FieldLeadsSearchResponseItemsItem>,
+)
+
+@Serializable
+data class FieldLeadsSearchResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val customerType: FieldLeadsSearchResponseItemsItemCustomerType,
+    val outcome: FieldLeadsSearchResponseItemsItemOutcome,
+    val status: FieldLeadsSearchResponseItemsItemStatus,
+    val customerName: String,
+    val shopName: String,
+    val rmnMasked: String,
+    val city: String,
+    val state: String,
+    val pincode: String,
+    val businessType: String,
+    val businessPotential: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val formSubmittedAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val kycSubmittedAt: String?,
+    /** value 0..9007199254740991 */
+    val version: Long,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val updatedAt: String,
+)
+
+@Serializable
+enum class FieldLeadsSearchResponseItemsItemCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+enum class FieldLeadsSearchResponseItemsItemOutcome {
+    @SerialName("prospect")
+    PROSPECT,
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
+enum class FieldLeadsSearchResponseItemsItemStatus {
+    @SerialName("new")
+    NEW,
+    @SerialName("onboarding_in_progress")
+    ONBOARDING_IN_PROGRESS,
+    @SerialName("kyc_submitted")
+    KYC_SUBMITTED,
+    @SerialName("approved")
+    APPROVED,
+    @SerialName("rejected")
+    REJECTED,
+    @SerialName("not_interested")
+    NOT_INTERESTED,
+}
+
+@Serializable
 data class FieldMeResponse(
     /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
     val employeeId: String,
@@ -231,6 +1429,473 @@ data class FieldMeResponse(
     val permissions: List<String>,
     val maskedMobile: String,
 )
+
+@Serializable
+data class FieldOnboardingAssistTicketRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val leadId: String,
+)
+
+@Serializable
+data class FieldOnboardingAssistTicketResponse(
+    val ticket: String,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val expiresAt: String,
+    val rmnMasked: String,
+    val mode: FieldOnboardingAssistTicketResponseMode,
+    // fallback: array items: oneOf
+    val corrections: List<kotlinx.serialization.json.JsonElement>? = null,
+    val prefill: FieldOnboardingAssistTicketResponsePrefill,
+)
+
+@Serializable
+enum class FieldOnboardingAssistTicketResponseMode {
+    @SerialName("onboarding")
+    ONBOARDING,
+    @SerialName("correction")
+    CORRECTION,
+}
+
+@Serializable
+data class FieldOnboardingAssistTicketResponsePrefill(
+    val customerName: String,
+    val shopName: String,
+    val shopAddress: String,
+    val pincode: String,
+    val city: String,
+    val district: String,
+    val state: String,
+    val email: String?,
+)
+
+@Serializable
+data class FieldOverdueCaptureCallRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerId: String,
+    /** length 1..64 */
+    val outcome: String,
+    val paymentMade: Boolean,
+    /** value -9007199254740991..9007199254740991 */
+    val paymentAmountPaise: Long? = null,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val paymentProofFileId: String? = null,
+    /** maximum length 64 */
+    val nonPaymentReason: String? = null,
+    /** maximum length 500 */
+    val remarks: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String? = null,
+)
+
+@Serializable
+data class FieldOverdueCaptureCallResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val interactionType: FieldOverdueCaptureCallResponseInteractionType,
+    val employeeName: String,
+    val employeeCode: String,
+    val outcome: String,
+    val outcomeLabel: String,
+    val remarks: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    val paymentMade: Boolean?,
+    /** value -9007199254740991..9007199254740991 */
+    val paymentAmountPaise: Long?,
+    val nonPaymentReason: String?,
+    val nonPaymentReasonLabel: String?,
+    val hasPaymentProof: Boolean,
+    val hasShopPhoto: Boolean,
+    val shopAddress: String?,
+    val pincode: String?,
+    val alternateMobile: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyM: Double?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String?,
+    val distanceM: Double?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class FieldOverdueCaptureCallResponseInteractionType {
+    @SerialName("visit")
+    VISIT,
+    @SerialName("call")
+    CALL,
+}
+
+@Serializable
+data class FieldOverdueCaptureVisitRequest(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerId: String,
+    /** length 1..64 */
+    val outcome: String,
+    val paymentMade: Boolean,
+    /** value -9007199254740991..9007199254740991 */
+    val paymentAmountPaise: Long? = null,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val paymentProofFileId: String? = null,
+    /** maximum length 64 */
+    val nonPaymentReason: String? = null,
+    /** maximum length 500 */
+    val remarks: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String? = null,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    /** length 1..500 */
+    val shopAddress: String? = null,
+    /** pattern ^\d{6}$ */
+    val pincode: String? = null,
+    /** pattern ^[6-9]\d{9}$ */
+    val alternateMobile: String? = null,
+)
+
+@Serializable
+data class FieldOverdueCaptureVisitResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val interactionType: FieldOverdueCaptureVisitResponseInteractionType,
+    val employeeName: String,
+    val employeeCode: String,
+    val outcome: String,
+    val outcomeLabel: String,
+    val remarks: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    val paymentMade: Boolean?,
+    /** value -9007199254740991..9007199254740991 */
+    val paymentAmountPaise: Long?,
+    val nonPaymentReason: String?,
+    val nonPaymentReasonLabel: String?,
+    val hasPaymentProof: Boolean,
+    val hasShopPhoto: Boolean,
+    val shopAddress: String?,
+    val pincode: String?,
+    val alternateMobile: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyM: Double?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String?,
+    val distanceM: Double?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class FieldOverdueCaptureVisitResponseInteractionType {
+    @SerialName("visit")
+    VISIT,
+    @SerialName("call")
+    CALL,
+}
+
+@Serializable
+data class FieldOverdueDetailResponse(
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val asOfDate: String,
+    /** value -9007199254740991..9007199254740991 */
+    val overdueAmountPaise: Long,
+    /** value -9007199254740991..9007199254740991 */
+    val dpd: Long,
+    val listed: Boolean,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val loanId: String,
+    val customerName: String,
+    val customerMobileMasked: String,
+    val customerType: FieldOverdueDetailResponseCustomerType,
+    val shopName: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** value -9007199254740991..9007199254740991 */
+    val ediPaise: Long?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val disbursalDate: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val canRecordVisit: Boolean,
+    val customerMobile: String?,
+    val alternateMobile: String?,
+    val shopAddress: String,
+    val pincode: String,
+    val agentCode: String?,
+    val lender: String?,
+    /** value -9007199254740991..9007199254740991 */
+    val loanAmountPaise: Long?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val lastPaymentDate: String?,
+)
+
+@Serializable
+enum class FieldOverdueDetailResponseCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+data class FieldOverdueHistoryResponse(
+    /** value -9007199254740991..9007199254740991 */
+    val limit: Long,
+    val nextCursor: String?,
+    val items: List<FieldOverdueHistoryResponseItemsItem>,
+    val figureHistory: List<FieldOverdueHistoryResponseFigureHistoryItem>,
+)
+
+@Serializable
+data class FieldOverdueHistoryResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val interactionType: FieldOverdueHistoryResponseItemsItemInteractionType,
+    val employeeName: String,
+    val employeeCode: String,
+    val outcome: String,
+    val outcomeLabel: String,
+    val remarks: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    val paymentMade: Boolean?,
+    /** value -9007199254740991..9007199254740991 */
+    val paymentAmountPaise: Long?,
+    val nonPaymentReason: String?,
+    val nonPaymentReasonLabel: String?,
+    val hasPaymentProof: Boolean,
+    val hasShopPhoto: Boolean,
+    val shopAddress: String?,
+    val pincode: String?,
+    val alternateMobile: String?,
+    val latitude: Double?,
+    val longitude: Double?,
+    val accuracyM: Double?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String?,
+    val distanceM: Double?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class FieldOverdueHistoryResponseItemsItemInteractionType {
+    @SerialName("visit")
+    VISIT,
+    @SerialName("call")
+    CALL,
+}
+
+@Serializable
+data class FieldOverdueHistoryResponseFigureHistoryItem(
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val asOfDate: String,
+    /** value -9007199254740991..9007199254740991 */
+    val overdueAmountPaise: Long,
+    /** value -9007199254740991..9007199254740991 */
+    val dpd: Long,
+    val listed: Boolean,
+)
+
+@Serializable
+data class FieldOverdueListResponse(
+    /** value -9007199254740991..9007199254740991 */
+    val limit: Long,
+    val nextCursor: String?,
+    val items: List<FieldOverdueListResponseItemsItem>,
+)
+
+@Serializable
+data class FieldOverdueListResponseItemsItem(
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val asOfDate: String,
+    /** value -9007199254740991..9007199254740991 */
+    val overdueAmountPaise: Long,
+    /** value -9007199254740991..9007199254740991 */
+    val dpd: Long,
+    val listed: Boolean,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val loanId: String,
+    val customerName: String,
+    val customerMobileMasked: String,
+    val customerType: FieldOverdueListResponseItemsItemCustomerType,
+    val shopName: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** value -9007199254740991..9007199254740991 */
+    val ediPaise: Long?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val disbursalDate: String?,
+)
+
+@Serializable
+enum class FieldOverdueListResponseItemsItemCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+data class FieldOverdueOptionsResponse(
+    val outcomes: List<FieldOverdueOptionsResponseOutcomesItem>,
+    val nonPaymentReasons: List<FieldOverdueOptionsResponseNonPaymentReasonsItem>,
+)
+
+@Serializable
+data class FieldOverdueOptionsResponseOutcomesItem(
+    val label: String,
+    val value: String,
+    /** value -9007199254740991..9007199254740991 */
+    val sort: Long,
+    val requiresNextDate: Boolean,
+)
+
+@Serializable
+data class FieldOverdueOptionsResponseNonPaymentReasonsItem(
+    val label: String,
+    val value: String,
+    /** value -9007199254740991..9007199254740991 */
+    val sort: Long,
+    val requiresNextDate: Boolean,
+)
+
+// fallback: unsupported schema
+typealias FieldOverduePhotoResponse = kotlinx.serialization.json.JsonElement
+
+@Serializable
+data class FieldOverdueSearchRequest(
+    /** length 1..200 */
+    val cursor: String? = null,
+    /** value 1..100 */
+    val limit: Long? = null,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerId: String? = null,
+    /** value 0..2147483647 */
+    val minDpd: Long? = null,
+    /** value 0..2147483647 */
+    val maxDpd: Long? = null,
+    /** pattern ^\d{4}-(0[1-9]|1[0-2])$ */
+    val disbursalMonth: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val notContactedSince: String? = null,
+    /** length 1..100 */
+    val query: String,
+)
+
+@Serializable
+data class FieldOverdueSearchResponse(
+    /** value -9007199254740991..9007199254740991 */
+    val limit: Long,
+    val nextCursor: String?,
+    val items: List<FieldOverdueSearchResponseItemsItem>,
+)
+
+@Serializable
+data class FieldOverdueSearchResponseItemsItem(
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val asOfDate: String,
+    /** value -9007199254740991..9007199254740991 */
+    val overdueAmountPaise: Long,
+    /** value -9007199254740991..9007199254740991 */
+    val dpd: Long,
+    val listed: Boolean,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val loanId: String,
+    val customerName: String,
+    val customerMobileMasked: String,
+    val customerType: FieldOverdueSearchResponseItemsItemCustomerType,
+    val shopName: String?,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val ownerEmployeeId: String,
+    val ownerName: String,
+    val ownerEmployeeCode: String,
+    /** value -9007199254740991..9007199254740991 */
+    val ediPaise: Long?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))$ */
+    val disbursalDate: String?,
+)
+
+@Serializable
+enum class FieldOverdueSearchResponseItemsItemCustomerType {
+    @SerialName("agent")
+    AGENT,
+    @SerialName("merchant")
+    MERCHANT,
+}
+
+@Serializable
+data class FieldTeamListResponse(
+    /** value 0..9007199254740991 */
+    val total: Long,
+    /** value 0..9007199254740991 */
+    val limit: Long,
+    /** value 0..9007199254740991 */
+    val offset: Long,
+    val items: List<FieldTeamListResponseItemsItem>,
+)
+
+@Serializable
+data class FieldTeamListResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val employeeId: String,
+    val employeeCode: String,
+    val name: String,
+    val levelLabel: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val managerId: String?,
+    val managerName: String?,
+    val status: FieldTeamListResponseItemsItemStatus,
+    val relation: FieldTeamListResponseItemsItemRelation,
+    /** value 0..9007199254740991 */
+    val directReports: Long,
+    val attendanceToday: FieldTeamListResponseItemsItemAttendanceToday,
+)
+
+@Serializable
+enum class FieldTeamListResponseItemsItemStatus {
+    @SerialName("active")
+    ACTIVE,
+    @SerialName("inactive")
+    INACTIVE,
+}
+
+@Serializable
+enum class FieldTeamListResponseItemsItemRelation {
+    @SerialName("self")
+    SELF,
+    @SerialName("own_line")
+    OWN_LINE,
+    @SerialName("tail")
+    TAIL,
+}
+
+@Serializable
+data class FieldTeamListResponseItemsItemAttendanceToday(
+    val state: FieldTeamListResponseItemsItemAttendanceTodayState,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val firstInAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val lastOutAt: String?,
+)
+
+@Serializable
+enum class FieldTeamListResponseItemsItemAttendanceTodayState {
+    @SerialName("none")
+    NONE,
+    @SerialName("in")
+    IN,
+    @SerialName("out")
+    OUT,
+}
 
 @Serializable
 data class FieldTrailDayResponse(
@@ -287,3 +1952,140 @@ data class FieldTrailDayResponseGapsItem(
     /** value 0..9007199254740991 */
     val durationMinutes: Long,
 )
+
+@Serializable
+data class FieldVisitsCreateRequest(
+    val subjectType: FieldVisitsCreateRequestSubjectType,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val subjectId: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    /** length 1..64 */
+    val outcome: String,
+    /** maximum length 500 */
+    val remarks: String? = null,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String? = null,
+)
+
+@Serializable
+enum class FieldVisitsCreateRequestSubjectType {
+    @SerialName("lead")
+    LEAD,
+    @SerialName("joiner")
+    JOINER,
+}
+
+@Serializable
+data class FieldVisitsCreateResponse(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val subjectType: FieldVisitsCreateResponseSubjectType,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val subjectId: String,
+    val interactionType: FieldVisitsCreateResponseInteractionType,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val employeeId: String,
+    val employeeName: String,
+    val employeeCode: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val distanceM: Double?,
+    val outcome: String,
+    val outcomeLabel: String,
+    val remarks: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class FieldVisitsCreateResponseSubjectType {
+    @SerialName("lead")
+    LEAD,
+    @SerialName("joiner")
+    JOINER,
+}
+
+@Serializable
+enum class FieldVisitsCreateResponseInteractionType {
+    @SerialName("visit")
+    VISIT,
+    @SerialName("call")
+    CALL,
+}
+
+@Serializable
+data class FieldVisitsListResponse(
+    /** value 0..9007199254740991 */
+    val limit: Long,
+    val nextCursor: String?,
+    val items: List<FieldVisitsListResponseItemsItem>,
+)
+
+@Serializable
+data class FieldVisitsListResponseItemsItem(
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val id: String,
+    val subjectType: FieldVisitsListResponseItemsItemSubjectType,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val subjectId: String,
+    val interactionType: FieldVisitsListResponseItemsItemInteractionType,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val employeeId: String,
+    val employeeName: String,
+    val employeeCode: String,
+    /** pattern ^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$ */
+    val shopPhotoFileId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyM: Double,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val locationFixAt: String,
+    val distanceM: Double?,
+    val outcome: String,
+    val outcomeLabel: String,
+    val remarks: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val nextVisitAt: String?,
+    /** pattern ^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$ */
+    val createdAt: String,
+)
+
+@Serializable
+enum class FieldVisitsListResponseItemsItemSubjectType {
+    @SerialName("lead")
+    LEAD,
+    @SerialName("joiner")
+    JOINER,
+}
+
+@Serializable
+enum class FieldVisitsListResponseItemsItemInteractionType {
+    @SerialName("visit")
+    VISIT,
+    @SerialName("call")
+    CALL,
+}
+
+@Serializable
+data class FieldVisitsOptionsResponse(
+    val outcomes: List<FieldVisitsOptionsResponseOutcomesItem>,
+)
+
+@Serializable
+data class FieldVisitsOptionsResponseOutcomesItem(
+    val value: String,
+    val label: String,
+    /** value -9007199254740991..9007199254740991 */
+    val sort: Long,
+)
+
+// fallback: unsupported schema
+typealias FieldVisitsPhotoResponse = kotlinx.serialization.json.JsonElement

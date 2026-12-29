@@ -1,4 +1,5 @@
 export const ADMIN_MESSAGES_HI = {
+  versionConflict: "यह रिकॉर्ड किसी और ने बदल दिया है। इसे फिर लोड करें, फिर सहेजें।",
   app: "बैक ऑफ़िस",
   login: "साइन इन करें",
   logout: "साइन आउट करें",
@@ -362,6 +363,12 @@ export const ADMIN_MESSAGES_HI = {
 } as const;
 
 export const KYC_MESSAGES_HI = {
+  assistedTitle: "कर्मचारी की मदद से ऑनबोर्डिंग हुई",
+  assistanceUnknown: "कर्मचारी का विवरण उपलब्ध नहीं है।",
+  employeeStatus: "मौजूदा स्थिति",
+  employeeManager: "मैनेजर",
+  leadCreated: "लीड बनाई गई",
+  earlierHelpers: "पिछले दौर में मदद करने वाले",
   app: "KYC",
   loading: "लोड हो रहा है…",
   retry: "फिर कोशिश करें",

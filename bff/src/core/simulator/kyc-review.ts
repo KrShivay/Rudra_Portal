@@ -275,6 +275,7 @@ interface OpenReviewRow extends ReviewSummaryRow {
 }
 
 interface ReviewDetailRow extends OpenReviewRow {
+  assisted_by_ref?: string | null;
   capture_context?: CaptureContext | null;
   captured: AgentKycRecord["captured"];
   decision: KycReviewDecision | null;
@@ -519,7 +520,7 @@ export async function listKycReviews(sql: Sql, query: KycReviewsQuery) {
 export async function getKycReview(sql: Sql, reviewId: string) {
   const [row] = await sql<ReviewDetailRow[]>`
     select review_id, agent_id, agent_name, agent_mobile, agent_pan, submitted_at, status, decided_at, version,
-           captured, documents, decision, correction, changes, capture_context, jsonb_array_length(documents) as document_count
+           captured, documents, decision, correction, changes, capture_context, assisted_by_ref, jsonb_array_length(documents) as document_count
     from kyc_reviews where review_id=${reviewId}`;
   if (!row) throw reviewNotFound("SIM_KYC_REVIEW_DETAIL_ROW_MISSING");
   const missingLabelCodes = new Set<string>();
@@ -567,6 +568,7 @@ export async function getKycReview(sql: Sql, reviewId: string) {
     rawEntryMode === "manual" || rawEntryMode === "lookup" ? rawEntryMode : undefined;
   return kycReviewDetailSchema.parse({
     ...summary(row),
+    ...(row.assisted_by_ref ? { assistedByRef: row.assisted_by_ref } : {}),
     captured,
     captureContext: row.capture_context ?? undefined,
     ...(addressEntryMode ? { addressEntryMode } : {}),

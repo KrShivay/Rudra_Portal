@@ -42,6 +42,12 @@ export const messages = {
     "To reject, reject at least one document or choose a field to correct, so the applicant has something to fix.",
   sectionToCorrect: "Section to correct",
   fieldToCorrect: "Field to correct",
+  assistedTitle: "Onboarded with an employee",
+  assistanceUnknown: "The employee’s details are unavailable.",
+  employeeStatus: "Current status",
+  employeeManager: "Manager",
+  leadCreated: "Lead created",
+  earlierHelpers: "Helped in earlier rounds",
   changesSummary: "{changed} of {total} items changed since the last review.",
   changesNoSource:
     "The previous decision is not available, so no document is filled in. Check unchanged documents again.",

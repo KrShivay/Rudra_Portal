@@ -51,13 +51,16 @@ import {
   authSettingsMessages,
   securitySettingsMessages,
   messages as bundledMessages,
+  salesNavigationHindi,
 } from "./messages";
 const m = bundledMessages;
+const hindiMessages = { ...bundledMessages, ...salesNavigationHindi };
 import { onboardingConfigPath } from "./onboarding-config/access";
-import { employeesPath, hierarchyPath } from "./sales/access";
+import { employeesPath, hierarchyPath, leadOptionsPath, overduePath } from "./sales/access";
 import { can, rolesPath } from "./roles/access";
 import { rolesMessages } from "./roles/messages";
 import { sdkConfigPath } from "./sdk-config/access";
+import { attendanceMessages } from "./attendance/messages";
 import { attendancePath } from "./attendance/access";
 
 const creditPath = "/credit/requests";
@@ -65,7 +68,7 @@ const operations = "Operations";
 const configuration = "Configuration";
 const platform = "Platform";
 
-const links = [
+const links = (attendance: string) => [
   {
     path: creditPath,
     label: m.creditRequests,
@@ -82,7 +85,7 @@ const links = [
   },
   {
     path: attendancePath,
-    label: "Attendance",
+    label: attendance,
     icon: EventAvailableOutlined,
     group: operations,
     permission: "admin.attendance.read",
@@ -194,7 +197,7 @@ export function AdminFrame({
   signingOut: boolean;
 }>) {
   const { language } = useLanguage();
-  const m = usePackMessages("admin.messages", bundledMessages);
+  const m = usePackMessages("admin.messages", language === "hi" ? hindiMessages : bundledMessages);
   const authSettings = usePackMessages("admin.authSettings", authSettingsMessages[language]);
   const securitySettings = usePackMessages(
     "admin.securitySettings",
@@ -204,7 +207,7 @@ export function AdminFrame({
   const role = !profile?.mustChange && profile?.role;
   const activeProfile = !profile?.mustChange ? profile : null;
   const candidatePages = [
-    ...links,
+    ...links(attendanceMessages[language].navLabel),
     {
       path: "/settings/auth",
       label: authSettings.title,
@@ -241,6 +244,13 @@ export function AdminFrame({
       permission: "kyc.reasons.manage",
     },
     {
+      path: leadOptionsPath,
+      label: m.leadOptions,
+      icon: TuneOutlined,
+      group: configuration,
+      permission: "admin.sdk-options.edit",
+    },
+    {
       path: "/request-lookup",
       label: m.requestLookup,
       icon: ManageSearchOutlined,
@@ -251,15 +261,22 @@ export function AdminFrame({
       path: employeesPath,
       label: m.salesEmployees,
       icon: BadgeOutlined,
-      group: operations,
+      group: "Sales",
       permission: "admin.employees.read",
     },
     {
       path: hierarchyPath,
       label: m.salesHierarchy,
       icon: AccountTreeOutlined,
-      group: operations,
+      group: "Sales",
       permission: "admin.hierarchy.read",
+    },
+    {
+      path: overduePath,
+      label: m.salesOverdue,
+      icon: ManageSearchOutlined,
+      group: "Sales",
+      permission: "admin.overdue.read",
     },
     {
       path: rolesPath,
@@ -320,10 +337,10 @@ export function AdminFrame({
     setLookup(undefined);
   }
 
-  const navGroups: BackofficeNavGroup[] = [operations, configuration, platform]
+  const navGroups: BackofficeNavGroup[] = [operations, "Sales", configuration, platform]
     .map((group) => ({
       id: group.toLowerCase(),
-      label: group,
+      label: group === "Sales" ? m.salesGroup : group,
       items: pages
         .filter((page) => page.group === group)
         .map(({ path, label, icon: Icon }) => ({
@@ -524,7 +541,7 @@ export function AdminFrame({
           ...pages.map(({ path, label, group }) => ({
             id: path,
             label,
-            group,
+            group: group === "Sales" ? m.salesGroup : group,
             onSelect: () => navigate(path),
           })),
           ...(can(activeProfile, "admin.agents.read")

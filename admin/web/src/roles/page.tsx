@@ -21,6 +21,7 @@ import {
   Typography,
   useLanguage,
   useToast,
+  useTranslate,
 } from "@rd/ui";
 import {
   useGetAdminRolesV1PermissionsQuery,
@@ -39,7 +40,7 @@ import {
   type PostAdminRolesV1ResponsibilitiesApiArg,
 } from "../api/generated-api";
 import { QueryError, useSubmission } from "../forms";
-import { rolesMessages } from "./messages";
+import { permissionLabelsHindi, rolesMessages } from "./messages";
 
 type Portal = "admin" | "kyc" | "support" | "sales";
 type PendingConfirm = { summary: string; run: () => Promise<void> };
@@ -47,6 +48,9 @@ type PendingConfirm = { summary: string; run: () => Promise<void> };
 export default function RolesPage() {
   const { language } = useLanguage();
   const copy = rolesMessages[language];
+  const translate = useTranslate();
+  const permissionLabel = ({ labelKey, label }: { labelKey: string; label: string }) =>
+    translate(labelKey, language === "hi" ? (permissionLabelsHindi[labelKey] ?? label) : label);
   const toast = useToast();
   const submission = useSubmission();
 
@@ -618,7 +622,7 @@ export default function RolesPage() {
                     value={p.code}
                     data-testid={`admin-roles-who-can-perm-opt-${p.code}`}
                   >
-                    {p.code} — {p.label}
+                    {p.code} — {permissionLabel(p)}
                   </MenuItem>
                 ))}
               </TextField>
@@ -809,7 +813,7 @@ export default function RolesPage() {
                           }
                         />
                       }
-                      label={`${p.code} — ${p.label}`}
+                      label={`${p.code} — ${permissionLabel(p)}`}
                     />
                     {checked && p.scopeType && (
                       <TextField

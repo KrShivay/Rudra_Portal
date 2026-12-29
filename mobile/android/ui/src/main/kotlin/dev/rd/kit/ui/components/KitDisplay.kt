@@ -193,6 +193,10 @@ fun KitListItem(
 data class KitKeyValueRow(
     val label: String,
     val value: String,
+    val isMono: Boolean = false,
+    val isAmount: Boolean = false,
+    val isTotal: Boolean = false,
+    val fullWidthValue: Boolean = false,
 )
 
 @Composable
@@ -203,9 +207,22 @@ fun KitKeyValueList(
     val colors = KitTheme.colors
     val fontScale = LocalDensity.current.fontScale
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val stackVertically = fontScale >= 1.5f || maxWidth < 280.dp
+        val narrowOrScaled = fontScale >= 1.5f || maxWidth < 280.dp
         Column(verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm)) {
             rows.forEach { row ->
+                val stackVertically = narrowOrScaled || row.fullWidthValue
+                val valueStyle = KitTheme.type.body.copy(
+                    fontFamily = if (row.isMono) androidx.compose.ui.text.font.FontFamily.Monospace else KitTheme.type.body.fontFamily,
+                    fontFeatureSettings = if (row.isAmount) "tnum" else null,
+                    fontWeight = if (row.isTotal) FontWeight.Bold else FontWeight.Normal,
+                )
+                val labelStyle = KitTheme.type.body.copy(
+                    fontWeight = if (row.isTotal) FontWeight.Bold else FontWeight.SemiBold,
+                )
+                val labelColor = if (row.isTotal) colors.textPrimary else colors.textSecondary
+                if (row.isTotal) {
+                    KitDivider()
+                }
                 if (stackVertically) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -213,12 +230,12 @@ fun KitKeyValueList(
                     ) {
                         Text(
                             text = row.label,
-                            style = KitTheme.type.body.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textSecondary,
+                            style = labelStyle,
+                            color = labelColor,
                         )
                         Text(
                             text = row.value,
-                            style = KitTheme.type.body,
+                            style = valueStyle,
                             color = colors.textPrimary,
                         )
                     }
@@ -230,13 +247,15 @@ fun KitKeyValueList(
                     ) {
                         Text(
                             text = row.label,
-                            style = KitTheme.type.body.copy(fontWeight = FontWeight.SemiBold),
-                            color = colors.textSecondary,
+                            style = labelStyle,
+                            color = labelColor,
                             modifier = Modifier.weight(0.45f),
                         )
                         Text(
                             text = row.value,
-                            style = KitTheme.type.body,
+                            style = valueStyle.copy(
+                                textAlign = if (row.isAmount) androidx.compose.ui.text.style.TextAlign.End else androidx.compose.ui.text.style.TextAlign.Start,
+                            ),
                             color = colors.textPrimary,
                             modifier = Modifier.weight(0.55f),
                         )

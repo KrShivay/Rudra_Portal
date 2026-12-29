@@ -1,11 +1,15 @@
-import { and, desc, eq, ilike, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, inArray, or, sql, type SQLWrapper } from "drizzle-orm";
 import { z } from "zod";
 import { appendAudit, type AuditContext } from "../../platform/audit.js";
 import type { Database } from "../../platform/db.js";
 import {
   salesEmployeeHistory,
   salesEmployees,
+  salesLeadEvents,
+  salesLeads,
   salesLevels,
+  salesOverdueLoanHistory,
+  salesOverdueLoans,
   salesTailMappings,
 } from "../../platform/db-schema.js";
 import { backofficeRoles } from "../roles/schema.js";
@@ -70,19 +74,142 @@ function decodeCursor(cursor: string): { t: Date; id: string } {
   }
 }
 
+const OPEN_LEAD_STATUSES = ["new", "onboarding_in_progress", "kyc_submitted", "rejected"] as const;
+
 async function transferEmployeeLeads(
-  _tx: Tx,
-  _leavingEmployeeId: string,
-  _newOwnerId: string,
-  _context: AuditContext,
-  _reason: string,
+  tx: Tx,
+  leavingEmployeeId: string,
+  newOwnerId: string | undefined,
+  context: AuditContext,
+  reason: string,
 ): Promise<void> {
-  // SALES-11: transfer open/active leads from leavingEmployeeId to newOwnerId in this transaction.
-  void _tx;
-  void _leavingEmployeeId;
-  void _newOwnerId;
-  void _context;
-  void _reason;
+  const openLeads = await tx
+    .select({ id: salesLeads.id, version: salesLeads.version })
+    .from(salesLeads)
+    .where(
+      and(
+        eq(salesLeads.ownerEmployeeId, leavingEmployeeId),
+        inArray(salesLeads.status, [...OPEN_LEAD_STATUSES]),
+      ),
+    )
+    .orderBy(asc(salesLeads.id))
+    .for("update");
+
+  if (openLeads.length === 0) return;
+  if (!newOwnerId) {
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      "A new owner is required while the employee has open leads",
+      ["newOwnerId"],
+      {
+        reason: "EMPLOYEES_DEACTIVATE_NEW_OWNER_REQUIRED_FOR_LEADS",
+        fieldErrors: { newOwnerId: "FIELD_NEW_OWNER_REQUIRED" },
+      },
+    );
+  }
+
+  const now = new Date();
+  for (const lead of openLeads) {
+    await tx
+      .update(salesLeads)
+      .set({
+        ownerEmployeeId: newOwnerId,
+        version: lead.version + 1,
+        updatedAt: now,
+      })
+      .where(eq(salesLeads.id, lead.id));
+
+    await tx.insert(salesLeadEvents).values({
+      leadId: lead.id,
+      eventType: "deactivation_transfer",
+      actorType: "admin",
+      actorAdminId: context.actor?.id ?? null,
+      fromOwnerId: leavingEmployeeId,
+      toOwnerId: newOwnerId,
+      remark: reason,
+      requestId: context.requestId,
+      createdAt: now,
+    });
+  }
+}
+
+async function transferEmployeeOverdueLoans(
+  tx: Tx,
+  leavingEmployeeId: string,
+  newOwnerId: string | undefined,
+  context: AuditContext,
+  reason: string,
+): Promise<void> {
+  const listedLoans = await tx
+    .select()
+    .from(salesOverdueLoans)
+    .where(
+      and(
+        eq(salesOverdueLoans.assignedEmployeeId, leavingEmployeeId),
+        eq(salesOverdueLoans.listed, true),
+      ),
+    )
+    .orderBy(asc(salesOverdueLoans.id))
+    .for("update");
+
+  if (listedLoans.length === 0) return;
+  if (!newOwnerId) {
+    throw new ApplicationError(
+      422,
+      "VALIDATION_ERROR",
+      "A new owner is required while the employee has listed overdue loans",
+      ["newOwnerId"],
+      {
+        reason: "EMPLOYEES_DEACTIVATE_NEW_OWNER_REQUIRED_FOR_OVERDUE",
+        fieldErrors: { newOwnerId: "FIELD_NEW_OWNER_REQUIRED" },
+      },
+    );
+  }
+
+  const now = new Date();
+  for (const loan of listedLoans) {
+    await tx
+      .update(salesOverdueLoans)
+      .set({
+        assignedEmployeeId: newOwnerId,
+        version: loan.version + 1,
+        updatedAt: now,
+      })
+      .where(eq(salesOverdueLoans.id, loan.id));
+
+    await tx.insert(salesOverdueLoanHistory).values({
+      overdueLoanId: loan.id,
+      loanId: loan.loanId,
+      batchId: null,
+      eventType: "deactivation_transfer",
+      customerName: loan.customerName,
+      customerMobile: loan.customerMobile,
+      customerType: loan.customerType,
+      overdueAmountPaise: loan.overdueAmountPaise,
+      dpd: loan.dpd,
+      assignedEmployeeId: newOwnerId,
+      asOfDate: loan.asOfDate,
+      shopAddress: loan.shopAddress,
+      pincode: loan.pincode,
+      agentCode: loan.agentCode,
+      agentId: loan.agentId,
+      shopName: loan.shopName,
+      alternateMobile: loan.alternateMobile,
+      lender: loan.lender,
+      loanAmountPaise: loan.loanAmountPaise,
+      ediPaise: loan.ediPaise,
+      disbursalDate: loan.disbursalDate,
+      lastPaymentDate: loan.lastPaymentDate,
+      latitude: loan.latitude,
+      longitude: loan.longitude,
+      listed: loan.listed,
+      actorId: context.actor?.id ?? null,
+      reason,
+      requestId: context.requestId,
+      createdAt: now,
+    });
+  }
 }
 
 async function loadValidationContext(tx: Pick<Db, "select">) {
@@ -687,6 +814,15 @@ export function createEmployeesRepository(db: Db) {
     async deactivate(context: AuditContext, id: string, input: DeactivateEmployeeInput) {
       return db.transaction(async (tx) => {
         await acquireHierarchyLock(tx);
+        // Lock leaving and new owner employee rows in ascending ID order before reading leads
+        // to eliminate races with concurrent lead create/reopen and prevent deadlocks.
+        const lockIds = [...new Set([id, ...(input.newOwnerId ? [input.newOwnerId] : [])])].sort();
+        await tx
+          .select({ id: salesEmployees.id })
+          .from(salesEmployees)
+          .where(inArray(salesEmployees.id, lockIds))
+          .orderBy(asc(salesEmployees.id))
+          .for("update");
         const [current] = await tx
           .select()
           .from(salesEmployees)
@@ -884,6 +1020,7 @@ export function createEmployeesRepository(db: Db) {
           );
 
         await transferEmployeeLeads(tx, id, input.newOwnerId, context, input.reason);
+        await transferEmployeeOverdueLoans(tx, id, input.newOwnerId, context, input.reason);
 
         const [updated] = await tx
           .update(salesEmployees)

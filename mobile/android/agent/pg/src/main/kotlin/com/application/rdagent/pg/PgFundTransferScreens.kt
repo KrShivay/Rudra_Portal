@@ -41,6 +41,10 @@ import dev.rd.kit.ui.components.KitStatusPill
 import dev.rd.kit.ui.components.KitTextField
 import dev.rd.kit.ui.components.KitTopAppBar
 import dev.rd.kit.ui.theme.KitTheme
+import java.util.Locale
+
+private fun formatBasisPointsPercent(bps: Long): String =
+    String.format(Locale.US, "%.2f%%", bps / 100.0)
 
 @Composable
 fun PgIntraFtScreen(
@@ -200,7 +204,7 @@ fun PgIntraFtScreen(
                             val fixedBps = state.transferConfig?.intra?.fixedBasisPoints
                             if (fixedBps != null) {
                                 Text(
-                                    text = "${tStrings.fixedChargeLabel}: ${fixedBps / 100.0}%",
+                                    text = "${tStrings.fixedChargeLabel}: ${formatBasisPointsPercent(fixedBps)}",
                                     style = KitTheme.type.small,
                                     color = colors.textMuted,
                                 )
@@ -219,11 +223,11 @@ fun PgIntraFtScreen(
                                     rows = listOf(
                                         KitKeyValueRow(strings.summaryAmount, formatRupees(quote.amount)),
                                         KitKeyValueRow(
-                                            "${tStrings.fixedChargeLabel} (${quote.fixedBasisPoints} bps)",
+                                            "${tStrings.fixedChargeLabel} (${formatBasisPointsPercent(quote.fixedBasisPoints)})",
                                             formatRupees(quote.fixedCharge),
                                         ),
                                         KitKeyValueRow(
-                                            "${tStrings.customChargeAmountLabel} (${quote.customBasisPoints} bps)",
+                                            "${tStrings.customChargeAmountLabel} (${formatBasisPointsPercent(quote.customBasisPoints)})",
                                             formatRupees(quote.customCharge),
                                         ),
                                         KitKeyValueRow(tStrings.finalNetAmountLabel, formatRupees(quote.finalAmount)),

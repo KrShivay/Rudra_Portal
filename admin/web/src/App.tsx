@@ -34,20 +34,27 @@ import { languagesPath } from "./i18n/access";
 import { sdkConfigPath } from "./sdk-config/access";
 import { attendancePath } from "./attendance/access";
 import { can, firstPermittedPath, rolesPath } from "./roles/access";
-import { employeesPath, hierarchyPath } from "./sales/access";
+import { employeesPath, hierarchyPath, leadOptionsPath, overduePath } from "./sales/access";
 
 const OnboardingConfigPage = lazy(() => import("./onboarding-config/page"));
-const AuthSettingsPage = lazy(() => import("./auth-settings"));
-const SecuritySettingsPage = lazy(() => import("./security-settings"));
-const DefaultServicesPage = lazy(() => import("./default-services"));
-const ServiceSwitchesPage = lazy(() => import("./service-switches"));
-const KycReasonsPage = lazy(() => import("./kyc-reasons"));
+// Group related lazy pages so their shared UI and messages compress together.
+const AuthSettingsPage = lazy(() => import(/* webpackChunkName: "settings" */ "./auth-settings"));
+const SecuritySettingsPage = lazy(
+  () => import(/* webpackChunkName: "settings" */ "./security-settings"),
+);
+const DefaultServicesPage = lazy(
+  () => import(/* webpackChunkName: "settings" */ "./default-services"),
+);
+const ServiceSwitchesPage = lazy(
+  () => import(/* webpackChunkName: "settings" */ "./service-switches"),
+);
+const KycReasonsPage = lazy(() => import(/* webpackChunkName: "settings" */ "./kyc-reasons"));
 const RequestLookupPage = lazy(() => import("./request-lookup"));
-const LanguagesPage = lazy(() => import("./i18n/page"));
+const LanguagesPage = lazy(() => import(/* webpackChunkName: "settings" */ "./i18n/page"));
 const SdkConfigPage = lazy(() => import("./sdk-config/page"));
-const RolesPage = lazy(() => import("./roles/page"));
-const AttendancePage = lazy(() => import("./attendance/page"));
-const SalesPages = lazy(() => import("./sales/pages"));
+const RolesPage = lazy(() => import(/* webpackChunkName: "staff" */ "./roles/page"));
+const AttendancePage = lazy(() => import(/* webpackChunkName: "staff" */ "./attendance/page"));
+const SalesPages = lazy(() => import(/* webpackChunkName: "staff" */ "./sales/pages"));
 
 export function App({
   adminApiUrl,
@@ -336,6 +343,22 @@ export function App({
                     }
                   />
                 )}
+                {can(profile, "admin.sdk-options.edit") && (
+                  <Route
+                    path={leadOptionsPath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-lead-options-route-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="leadOptions" profile={profile} />
+                      </Suspense>
+                    }
+                  />
+                )}
                 {can(profile, "admin.employees.read") && (
                   <Route
                     path={employeesPath}
@@ -373,6 +396,22 @@ export function App({
                     )
                   }
                 />
+                {can(profile, "admin.sdk-options.edit") && (
+                  <Route
+                    path={leadOptionsPath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-lead-options-route-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="leadOptions" profile={profile} />
+                      </Suspense>
+                    }
+                  />
+                )}
                 {can(profile, "admin.employees.read") && (
                   <Route
                     path={`${employeesPath}/:id`}
@@ -401,6 +440,22 @@ export function App({
                         }
                       >
                         <SalesPages page="hierarchy" profile={profile} />
+                      </Suspense>
+                    }
+                  />
+                )}
+                {can(profile, "admin.overdue.read") && (
+                  <Route
+                    path={overduePath}
+                    element={
+                      <Suspense
+                        fallback={
+                          <Typography role="status" data-testid="admin-overdue-route-loading">
+                            {m.loading}
+                          </Typography>
+                        }
+                      >
+                        <SalesPages page="overdue" profile={profile} />
                       </Suspense>
                     }
                   />

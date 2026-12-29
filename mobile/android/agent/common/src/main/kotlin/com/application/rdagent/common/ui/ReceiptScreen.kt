@@ -64,16 +64,23 @@ fun ReceiptScreen(
     val colors = KitTheme.colors
     val displayRows = buildList {
         receipt.customerRows().forEach { row ->
-            add(KitKeyValueRow(label = row.label, value = row.value))
+            add(row.toStyledKeyValueRow())
         }
         receipt.displayReference()?.let { ref ->
-            add(KitKeyValueRow(label = referenceLabel, value = ref))
+            add(
+                KitKeyValueRow(
+                    label = referenceLabel,
+                    value = ref,
+                    isMono = true,
+                    fullWidthValue = ref.length > 20,
+                ),
+            )
         }
         add(KitKeyValueRow(label = timeLabel, value = formatIstDateTime(receipt.occurredAtMillis)))
     }
     val (balanceRows, agentOtherRows) = receipt.agentRows().partition { it.walletBalancePaise != null }
     val agentDisplayRows = agentOtherRows.map { row ->
-        KitKeyValueRow(label = row.label, value = row.value)
+        row.toStyledKeyValueRow()
     }
     val startNext = onNewTransaction?.takeUnless { receipt.status == ReceiptStatus.PENDING }
 
@@ -230,4 +237,21 @@ fun ReceiptScreen(
             )
         }
     }
+}
+
+private val identifierWords = setOf("id", "ref", "reference", "utr")
+private val totalKeys = setOf("total", "payable", "final_amount")
+
+/** Styles by the row key, not by the label: labels are translated and may contain these letters by chance. */
+internal fun ReceiptRow.toStyledKeyValueRow(): KitKeyValueRow {
+    val words = labelKey.split('_').flatMap { it.split(Regex("(?=[A-Z])")) }.map(String::lowercase)
+    val isIdentifier = words.any { it in identifierWords }
+    return KitKeyValueRow(
+        label = label,
+        value = value,
+        isMono = isIdentifier,
+        isAmount = value.trimStart().startsWith("₹"),
+        isTotal = labelKey in totalKeys,
+        fullWidthValue = isIdentifier && value.length > 20,
+    )
 }

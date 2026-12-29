@@ -56,12 +56,19 @@ describe("permissions catalogue", () => {
     expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.employees.manage");
     expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.hierarchy.read");
     expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.hierarchy.manage");
+    expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.overdue.read");
+    expect(SYSTEM_ROLE_PERMISSIONS.admin).toContain("admin.overdue.manage");
     expect(SYSTEM_ROLE_PERMISSIONS.manager).not.toContain("admin.roles.manage");
     expect(SYSTEM_ROLE_PERMISSIONS.manager).not.toContain("admin.employees.read");
     expect(SYSTEM_ROLE_PERMISSIONS.sales_executive).toEqual([
       "sales.leads.read",
       "sales.leads.create",
       "sales.attendance.self",
+      "sales.joiners.read",
+      "sales.visits.read",
+      "sales.visits.create",
+      "sales.overdue.read",
+      "sales.overdue.capture",
     ]);
     expect(SYSTEM_ROLE_PERMISSIONS.sales_manager).toEqual([
       "sales.team.read",
@@ -70,6 +77,11 @@ describe("permissions catalogue", () => {
       "sales.leads.remap",
       "sales.attendance.self",
       "sales.attendance.team",
+      "sales.joiners.read",
+      "sales.visits.read",
+      "sales.visits.create",
+      "sales.overdue.read",
+      "sales.overdue.capture",
     ]);
   });
 

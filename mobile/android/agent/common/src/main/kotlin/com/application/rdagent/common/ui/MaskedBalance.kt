@@ -152,12 +152,14 @@ fun MaskedBalance(
                 text = displayText,
                 style = textStyle,
                 color = colors.textPrimary,
-                modifier = Modifier.testTag("masked-balance-value"),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .testTag("masked-balance-value"),
             )
             IconButton(
                 onClick = { revealed = !revealed },
                 modifier = Modifier
-                    .size(32.dp)
+                    .size(48.dp)
                     .testTag("masked-balance-toggle"),
             ) {
                 Icon(
@@ -172,7 +174,7 @@ fun MaskedBalance(
                     onClick = onRefresh,
                     enabled = !refreshing,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .testTag("masked-balance-refresh"),
                 ) {
                     Icon(
@@ -202,7 +204,12 @@ fun MaskedBalance(
  * without refresh, and stacked like the other key/value rows for large text.
  */
 @Composable
-fun WalletBalanceRow(label: String, amountPaise: Long?, modifier: Modifier = Modifier) {
+fun WalletBalanceRow(
+    label: String,
+    amountPaise: Long?,
+    sessionLocked: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
     val stacked = LocalDensity.current.fontScale >= 1.5f
     val labelText: @Composable (Modifier) -> Unit = { textModifier ->
         Text(
@@ -216,6 +223,7 @@ fun WalletBalanceRow(label: String, amountPaise: Long?, modifier: Modifier = Mod
         MaskedBalance(
             amountPaise = amountPaise,
             onRefresh = null,
+            sessionLocked = sessionLocked,
             textStyle = KitTheme.type.body,
             modifier = valueModifier,
         )

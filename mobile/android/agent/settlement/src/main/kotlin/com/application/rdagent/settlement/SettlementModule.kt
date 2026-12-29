@@ -103,6 +103,7 @@ object SettlementModule : AgentModule {
                 wallet = wallet,
                 agentCode = agentCode,
                 onBack = host.navigator::back,
+                sessionLocked = sessionState !is SessionState.Active,
                 onSelectTab = vm::selectTab,
                 onRetryAccounts = { scope.launch { vm.loadAccounts() } },
                 onRefreshToday = { scope.launch { vm.loadTodayTransactions() } },

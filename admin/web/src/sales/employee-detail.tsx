@@ -21,7 +21,7 @@ import { QueryError } from "../forms";
 import { can } from "../roles/access";
 import { employeesPath } from "./access";
 import { salesApi } from "./api";
-import { useSalesMessages } from "./common";
+import { useSalesMessages, zones } from "./common";
 import {
   DeactivateDialog,
   EmployeeFormDialog,
@@ -85,7 +85,7 @@ export default function EmployeeDetailPage({ profile }: { profile: Profile }) {
     [m.level, levelName(employee.levelId)],
     [m.role, roleName(employee.roleId)],
     [m.manager, employee.managerId ? manager.label : m.topPosition],
-    [m.zone, employee.zone],
+    [m.zone, employee.zone && m[employee.zone]],
     [m.state, employee.state],
     [m.dateOfJoining, employee.dateOfJoining],
     [m.workAddress, employee.workAddress],
@@ -331,6 +331,10 @@ function Value({
   if (name === "levelId") return <>{levelName(text)}</>;
   if (name === "roleId") return <>{roleName(text)}</>;
   if (name === "source" && text === "import") return <>{m.historyImport}</>;
+  if (name === "zone") {
+    const zone = zones.find((item) => item === text);
+    return <>{zone ? m[zone] : text}</>;
+  }
   if (name === "status") return <>{text === "active" ? m.active : m.inactive}</>;
   return <>{text}</>;
 }

@@ -408,6 +408,7 @@ export const messages = {
   serviceSearchNotAllowed: "You need access to agents to choose them here.",
   serviceUnknownAgents: "Nothing was changed. These agent IDs are unknown:",
   kycReasons: "KYC rejection reasons",
+  leadOptions: "Lead dropdown lists",
   kycReasonsHint:
     "Reasons KYC officers pick when they reject. Applicants read the label in their language.",
   kycNoReasons: "No reasons yet.",
@@ -439,6 +440,8 @@ export const messages = {
   requestIdInvalid: "Use up to 64 letters, digits or hyphens.",
   requestNotFound: "Nothing is recorded for this request ID.",
   salesEmployees: "Employees",
+  salesGroup: "Sales",
+  salesOverdue: "Loan overdue",
   salesHierarchy: "Hierarchy",
   versionConflict: "Someone else changed this record. Reload it, then save again.",
   auditEvents: "Audit events",
@@ -559,4 +562,12 @@ export const complaintMessages = {
       aeps: "एईपीएस",
     } as Readonly<Record<string, string>>,
   },
+} as const;
+
+export const salesNavigationHindi = {
+  salesEmployees: "कर्मचारी",
+  salesGroup: "सेल्स",
+  salesOverdue: "ओवरड्यू लोन",
+  salesHierarchy: "पदक्रम",
+  leadOptions: "लीड के विकल्प",
 } as const;

@@ -1,5 +1,6 @@
 package dev.rd.onboarding.bff
 
+import dev.rd.onboarding.OnboardingAssistPrefill
 import dev.rd.onboarding.OnboardingLocale
 import dev.rd.onboarding.OnboardingMode
 import dev.rd.onboarding.OnboardingRequest
@@ -59,6 +60,9 @@ internal class BffOnboardingRepository(
     private var isRekyc = false
     private var rekycReference: String? = null
     private var explicitRekyc = false
+    private var isAssisted = false
+    private var pendingAssistTicket: String? = null
+    private var assistPrefill: OnboardingAssistPrefill? = null
     private var submission: VerifiedApplicantDto.Submitted? = null
     private var mobile = ""
     private var pan = ""
@@ -98,6 +102,13 @@ internal class BffOnboardingRepository(
         setLocale(request.locale)
         hostedOrigins = request.hostedOrigins.toSet()
         pendingDeepLink = request.deepLink
+        val assist = request.assist
+        isAssisted = assist != null
+        pendingAssistTicket = assist?.ticket
+        assistPrefill = assist?.prefill
+        if (assist != null) {
+            mobile = assist.mobile
+        }
         configRepository?.clearSessionPin()
         configRepository?.refreshPublished(http)
         return when (val mode = request.mode) {
@@ -141,6 +152,9 @@ internal class BffOnboardingRepository(
         isRekyc = false
         rekycReference = null
         explicitRekyc = false
+        isAssisted = false
+        pendingAssistTicket = null
+        assistPrefill = null
         submission = null
         mobile = ""
         pan = ""
@@ -309,6 +323,7 @@ internal class BffOnboardingRepository(
             }
             AADHAAR_WALLET, ESIGN -> pollHosted(step)
             APPLICATION_RECEIVED, REKYC_RECEIVED -> {
+                if (isAssisted && !http.hasToken) return@guarded active(step)
                 val status = http.get("sdk/onboarding/v1/application/status", StatusDto.serializer())
                 if (!status.reviewId.isNullOrBlank()) reviewId = status.reviewId
                 when (status.status) {
@@ -497,15 +512,28 @@ internal class BffOnboardingRepository(
         val returning = editReturn == next
         val submitted = step == REKYC_SUBMIT || step == ESIGN
         if (returning) endEdit()
-        if (submitted) history.clear()
+        if (submitted) {
+            history.clear()
+            if (isAssisted) {
+                assistPrefill = null
+            }
+        }
         return moveTo(next, rememberPrevious = !submitted && !returning)
     }
 
     private suspend fun beginVerification(): OtpChallenge {
+        val ticket = pendingAssistTicket
+        // A used ticket means a new one is needed: an assisted session never goes on without it.
+        if (isAssisted && ticket == null) throw BffException(BffFailure.FORBIDDEN, code = "ASSIST_TICKET_INVALID")
         val reply = if (!explicitRekyc) {
             http.post(
                 "sdk/onboarding/v1/sessions", StartBody.serializer(),
-                StartBody(mobile, pan, if (locale == OnboardingLocale.HI) ApiLocale.HI else ApiLocale.EN),
+                StartBody(
+                    mobile,
+                    pan,
+                    if (locale == OnboardingLocale.HI) ApiLocale.HI else ApiLocale.EN,
+                    assistTicket = ticket,
+                ),
                 MobileChallengeDto.serializer(), authorized = false,
             )
         } else {
@@ -514,6 +542,7 @@ internal class BffOnboardingRepository(
                 MobileChallengeDto.serializer(), authorized = false,
             )
         }
+        pendingAssistTicket = null // One use. After a failed call the server decides if it is still valid.
         sessionId = reply.sessionId
         return mobileChallenge(reply)
     }
@@ -534,7 +563,11 @@ internal class BffOnboardingRepository(
             is VerifiedApplicantDto.Draft -> resumeApplication(reply.application, reply.accessToken, reply.expiresIn)
             is VerifiedApplicantDto.Rejected -> resumeApplication(reply.application, reply.accessToken, reply.expiresIn)
             is VerifiedApplicantDto.Submitted -> {
-                if (reply.accessToken != null && reply.expiresIn != null) {
+                if (isAssisted) {
+                    http.clearToken()
+                    app = null
+                    assistPrefill = null
+                } else if (reply.accessToken != null && reply.expiresIn != null) {
                     http.setToken(reply.accessToken, reply.expiresIn)
                 }
                 submission = reply
@@ -708,8 +741,34 @@ internal class BffOnboardingRepository(
         failure(error, step)
     }
 
-    private suspend fun failure(error: BffException, step: OnboardingStep): StepUpdate = when (error.failure) {
-        BffFailure.SESSION_EXPIRED -> backToOtp(error.requestId, error.detail)
+    private suspend fun failure(error: BffException, step: OnboardingStep): StepUpdate {
+        if (error.code == "ASSIST_TICKET_INVALID") {
+            close()
+            return StepUpdate.Finished(OnboardingResult.Failed("ASSIST_TICKET_INVALID"))
+        }
+        if (error.code == "ASSIST_TICKET_RMN_MISMATCH") {
+            close()
+            return StepUpdate.Finished(OnboardingResult.Failed("ASSIST_TICKET_RMN_MISMATCH"))
+        }
+        if (error.code == "ASSIST_APPLICATION_SUBMITTED") {
+            close()
+            return StepUpdate.Finished(OnboardingResult.Failed("ASSIST_APPLICATION_SUBMITTED"))
+        }
+        if (isAssisted && error.code == "APPLICANT_REQUIRED") {
+            close()
+            return StepUpdate.Finished(OnboardingResult.Failed("APPLICANT_REQUIRED"))
+        }
+        if (isAssisted && error.code == "ONBOARDING_STEP_UNAVAILABLE" && app == null) {
+            close()
+            return StepUpdate.Finished(OnboardingResult.Failed("ONBOARDING_STEP_UNAVAILABLE"))
+        }
+        return when (error.failure) {
+        BffFailure.SESSION_EXPIRED -> if (isAssisted) {
+            close()
+            StepUpdate.Finished(OnboardingResult.Failed(error.code ?: "SESSION_EXPIRED"))
+        } else {
+            backToOtp(error.requestId, error.detail)
+        }
         BffFailure.VERSION_CONFLICT -> reloadThen(step, stay = true, requestId = error.requestId, noticeMessage = error.detail)
         BffFailure.STEP_UNAVAILABLE, BffFailure.INCOMPLETE -> reloadThen(step, stay = false, requestId = error.requestId, noticeMessage = error.detail)
         BffFailure.RATE_LIMITED -> invalid(StepError.RATE_LIMITED, error.requestId, error.detail)
@@ -729,6 +788,7 @@ internal class BffOnboardingRepository(
         BffFailure.VALIDATION -> StepUpdate.Invalid(StepError.INVALID_INPUT, error.requestId, error.fieldErrorMessages, message = error.detail)
         BffFailure.MOCK_LOCATION_BLOCKED -> invalid(StepError.MOCK_LOCATION_BLOCKED, error.requestId, error.detail)
         else -> StepUpdate.Invalid(StepError.REQUEST_FAILED, error.requestId, smsDelivery = error.smsDelivery, message = error.detail)
+        }
     }
 
     // A conflicting version means another device or a retry changed the application: reload and show it.
@@ -888,14 +948,34 @@ internal class BffOnboardingRepository(
 
     private fun details(): ApplicationDetails {
         val a = app ?: return ApplicationDetails()
-        val personal = (a.sections.personal ?: PersonalDetails()).copy(email = verifiedEmail.orEmpty())
+        // No prefill from the lead in a correction: the merchant's saved values stand.
+        val prefill = if (rekyc || a.sourceReviewId != null) null else assistPrefill
+        val serverPersonal = a.sections.personal ?: PersonalDetails()
+        val personal = serverPersonal.copy(
+            name = serverPersonal.name.ifBlank { prefill?.customerName.orEmpty() },
+            email = verifiedEmail?.takeIf { it.isNotBlank() } ?: prefill?.email.orEmpty(),
+        )
+        // All or nothing: never mix the shop address of the lead with parts of the merchant's own address.
+        val address = a.sections.address ?: a.aadhaar?.address ?: prefill?.let {
+            Address(
+                line1 = it.shopAddress,
+                pincode = it.pincode,
+                city = it.city.takeIf(String::isNotBlank),
+                district = it.district,
+                state = it.state,
+            )
+        } ?: Address()
+        val serverBusiness = a.sections.business ?: BusinessDetails()
+        val business = serverBusiness.copy(
+            name = serverBusiness.name.ifBlank { prefill?.shopName.orEmpty() },
+        )
         val ocr = a.bankOcr
         return ApplicationDetails(
             panCheck = a.panCheck,
             personal = personal,
-            address = a.sections.address ?: a.aadhaar?.address ?: Address(),
+            address = address,
             declarations = a.sections.declarations,
-            business = a.sections.business ?: BusinessDetails(),
+            business = business,
             bankCheck = a.bankCheck,
             bankOcr = ocr?.let {
                 BankOcr(

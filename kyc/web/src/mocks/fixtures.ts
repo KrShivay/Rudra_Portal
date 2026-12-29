@@ -55,6 +55,34 @@ export const reasons: GetKycCasesV1ReasonsApiResponse = {
 };
 
 export function fixtureCases(): CaseDetail[] {
+  const assisted: Extract<CaseDetail["assistedBy"], { status: "resolved" }> = {
+    status: "resolved",
+    employeeCode: "EMP101",
+    employeeName: "Asha Rao",
+    employeeStatus: "active",
+    managerName: "Dev Shah",
+    leadId: "c276077a-0985-4ef6-a744-21f9c961b842",
+    leadCreatedAt: "2026-01-01T20:00:00Z",
+    earlierHelpers: [],
+  };
+  const assistance: CaseDetail["assistedBy"][] = [
+    assisted,
+    {
+      ...assisted,
+      leadId: "217219c3-e7d7-4fd7-a556-963529528b90",
+      employeeStatus: "inactive",
+      managerName: null,
+      earlierHelpers: [
+        {
+          employeeName: "Ravi Das",
+          employeeCode: "EMP102",
+          employeeStatus: "active",
+          managerName: null,
+        },
+      ],
+    },
+    { status: "unknown" },
+  ];
   const submittedAt = new Date().toISOString();
   return (
     [
@@ -92,6 +120,7 @@ export function fixtureCases(): CaseDetail[] {
       },
     ];
     return {
+      ...(assistance[index] && { assistedBy: assistance[index] }),
       reviewId,
       agentId: `20000000-0000-4000-8000-00000000000${index + 1}`,
       agentName: "Demo Applicant",

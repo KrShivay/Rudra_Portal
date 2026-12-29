@@ -233,6 +233,7 @@ const kycReviewChangesSchema = z.object({
   fields: z.array(correctionFieldSchema).max(800),
 });
 export const kycReviewDetailSchema = kycReviewSummarySchema.extend({
+  assistedByRef: z.uuid().optional(),
   captureContext: captureContextSchema.optional(),
   captured: recordSchema.shape.captured,
   addressEntryMode: z.enum(["lookup", "manual"]).optional(),

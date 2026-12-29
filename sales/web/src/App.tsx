@@ -1,21 +1,31 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useState } from "react";
 import { Alert, Box, Card, IconButton, Menu, MenuItem, Stack, Typography } from "@mui/material";
 import AccountCircleOutlined from "@mui/icons-material/AccountCircleOutlined";
 import ContrastOutlined from "@mui/icons-material/ContrastOutlined";
 import { Button, KeyValueList, ThemeModeProvider, useThemeMode } from "@rd/ui";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import { LocationGate } from "../../../packages/platform/src/location";
 import { createClient, type Client } from "./api";
 import type { SalesMeApiResponse as Employee } from "./api/generated-api";
+import { LoadingState } from "./components/States";
 import { messages, type Messages } from "./messages";
 import { SignIn } from "./SignIn";
+
+const OverdueScreen = lazy(() => import("./screens/OverdueScreen"));
+const OverdueDetailScreen = lazy(() => import("./screens/OverdueDetailScreen"));
+const JoinersScreen = lazy(() => import("./screens/JoinersScreen"));
+const JoinerDetailScreen = lazy(() => import("./screens/JoinerDetailScreen"));
+const TeamScreen = lazy(() => import("./screens/TeamScreen"));
+const MemberScreen = lazy(() => import("./screens/MemberScreen"));
+const LeadsScreen = lazy(() => import("./screens/LeadsScreen"));
+const LeadDetailScreen = lazy(() => import("./screens/LeadDetailScreen"));
 
 function Preferences({ m, toggle }: { m: Messages; toggle: () => void }) {
   const { mode, setMode } = useThemeMode();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   return (
     <>
-      <Button testId="sales-language" onClick={toggle}>
+      <Button testId="sales-language" onClick={toggle} sx={{ minHeight: 44 }}>
         {m.language}
       </Button>
       <IconButton
@@ -24,6 +34,7 @@ function Preferences({ m, toggle }: { m: Messages; toggle: () => void }) {
         aria-haspopup="menu"
         aria-expanded={!!anchor}
         onClick={(e) => setAnchor(e.currentTarget)}
+        sx={{ minWidth: 44, minHeight: 44 }}
       >
         <ContrastOutlined />
       </IconButton>
@@ -40,6 +51,7 @@ function Preferences({ m, toggle }: { m: Messages; toggle: () => void }) {
             role="menuitemradio"
             aria-checked={mode === v}
             selected={mode === v}
+            sx={{ minHeight: 44 }}
             onClick={() => {
               setMode(v);
               setAnchor(null);
@@ -65,7 +77,12 @@ function Account({ user, client, m }: { user: Employee; client: Client; m: Messa
         aria-expanded={!!anchor}
         onClick={(e) => setAnchor(e.currentTarget)}
         startIcon={<AccountCircleOutlined />}
-        sx={{ textAlign: "left", overflowWrap: "anywhere", textTransform: "none" }}
+        sx={{
+          textAlign: "left",
+          overflowWrap: "anywhere",
+          textTransform: "none",
+          minHeight: 44,
+        }}
       >
         <span>
           {user.name}
@@ -83,6 +100,7 @@ function Account({ user, client, m }: { user: Employee; client: Client; m: Messa
         <MenuItem
           data-testid="sales-signout"
           disabled={status === "busy"}
+          sx={{ minHeight: 44 }}
           onClick={() => {
             setStatus("busy");
             void client.logout().catch(() => setStatus("error"));
@@ -163,9 +181,47 @@ function Site({ origin, m, onLocation }: { origin: string; m: Messages; onLocati
         }}
       />
     );
-  const links = session.permissions.some((p) => /^sales\..+/.test(p))
-    ? [{ path: "/", label: m.home }]
-    : [];
+
+  const hasAnySalesPerm = session.permissions.some((p) => /^sales\..+/.test(p));
+  const links: Array<{ path: string; label: string; testId: string; active: boolean }> = [];
+  if (hasAnySalesPerm) {
+    links.push({ path: "/", label: m.home, testId: "sales-home-link", active: pathname === "/" });
+  }
+  if (session.permissions.includes("sales.team.read")) {
+    links.push({
+      path: "/team",
+      label: m.nav.team,
+      testId: "sales-team-link",
+      active: pathname === "/team" || pathname.startsWith("/team/"),
+    });
+  }
+  if (session.permissions.includes("sales.leads.read")) {
+    links.push({
+      path: "/leads",
+      label: m.nav.leads,
+      testId: "sales-leads-link",
+      active: pathname === "/leads" || pathname.startsWith("/leads/"),
+    });
+  }
+
+  if (session.permissions.includes("sales.joiners.read")) {
+    links.push({
+      path: "/joiners",
+      label: m.nav.joiners,
+      testId: "sales-joiners-link",
+      active: pathname === "/joiners" || pathname.startsWith("/joiners/"),
+    });
+  }
+
+  if (session.permissions.includes("sales.overdue.read")) {
+    links.push({
+      path: "/overdue",
+      label: m.nav.overdue,
+      testId: "sales-overdue-link",
+      active: pathname === "/overdue" || pathname.startsWith("/overdue/"),
+    });
+  }
+
   return (
     <Box data-testid="sales-shell">
       <Stack
@@ -177,18 +233,28 @@ function Site({ origin, m, onLocation }: { origin: string; m: Messages; onLocati
         sx={{ px: 2, bgcolor: "background.paper", borderBottom: 1, borderColor: "divider" }}
       >
         {links.length > 0 && (
-          <Box
+          <Stack
             component="nav"
+            direction="row"
+            justifyContent={{ xs: "space-around", md: "flex-start" }}
+            gap={1}
             data-testid="sales-nav"
             sx={{
               position: { xs: "fixed", md: "static" },
               bottom: 0,
               left: 0,
               right: 0,
-              textAlign: "center",
               p: 1,
               bgcolor: "background.paper",
-              zIndex: 1,
+              borderTop: { xs: 1, md: 0 },
+              borderColor: "divider",
+              zIndex: 10,
+              gap: { xs: 0, md: 1 },
+              "& a": {
+                flex: { xs: "1 1 0", md: "initial" },
+                overflowWrap: "anywhere",
+                textAlign: "center",
+              },
             }}
           >
             {links.map((link) => (
@@ -196,45 +262,99 @@ function Site({ origin, m, onLocation }: { origin: string; m: Messages; onLocati
                 key={link.path}
                 component={Link}
                 to={link.path}
-                aria-current={pathname === link.path ? "page" : undefined}
-                data-testid="sales-home-link"
+                aria-current={link.active ? "page" : undefined}
+                data-testid={link.testId}
+                variant={link.active ? "contained" : "text"}
+                sx={{ minHeight: 44, minWidth: 44, px: { xs: 1, md: 2 } }}
               >
                 {link.label}
               </Button>
             ))}
-          </Box>
+          </Stack>
         )}
         <Account user={session} client={client} m={m} />
       </Stack>
       <Stack
         component="main"
         spacing={2}
-        sx={{ mx: "auto", maxWidth: 720, p: 2, pb: 10, overflowWrap: "anywhere" }}
+        sx={{
+          mx: "auto",
+          maxWidth: 1040,
+          p: 2,
+          pb: 15,
+          overflowWrap: "anywhere",
+          overflowX: "hidden",
+        }}
       >
-        <Typography component="h1" variant="h1">
-          {pathname === "/" ? m.home : m.unknown}
-        </Typography>
-        {pathname !== "/" ? (
-          <Stack data-testid="sales-unknown">
-            <Typography>{m.missing}</Typography>
-            {!links.length && (
-              <Button testId="sales-return" onClick={() => navigate("/")}>
-                {m.home}
-              </Button>
-            )}
-          </Stack>
-        ) : (
-          <Card data-testid="sales-home" sx={{ p: 3 }}>
-            <KeyValueList
-              rows={[
-                { label: m.name, value: session.name },
-                { label: m.employee, value: session.employeeCode },
-                { label: m.level, value: session.levelLabel },
-              ]}
+        <Suspense fallback={<LoadingState testId="sales-route-loading" m={m} />}>
+          <Routes>
+            <Route
+              path="/"
+              element={
+                <>
+                  <Typography component="h1" variant="h1">
+                    {m.home}
+                  </Typography>
+                  <Card data-testid="sales-home" sx={{ p: 3 }}>
+                    <KeyValueList
+                      rows={[
+                        { label: m.name, value: session.name },
+                        { label: m.employee, value: session.employeeCode },
+                        { label: m.level, value: session.levelLabel },
+                      ]}
+                    />
+                    {!hasAnySalesPerm && (
+                      <Typography data-testid="sales-no-access" sx={{ mt: 2 }}>
+                        {m.access}
+                      </Typography>
+                    )}
+                  </Card>
+                </>
+              }
             />
-            {!links.length && <Typography data-testid="sales-no-access">{m.access}</Typography>}
-          </Card>
-        )}
+            <Route path="/team" element={<TeamScreen client={client} user={session} m={m} />} />
+            <Route path="/team/:employeeId" element={<MemberScreen client={client} m={m} />} />
+            <Route
+              path="/joiners"
+              element={<JoinersScreen client={client} user={session} m={m} />}
+            />
+            <Route
+              path="/joiners/:agentId"
+              element={<JoinerDetailScreen client={client} user={session} m={m} />}
+            />
+            <Route
+              path="/overdue"
+              element={<OverdueScreen client={client} user={session} m={m} />}
+            />
+            <Route
+              path="/overdue/:id"
+              element={<OverdueDetailScreen client={client} user={session} m={m} />}
+            />
+            <Route path="/leads" element={<LeadsScreen client={client} user={session} m={m} />} />
+            <Route
+              path="/leads/:id"
+              element={<LeadDetailScreen client={client} user={session} m={m} />}
+            />
+            <Route
+              path="*"
+              element={
+                <>
+                  <Typography component="h1" variant="h1">
+                    {m.unknown}
+                  </Typography>
+                  <Stack data-testid="sales-unknown" spacing={2}>
+                    <Typography>{m.missing}</Typography>
+                    {!links.length && (
+                      <Button testId="sales-return" onClick={() => navigate("/")}>
+                        {m.home}
+                      </Button>
+                    )}
+                  </Stack>
+                </>
+              }
+            />
+          </Routes>
+        </Suspense>
       </Stack>
     </Box>
   );

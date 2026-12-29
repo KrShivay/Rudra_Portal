@@ -41,11 +41,13 @@ const ORDERED_PERMITTED_ROUTES: ReadonlyArray<{ path: string; permission: string
   { path: "/settings/default-services", permission: "admin.default-services.read" },
   { path: "/settings/services", permission: "admin.services.read" },
   { path: "/settings/kyc-reasons", permission: "kyc.reasons.manage" },
+  { path: "/settings/lead-options", permission: "admin.sdk-options.edit" },
   { path: "/onboarding-config", permission: "admin.onboarding-config.read" },
   { path: "/languages", permission: "admin.i18n.read" },
   { path: "/sdk-config", permission: "admin.sdk-config.read" },
   { path: "/employees", permission: "admin.employees.read" },
   { path: "/hierarchy", permission: "admin.hierarchy.read" },
+  { path: "/overdue", permission: "admin.overdue.read" },
   { path: rolesPath, permission: "admin.roles.manage" },
 ];
 

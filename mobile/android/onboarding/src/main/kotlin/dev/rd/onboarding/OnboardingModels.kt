@@ -2,6 +2,10 @@ package dev.rd.onboarding
 
 import android.util.Log
 import java.net.URI
+import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
 
@@ -68,6 +72,55 @@ enum class OnboardingLocale { EN, HI }
 @Serializable
 enum class OnboardingBackend { LIVE, SIMULATED }
 
+/** Prefill values supplied by the Sales lead for empty fields in an assisted onboarding session. */
+@Serializable
+data class OnboardingAssistPrefill(
+    val customerName: String = "",
+    val shopName: String = "",
+    val shopAddress: String = "",
+    val pincode: String = "",
+    val city: String = "",
+    val district: String = "",
+    val state: String = "",
+    val email: String? = null,
+) {
+    override fun toString(): String = "OnboardingAssistPrefill"
+}
+
+/**
+ * Optional assisted-onboarding context passed by a trusted host app (Sales app).
+ * The one-time [ticket] is sent only on the first start call and is never logged or persisted.
+ */
+@Serializable
+data class OnboardingAssist(
+    val ticket: String,
+    val mobile: String,
+    val prefill: OnboardingAssistPrefill = OnboardingAssistPrefill(),
+) {
+    init {
+        require(ticket.isNotBlank()) { "An assist ticket is required." }
+        require(mobile.isNotBlank()) { "The lead mobile number is required." }
+    }
+
+    override fun toString(): String = "OnboardingAssist"
+}
+
+/**
+ * In-process signal used by a host app to immediately close any open assisted onboarding screen
+ * when the employee signs out, their session ends, or another employee signs in.
+ */
+object OnboardingAssistSession {
+    private val counter = AtomicLong(0L)
+    private val mutableGeneration = MutableStateFlow(0L)
+    val generation: StateFlow<Long> = mutableGeneration.asStateFlow()
+
+    fun currentGeneration(): Long = counter.get()
+
+    fun terminateAll() {
+        mutableGeneration.value = counter.incrementAndGet()
+    }
+}
+
 @Serializable
 data class OnboardingRequest(
     val mode: OnboardingMode,
@@ -92,6 +145,8 @@ data class OnboardingRequest(
     val prefillIdentifier: String? = null,
     /** Optional deep-link slug mapped by server config to a post-OTP step. */
     val deepLink: String? = null,
+    /** Optional assisted onboarding block supplied by the Sales host app. */
+    val assist: OnboardingAssist? = null,
 ) {
     override fun toString(): String = "OnboardingRequest(mode=$mode, locale=$locale)"
 }

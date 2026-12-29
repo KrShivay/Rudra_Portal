@@ -60,10 +60,14 @@ const documentLabels: Record<OnboardingDocumentType, string> = {
 };
 
 function draft(
-  fields: Pick<Draft, "agentId" | "mobile" | "panMasked" | "agentType" | "locale">,
+  fields: Pick<
+    Draft,
+    "agentId" | "mobile" | "panMasked" | "agentType" | "locale" | "assistedByRef"
+  >,
 ): Draft {
   return {
     ...fields,
+    assistedByRef: fields.assistedByRef ?? null,
     applicationId: randomUUID(),
     version: 1,
     status: "draft",
@@ -92,9 +96,17 @@ export function newApplication({
   pan,
   agentType,
   locale,
+  assistedByRef,
 }: z.infer<typeof onboardingCreateSchema>): State {
   return {
-    app: draft({ agentId: randomUUID(), mobile, panMasked: mask(pan), agentType, locale }),
+    app: draft({
+      agentId: randomUUID(),
+      mobile,
+      panMasked: mask(pan),
+      agentType,
+      locale,
+      assistedByRef: assistedByRef ?? null,
+    }),
     pan,
     bankAccount: null,
     otp: null,
@@ -115,7 +127,7 @@ interface ReviewSnapshot {
 
 export async function newRekyc(
   tx: Tx,
-  { sourceReviewId, corrections }: z.infer<typeof onboardingCreateRekycSchema>,
+  { sourceReviewId, corrections, assistedByRef }: z.infer<typeof onboardingCreateRekycSchema>,
 ): Promise<State> {
   for (const correction of corrections)
     if (!(await reasonExists(tx, correction.reasonCode)))
@@ -149,6 +161,7 @@ export async function newRekyc(
       previousApp?.panMasked ?? (masked && /^X{6}[0-9]{3}[A-Z]$/.test(masked) ? masked : null),
     agentType: previousApp?.agentType ?? "agent",
     locale: previousApp?.locale ?? "en",
+    assistedByRef: assistedByRef ?? previousApp?.assistedByRef ?? null,
   });
   app.sourceReviewId = sourceReviewId;
   app.corrections = corrections;
@@ -615,12 +628,12 @@ export async function submit(
   // Allocate the timestamp under the same lock as the latest-review check.
   // A transaction timestamp can predate another writer that finished while we waited.
   const rows = await tx`insert into kyc_reviews
-    (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files, capture_context, changes)
+    (review_id, agent_id, agent_mobile, agent_pan, agent_name, submitted_at, captured, documents, files, capture_context, assisted_by_ref, changes)
     values (${reviewId}, ${app.agentId}, ${app.mobile}, ${agentPan}, ${agentName},
       greatest(clock_timestamp(), (select max(submitted_at) + interval '1 millisecond'
         from kyc_reviews where agent_id=${app.agentId})),
       ${tx.json(nextCaptured)}, ${tx.json(documents)}, ${tx.json(files)}, ${captureContext ? tx.json(captureContext) : null},
-      ${changes ? tx.json(changes) : null})
+      ${app.assistedByRef ?? null}, ${changes ? tx.json(changes) : null})
     on conflict do nothing returning review_id`;
   if (!rows.length)
     throw conflict(

@@ -78,9 +78,18 @@ suspend fun <Res> AgentHost.upload(
     transport.postBytes(route.path, bytes, contentType, null, route.requiresAuth, headers, route.requiresIntegrity)
 }
 
-/** Authenticated file download: the raw response body (e.g. a CSV export); errors as [call]. */
-suspend fun AgentHost.download(route: AppRoute, pathOverride: String? = null): ByteArray =
-    respond { headers -> transport.get(pathOverride ?: route.path, route.requiresAuth, headers) }.body
+/** Authenticated file download: the raw response body (e.g. a CSV export or POST file download); errors as [call]. */
+suspend fun AgentHost.download(
+    route: AppRoute,
+    pathOverride: String? = null,
+    jsonBody: String? = null,
+): ByteArray = respond { headers ->
+    val path = pathOverride ?: route.path
+    when (route.method) {
+        AppHttpMethod.POST -> transport.postJson(path, jsonBody ?: "{}", null, route.requiresAuth, headers, route.requiresIntegrity)
+        else -> transport.get(path, route.requiresAuth, headers)
+    }
+}.body
 
 private suspend fun <Res> AgentHost.execute(
     responseSerializer: KSerializer<Res>,

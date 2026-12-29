@@ -31,6 +31,9 @@ object DashboardRoutes {
     const val PROFILE_SUPPORT_PATTERN =
         "dashboard/profile/support?$SUPPORT_ARG_SERVICE={$SUPPORT_ARG_SERVICE}&$SUPPORT_ARG_REFERENCE={$SUPPORT_ARG_REFERENCE}"
     const val PROFILE_REFERRALS = "dashboard/profile/referrals"
+    const val DOWNLOADS = "dashboard/downloads"
+    const val REFUNDS = "dashboard/refunds"
+    const val KYC = "dashboard/kyc"
     const val RECEIPT_ARG_ID = "id"
     const val RECEIPT_PATTERN = "dashboard/receipt/{$RECEIPT_ARG_ID}"
 

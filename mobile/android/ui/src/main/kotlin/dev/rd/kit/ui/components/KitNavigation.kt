@@ -138,7 +138,7 @@ fun <T> KitSegmentedTabs(
                         .clickable { onSelect(tab) },
                     shape = KitTheme.shapes.small,
                     color = if (isSelected) colors.primarySubtle else colors.surfaceSubtle,
-                    border = if (isSelected) BorderStroke(1.dp, colors.primary) else null,
+                    border = if (isSelected) BorderStroke(1.5.dp, colors.primary) else null,
                 ) {
                     Box(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -146,7 +146,9 @@ fun <T> KitSegmentedTabs(
                     ) {
                         Text(
                             text = tabLabel(tab),
-                            style = KitTheme.type.small,
+                            style = KitTheme.type.small.copy(
+                                fontWeight = if (isSelected) androidx.compose.ui.text.font.FontWeight.SemiBold else androidx.compose.ui.text.font.FontWeight.Normal,
+                            ),
                             color = if (isSelected) colors.primary else colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,

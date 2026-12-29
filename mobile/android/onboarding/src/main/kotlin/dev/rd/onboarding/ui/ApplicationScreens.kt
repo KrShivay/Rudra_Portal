@@ -497,6 +497,7 @@ internal fun ApplicationOtp(
     step: OnboardingStep,
     model: OnboardingViewModel,
     delivery: SmsDelivery? = null,
+    isAssisted: Boolean = false,
 ) {
     val lifecycle = LocalLifecycleOwner.current
     LaunchedEffect(challenge, busy, step, lifecycle, model) {
@@ -513,11 +514,13 @@ internal fun ApplicationOtp(
         }
     }
     key(challenge) {
+        val assistedMobileOtp = isAssisted && step == OnboardingStep.MOBILE_OTP
         OtpScreen(
             remaining, busy, { model.continueStep(step, StepInput.Otp(it)) }, { model.resend(step) }, model::back,
             canResend = challenge.sendsLeft > 0,
+            assistedNotice = assistedMobileOtp,
             deliveryError = otpDeliveryError(delivery),
-            onChangeNumber = model::changeOtpMobile,
+            onChangeNumber = if (assistedMobileOtp) null else model::changeOtpMobile,
         )
     }
 }

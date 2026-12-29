@@ -260,6 +260,37 @@ function serveResubmission(detail: CaseDetail, source?: CaseDetail) {
   );
 }
 
+describe("employee assistance", () => {
+  it.each([0, 1, 2, 3])("shows the assistance supplied for fixture %i", async (index) => {
+    const item = fixtureCases()[index]!;
+    serveResubmission({ ...item, reviewId: "case-k9q3m" });
+    open();
+    await screen.findByTestId("case-review-split");
+    const block = screen.queryByTestId("kyc-case-assisted-by");
+    if (index === 3) {
+      expect(block).toBeNull();
+      return;
+    }
+    if (index === 2) {
+      expect(block?.textContent).toBe("The employee’s details are unavailable.");
+      return;
+    }
+    expect(block).toHaveTextContent("Onboarded with an employee");
+    expect(block).toHaveTextContent("Asha Rao (EMP101)");
+    expect(block).toHaveTextContent("2 Jan 2026, 1:30 am IST");
+    expect(block?.querySelector("a, button, input")).toBeNull();
+    if (index === 0) {
+      expect(block).toHaveTextContent("Current status: Active");
+      expect(block).toHaveTextContent("Manager: Dev Shah");
+      expect(block).not.toHaveTextContent("Helped in earlier rounds");
+    } else {
+      expect(block).toHaveTextContent("Current status: Inactive");
+      expect(block).toHaveTextContent("Manager: —");
+      expect(block).toHaveTextContent("Helped in earlier rounds: Ravi Das (EMP102)");
+    }
+  });
+});
+
 describe("resubmitted case", () => {
   it("marks changed items, flags rejected ones sent back and keeps approved ones locked", async () => {
     const { detail, source } = resubmission();
@@ -349,6 +380,40 @@ describe("resubmitted case", () => {
     );
     expect(screen.getByRole("button", { name: "Reject Bank proof" })).toBeInTheDocument();
   });
+
+  it("approves after checking only the replacement document", async () => {
+    const { detail } = resubmission();
+    detail.changes!.documents[0]!.change = "replaced";
+    detail.changes!.documents[0]!.previousDecision = {
+      outcome: "rejected",
+      reasonCode: "DOCUMENT_UNREADABLE",
+    };
+    detail.changes!.documents[1]!.previousDecision = { outcome: "approved" };
+    serveResubmission(detail);
+    const sent = captureDecision();
+    open();
+    expect(await screen.findByTestId("kyc-doc-doc-j7r5c")).toHaveTextContent("Replaced");
+    const kept = screen.getByTestId("kyc-doc-doc-p8s2z");
+    expect(kept).toHaveTextContent("Approved in the last review");
+    expect(within(kept).queryByRole("button", { name: "Approve Bank proof" })).toBeNull();
+    expect(screen.getByTestId("kyc-case-field-address-line1")).toHaveTextContent("Changed");
+    expect(screen.getByTestId("kyc-case-field-address-state")).toHaveTextContent("Unchanged");
+    finalRemark("Verified.");
+    expect(screen.getByTestId("kyc-case-approve")).toBeDisabled();
+    click("Approve Business photo");
+    click("Approve case");
+    click("Confirm decision");
+    expect(await screen.findByTestId("kyc-outcome")).toHaveTextContent("Case approved");
+    expect(sent).toMatchObject([
+      {
+        outcome: "approved",
+        documents: [
+          { documentId: "doc-j7r5c", outcome: "approved" },
+          { documentId: "doc-p8s2z", outcome: "approved" },
+        ],
+      },
+    ]);
+  }, 30_000);
 
   it("never prefills a replaced document", async () => {
     const { detail, source } = resubmission();

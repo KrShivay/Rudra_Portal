@@ -128,13 +128,13 @@ describe.skipIf(!available)("SDK BFF integration (Postgres + Redis)", () => {
     });
 
     await database.db.insert(sdkOptionLists).values({
-      key: "businessTypeData",
+      key: "testShopTypes",
       titleKey: "options.businessType",
       ownerRoleIds: [],
       status: "active",
     });
     await database.db.insert(sdkOptionItems).values({
-      listKey: "businessTypeData",
+      listKey: "testShopTypes",
       value: "kirana",
       labelKey: "options.businessType.kirana",
       labelEn: "Kirana Store",
@@ -173,7 +173,7 @@ describe.skipIf(!available)("SDK BFF integration (Postgres + Redis)", () => {
 
     const optRes = await app.inject({
       method: "GET",
-      url: "/sdk/options/v1/businessTypeData?q=kir",
+      url: "/sdk/options/v1/testShopTypes?q=kir",
       headers: { authorization: `Bearer ${token}` },
     });
     expect(optRes.statusCode).toBe(200);

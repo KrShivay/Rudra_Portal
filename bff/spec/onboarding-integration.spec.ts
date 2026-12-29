@@ -1911,8 +1911,16 @@ describe.skipIf(!available)(
         await core.close();
       });
 
-      it("advances past re-KYC approvals and onboarding rejections without creating an agent", async () => {
+      it("advances past re-KYC approvals for existing agents and onboarding rejections without creating an agent", async () => {
         const agentId = randomUUID();
+        const rejectedAgentId = randomUUID();
+        await database.db.insert(agents).values({
+          id: agentId,
+          mobile: "9999000099",
+          name: "Existing ReKYC Agent",
+          role: "agent",
+          status: "active",
+        });
         const event: KycReviewDecided = {
           type: "kyc_review_decided",
           reviewId: "kr_example",
@@ -1932,7 +1940,15 @@ describe.skipIf(!available)(
           keyring: createKeyring(config),
           core: {
             listKycReviewChanges: async () => ({
-              items: [event, { ...event, applicationKind: "onboarding", outcome: "rejected" }],
+              items: [
+                event,
+                {
+                  ...event,
+                  agentId: rejectedAgentId,
+                  applicationKind: "onboarding",
+                  outcome: "rejected",
+                },
+              ],
               nextCursor: "next",
             }),
             getKycReview: unexpected,
@@ -1940,9 +1956,15 @@ describe.skipIf(!available)(
           sms: { available: () => true, send: unexpected },
         });
         await provisioning.readFeed("test-no-provision");
-        expect(await database.db.select().from(agents).where(eq(agents.id, agentId))).toHaveLength(
-          0,
-        );
+        expect(
+          await database.db.select().from(agents).where(eq(agents.id, rejectedAgentId)),
+        ).toHaveLength(0);
+        expect(
+          await database.db
+            .select()
+            .from(agentCredentials)
+            .where(eq(agentCredentials.agentId, agentId)),
+        ).toHaveLength(0);
         expect(
           await database.db
             .select()

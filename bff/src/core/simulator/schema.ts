@@ -823,6 +823,7 @@ export const kycReviews = pgTable(
     version: integer().notNull().default(1),
     captured: jsonb().notNull(),
     captureContext: jsonb("capture_context"),
+    assistedByRef: uuid("assisted_by_ref"),
     documents: jsonb().notNull(),
     files: jsonb().notNull(),
     decision: jsonb(),

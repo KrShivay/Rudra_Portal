@@ -583,4 +583,67 @@ class DmtScreensTest {
         rule.onNodeWithText("Neha Gupta", useUnmergedTree = true).assertExists()
         rule.onNodeWithText("RAVI KUMAR", useUnmergedTree = true).assertExists()
     }
+
+    @Test
+    fun amountScreenMasksWalletBalanceAndAfterTransferUntilRevealed() {
+        val state = DmtUiState(
+            sender = DmtSender(
+                mobile = "9876543210",
+                name = "Aarav Sharma",
+                status = DmtSenderStatus.ACTIVE,
+                kyc = DmtKycStatus.VERIFIED,
+                aadhaarMasked = "XXXXXXXX1234",
+                monthlyLimitPaise = 2_500_000L,
+                usedLimitPaise = 500_000L,
+                availableLimitPaise = 2_000_000L, // ₹20,000 sender limit (> ₹14,600.50 wallet)
+            ),
+            selectedBeneficiaryId = "ben-1",
+            beneficiaries = listOf(
+                AppListDmtBeneficiariesResponseItemsItem(
+                    id = "ben-1",
+                    name = "Neha Gupta",
+                    accountMasked = "••••9012",
+                    accountNumber = "123456789012",
+                    ifsc = "HDFC0000123",
+                    bankName = "HDFC Bank",
+                    verified = true,
+                    verifiedName = "NEHA GUPTA",
+                ),
+            ),
+            amountInput = "1000",
+            transferQuote = AppQuoteDmtResponse(
+                quoteRef = "q-1",
+                amount = 100_000L,
+                fee = 1_000L,
+                total = 101_000L,
+                expiresAt = "2099-01-01T00:00:00Z",
+            ),
+        )
+
+        rule.setContent {
+            KitTheme {
+                DmtAmountScreen(
+                    state = state,
+                    wallet = WalletBalance(1_460_050L, 0L),
+                    onBack = {},
+                    onChangeSender = {},
+                    onChangeBeneficiary = {},
+                    onAmountChange = {},
+                    onApplyQuickAmount = {},
+                    onSelectMode = {},
+                    onRefreshQuote = {},
+                    onContinueToConfirm = {},
+                )
+            }
+        }
+
+        // Hidden by default: wallet balance and after-transfer balance must not appear.
+        rule.onNodeWithText("₹14,600.50").assertDoesNotExist()
+        rule.onNodeWithText("₹13,590.50").assertDoesNotExist()
+        rule.onNodeWithTag("dmt-amount-list").performScrollToNode(hasTestTag("masked-balance-toggle"))
+        rule.onNodeWithTag("masked-balance-toggle").performClick()
+        rule.onNodeWithText("₹14,600.50").assertIsDisplayed()
+        rule.onNodeWithTag("dmt-amount-list").performScrollToNode(hasTestTag("dmt-after-transfer"))
+        rule.onNodeWithText("After this transfer: ₹13,590.50").assertIsDisplayed()
+    }
 }

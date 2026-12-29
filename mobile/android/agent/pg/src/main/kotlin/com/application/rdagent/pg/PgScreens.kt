@@ -5,16 +5,20 @@ import android.content.pm.ApplicationInfo
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,14 +31,20 @@ import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.DateRange
+import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +87,7 @@ import dev.rd.kit.ui.components.KitButton
 import dev.rd.kit.ui.components.KitButtonSize
 import dev.rd.kit.ui.components.KitButtonVariant
 import dev.rd.kit.ui.components.KitCard
+import dev.rd.kit.ui.components.KitDivider
 import dev.rd.kit.ui.components.KitDatePickerField
 import dev.rd.kit.ui.components.KitEmptyState
 import dev.rd.kit.ui.components.KitErrorState
@@ -259,85 +270,89 @@ fun PgHomeScreen(
                             modifier = Modifier.testTag("pg-wallet-balance"),
                         )
                         Column(
-                            verticalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("pg-hub-grid"),
                         ) {
+                            KitDivider()
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = KitTheme.spacing.xs),
                             ) {
-                                KitSelectableTile(
+                                PgHubActionTile(
                                     title = strings.settleWalletAction,
                                     icon = Icons.AutoMirrored.Filled.Send,
-                                    selected = false,
                                     onClick = onOpenSettle,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pg-settle-button"),
                                 )
-                                KitSelectableTile(
+                                PgHubActionTile(
                                     title = strings.accountsAction,
                                     icon = Icons.Filled.AccountBox,
-                                    selected = false,
                                     onClick = onOpenAccounts,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pg-accounts-button"),
                                 )
                             }
+                            KitDivider()
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = KitTheme.spacing.xs),
                             ) {
-                                KitSelectableTile(
+                                PgHubActionTile(
                                     title = strings.reportsAction,
                                     icon = Icons.AutoMirrored.Filled.List,
-                                    selected = false,
                                     onClick = onOpenReports,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pg-reports-button"),
                                 )
-                                KitSelectableTile(
+                                PgHubActionTile(
                                     title = tStrings.intraFtAction,
                                     icon = Icons.Filled.Person,
-                                    selected = false,
                                     onClick = onOpenIntraFt,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pg-intra-ft-button"),
                                 )
                             }
+                            KitDivider()
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
-                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.xs),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = KitTheme.spacing.xs),
                             ) {
-                                KitSelectableTile(
+                                PgHubActionTile(
                                     title = tStrings.interFtAction,
                                     icon = Icons.Filled.Share,
-                                    selected = false,
                                     onClick = onOpenInterFt,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pg-inter-ft-button"),
                                 )
-                                KitSelectableTile(
+                                PgHubActionTile(
                                     title = tStrings.addFundsAction,
                                     icon = Icons.Filled.Add,
-                                    selected = false,
                                     onClick = onOpenAddFunds,
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pg-add-funds-button"),
                                 )
                             }
+                            KitDivider()
                             KitButton(
                                 label = strings.moreActions,
                                 onClick = { showMoreSheet = true },
-                                variant = KitButtonVariant.Secondary,
+                                variant = KitButtonVariant.Text,
                                 size = KitButtonSize.Sm,
+                                leadingIcon = Icons.Filled.KeyboardArrowDown,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("pg-more-button"),
@@ -380,6 +395,7 @@ fun PgHomeScreen(
                             selected = state.statsPeriod,
                             onSelect = onSelectStatsPeriod,
                             tabLabel = { if (it == PgStatsPeriod.DAILY) strings.statsDaily else strings.statsMonthly },
+                            tabTestTag = { "pg-stats-tab-${it.name.lowercase()}" },
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("pg-stats-tabs"),
@@ -2059,5 +2075,40 @@ private fun PgTodaySection(
                 modifier = Modifier.fillMaxWidth().testTag("pg-today-next"),
             )
         }
+    }
+}
+
+@Composable
+private fun PgHubActionTile(
+    title: String,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = KitTheme.colors
+    Row(
+        modifier = modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .clip(KitTheme.shapes.small)
+            .clickable(onClick = onClick)
+            .padding(horizontal = KitTheme.spacing.sm, vertical = KitTheme.spacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(KitTheme.spacing.sm),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = colors.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Text(
+            text = title,
+            style = KitTheme.type.small.copy(fontWeight = FontWeight.Medium),
+            color = colors.textPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Start,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
